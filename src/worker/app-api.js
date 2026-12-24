@@ -1,5 +1,6 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
+import { dropPictures } from './old-pictures.js';
 import { sameOrWhole } from './same.js';
 import { ringCatalog } from './live-notes.js';
 import { badge, markAs } from './badge.js';
@@ -1748,6 +1749,7 @@ async function appApi(request, env, url, ctx) {
         await createSupabaseStorage(env).upload(key, bytes, { contentType: type });
         const field = studioMatch[1] === 'cover' ? 'cover_url' : 'avatar_url';
         await db.update('app_artists', 'id=eq.' + aid, { ...wavesStart(artist), [field]: `/media/${key}` }, { returning: false });
+        later(ctx, dropPictures(db, env, [artist[field]]));
         return reply({ url: mediaUrl(env, url, `/media/${key}`) });
       }
     }
@@ -1772,6 +1774,7 @@ async function appApi(request, env, url, ctx) {
       const moved = { name: changed(patch.name, listener.name), username: changed(patch.username, listener.username) };
       const wait = await tooSoon(db, me, moved); if (wait) return fail(wait, 429);
       await db.update('app_listeners', 'id=eq.' + me, patch, { returning: false });
+      if (patch.avatar_url === '') later(ctx, dropPictures(db, env, [listener.avatar_url]));
       await noteChange(db, me, moved);
       return reply({ listener: publicListener({ ...listener, ...patch }) });
     }
@@ -1790,6 +1793,7 @@ async function appApi(request, env, url, ctx) {
       await createSupabaseStorage(env).upload(key, bytes, { contentType: type });
       const avatar_url = `/media/${key}`;
       await db.update('app_listeners', 'id=eq.' + me, { avatar_url }, { returning: false });
+      later(ctx, dropPictures(db, env, [listener.avatar_url]));
       return reply({ listener: publicListener({ ...listener, avatar_url }) });
     }
     if (path === '/api/app/me/password' && method === 'POST') {

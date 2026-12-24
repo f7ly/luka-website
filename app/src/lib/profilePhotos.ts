@@ -7,21 +7,27 @@ import { api } from './api';
 import { myArtist } from './myProfile';
 
 type Account = ReturnType<typeof useAccount>;
+// A new picture is always a new file, so phones keep the one they have instead of downloading it again.
+const KEEP = 'max-age=31536000';
 /** Sends a picture up; its path on the server. */
 export async function sendPicture(uri: string, token: string | null) {
   const slots = await api<{ poster: { url: string; path: string } }>('/api/app/w/upload', { method: 'POST', body: { ext: 'jpg' }, token });
   const blob = await (await fetch(uri)).blob();
-  const sent = await fetch(slots.poster.url, { method: 'PUT', headers: { 'content-type': 'image/jpeg', 'x-upsert': 'true' }, body: blob });
+  const sent = await fetch(slots.poster.url, { method: 'PUT', headers: { 'content-type': 'image/jpeg', 'x-upsert': 'true', 'cache-control': KEEP }, body: blob });
   if (!sent.ok) throw new Error('Upload failed');
   return slots.poster.path;
 }
-const pick = async (aspect: [number, number]) => {
+/** Picks a picture and makes it no wider than it's ever shown (a moving one stays as it is). */
+const pick = async (aspect: [number, number], width: number) => {
   const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect, quality: 0.9 } as any);
-  return r.canceled ? '' : r.assets?.[0]?.uri || '';
+  const a = r.canceled ? null : r.assets?.[0]; if (!a?.uri) return '';
+  if (a.mimeType === 'image/gif' || /\.gif($|\?)/i.test(a.uri)) return a.uri;
+  const { manipulateAsync, SaveFormat } = require('expo-image-manipulator');
+  return (await manipulateAsync(a.uri, (a.width || width + 1) > width ? [{ resize: { width } }] : [], { compress: 0.82, format: SaveFormat.JPEG })).uri as string;
 };
 /** Picks a new round picture and puts it up (an artist's Waves picture only); true once it's done. */
 export async function changePicture(account: Account) {
-  const uri = await pick([1, 1]); if (!uri) return false;
+  const uri = await pick([1, 1], 640); if (!uri) return false;
   if (myArtist(account.listener)) await account.setInWaves({ avatar: await sendPicture(uri, account.token) }, uri); else await account.setPhoto(uri);
   return true;
 }
@@ -39,14 +45,14 @@ async function frames(uri: string, seconds: number) {
   return out;
 }
 const put = async (slot: { url: string }, uri: string, type: string) => {
-  const sent = await fetch(slot.url, { method: 'PUT', headers: { 'content-type': type, 'x-upsert': 'true' }, body: await (await fetch(uri)).blob() });
+  const sent = await fetch(slot.url, { method: 'PUT', headers: { 'content-type': type, 'x-upsert': 'true', 'cache-control': KEEP }, body: await (await fetch(uri)).blob() });
   if (!sent.ok) throw new Error('Upload failed');
 };
 /** Picks a new background, a picture or a short video; `shown` gets it at once, and null if it doesn't go up (put back
  *  what was there). `tooBig` is said when a video is over what can be sent. */
 export async function changeBackground(account: Account, kind: 'photo' | 'video', shown: (back: Back | null) => void, tooBig = 'Too big') {
   if (kind === 'photo') {
-    const uri = await pick([16, 9]); if (!uri) return false;
+    const uri = await pick([16, 9], 1440); if (!uri) return false;
     shown({ uri });
     try { await api('/api/app/w/settings', { method: 'PATCH', body: { background: await sendPicture(uri, account.token) }, token: account.token }); return true; }
     catch (problem) { shown(null); throw problem; }
