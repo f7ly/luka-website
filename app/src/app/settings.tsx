@@ -297,17 +297,6 @@ export default function SettingsScreen() {
     }
   };
 
-  // Two switches kept at hand: lit when on.
-  const tile = (icon: IconName, label: string, on: boolean, onPress: () => void) => (
-    <Press haptic onPress={onPress} scaleTo={0.96} accessibilityRole="switch" accessibilityState={{ checked: on }} style={[row, { flex: 1, gap: 10, height: 60, paddingHorizontal: 14, borderRadius: 18, backgroundColor: on ? colors.text : colors.surface }]}>
-      <Icon name={icon} size={21} color={on ? colors.bg : colors.text} />
-      <View style={{ flex: 1 }}>
-        <T weight="bold" size={14} numberOfLines={1} style={on ? { color: colors.bg } : undefined}>{label}</T>
-        <T muted size={12.5} style={on ? { color: colors.bg, opacity: 0.6 } : undefined}>{on ? t('on') : t('off')}</T>
-      </View>
-    </Press>
-  );
-
   // ---------- The main list: one place for everything (music and Waves), grouped, each row showing
   // where it stands now, and a search that finds any setting by name. ----------
   const other = settings.lang === 'ar' ? 'en' : 'ar';
@@ -385,7 +374,7 @@ export default function SettingsScreen() {
             ) : (
               <>
                 {me ? (
-                  <Press onPress={() => router.push('/profile')} scaleTo={0.98} style={[row, { gap: 14, padding: 14, marginBottom: 10, borderRadius: 18, backgroundColor: colors.surface }]}>
+                  <Press onPress={() => router.push('/profile')} scaleTo={0.98} style={[row, { gap: 14, padding: 14, borderRadius: 18, backgroundColor: colors.surface }]}>
                     <Avatar name={me.name} uri={me.avatar || me.artist?.avatar || undefined} size={60} />
                     <View style={{ flex: 1, gap: 2 }}>
                       <View style={[row, { gap: 6 }]}>
@@ -397,11 +386,6 @@ export default function SettingsScreen() {
                     <Icon name="chevron-forward" size={18} color={colors.muted} flip />
                   </Press>
                 ) : null}
-
-                <View style={[row, { gap: 10, marginBottom: 2 }]}>
-                  {tile('cellular-outline', t('dataSaver'), settings.flags.dataSaver, () => settings.setFlag('dataSaver', !settings.flags.dataSaver))}
-                  {tile('eye-off-outline', t('privateSession'), settings.privateSession, () => settings.setPrivateSession(!settings.privateSession))}
-                </View>
 
                 {sections.map((x) => {
                   const rows = visibleRows(x.rows);
