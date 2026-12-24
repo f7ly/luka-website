@@ -2,6 +2,7 @@
 // likes (a heart pops where you tapped). On the right: who posted it (with a + to follow), like,
 // comments, save, share, and the trdd's spinning disc (opens the sound). Bottom left: the name, the
 // caption and the sound. The trdd plays from its own file in step with the video, never burnt in.
+import { StitchIntro } from './StitchIntro';
 import { Translated } from './Translated';
 import { useAwake } from '../lib/awake';
 import { handStories, storiesOf } from '../lib/stories';
@@ -338,6 +339,9 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
     }
     lastTap.current = now;
   };
+  // A stitched wave opens with the other one's part, each time it comes on screen.
+  const [opening, setOpening] = useState(Boolean(wave.stitch));
+  useEffect(() => { if (!here) setOpening(Boolean(wave.stitch)); }, [here, wave.stitch?.waveId]); // eslint-disable-line react-hooks/exhaustive-deps
   const heard = useSoundOn();
   const viewing = useViewing();
   const clear = viewing.clear;
@@ -362,12 +366,13 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
       {near && wave.kind === 'photo' ? (
         <WavePhoto wave={wave} track={track} active={here} paused={paused || !awake || !active} onEnded={onEnded} fit={fit} barBottom={bottomInset} width={width} height={stage} dotsBottom={bottom + 9 + words + 14} onTap={tap} onLong={more} />
       ) : near ? (
-        <WaveVideo wave={wave} track={track} active={here} paused={paused || !awake || !active} fit={fit} barBottom={bottomInset} under={under} fast={fast} onEnded={onEnded} onWords={timed ? setWordsOn : undefined} saidBottom={clear ? bottom + 60 : bottom + 9 + words + 22} />
+        <WaveVideo wave={wave} track={track} active={here && !opening} paused={paused || !awake || !active} fit={fit} barBottom={bottomInset} under={under} fast={fast} onEnded={onEnded} onWords={timed ? setWordsOn : undefined} saidBottom={clear ? bottom + 60 : bottom + 9 + words + 22} />
       ) : wave.poster ? (
         <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fit} />
       ) : null}
       <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, width, height: stage }}><FilterTint filter={wave.edits?.filter} /></View>
-      <WaveOverlays width={width} height={area} overlays={wave.overlays} now={wave.kind === 'photo' ? undefined : wordsOn} run={active} />
+      {wave.stitch && opening && near ? <StitchIntro stitch={wave.stitch} playing={here && !paused && awake && active} heard={heard} width={width} height={stage} onDone={() => setOpening(false)} />
+        : <WaveOverlays width={width} height={area} overlays={wave.overlays} now={wave.kind === 'photo' ? undefined : wordsOn} run={active} />}
       <Pressable accessible accessibilityLabel={wave.alt || wave.caption || undefined} onPress={tap} onPressIn={(e) => { pressX.current = e.nativeEvent.pageX ?? e.nativeEvent.locationX; }} onLongPress={hold} onPressOut={() => setFast(false)} delayLongPress={380} pointerEvents={near && wave.kind === 'photo' && (wave.photos?.length || 0) > 1 ? 'box-none' : 'auto'} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
         {paused ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={72} color="rgba(255,255,255,0.75)" /></View> : null}
         {hearts.map((h) => <Heart key={h.id} x={h.x} y={h.y} />)}
@@ -439,6 +444,11 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
         <FriendFaces wave={wave} active={active && !clear} />
         <RepostNudge wave={wave} active={active} onRepost={() => repost(true)} />
         {/* Where it is, over the name. */}
+        {wave.stitch ? (
+          <Press onPress={() => router.push({ pathname: '/wave', params: { id: String(wave.stitch!.waveId) } })} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignSelf: rtl ? 'flex-end' : 'flex-start', alignItems: 'center', gap: 5, paddingHorizontal: 8, height: 25, borderRadius: 6, backgroundColor: 'rgba(0,0,0,0.38)', marginBottom: 4 }}>
+            <Icon name="cut" size={13} color="#fff" /><T weight="bold" size={12.5} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{t('stitchFrom', { name: wave.stitch.name })}</T>
+          </Press>
+        ) : null}
         {wave.location || wave.people?.length ? (
           <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
             {wave.location ? (
@@ -691,7 +701,7 @@ export function WavePhoto({ wave, track, active, paused, fit, barBottom, width, 
     } catch { /* gone */ }
     if (!on) return;
     // Time spent on it (for For You); seen through to the last photo, or long enough, counts as watched.
-    const enough = Math.max(5, list.length * PHOTO_SECONDS);
+    const enough = Math.max(5, list.length * (wave.edits?.pace || PHOTO_SECONDS));
     const timer = setInterval(() => { const w = watched.current; w.seconds += 0.5; if (w.seconds >= enough) { w.done = true; if (autoNow.current && w.seconds < enough + 0.5) onEnded?.(wave.id); } }, 500);
     return () => clearInterval(timer);
   }, [active, paused, heard]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -705,7 +715,7 @@ export function WavePhoto({ wave, track, active, paused, fit, barBottom, width, 
   return (
     <>
       {list.length > 1 ? (
-        <PhotoPager photos={list} width={width} height={height} fit={fit} playing={active && !paused} active={active} motion={wave.edits?.motion} ratio={ratio} dotsBottom={dotsBottom ?? barBottom + 8}
+        <PhotoPager photos={list} width={width} height={height} fit={fit} playing={active && !paused} active={active} motion={wave.edits?.motion} pace={wave.edits?.pace} ratio={ratio} dotsBottom={dotsBottom ?? barBottom + 8}
           onIndex={(i) => { setIndex(i); if (i === list.length - 1) watched.current.done = true; }} onTap={onTap} onLong={onLong} />
       ) : (
         <Pressable onPress={onTap} onLongPress={onLong} delayLongPress={450} style={{ position: 'absolute', top: 0, left: 0, right: 0, height }}>

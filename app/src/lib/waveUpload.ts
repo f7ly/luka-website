@@ -161,7 +161,7 @@ async function run(input: Input) {
     if (voice?.uri) {
       const slot = await api<{ url: string; path: string }>('/api/app/w/comment-upload', { method: 'POST', body: { ext: 'm4a' }, token: input.token });
       await put(slot.url, { uri: voice.uri, type: 'audio/mp4' }, () => {});
-      input.body = { ...input.body, edits: { ...input.body.edits, voice: { path: slot.path, from: voice.from, seconds: voice.seconds, volume: voice.volume } } };
+      input.body = { ...input.body, edits: { ...input.body.edits, voice: { path: slot.path, from: voice.from, seconds: voice.seconds, volume: voice.volume, effect: voice.effect } } };
     }
     const r = await api<{ wave: Wave; scheduled?: string }>('/api/app/w/waves', { method: 'POST', token: input.token, body: {
       ...input.body,

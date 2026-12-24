@@ -22,14 +22,16 @@ export async function carried(data, { text, num, db, me, settingsOf, blockedWith
   return out;
 }
 
-export const FILTER_KEYS = ['warm', 'cool', 'vivid', 'fade', 'rose', 'night', 'gold', 'mint', 'dusk', 'film', 'sunset', 'berry'];
+export const FILTER_KEYS = ['warm', 'cool', 'vivid', 'fade', 'rose', 'night', 'gold', 'mint', 'dusk', 'film', 'sunset', 'berry', 'drama', 'glow', 'retro', 'ocean'];
 export const TEXT_MOVES = ['fade', 'rise', 'pop', 'type', 'beat', 'swing'];
 /** Edits that only the player applies: how photos drift, and a voice recorded over the wave (its own small file). */
 export function extraEdits(e, { num, me }) {
   const out = {};
   if (['zoom', 'out', 'drift'].includes(e?.motion)) out.motion = e.motion;
+  // Photos turning on the beat: how long each stays.
+  if ([0.5, 0.75, 1, 1.5, 2.5].includes(Number(e?.pace))) out.pace = Number(e.pace);
   const v = e?.voice;
-  if (v && new RegExp('^waves/' + me + '/c[a-z0-9]+\\.(m4a|aac|mp4)$').test(String(v.path || ''))) out.voice = { path: String(v.path), from: num(v.from, 0, 60, 0), seconds: num(v.seconds, 0, 60, 0), volume: num(v.volume, 0, 1, 1) };
+  if (v && new RegExp('^waves/' + me + '/c[a-z0-9]+\\.(m4a|aac|mp4)$').test(String(v.path || ''))) out.voice = { path: String(v.path), from: num(v.from, 0, 60, 0), seconds: num(v.seconds, 0, 60, 0), volume: num(v.volume, 0, 1, 1), ...(['deep', 'giant', 'high', 'tiny'].includes(v.effect) ? { effect: v.effect } : {}) };
   return out;
 }
 

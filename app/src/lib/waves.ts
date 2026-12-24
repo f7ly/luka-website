@@ -17,6 +17,7 @@ export type Wave = {
   /** What's said in it, by the second; shown to everyone when its maker turned it on. */ words?: Said[]; wordsShow?: boolean;
   title?: string; location?: string; ai?: boolean; photos?: string[]; allowReuse?: boolean; pinned?: boolean;
   edits?: Edits;
+  /** It opens with a part of someone else's wave. */ stitch?: Stitch;
   overlays?: Overlay[];
   /** A question on it (numbers come once you've answered). */
   poll?: { question: string; options: string[]; x: number; y: number; voted: number | null; results: number[] | null; total: number } | null;
@@ -42,6 +43,7 @@ export type Wave = {
   /** The comment it answers. */
   replyTo?: { id: number; waveId: number; name: string; avatar: string; text: string } | null;
 };
+export type Stitch = { waveId: number; video: string; poster: string; from: number; seconds: number; speed: number; filter?: string; width: number; height: number; trackId: number | null; soundStart: number; soundVolume: number; videoVolume: number; name: string; username: string };
 export type FeedTab = 'foryou' | 'following' | 'friends' | 'community' | 'city';
 export type WaveComment = { id: number; body: string; at: string; mine: boolean; person: { id: number; name: string; username: string; avatar: string; verified: boolean } };
 export type Sounds = { hot: number[]; saved: number[]; recent: number[]; counts: Record<string, number> };
@@ -213,11 +215,13 @@ export const setViewing = (patch: Partial<Viewing>) => { viewing = { ...viewing,
 export const useViewing = () => useSyncExternalStore((f) => { viewWatchers.add(f); return () => { viewWatchers.delete(f); }; }, () => viewing, () => viewing);
 
 /** Saves a wave (its video, or every photo) to the phone's photos. */
-export async function downloadWave(w: Wave) {
+export async function downloadWave(w: Wave, made?: string[]) {
   const FS = require('expo-file-system/legacy');
   const ML = require('expo-media-library/legacy');
   const ok = await ML.requestPermissionsAsync(true);
   if (!ok?.granted) return false;
+  // Already made here (with whose they are written on them).
+  if (made) { for (const f of made) await ML.saveToLibraryAsync(f); return true; }
   const files = w.kind === 'photo' ? (w.photos?.length ? w.photos : [w.video]) : [w.video];
   for (let i = 0; i < files.length; i++) {
     const to = FS.cacheDirectory + `wave-${w.id}-${i}` + (w.kind === 'photo' ? '.jpg' : '.mp4');

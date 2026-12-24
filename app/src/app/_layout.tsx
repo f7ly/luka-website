@@ -172,6 +172,9 @@ function Shell() {
         <Stack.Screen name="wave-create" dangerouslySingular options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
         <Stack.Screen name="story" options={{ presentation: 'transparentModal', animation: 'fade', animationDuration: 180, gestureEnabled: false, contentStyle: { backgroundColor: 'transparent' } }} />
         <Stack.Screen name="story-create" dangerouslySingular options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
+        <Stack.Screen name="wave-stitch" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
+        <Stack.Screen name="wave-text" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
+        <Stack.Screen name="wave-layout" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
         <Stack.Screen name="wave-gallery" dangerouslySingular options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="wave-edit" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="sound" options={{ animation: 'slide_from_right' }} />

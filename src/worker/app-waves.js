@@ -7,6 +7,7 @@
 // commented) against how often they were shown, a little for being new, more for people you
 // follow, and leaves out what you watched in the last days or marked "not interested".
 
+import { stitchesOf, stitchIn } from './stitch.js';
 import { linkCard } from './link-card.js';
 import { WAVE_FACE, waveFace } from './faces.js';
 import { handleWaveIdentity, waveNames } from './wave-identity.js';
@@ -64,7 +65,7 @@ async function body(request) { try { return await request.json(); } catch { retu
 const nums = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
 const num = (v, lo, hi, d = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 
-const WAVE_COLUMNS = 'id,alt,kind,account_id,artist_id,matched_track_id,video_path,poster_path,caption,track_id,sound_start,sound_volume,video_volume,duration,width,height,views,completes,watch_seconds,likes,comments,saves,shares,allow_comments,status,visibility,tags,title,location,media,overlays,ai,allow_download,allow_reuse,removed_at,edits,pinned_at,reply_comment_id,poll,people,words,words_show,created_at';
+const WAVE_COLUMNS = 'id,stitch,alt,kind,account_id,artist_id,matched_track_id,video_path,poster_path,caption,track_id,sound_start,sound_volume,video_volume,duration,width,height,views,completes,watch_seconds,likes,comments,saves,shares,allow_comments,status,visibility,tags,title,location,media,overlays,ai,allow_download,allow_reuse,removed_at,edits,pinned_at,reply_comment_id,poll,people,words,words_show,created_at';
 const MAX_SECONDS = 60;
 const PAGE = 8;
 
@@ -290,7 +291,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   };
   const shape = async (rows) => {
     const list = (rows || []).filter(Boolean);
-    const [who, did, conf, answers, extra, together, rings, originals] = await Promise.all([authors(list), marks(list.map((w) => Number(w.id))), settingsOf(list.map((w) => w.account_id)), answeredComments(list), dressed(list, { db, me, faces, nums, blockedWith }), partnersOf(db, list.map((w) => Number(w.id)), me, { faces, blockedWith }), storyRings(list), originalsFor(db, list, { authors, publicFile, nums })]);
+    const [stitched, who, did, conf, answers, extra, together, rings, originals] = await Promise.all([stitchesOf(list, { db, me, authors, settingsOf, blockedWith, publicFile }), authors(list), marks(list.map((w) => Number(w.id))), settingsOf(list.map((w) => w.account_id)), answeredComments(list), dressed(list, { db, me, faces, nums, blockedWith }), partnersOf(db, list.map((w) => Number(w.id)), me, { faces, blockedWith }), storyRings(list), originalsFor(db, list, { authors, publicFile, nums })]);
     return list.map((w) => ({
       id: Number(w.id),
       kind: w.kind === 'photo' ? 'photo' : 'video',
@@ -319,7 +320,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       title: w.title || '', location: w.location || '', ai: Boolean(w.ai), allowReuse: w.allow_reuse !== false, pinned: Boolean(w.pinned_at),
       photos: w.kind === 'photo' ? [publicFile(w.video_path), ...(w.media || []).map(publicFile)] : [],
       overlays: Array.isArray(w.overlays) ? w.overlays : [],
-      edits: w.edits && typeof w.edits === 'object' ? (w.edits.voice?.path ? { ...w.edits, voice: { url: publicFile(w.edits.voice.path), from: w.edits.voice.from || 0, seconds: w.edits.voice.seconds || 0, volume: w.edits.voice.volume ?? 1 } } : w.edits) : {},
+      edits: w.edits && typeof w.edits === 'object' ? (w.edits.voice?.path ? { ...w.edits, voice: { url: publicFile(w.edits.voice.path), from: w.edits.voice.from || 0, seconds: w.edits.voice.seconds || 0, volume: w.edits.voice.volume ?? 1 , ...(w.edits.voice.effect ? { effect: w.edits.voice.effect } : {}) } } : w.edits) : {},
       at: w.created_at,
       // With a story up: a ring around them (coloured while there's something new).
       author: { ...who(w), ...(rings.has(storyOwner(w)) ? { story: rings.get(storyOwner(w)) } : {}) },
@@ -333,6 +334,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       replyTo: answers.get(Number(w.reply_comment_id)) || null,
       // The poll on it, who's tagged, and the playlist it's in (only when it has them).
       ...extra(w),
+      ...stitched(w),
       // Made with others: who shares it, or whether you're asked to.
       ...together(Number(w.id), Number(w.account_id)),
     }));
@@ -2023,6 +2025,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       })(),
       overlays: Array.isArray(data.overlays) ? data.overlays.slice(0, 10).map((o) => ({ text: text(o.text, 120), x: num(o.x, 0, 1, 0.5), y: num(o.y, 0, 1, 0.5), color: /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color : '#ffffff', style: ['plain', 'box', 'outline', 'emoji'].includes(o.style) ? o.style : 'plain', size: num(o.size, 12, 220, 26), rotate: num(o.rotate, -180, 180, 0), font: text(o.font, 30), align: ['left', 'center', 'right'].includes(o.align) ? o.align : 'center', ...(TEXT_MOVES.includes(o.move) ? { move: o.move } : {}), ...(num(o.to, 0, MAX_SECONDS, 0) > num(o.from, 0, MAX_SECONDS, 0) ? { from: num(o.from, 0, MAX_SECONDS, 0), to: num(o.to, 0, MAX_SECONDS, 0) } : {}) })).filter((o) => o.text) : [],
     };
+    if (data.stitch && !photo) { const s = await stitchIn(data.stitch, { db, num, canSee, mayReuse }); if (!s) return fail('This wave can’t be stitched.'); row.stitch = s; }
     Object.assign(row, await carried(data, { text, num, db, me, settingsOf, blockedWith, nums }));
     // Shared with others: invited once it's up (only a wave everyone can watch, so they can open it).
     const invited = Array.isArray(data.partners) && data.partners.length && row.visibility === 'everyone' ? (await carried({ people: data.partners }, { text, num, db, me, settingsOf, blockedWith, nums })).people || [] : [];
@@ -2047,7 +2050,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     // It goes out, and people in it are told, once all of it is found sound (see wave-gate.js).
     ctx.waitUntil((async () => {
       if (!w?.id) return;
-      const seen = await lookAt(photo ? [row.video_path, ...(row.media || [])] : [row.poster_path || row.video_path].filter((p) => /\.(jpe?g|png|webp|heic)$/.test(p)), [row.caption, ...(row.overlays || []).map((o) => o.text), row.title, row.poll?.question, ...(row.poll?.options || [])].filter(Boolean).join(' '), { kind: 'wave', ref: Number(w.id) });
+      const seen = await lookAt(photo ? [row.video_path, ...(row.media || [])] : [row.poster_path || row.video_path].filter((p) => /\.(jpe?g|png|webp|heic)$/.test(p)), [row.caption, row.alt, ...(row.overlays || []).map((o) => o.text), row.title, row.poll?.question, ...(row.poll?.options || [])].filter(Boolean).join(' '), { kind: 'wave', ref: Number(w.id) });
       // (A video's own pictures may have been looked at first: 'fine so far' never replaces what was found.)
       const said = verdict(seen, photo ? 'ok' : 'cover');
       if (seen.done) await db.update('app_waves', 'id=eq.' + Number(w.id) + (said === 'cover' ? '&check_rules=is.null' : ''), { check_rules: said }, { returning: false });

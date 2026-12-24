@@ -3,6 +3,7 @@
 // WhatsApp, Telegram, more), then actions: download, repost, save, not interested, report, playback
 // speed and Clear display; on your own wave edit, privacy, pin to your profile and delete.
 // Drag it down to close.
+import { StampedPhotos } from './StampedPhotos';
 import { SendRow } from './SendRow';
 import * as Clipboard from 'expo-clipboard';
 import { dropWave } from '../lib/wavesDb';
@@ -43,7 +44,7 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
   const [pv, setPv] = useState<{ visibility: 'everyone' | 'followers' | 'friends' | 'me'; allowComments: boolean; allowDownload: boolean }>({ visibility: 'everyone', allowComments: true, allowDownload: true });
   // Opened from the two lines: what can be done with it, without the sharing.
   const [only, setOnly] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState(false); const [stamping, setStamping] = useState<Wave | null>(null);
 
   const catalog = useCatalog();
   const [sorting, setSorting] = useState<Wave | null>(null);
@@ -77,14 +78,16 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
     ['paper-plane', 'Telegram', () => { close(); Linking.openURL(`tg://msg?text=${text}`).then(counted).catch(() => {}); }, '#2aa3df'],
     ['chatbubble', 'SMS', () => { close(); Linking.openURL(`sms:&body=${text}`).then(counted).catch(() => {}); }, '#34c759'],
     ...(account.listener && (!wave.visibility || wave.visibility === 'everyone') && (wave.mine || wave.allowReuse !== false) ? [['add-circle-outline', t('addToStory'), () => { close(); setTimeout(() => router.push({ pathname: '/story-create', params: { wave: String(wave.id), cover: wave.poster || '', by: wave.author?.username || wave.author?.name || '' } }), 250); }] as [any, string, () => void]] : []),
+    ...(account.listener && wave.kind !== 'photo' && !wave.state && (!wave.visibility || wave.visibility === 'everyone') && (wave.mine || wave.allowReuse !== false) ? [['cut', t('stitchWord'), () => { stashWave(wave); close(); setTimeout(() => router.push({ pathname: '/wave-stitch' as any, params: { id: String(wave.id) } }), 240); }, '#7a3cff'] as [any, string, () => void, string]] : []),
     ['share-outline', t('moreOptions'), () => { close(); Share.share({ message: (wave.caption ? wave.caption + '\n' : '') + link, url: link }).then((r) => { if ((r as any)?.action !== 'dismissedAction') counted(); }).catch(() => {}); }],
   ];
   const download = async () => {
     if (saving) return;
     setSaving(true);
-    try { if (await downloadWave(wave)) { toast(t('savedToPhotos')); setTimeout(close, 900); } } catch { toast(t('somethingWrong')); }
+    try { if (wave.kind === 'photo' && !wave.mine && Platform.OS !== 'web') { setStamping(wave); return; } if (await downloadWave(wave)) { toast(t('savedToPhotos')); setTimeout(close, 900); } } catch { toast(t('somethingWrong')); }
     setSaving(false);
   };
+  const stamped = async (files: string[]) => { setStamping(null); try { if (await downloadWave(wave, files.length ? files : undefined)) { toast(t('savedToPhotos')); setTimeout(close, 900); } } catch { toast(t('somethingWrong')); } setSaving(false); };
   const canDownload = wave.mine || wave.allowDownload !== false;
   const pin = need(() => {
     const on = !wave.pinned;
@@ -162,6 +165,7 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
   return (
     <Modal visible={shown} transparent animationType="none" onRequestClose={close}>
       <GestureHandlerRootView style={{ flex: 1 }}>
+      {stamping ? <StampedPhotos wave={stamping} onDone={stamped} /> : null}
       <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.35)' }, shade]}><Pressable style={{ flex: 1 }} onPress={close} /></Animated.View>
       <GestureDetector gesture={drag}>
       <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingTop: 8, paddingBottom: insets.bottom + 10 }, style]}>

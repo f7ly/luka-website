@@ -12,18 +12,21 @@ import { toast } from './WaveSheets';
 import { Icon, Press, T } from './ui';
 
 export type Voice = NonNullable<Edits['voice']>;
+/** Your voice changed: played slower and lower, or faster and higher. */
+export const EFFECTS: Record<string, number> = { deep: 0.82, giant: 0.66, high: 1.28, tiny: 1.6 };
 
 /** Plays the voice in step: `at` is where the wave is (seconds); photos have no clock of their own, so it keeps one. */
 export function WaveVoice({ voice, on, at }: { voice: Voice; on: boolean; at?: number }) {
   const player = useAudioPlayer({ uri: voice.uri || voice.url || '' });
-  const own = useRef(0);
+  const own = useRef(0); const rate = EFFECTS[voice.effect || ''] || 1;
   useQuietAway(player);
+  useEffect(() => { try { (player as any).shouldCorrectPitch = rate === 1; (player as any).setPlaybackRate?.(rate); } catch { /* older player */ } }, [player, rate]);
   const step = (now: number) => {
     try {
-      const v = now - voice.from;
+      const v = (now - voice.from) * rate;
       if (on && v >= 0 && v < voice.seconds - 0.05) {
         player.volume = voice.volume;
-        if (!player.playing) { player.seekTo(v); player.play(); } else if (Math.abs((player.currentTime || 0) - v) > 0.45) player.seekTo(v);
+        if (!player.playing) { player.seekTo(v); player.play(); if (rate !== 1) (player as any).setPlaybackRate?.(rate); } else if (Math.abs((player.currentTime || 0) - v) > 0.45) player.seekTo(v);
       } else if (player.playing) player.pause();
     } catch { /* the player is going away */ }
   };
@@ -94,6 +97,7 @@ export function VoicePanel({ length, at, value, onChange, onRecord, onSeek, canP
         </Press>
         {value && !recording ? <Press onPress={() => onChange(undefined)} hitSlop={8} accessibilityLabel={t('delete')} style={{ width: 44, alignItems: 'center' }}><Icon name="trash-outline" size={24} color="#fff" /></Press> : <View style={{ width: 44 }} />}
       </View>
+      {value && !recording ? <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 7 }}>{([['', 'voiceNormal'], ['deep', 'voiceDeep'], ['giant', 'voiceGiant'], ['high', 'voiceHigh'], ['tiny', 'voiceTiny']] as [any, any][]).map(([k, l]) => { const on = (value.effect || '') === k; return <Press key={k} onPress={() => { onChange({ ...value, effect: k || undefined }); onSeek(value.from); }} style={{ height: 32, paddingHorizontal: 13, borderRadius: 16, backgroundColor: on ? '#fff' : 'rgba(255,255,255,0.18)', justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: on ? '#000' : '#fff' }}>{t(l)}</T></Press>; })}</View> : null}
     </View>
   );
 }
