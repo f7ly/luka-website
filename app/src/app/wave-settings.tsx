@@ -30,7 +30,6 @@ export default function WaveSettings() {
   const settings = useSettings();
   const { colors, font, rtl, lang } = settings;
   const t = settings.t;
-  const tr = (en: string, ar: string) => (lang === 'ar' ? ar : en);
   const account = useAccount();
   const insets = useSafeAreaInsets();
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
@@ -69,16 +68,16 @@ export default function WaveSettings() {
 
   const titles: Record<Page, string> = {
     story: t('storySettings'), 'story-hide': t('hideStoryFrom'),
-    private: t('privateAccount'), blocked: t('blockedAccounts'), restricted: t('restrictedAccounts'), close: tr('Close friends', 'الأصدقاء المقربين'), comments: t('commentsTitle'),
-    keywords: tr('Filter keywords', 'فلترة الكلمات'), mentions: t('mentionsTitle'), messages: t('directMessages'), reuse: t('reuseContent'),
-    downloads: t('downloadsTitle'), liked: t('likedWavesTitle'), faces: t('likesShown'), following: tr('Following list', 'قائمة اللي تتابعهم'), viewers: tr('Viewers', 'المشاهدين'),
-    manage: t('managePosts'), deleted: tr('Recently deleted', 'المحذوفة مؤخرًا'), 'manage-visibility': tr('Manage post visibility', 'مين يشوف منشوراتك'),
-    'manage-comments': tr('Manage comments permission', 'التعليقات على منشوراتك'), 'manage-reuse': tr('Manage post reuse permission', 'إعادة استخدام منشوراتك'),
-    account: t('account'), info: tr('Account information', 'معلومات الحساب'), security: tr('Security & permissions', 'الأمان والأذونات'),
-    devices: tr('Manage devices', 'إدارة الأجهزة'), activity: tr('Activity center', 'مركز النشاط'), watch: tr('Watch history', 'سجل المشاهدة'),
-    'comment-history': tr('Comment history', 'سجل التعليقات'), 'account-history': tr('Account history', 'سجل الحساب'),
+    private: t('privateAccount'), blocked: t('blockedAccounts'), restricted: t('restrictedAccounts'), close: t('closeFriends'), comments: t('commentsTitle'),
+    keywords: t('filterKeywords'), mentions: t('mentionsTitle'), messages: t('directMessages'), reuse: t('reuseContent'),
+    downloads: t('downloadsTitle'), liked: t('likedWavesTitle'), faces: t('likesShown'), following: t('followingList2'), viewers: t('viewers'),
+    manage: t('managePosts'), deleted: t('recentlyDeleted'), 'manage-visibility': t('managePostVisibility'),
+    'manage-comments': t('manageCommentsPermission'), 'manage-reuse': t('managePostReusePermission'),
+    account: t('account'), info: t('accountInformation'), security: t('securityPermissions'),
+    devices: t('manageDevices'), activity: t('activityCenter'), watch: t('watchHistory'),
+    'comment-history': t('commentHistory'), 'account-history': t('accountHistory'),
     content: t('contentPrefs'), 'feed-words': t('feedWords'), suggest: t('suggestMe'),
-    language: t('language'), display: tr('Display', 'العرض'),
+    language: t('language'), display: t('display'),
   };
   const header = (title: string, big = false, right?: React.ReactNode) => (
     <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12 }}>
@@ -129,7 +128,7 @@ export default function WaveSettings() {
   const who: [string, string][] = [['everyone', t('everyone')], ['followers', t('followersOnly')], ['none', t('noOne')]];
   const commentWho: [string, string][] = [['everyone', t('everyone')], ['followers', t('followersOnly')], ['off', t('noOne')]];
   const messageWho: [string, string][] = [['everyone', t('everyone')], ['followers', t('peopleYouFollowOnly')], ['none', t('noOne')]];
-  const visOptions: [string, string][] = [['everyone', t('everyone')], ['followers', t('followersOnly')], ['friends', tr('Close friends', 'المقربين')], ['me', t('onlyMe')]];
+  const visOptions: [string, string][] = [['everyone', t('everyone')], ['followers', t('followersOnly')], ['friends', t('closeFriendsWord')], ['me', t('onlyMe')]];
   const when = (at: string) => { try { return new Date(at).toLocaleString(lang === 'ar' ? 'ar' : 'en', { dateStyle: 'medium', timeStyle: 'short' }); } catch { return at; } };
   const personRow = (p: Person, right?: React.ReactNode, onPress?: () => void) => (
     <Press key={p.id} onPress={onPress || (() => router.push({ pathname: '/wave-profile', params: { kind: 'person', id: String(p.id) } }))} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10 }}>
@@ -158,25 +157,25 @@ export default function WaveSettings() {
           {group('', row('remove-circle-outline', t('lessTitle'), () => router.push('/wave-less' as any)))}
           {group('', row('refresh-outline', t('refreshFeed'), () => setAsk(true)), t('refreshFeedHint'))}
         </>;
-        case 'liked': return choices(tr('Who can see your liked waves', 'مين يشوف الموجات اللي عجبتك'), s.show_liked ? 'everyone' : 'me', [['everyone', t('everyone')], ['me', t('onlyMe')]], (k) => save({ show_liked: k === 'everyone' }));
+        case 'liked': return choices(t('whoCanSeeYourLiked'), s.show_liked ? 'everyone' : 'me', [['everyone', t('everyone')], ['me', t('onlyMe')]], (k) => save({ show_liked: k === 'everyone' }));
         case 'faces': return group('', toggleRow(t('likesShown'), t('likesShownHint'), s.show_likes !== false, (v) => save({ show_likes: v })));
-        case 'following': return choices(tr('Who can see your following list', 'مين يشوف قائمة اللي تتابعهم'), s.show_following ? 'everyone' : 'me', [['everyone', t('everyone')], ['me', t('onlyMe')]], (k) => save({ show_following: k === 'everyone' }));
+        case 'following': return choices(t('whoCanSeeYourFollowing'), s.show_following ? 'everyone' : 'me', [['everyone', t('everyone')], ['me', t('onlyMe')]], (k) => save({ show_following: k === 'everyone' }));
         case 'downloads': return group('', toggleRow(t('waveDownloads'), t('allowDownloadsWavesHint'), s.downloads, (v) => save({ downloads: v })));
         case 'mentions': return radios('mentions', t('whoCanMention'), who);
-        case 'reuse': return <>{radios('duets', t('whoCanDuet'), who)}{group('', row('', tr('Manage post reuse permission', 'إعادة استخدام منشوراتك'), () => open('manage-reuse')))}</>;
+        case 'reuse': return <>{radios('duets', t('whoCanDuet'), who)}{group('', row('', t('managePostReusePermission'), () => open('manage-reuse')))}</>;
         case 'messages': return <>
           {radios('messages', t('whoCanMessage'), messageWho)}
-          {group(tr('Message preferences', 'تفضيلات الرسائل'), <>{toggleRow(tr('Activity status', 'حالة النشاط'), tr('People you write to can see when you’re active, and you can see them. Only when both of you have it on.', 'اللي تراسلهم يشوفون متى تكون نشط وأنت تشوفهم، بس إذا الاثنين مفعّلينها.'), s.show_active !== false, (v) => save({ show_active: v }))}{toggleRow(tr('Read status', 'حالة القراءة'), tr('People can see when you have read their messages, and you can see theirs. Only when both of you have it on.', 'الناس يعرفون إنك قريت رسايلهم وأنت تعرف إنهم قروا رسايلك، بس إذا الاثنين مفعّلينه.'), s.read_status !== false, (v) => save({ read_status: v }))}</>)}
-          {group(tr('Safety tools', 'أدوات الأمان'), toggleRow(tr('Safe mode', 'الوضع الآمن'), tr('Links from people you don\'t follow stay covered until you tap them.', 'الروابط من ناس ما تتابعهم تبقى مخفية لين تضغط عليها.'), s.safe_mode !== false, (v) => save({ safe_mode: v })))}
+          {group(t('messagePreferences'), <>{toggleRow(t('activityStatus'), t('peopleYouWriteToCan'), s.show_active !== false, (v) => save({ show_active: v }))}{toggleRow(t('readStatus'), t('peopleCanSeeWhenYou'), s.read_status !== false, (v) => save({ read_status: v }))}</>)}
+          {group(t('safetyTools'), toggleRow(t('safeMode'), t('linksFromPeopleYouDont'), s.safe_mode !== false, (v) => save({ safe_mode: v })))}
           {group('', <>{row('chatbubbles', t('messages'), () => router.push('/messages'))}{row('ban', t('blockedAccounts'), () => open('blocked'))}{row('eye-off', t('restrictedAccounts'), () => open('restricted'))}</>)}
         </>;
         case 'comments': return <>
-          {radios('comments', tr('Allow comments from', 'مين يقدر يعلّق'), commentWho)}
+          {radios('comments', t('allowCommentsFrom'), commentWho)}
           {group(t('commentFilters'), <>
-            {toggleRow(tr('Filter unwanted comments', 'فلترة التعليقات المزعجة'), t('filterSpamHint'), s.filter_spam, (v) => save({ filter_spam: v }))}
-            {row('', tr('Filter specific keywords', 'فلترة كلمات معيّنة'), () => open('keywords'), s.filter_words.length ? String(s.filter_words.length) : t('off'), null, undefined, t('filterWordsHint'))}
+            {toggleRow(t('filterUnwantedComments'), t('filterSpamHint'), s.filter_spam, (v) => save({ filter_spam: v }))}
+            {row('', t('filterSpecificKeywords'), () => open('keywords'), s.filter_words.length ? String(s.filter_words.length) : t('off'), null, undefined, t('filterWordsHint'))}
           </>)}
-          {group('', row('', tr('Manage comments permission', 'التعليقات على منشوراتك'), () => open('manage-comments')))}
+          {group('', row('', t('manageCommentsPermission'), () => open('manage-comments')))}
         </>;
         case 'keywords': case 'feed-words': {
           // The same page for both lists: words kept out of your comments, and out of your For You.
@@ -223,16 +222,16 @@ export default function WaveSettings() {
           };
           const tick = (on: boolean, p: Person) => <Press onPress={() => set(p, !on)} hitSlop={8}><Icon name={on ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={on ? '#20d56b' : colors.faint} /></Press>;
           return <>
-            <T muted size={13} style={{ paddingHorizontal: 24, marginTop: 12 }}>{tr('Waves and stories set to Close friends show only to the people here.', 'الموجات والقصص اللي تخليها للمقربين تطلع بس للناس اللي هنا.')}</T>
-            {group(`${data.friends.length} ${tr('selected', 'مختارين')}`, data.friends.length ? data.friends.map((p: Person) => personRow(p, tick(true, p))) : <T muted style={{ padding: 16 }}>{tr('No one yet', 'ما فيه أحد للحين')}</T>)}
-            {data.suggested.length ? group(tr('Suggested', 'مقترحين'), data.suggested.map((p: Person) => personRow(p, tick(false, p)))) : null}
+            <T muted size={13} style={{ paddingHorizontal: 24, marginTop: 12 }}>{t('wavesAndStoriesSetTo')}</T>
+            {group(`${data.friends.length} ${t('selected')}`, data.friends.length ? data.friends.map((p: Person) => personRow(p, tick(true, p))) : <T muted style={{ padding: 16 }}>{t('noOneYet')}</T>)}
+            {data.suggested.length ? group(t('suggestedWord'), data.suggested.map((p: Person) => personRow(p, tick(false, p)))) : null}
           </>;
         }
         // Stories: who doesn't see them, and who can reply.
         case 'story': return <>
           {group(t('viewingWord'), <>
             {row('eye-off', t('hideStoryFrom'), () => open('story-hide'))}
-            {row('star', tr('Close friends', 'الأصدقاء المقربين'), () => open('close'))}
+            {row('star', t('closeFriends'), () => open('close'))}
           </>, t('hideStoryFromHint'))}
           {choices(t('allowRepliesFrom'), s.story_replies || 'everyone', [['everyone', t('everyone')], ['followers', t('peopleYouFollowOnly')], ['off', t('noOne')]], (k) => save({ story_replies: k }))}
         </>;
@@ -257,49 +256,49 @@ export default function WaveSettings() {
               <Icon name="search" size={17} color={colors.muted} />
               <TextInput value={word} onChangeText={search} placeholder={t('search')} placeholderTextColor={colors.muted} autoCapitalize="none" style={{ flex: 1, color: colors.text, fontFamily: font.regular, fontSize: 15, textAlign: rtl ? 'right' : 'left' }} />
             </View>
-            {group(`${hidden.length} ${tr('hidden', 'مخفي عنهم')}`, hidden.length ? hidden.map((p) => personRow(p, tick(true, p))) : <T muted style={{ padding: 16 }}>{tr('No one yet', 'ما فيه أحد للحين')}</T>)}
-            {found.length ? group(word.trim() ? t('search') : tr('Your followers', 'متابعينك'), found.map((p) => personRow(p, tick(false, p)))) : null}
+            {group(`${hidden.length} ${t('hidden')}`, hidden.length ? hidden.map((p) => personRow(p, tick(true, p))) : <T muted style={{ padding: 16 }}>{t('noOneYet')}</T>)}
+            {found.length ? group(word.trim() ? t('search') : t('yourFollowers'), found.map((p) => personRow(p, tick(false, p)))) : null}
           </>;
         }
         case 'manage': return group('', <>
-          {row('trash-outline', tr('Recently deleted', 'المحذوفة مؤخرًا'), () => open('deleted'))}
-          {row('eye-outline', tr('Manage post visibility', 'مين يشوف منشوراتك'), () => open('manage-visibility'))}
-          {row('chatbubble-outline', tr('Manage comments permission', 'التعليقات على منشوراتك'), () => open('manage-comments'))}
-          {row('copy-outline', tr('Manage post reuse permission', 'إعادة استخدام منشوراتك'), () => open('manage-reuse'))}
+          {row('trash-outline', t('recentlyDeleted'), () => open('deleted'))}
+          {row('eye-outline', t('managePostVisibility'), () => open('manage-visibility'))}
+          {row('chatbubble-outline', t('manageCommentsPermission'), () => open('manage-comments'))}
+          {row('copy-outline', t('managePostReusePermission'), () => open('manage-reuse'))}
         </>);
         case 'deleted':
           if (!data) return spinner;
-          if (!data.waves?.length) return empty(tr('Waves you delete stay here for 30 days before they are gone for good.', 'الموجات اللي تحذفها تبقى هنا 30 يوم قبل ما تنحذف نهائي.'));
+          if (!data.waves?.length) return empty(t('wavesYouDeleteStayHere'));
           return <>
-            <T muted size={13} style={{ paddingHorizontal: 24, marginTop: 12 }}>{tr('Tap a wave to put it back.', 'اضغط على الموجة عشان ترجّعها.')}</T>
+            <T muted size={13} style={{ paddingHorizontal: 24, marginTop: 12 }}>{t('tapAWaveToPut')}</T>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 12 }}>
               {data.waves.map((w: Tile) => {
                 const left = Math.max(0, 30 - Math.floor((Date.now() - new Date(w.removedAt || w.at).getTime()) / 864e5));
                 return (
-                  <Press key={w.id} onPress={() => Alert.alert(tr('Restore this wave?', 'ترجّع الموجة؟'), '', [{ text: t('cancel'), style: 'cancel' }, { text: tr('Restore', 'رجّعها'), onPress: async () => { await api(`/api/app/w/waves/${w.id}/restore`, { method: 'POST', token: account.token }).catch(() => {}); load(); } }])}
+                  <Press key={w.id} onPress={() => Alert.alert(t('restoreThisWave'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('restore'), onPress: async () => { await api(`/api/app/w/waves/${w.id}/restore`, { method: 'POST', token: account.token }).catch(() => {}); load(); } }])}
                     style={{ width: '33.33%', aspectRatio: 3 / 4, padding: 1 }}>
                     <Image source={{ uri: w.poster }} style={{ flex: 1, backgroundColor: colors.surface }} contentFit="cover" />
-                    <T weight="bold" size={12} style={{ position: 'absolute', left: 6, bottom: 6, color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{tr(`${left} days left`, `باقي ${left} يوم`)}</T>
+                    <T weight="bold" size={12} style={{ position: 'absolute', left: 6, bottom: 6, color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{t('daysLeft', { n: left })}</T>
                   </Press>
                 );
               })}
             </View>
           </>;
         case 'manage-visibility': case 'manage-comments': case 'manage-reuse':
-          return <ManagePosts kind={page} data={data} reload={load} visOptions={visOptions} tr={tr} />;
+          return <ManagePosts kind={page} data={data} reload={load} visOptions={visOptions} />;
         case 'account': return <>
           {group('', <>
-            {row('', tr('Account information', 'معلومات الحساب'), () => open('info'))}
+            {row('', t('accountInformation'), () => open('info'))}
             {row('', t('password'), () => router.push('/password'))}
-            {row('', tr('Verification', 'التوثيق'), () => Alert.alert(tr('Verification', 'التوثيق'), account.listener?.verified ? t('verifiedByLuka') : tr('Your account is not verified yet. Ask through Help Center.', 'حسابك مو موثّق للحين. اطلبه من مركز المساعدة.')), account.listener?.verified ? '✓' : '')}
+            {row('', t('verification'), () => Alert.alert(t('verification'), account.listener?.verified ? t('verifiedByLuka') : t('yourAccountIsNotVerified')), account.listener?.verified ? '✓' : '')}
           </>)}
           {group('', <>
-            {row('', tr('Download your data', 'تحميل بياناتك'), async () => {
+            {row('', t('downloadYourData'), async () => {
               try {
                 const r = await api('/api/app/w/export', { token: account.token });
-                await Share.share({ message: JSON.stringify(r, null, 2), title: 'LuKa data' });
+                await Share.share({ message: JSON.stringify(r, null, 2), title: t('lukaData') });
               } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
-            }, '', null, undefined, tr('Get a copy of your profile, waves, comments and settings.', 'نسخة من بروفايلك وموجاتك وتعليقاتك وإعداداتك.'))}
+            }, '', null, undefined, t('getACopyOfYour'))}
             {row('', t('pauseAccount'), () => Alert.alert(t('pauseAccount'), t('pauseAccountAsk'), [{ text: t('cancel'), style: 'cancel' }, { text: t('pauseWord'), style: 'destructive', onPress: async () => { try { await api('/api/app/w/pause', { method: 'POST', token: account.token }); await account.signOut(); router.replace('/'); } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); } } }]), '', null, undefined, t('pauseAccountHint'))}
             {row('', t('deleteAccount'), () => Alert.alert(t('deleteAccount'), t('deleteAccountAsk'), [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: async () => { await account.deleteAccount(); router.replace('/'); } }]), '', null, '#fe2c55')}
           </>)}
@@ -310,11 +309,11 @@ export default function WaveSettings() {
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 14, paddingHorizontal: 16, minHeight: 54 }}><T weight="medium" size={16} style={{ flex: 1 }}>{t('emailLabel')}</T><T muted size={14} numberOfLines={1} style={{ flexShrink: 1 }}>{account.listener?.email || ''}</T></View>
         </>);
         case 'security': return <>
-          {group(tr('Security', 'الأمان'), <>
-            {row('', tr('Manage devices', 'إدارة الأجهزة'), () => open('devices'))}
+          {group(t('security'), <>
+            {row('', t('manageDevices'), () => open('devices'))}
             {row('', t('password'), () => router.push('/password'))}
           </>)}
-          {group('', toggleRow(tr('2-step verification', 'التحقق بخطوتين'), tr('When you log in with your password, we also email you a code. Logging in with a code alone stops working.', 'لما تسجل دخول بكلمة المرور، نرسل لك كمان كود على إيميلك. والدخول بالكود لحاله يوقف.'), s.two_step === true, (v) => save({ two_step: v })))}
+          {group('', toggleRow(t('twoStepVerification'), t('whenYouLogInWith'), s.two_step === true, (v) => save({ two_step: v })))}
         </>;
         case 'devices': case 'account-history': {
           if (!data) return spinner;
@@ -324,19 +323,19 @@ export default function WaveSettings() {
               <View key={x.id} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 }}>
                 <Icon name={page === 'devices' ? 'phone-portrait-outline' : 'log-in-outline'} size={22} />
                 <View style={{ flex: 1 }}>
-                  <T weight="medium" size={15}>{page === 'devices' ? (x.current ? tr('This device', 'هالجهاز') : (x.phone === 'Browser' ? tr('Browser', 'متصفح') : x.phone || tr('Signed-in device', 'جهاز مسجّل دخول'))) : tr('Account logged in', 'تسجيل دخول للحساب')}</T>
-                  <T muted size={12}>{[x.place, when(x.at), x.by === 'code' ? tr('with a code', 'برمز') : x.by === 'password' ? tr('with the password', 'بكلمة السر') : ''].filter(Boolean).join(' · ')}</T>
+                  <T weight="medium" size={15}>{page === 'devices' ? (x.current ? t('thisDevice') : (x.phone === 'Browser' ? t('browser') : x.phone || t('signedInDevice'))) : t('accountLoggedIn')}</T>
+                  <T muted size={12}>{[x.place, when(x.at), x.by === 'code' ? t('withACode') : x.by === 'password' ? t('withThePassword') : ''].filter(Boolean).join(' · ')}</T>
                 </View>
                 {page === 'devices' && !x.current ? <Press onPress={() => { setData({ sessions: data.sessions.filter((y: any) => y.id !== x.id) }); api('/api/app/w/history/account/' + x.id, { method: 'DELETE', token: account.token }).catch((e: any) => { toast(e?.message || t('somethingWrong')); load(); }); }} style={{ paddingHorizontal: 14, height: 34, borderRadius: 8, backgroundColor: colors.bg, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: '#fe2c55' }}>{t('signOut')}</T></Press> : null}
               </View>
             )))}
-            {page === 'devices' && list.length > 1 ? group('', row('', tr('Log out of other devices', 'اطلع من الأجهزة الثانية'), () => Alert.alert(tr('Log out of other devices?', 'تطلع من الأجهزة الثانية؟'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'destructive', onPress: async () => { await api('/api/app/w/history/account', { method: 'DELETE', token: account.token }).catch(() => {}); load(); } }]), '', null, '#fe2c55')) : null}
+            {page === 'devices' && list.length > 1 ? group('', row('', t('logOutOfOtherDevices'), () => Alert.alert(t('logOutOfOtherDevices2'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'destructive', onPress: async () => { await api('/api/app/w/history/account', { method: 'DELETE', token: account.token }).catch(() => {}); load(); } }]), '', null, '#fe2c55')) : null}
           </>;
         }
         case 'activity': return group('', <>
-          {row('play-circle-outline', tr('Watch history', 'سجل المشاهدة'), () => open('watch'))}
-          {row('chatbubble-outline', tr('Comment history', 'سجل التعليقات'), () => open('comment-history'))}
-          {row('person-circle-outline', tr('Account history', 'سجل الحساب'), () => open('account-history'))}
+          {row('play-circle-outline', t('watchHistory'), () => open('watch'))}
+          {row('chatbubble-outline', t('commentHistory'), () => open('comment-history'))}
+          {row('person-circle-outline', t('accountHistory'), () => open('account-history'))}
         </>);
         case 'watch':
           if (!data) return spinner;
@@ -359,8 +358,8 @@ export default function WaveSettings() {
               <Image source={{ uri: c.poster }} style={{ width: 44, height: 58, borderRadius: 4, backgroundColor: colors.bg }} contentFit="cover" />
             </Press>
           )));
-        case 'language': return choices(tr('App language', 'لغة التطبيق'), lang, [['ar', 'العربية'], ['en', 'English']], (k) => settings.setLang(k as any));
-        case 'display': return choices(tr('Appearance', 'الشكل'), settings.appearance, [['dark', t('darkMode')], ['light', t('lightMode')], ['system', t('system')]], (k) => settings.setAppearance(k as any));
+        case 'language': return choices(t('appLanguage'), lang, [['ar', 'العربية'], ['en', 'English']], (k) => settings.setLang(k as any));
+        case 'display': return choices(t('appearance2'), settings.appearance, [['dark', t('darkMode')], ['light', t('lightMode')], ['system', t('system')]], (k) => settings.setAppearance(k as any));
       }
       return null;
     })();
@@ -386,22 +385,22 @@ export default function WaveSettings() {
         {group(t('activity'), <>
           {row('albums', t('managePosts'), () => open('manage'))}
           {row('stats-chart', t('wavesInsights'), () => router.push('/wave-insights'))}
-          {row('time', tr('Activity center', 'مركز النشاط'), () => open('activity'))}
+          {row('time', t('activityCenter'), () => open('activity'))}
           {row('pulse', t('activity'), () => router.push('/wave-activity'))}
-          {row('notifications', tr('Notifications', 'الإشعارات'), () => router.push({ pathname: '/settings', params: { part: 'notifications', of: 'waves' } }))}
+          {row('notifications', t('notifications2'), () => router.push({ pathname: '/settings', params: { part: 'notifications', of: 'waves' } }))}
           {row('calendar', t('scheduledWaves'), () => router.push('/wave-scheduled'))}
           {row('bookmark', t('savedWaves'), () => router.push({ pathname: '/wave', params: { list: 'saved' } }))}
         </>)}
         {group(t('account'), <>
           {row('person', t('account'), () => open('account'))}
-          {row('shield-checkmark', tr('Security & permissions', 'الأمان والأذونات'), () => open('security'))}
+          {row('shield-checkmark', t('securityPermissions'), () => open('security'))}
           {row('arrow-redo', t('shareProfile'), shareProfile)}
         </>)}
         {group(t('visibility'), <>
           {row('lock-closed', t('privateAccount'), () => open('private'), s.private ? t('on') : t('off'))}
           {s.private ? row('person-add', t('followRequests'), () => router.push('/wave-requests')) : null}
           {row('people-circle', t('suggestMe'), () => open('suggest'), s.suggest_me !== false ? t('on') : t('off'))}
-          {row('star', tr('Close friends', 'الأصدقاء المقربين'), () => open('close'))}
+          {row('star', t('closeFriends'), () => open('close'))}
           {row('aperture', t('storySettings'), () => open('story'))}
           {row('ban', t('blockedAccounts'), () => open('blocked'))}{row('eye-off', t('restrictedAccounts'), () => open('restricted'))}
         </>)}
@@ -411,20 +410,20 @@ export default function WaveSettings() {
           {row('paper-plane', t('directMessages'), () => open('messages'), label('messages', messageWho))}
           {row('copy', t('reuseContent'), () => open('reuse'), label('duets', who))}
           {row('download', t('downloadsTitle'), () => open('downloads'), s.downloads ? t('on') : t('off'))}
-          {row('people', tr('Following list', 'قائمة اللي تتابعهم'), () => open('following'), s.show_following ? t('everyone') : t('onlyMe'))}
+          {row('people', t('followingList2'), () => open('following'), s.show_following ? t('everyone') : t('onlyMe'))}
           {row('heart', t('likedWavesTitle'), () => open('liked'), s.show_liked ? t('everyone') : t('onlyMe'))}
           {row('happy', t('likesShown'), () => open('faces'), s.show_likes !== false ? t('on') : t('off'))}
-          {row('footsteps', tr('Viewers', 'المشاهدين'), () => router.push('/wave-viewers' as any), s.viewer_history ? t('on') : t('off'))}
+          {row('footsteps', t('viewers'), () => router.push('/wave-viewers' as any), s.viewer_history ? t('on') : t('off'))}
         </>)}
         {group(t('preferences'), <>
           {row('options', t('contentPrefs'), () => open('content'))}
           {row('cloud-download', t('offlineWaves'), () => router.push('/wave-offline' as any))}
           {row('hourglass', t('screenTime'), () => router.push('/wave-time' as any))}
         </>)}
-        {group(tr('Support & About', 'الدعم ومعلومات'), <>
-          {row('help-buoy', tr('Help Center', 'مركز المساعدة'), () => router.push('/support'))}
-          {row('lock-closed', tr('Privacy Policy', 'سياسة الخصوصية'), () => router.push({ pathname: '/legal', params: { doc: 'privacy' } }))}
-          {row('information-circle', tr('Terms of Service', 'شروط الاستخدام'), () => router.push({ pathname: '/legal', params: { doc: 'terms' } }))}
+        {group(t('supportAbout2'), <>
+          {row('help-buoy', t('helpCenter'), () => router.push('/support'))}
+          {row('lock-closed', t('privacyPolicy'), () => router.push({ pathname: '/legal', params: { doc: 'privacy' } }))}
+          {row('information-circle', t('termsOfService'), () => router.push({ pathname: '/legal', params: { doc: 'terms' } }))}
         </>)}
         {me ? group(t('login'), <>
           {row('swap-horizontal', t('switchAccount'), () => setSwitcher(true), '', <Avatar name={(me.artist && inWaves(me.artist))?.name || me.name} uri={(me.artist ? inWaves(me.artist).avatar : me.avatar) || undefined} size={30} />)}
@@ -438,7 +437,7 @@ export default function WaveSettings() {
 }
 
 /** Manage posts in bulk, like TikTok: filter, tick waves, then change who sees them, comments or reuse. */
-function ManagePosts({ kind, data, reload, visOptions, tr }: { kind: 'manage-visibility' | 'manage-comments' | 'manage-reuse'; data: any; reload: () => void; visOptions: [string, string][]; tr: (en: string, ar: string) => string }) {
+function ManagePosts({ kind, data, reload, visOptions }: { kind: 'manage-visibility' | 'manage-comments' | 'manage-reuse'; data: any; reload: () => void; visOptions: [string, string][] }) {
   const { colors, t, rtl } = useSettings();
   const account = useAccount();
   const insets = useSafeAreaInsets();
@@ -456,13 +455,13 @@ function ManagePosts({ kind, data, reload, visOptions, tr }: { kind: 'manage-vis
     setPicked([]); setBusy(false); reload();
   };
   const ask = () => {
-    if (kind === 'manage-visibility') Alert.alert(tr('Who can watch', 'مين يقدر يشوف'), '', [...visOptions.map(([k, l]) => ({ text: l, onPress: () => apply({ visibility: k }) })), { text: t('cancel'), style: 'cancel' as const }]);
-    else if (kind === 'manage-comments') Alert.alert(t('commentsTitle'), '', [{ text: tr('Allow comments', 'اسمح بالتعليقات'), onPress: () => apply({ allowComments: true }) }, { text: tr('Turn off comments', 'وقّف التعليقات'), onPress: () => apply({ allowComments: false }) }, { text: t('cancel'), style: 'cancel' }]);
-    else Alert.alert(t('reuseContent'), '', [{ text: tr('Allow reuse', 'اسمح'), onPress: () => apply({ allowReuse: true }) }, { text: tr('Turn off reuse', 'وقّف'), onPress: () => apply({ allowReuse: false }) }, { text: t('cancel'), style: 'cancel' }]);
+    if (kind === 'manage-visibility') Alert.alert(t('whoCanWatch'), '', [...visOptions.map(([k, l]) => ({ text: l, onPress: () => apply({ visibility: k }) })), { text: t('cancel'), style: 'cancel' as const }]);
+    else if (kind === 'manage-comments') Alert.alert(t('commentsTitle'), '', [{ text: t('allowComments2'), onPress: () => apply({ allowComments: true }) }, { text: t('turnOffComments2'), onPress: () => apply({ allowComments: false }) }, { text: t('cancel'), style: 'cancel' }]);
+    else Alert.alert(t('reuseContent'), '', [{ text: t('allowReuse'), onPress: () => apply({ allowReuse: true }) }, { text: t('turnOffReuse'), onPress: () => apply({ allowReuse: false }) }, { text: t('cancel'), style: 'cancel' }]);
   };
   const status = (w: Tile) => kind === 'manage-visibility' ? visOptions.find(([k]) => k === w.visibility)?.[1] || ''
-    : kind === 'manage-comments' ? (w.allowComments ? tr('Comments on', 'التعليقات شغالة') : tr('Comments not allowed', 'التعليقات موقّفة'))
-    : (w.allowReuse ? tr('Reuse on', 'إعادة الاستخدام شغالة') : tr('Reuse off', 'إعادة الاستخدام موقّفة'));
+    : kind === 'manage-comments' ? (w.allowComments ? t('commentsOn') : t('commentsNotAllowed'))
+    : (w.allowReuse ? t('reuseOn') : t('reuseOff'));
   return (
     <View>
       {kind === 'manage-visibility' ? (
@@ -490,7 +489,7 @@ function ManagePosts({ kind, data, reload, visOptions, tr }: { kind: 'manage-vis
       {picked.length ? (
         <View style={{ marginTop: 16, paddingHorizontal: 16, paddingBottom: insets.bottom }}>
           <Press onPress={ask} disabled={busy} style={{ height: 48, borderRadius: 8, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
-            {busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" style={{ color: '#fff' }}>{tr(`Change ${picked.length}`, `غيّر ${picked.length}`)}</T>}
+            {busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" style={{ color: '#fff' }}>{t('changeN', { n: picked.length })}</T>}
           </Press>
         </View>
       ) : null}

@@ -9,7 +9,7 @@ import { FILTERS, FilterTint } from './WaveLook';
 import { T } from './ui';
 
 export function FilterSwipe({ filter, width, onPick, onTap, off }: { filter?: string; width: number; onPick: (key: string) => void; onTap: () => void; /** Only shows the filter. */ off?: boolean }) {
-  const { lang } = useSettings();
+  const { t } = useSettings();
   const at = Math.max(0, FILTERS.findIndex((f) => f.key === (filter || '')));
   const x = useSharedValue(0);
   const [side, setSide] = useState<0 | 1 | -1>(0);
@@ -17,7 +17,7 @@ export function FilterSwipe({ filter, width, onPick, onTap, off }: { filter?: st
   const first = useRef(true);
   const other = side ? FILTERS[(at + side + FILTERS.length) % FILTERS.length].key : '';
   // Its name, whichever way it was picked.
-  useEffect(() => { x.value = 0; setSide(0); if (first.current) { first.current = false; return; } const f = FILTERS[at]; setName(lang === 'ar' ? f.ar : f.en); const id = setTimeout(() => setName(''), 1000); return () => clearTimeout(id); }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { x.value = 0; setSide(0); if (first.current) { first.current = false; return; } const f = FILTERS[at]; setName(t(f.word)); const id = setTimeout(() => setName(''), 1000); return () => clearTimeout(id); }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
   const take = (d: 1 | -1) => onPick(FILTERS[(at + d + FILTERS.length) % FILTERS.length].key);
   const swipe = Gesture.Pan().activeOffsetX([-16, 16]).failOffsetY([-18, 18]).maxPointers(1)
     .onUpdate((e) => { const to = e.translationX < 0 ? 1 : -1; if ((x.value < 0 ? 1 : x.value > 0 ? -1 : 0) !== to) runOnJS(setSide)(to); x.value = e.translationX; })

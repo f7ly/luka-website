@@ -23,12 +23,12 @@ export function PlayIcon({ playing, size, color }: { playing: boolean; size: num
 }
 
 /** A tab's icon: filled when it's the one you're on, with a small lift as you land on it. */
-export function TabIcon({ on, name, off, size, color }: { on: boolean; name: IconName; off: IconName; size: number; color?: string }) {
+export function TabIcon({ on, name, off, size, color, children }: { on: boolean; name: IconName; off: IconName; size: number; color?: string; /** A drawing of its own in place of the icon. */ children?: ReactNode }) {
   const s = useSharedValue(1);
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } if (on) s.value = withSequence(withTiming(0.82, { duration: 70 }), withSpring(1, pop)); }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
   const style = useAnimatedStyle(() => ({ transform: [{ scale: s.value }, { translateY: (1 - s.value) * -6 }] as const }));
-  return <Animated.View style={style}><Icon name={on ? name : off} size={size} color={color} /></Animated.View>;
+  return <Animated.View style={style}>{children || <Icon name={on ? name : off} size={size} color={color} />}</Animated.View>;
 }
 
 /** What's inside slides out and the next slides in when `k` changes (a song's title, a cover). */

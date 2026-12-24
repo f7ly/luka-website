@@ -6,7 +6,7 @@ import { WaveMenu } from '../components/WaveMenu';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useMemo, useState, useCallback } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, RefreshControl, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { interpolate, runOnJS, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, Extrapolation } from 'react-native-reanimated';
@@ -18,6 +18,7 @@ import { askedPerson, followPerson, followsPerson, forgetFollows, onFollowMoved,
 import { CollectionGrid } from '../components/Collections';
 import { PlaylistRow } from '../components/WavePlaylists';
 import { Count } from '../components/Count';
+import { LockIcon } from '../components/LockIcon';
 import { TabIcon, TabLine } from '../components/Moving';
 import { SuggestedPeople } from '../components/SuggestedPeople';
 import { MenuSheet, reportReasons, toast, type MenuItem } from '../components/WaveSheets';
@@ -49,6 +50,7 @@ type Profile = {
   blocked?: boolean; youBlocked?: boolean;
   /** You asked to follow (private), and whether they follow you. */
   requested?: boolean; followsMe?: boolean;
+  /** Where each list goes on from (0: all of it is here). */ next?: Partial<Record<Tab, number>>;
   /** What you may do to this account, each naming what a tap does; the server says, and checks again. */
   powers?: { ban?: 'ban' | 'unban'; verify?: 'verify' | 'unverify'; label?: 'label' | 'unlabel' } | null; banned?: boolean;
 };
@@ -59,7 +61,9 @@ function sketch(kind: 'artist' | 'person', id: number, token: string | null): Pr
   if (!waves.length) return null;
   return { author: waves[0].author, mine: waves[0].mine, stats: { following: -1, followers: -1, likes: -1 }, waves: waves.filter((w) => !w.visibility || w.visibility === 'everyone'), liked: [] };
 }
+const ordered = (l: Wave[], by: Sort) => [...l].sort((a, b) => (by === 'top' ? b.views - a.views || b.id - a.id : a.at.localeCompare(b.at) || a.id - b.id));
 const gone = (p?: Profile | null) => (p?.author?.gone ? { ...p, author: orGone(p.author) } : p || null);
+type Sort = 'new' | 'top' | 'old';
 type Tab = 'waves' | 'private' | 'reposts' | 'tagged' | 'saved' | 'liked';
 
 export default function WaveProfile({ me, who }: { /** This one, whatever the address says (opened by @name). */ who?: { kind: string; id: string }; /** Your own, standing behind Waves' bar: no way back, room for the bar. */ me?: { kind: string; id: string } }) {
@@ -93,9 +97,29 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
   // Followed or unfollowed anywhere: your number moves on the phone at once, and in what's kept there.
   const mineNow = Boolean(data?.mine);
   useEffect(() => (mineNow ? onFollowMoved((by) => setRaw((d) => { if (!d) return d; const next = { ...d, stats: { ...d.stats, following: Math.max(0, d.stats.following + by) } }; keepAnswer(path, account.token, next); return next; })) : undefined), [mineNow, path, account.token]);
+  // Latest, Popular or Oldest (their waves), and what's past the first 200 of each list, as you near the end.
+  const [sort, setSort] = useState<Sort>('new');
+  const [parts, setParts] = useState<Record<string, { waves: Wave[]; next: number }>>({});
+  const paging = useRef(false); const partsOf = useRef(path); partsOf.current = path;
+  useEffect(() => { setSort('new'); setParts({}); }, [path, account.token]);
+  const slot = tab === 'waves' ? 'waves.' + sort : tab;
+  // Everything's here: put in order on the phone. Not all of it: the server does.
+  const asks = tab === 'waves' && sort !== 'new' && Boolean(data?.next?.waves);
+  const readPart = async (from: number) => {
+    if (paging.current || tab === 'tagged') return;
+    paging.current = true;
+    try {
+      const r = await api<{ waves: Wave[]; next: number }>(`${path}?part=${tab}&from=${from}${tab === 'waves' && sort !== 'new' ? '&sort=' + sort : ''}`, { token: account.token });
+      if (partsOf.current === path) setParts((all) => ({ ...all, [slot]: { waves: from ? [...(all[slot]?.waves || []), ...r.waves] : r.waves, next: r.next } }));
+    } catch { /* the next scroll tries again */ }
+    paging.current = false;
+  };
+  useEffect(() => { if (asks && !parts[slot]) readPart(0); }, [asks, slot]); // eslint-disable-line react-hooks/exhaustive-deps
+  const more = () => { const next = parts[slot] ? parts[slot].next : asks ? 0 : data?.next?.[tab] || 0; if (next) readPart(next); };
+  const moreRef = useRef(more); moreRef.current = more; const nearEnd = () => moreRef.current(); const askedAt = useSharedValue(0);
   // As it really is, without pulling.
   const place = useWavesPlace();
-  useFresh(() => { load(); if (account.token && id) storiesOf(which, Number(id), account.token).then(setStories); }, { on: !me || place === 'profile' });
+  useFresh(() => { load(); if (asks && (parts[slot]?.waves.length || 0) <= 200) readPart(0); if (account.token && id) storiesOf(which, Number(id), account.token).then(setStories); }, { on: !me || place === 'profile' });
   // Their stories: a ring around the picture, tap to watch (like Instagram).
   const [stories, setStories] = useState<StoryGroup[]>([]);
   // Asked again each time the profile is back on screen, so the ring goes grey once you've watched.
@@ -202,14 +226,19 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
     ...(data?.mine ? [['saved', 'bookmark-outline'] as [Tab, any]] : []),
     ...(data?.showLiked ? [['liked', 'heart-outline'] as [Tab, any]] : []),
   ];
-  const found = (tab === 'tagged' ? tagged || [] : tab === 'liked' ? data?.liked : tab === 'private' ? data?.privateWaves : tab === 'reposts' ? data?.reposts : tab === 'saved' ? data?.saved : data?.waves) || [];
-  // Latest, Popular or Oldest (their waves), like TikTok's profile.
-  const list = found;
+  const found = useMemo(() => (tab === 'tagged' ? tagged || [] : tab === 'liked' ? data?.liked : tab === 'private' ? data?.privateWaves : tab === 'reposts' ? data?.reposts : tab === 'saved' ? data?.saved : data?.waves) || [], [tab, tagged, data]);
+  const list = useMemo(() => {
+    const rest = parts[slot]?.waves || [];
+    if (asks) return rest.length ? rest : ordered(found, sort);
+    const have = new Set(found.map((w) => w.id));
+    const all = rest.length ? [...found, ...rest.filter((w) => !have.has(w.id))] : found;
+    return tab === 'waves' && sort !== 'new' ? ordered(all, sort) : all;
+  }, [found, parts, slot, asks, sort, tab]);
   const empty = tab === 'waves' ? (data?.mine ? t('shareYourDay') : t('noWavesTheirs')) : tab === 'private' ? t('noPrivateWaves') : tab === 'tagged' ? t('noTagged') : tab === 'reposts' ? t('noReposts') : tab === 'saved' ? t('noSavedWaves') : t('noLikedWaves');
   const top = insets.top + 6;
   const pulled = useSharedValue(0);
   const pull = usePullToRefresh(() => load());
-  const onScroll = useAnimatedScrollHandler({ onScroll: (e) => { pulled.value = e.contentOffset.y; pull.onScroll(e.contentOffset.y); }, onEndDrag: (e) => { pull.onEnd(e.contentOffset.y); } });
+  const onScroll = useAnimatedScrollHandler({ onScroll: (e) => { pulled.value = e.contentOffset.y; pull.onScroll(e.contentOffset.y); const at = Date.now(); if (at - askedAt.value > 300 && e.contentOffset.y + e.layoutMeasurement.height * 2 > e.contentSize.height) { askedAt.value = at; runOnJS(nearEnd)(); } }, onEndDrag: (e) => { pull.onEnd(e.contentOffset.y); } });
   // The background sits behind the page: it scrolls with it and stretches when pulled down, so there is
   // no empty gap and the system's refresh spinner shows on top of it, like every other app.
   const BG = top + 150;
@@ -231,7 +260,11 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
     <View style={{ flexDirection: dir, borderBottomWidth: 0.5, borderBottomColor: colors.line }}>
       {tabs.map(([k, icon]) => (
         <Press key={k} onPress={() => { setTab(k); }} style={{ flex: 1, alignItems: 'center', paddingVertical: 12 }}>
-          <TabIcon on={tab === k} name={icon} off={icon} size={22} color={tab === k ? colors.text : colors.muted} />
+          <TabIcon on={tab === k} name={icon} off={icon} size={22} color={tab === k ? colors.text : colors.muted}>
+            {k === 'private' ? <LockIcon line size={23} color={tab === k ? colors.text : colors.muted} />
+              // The same arrows as on the wave.
+              : k === 'reposts' ? <Image source={require('../../assets/repost.png')} tintColor={colors.text} style={{ width: 26, height: 26, margin: -2, opacity: tab === k ? 1 : 0.55 }} /> : null}
+          </TabIcon>
         </Press>
       ))}
       <TabLine at={Math.max(0, tabs.findIndex(([k]) => k === tab))} count={tabs.length} rtl={rtl} color={colors.text} />
@@ -267,7 +300,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
           <View style={{ flex: 1, gap: 4 }}>
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}>
               <Press onPress={() => setSwitcher(true)} disabled={!data?.mine} scaleTo={0.97} accessibilityLabel={data?.mine ? t('switchAccount') : a?.name || ''} style={{ flexShrink: 1, flexDirection: dir, alignItems: 'center', gap: 6 }}>
-                {data?.private ? <Icon name="lock-closed" size={21} /> : null}
+                {data?.private ? <LockIcon size={21} /> : null}
                 <T weight="bold" size={30} numberOfLines={2} style={{ flexShrink: 1 }}>{a?.name || ''}</T>
                 {a?.verified ? <VerifiedBadge tone={a?.verified} size={22} owner={a.owner} /> : null}
                 {data?.mine ? <View><Icon name="caret-down" size={14} />{others ? <View style={{ position: 'absolute', top: -5, right: -5, width: 8, height: 8, borderRadius: 4, backgroundColor: '#fe2c55' }} /> : null}</View> : null}
@@ -361,7 +394,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
           </View>
         ) : data?.locked ? (
           <View style={{ alignItems: 'center', gap: 10, paddingTop: 40, paddingHorizontal: 40 }}>
-            <Icon name="lock-closed-outline" size={40} color={colors.muted} />
+            <LockIcon size={44} color={colors.muted} />
             <T weight="bold" size={16}>{t('privateAccountTitle')}</T>
             <T muted size={13} style={{ textAlign: 'center' }}>{t('privateAccountFollow')}</T>
           </View>
@@ -383,7 +416,12 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
                 ) : null}
               </View>
             ) : null}
-            {list.length ? <Animated.View key={tab} entering={appear}><WaveTiles waves={list} list="" width={width} /></Animated.View> : null}
+            {tab === 'waves' && found.length > 1 ? (
+              <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 12, paddingVertical: 10 }}>
+                {([['new', 'sortLatest'], ['top', 'sortPopular'], ['old', 'sortOldest']] as const).map(([k, word]) => <Chip key={k} on={sort === k} label={t(word)} onPress={() => setSort(k)} />)}
+              </View>
+            ) : null}
+            {list.length ? <Animated.View key={slot} entering={appear}><WaveTiles waves={list} list="" width={width} /></Animated.View> : null}
           </>
         ) : tab === 'tagged' && !tagged ? <ActivityIndicator color={colors.muted} style={{ marginTop: 50 }} /> : data ? (
           <View style={{ alignItems: 'center', gap: 14, paddingTop: 50 }}>

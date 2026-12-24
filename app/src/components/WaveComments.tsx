@@ -3,6 +3,7 @@
 // "Liked by creator" when the wave's maker liked it. The box to write stays right above the keyboard.
 // Long press a comment for more (save its sticker, report, delete). Like TikTok, a comment can carry a
 // photo, a sticker (saved ones and recently used, + to add your own) or a voice note (tap the mic).
+import { keepUnfinished, unfinished } from '../lib/commentDraft';
 import { LikesPage } from './LikesPage';
 import { Translated } from './Translated';
 import { useQuietAway } from '../lib/awake';
@@ -66,6 +67,15 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
   const [maker, setMaker] = useState<{ name: string; avatar: string } | null>(null);
   const [draft, setDraft] = useState('');
   const [replyTo, setReplyTo] = useState<C | null>(null);
+  // What you were writing under this wave is still there when you come back to it.
+  const writingFor = useRef(0);
+  useEffect(() => {
+    const id = opened?.id || 0; writingFor.current = 0; if (!id) return;
+    let on = true;
+    unfinished<C>(id).then((k) => { if (!on) return; writingFor.current = id; if (k) { setDraft((d) => d || k.text); setReplyTo((r) => r || k.reply || null); } });
+    return () => { on = false; writingFor.current = 0; };
+  }, [opened?.id, account.listener?.id]);
+  useEffect(() => { const id = writingFor.current; if (!id) return; const wait = setTimeout(() => { if (writingFor.current === id) keepUnfinished(id, draft, replyTo ? { ...replyTo, replies: undefined } : null); }, 250); return () => clearTimeout(wait); }, [draft, replyTo]);
   const [open, setOpen] = useState<Record<number, boolean>>({});
   // Drawn a part at a time, like TikTok's pages of comments: the first 25, more as you near the end.
   const [shownCount, setShownCount] = useState(25);
@@ -117,7 +127,8 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
   useEffect(() => { if (voiceStatus.didJustFinish) setHearing(null); }, [voiceStatus.didJustFinish]);
   useEffect(() => { if (rec === null) return; const id = setInterval(() => setRecSec(Math.floor((Date.now() - rec) / 1000)), 250); return () => clearInterval(id); }, [rec]);
 
-  const finish = () => { setShown(false); setReplyTo(null); setDraft(''); setAttach(null); setPanel(false); try { voice.pause(); } catch { /* gone */ } setHearing(null); onClose(); };
+  const draftNow = useRef(''); draftNow.current = draft; const replyNow = useRef<C | null>(null); replyNow.current = replyTo;
+  const finish = () => { if (writingFor.current) keepUnfinished(writingFor.current, draftNow.current, replyNow.current); writingFor.current = 0; setShown(false); setReplyTo(null); setDraft(''); setAttach(null); setPanel(false); try { voice.pause(); } catch { /* gone */ } setHearing(null); onClose(); };
   const close = () => {
     Keyboard.dismiss();
     y.value = withTiming(sheetH, { duration: 240, easing: Easing.in(Easing.cubic) }, (done) => { if (done) runOnJS(finish)(); });

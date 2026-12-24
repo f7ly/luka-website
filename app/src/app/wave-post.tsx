@@ -452,7 +452,7 @@ export default function WavePost() {
             </View>
             {isPhoto ? null : (
               <View style={{ width: 96, height: 128, borderRadius: 8, overflow: 'hidden', backgroundColor: '#111' }}>
-                <Press onPress={() => (Platform.OS === 'web' ? pickCover() : setCovering(true))} style={{ flex: 1 }}>
+                <Press onPress={() => setCovering(true)} style={{ flex: 1 }}>
                   {coverUri ? <Image source={{ uri: coverUri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
                     : thumb ? <Image source={thumb} style={{ width: '100%', height: '100%' }} contentFit="cover" />
                     : <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls={false} />}
@@ -526,7 +526,7 @@ export default function WavePost() {
         {/* Off screen: the still used for the wave's cover. */}
         {thumb ? <View ref={thumbRef} collapsable={false} style={{ position: 'absolute', left: -2000, width: 360, height: Math.round(360 * (shape.height / Math.max(shape.width, 1))) }}><Image source={thumb} style={{ width: '100%', height: '100%' }} /></View> : null}
 
-        {video ? <CoverPicker open={covering} player={player} from={trimFrom} to={trimTo} start={coverAt.current} ratio={shape.height / Math.max(shape.width, 1) || 16 / 9} onClose={() => setCovering(false)} onGallery={pickCover} onDone={(uri, at) => { coverAt.current = at; setCover(uri); }} /> : null}
+        {video ? <CoverPicker open={covering} uri={video.uri} player={player} from={trimFrom} to={trimTo} start={coverAt.current} ratio={shape.height / Math.max(shape.width, 1) || 16 / 9} onClose={() => setCovering(false)} onGallery={pickCover} onDone={(uri, at) => { coverAt.current = at; setCover(uri); }} /> : null}
         <Sheet open={sheet === 'location'} onClose={() => setSheet('')} title={t('location')}>
           <LocationPicker value={location} recent={recentPlaces} onPick={(v) => { setLocation(v); setSheet(''); }} />
         </Sheet>
@@ -674,7 +674,7 @@ export default function WavePost() {
                     {still ? <Image source={{ uri: still }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <View style={{ flex: 1, backgroundColor: '#333' }} />}
                     <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: f.tint, ...(f.mode ? { mixBlendMode: f.mode } : {}) } as any} />
                   </View>
-                  <T size={11} weight="bold" style={{ color: '#fff' }}>{rtl ? f.ar : f.en}</T>
+                  <T size={11} weight="bold" style={{ color: '#fff' }}>{t(f.word)}</T>
                 </Press>
               ))}
             </ScrollView>

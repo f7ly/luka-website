@@ -1,5 +1,6 @@
 // Text placed on a wave: the same look in the editor and in the feed (plain with a shadow, in a box,
 // or outlined), at the spot it was dragged to.
+import type { WordKey } from '../lib/i18n';
 import { useEffect, useState } from 'react';
 import { Platform, useWindowDimensions, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
@@ -16,15 +17,15 @@ const dark = (hex: string) => {
 };
 
 // Text styles, like Instagram's: each one an iPhone font (other places use the app's own).
-export const FONT_STYLES: { key: string; en: string; ar: string; ios?: string; upper?: boolean }[] = [
-  { key: 'modern', en: 'Modern', ar: 'حديث' },
-  { key: 'classic', en: 'Classic', ar: 'كلاسيك', ios: 'Didot-Bold' },
-  { key: 'signature', en: 'Signature', ar: 'توقيع', ios: 'SnellRoundhand-Bold' },
-  { key: 'typewriter', en: 'Typewriter', ar: 'آلة كاتبة', ios: 'AmericanTypewriter-Semibold' },
-  { key: 'strong', en: 'Strong', ar: 'عريض', ios: 'Futura-CondensedExtraBold', upper: true },
-  { key: 'squeeze', en: 'Squeeze', ar: 'مضغوط', ios: 'AvenirNextCondensed-Heavy' },
-  { key: 'deco', en: 'Deco', ar: 'ديكو', ios: 'MarkerFelt-Wide' },
-  { key: 'poster', en: 'Poster', ar: 'بوستر', ios: 'Copperplate-Bold', upper: true },
+export const FONT_STYLES: { key: string; word: WordKey; ios?: string; upper?: boolean }[] = [
+  { key: 'modern', word: 'wordsModern' },
+  { key: 'classic', word: 'wordsClassic', ios: 'Didot-Bold' },
+  { key: 'signature', word: 'wordsSignature', ios: 'SnellRoundhand-Bold' },
+  { key: 'typewriter', word: 'wordsTypewriter', ios: 'AmericanTypewriter-Semibold' },
+  { key: 'strong', word: 'wordsStrong', ios: 'Futura-CondensedExtraBold', upper: true },
+  { key: 'squeeze', word: 'wordsSqueeze', ios: 'AvenirNextCondensed-Heavy' },
+  { key: 'deco', word: 'wordsDeco', ios: 'MarkerFelt-Wide' },
+  { key: 'poster', word: 'wordsPoster', ios: 'Copperplate-Bold', upper: true },
 ];
 const fontOf = (key: string | undefined, fallback: string) => {
   const f = FONT_STYLES.find((x) => x.key === key);
@@ -57,8 +58,8 @@ export const showsAt = (o: Overlay, at: number) => !(Number(o.to) > 0) || (at >=
 export const onNow = (list: Overlay[] | undefined, at: number) => (list || []).map((o) => (showsAt(o, at) ? '1' : '0')).join('');
 
 /** Every text on a wave, laid over the picture; taps go through to the wave. */
-export const MOVES: { key: NonNullable<Overlay['move']> | ''; en: string; ar: string }[] = [
-  { key: '', en: 'Still', ar: 'ثابت' }, { key: 'fade', en: 'Fade', ar: 'تلاشي' }, { key: 'rise', en: 'Rise', ar: 'صعود' }, { key: 'pop', en: 'Pop', ar: 'قفزة' }, { key: 'type', en: 'Typing', ar: 'كتابة' }, { key: 'beat', en: 'Beat', ar: 'نبض' }, { key: 'swing', en: 'Swing', ar: 'تمايل' },
+export const MOVES: { key: NonNullable<Overlay['move']> | ''; word: WordKey }[] = [
+  { key: '', word: 'wordsStill' }, { key: 'fade', word: 'wordsFade' }, { key: 'rise', word: 'wordsRise' }, { key: 'pop', word: 'wordsPop' }, { key: 'type', word: 'wordsTyping' }, { key: 'beat', word: 'wordsBeat' }, { key: 'swing', word: 'wordsSwing' },
 ];
 /** Words that come on with a movement: played each time they show (or `run` changes). */
 export function MovingWords({ o, run = 0 }: { o: Overlay; run?: number | boolean }) {

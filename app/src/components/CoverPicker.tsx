@@ -3,17 +3,19 @@
 import { Image } from 'expo-image';
 import { VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Modal, Platform, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSettings } from '../lib/settings';
+import { toast } from './WaveSheets';
+import { webFrames } from '../lib/webFrames';
 import { Icon, Press, T } from './ui';
 
 const FRAMES = 9;
 
-export function CoverPicker({ open, player, from, to, start, ratio, onDone, onGallery, onClose }: {
-  open: boolean; player: any; /** The part of the video that plays (seconds). */ from: number; to: number; start?: number; /** height / width */ ratio: number;
+export function CoverPicker({ open, uri, player, from, to, start, ratio, onDone, onGallery, onClose }: {
+  open: boolean; /** The video itself (a browser draws from it). */ uri: string; player: any; /** The part of the video that plays (seconds). */ from: number; to: number; start?: number; /** height / width */ ratio: number;
   onDone: (uri: string, at: number) => void; onGallery: () => void; onClose: () => void;
 }) {
   const { t } = useSettings();
@@ -41,7 +43,13 @@ export function CoverPicker({ open, player, from, to, start, ratio, onDone, onGa
     try { player.pause(); } catch { /* not ready */ }
     const part = Math.max(0, Math.min(1, ((start ?? from) - from) / length));
     x.value = part * (W - w); seek(part, true);
-    try { player?.generateThumbnailsAsync?.(Array.from({ length: FRAMES }, (_, i) => from + (length * (i + 0.5)) / FRAMES), { maxWidth: 160 }).then((l: any[]) => setFrames(l || [])).catch(() => {}); } catch { /* not on the web */ }
+    const times = Array.from({ length: FRAMES }, (_, i) => from + (length * (i + 0.5)) / FRAMES);
+    if (Platform.OS === 'web') {
+      let on = true; const made: string[] = []; setFrames([]);
+      webFrames(uri, times, 160, (url) => { made.push(url); if (on) setFrames([...made]); }).catch(() => {});
+      return () => { on = false; made.forEach((x) => URL.revokeObjectURL(x)); };
+    }
+    try { player?.generateThumbnailsAsync?.(times, { maxWidth: 160 }).then((l: any[]) => setFrames(l || [])).catch(() => {}); } catch { /* not ready */ }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const pan = Gesture.Pan().minDistance(0)
     .onBegin((e) => { x.value = Math.max(0, Math.min(W - w, e.x - w / 2)); begin.value = x.value; runOnJS(seek)(x.value / (W - w)); })
@@ -52,6 +60,10 @@ export function CoverPicker({ open, player, from, to, start, ratio, onDone, onGa
   const save = async () => {
     if (busy) return;
     setBusy(true);
+    if (Platform.OS === 'web') {
+      try { const [url] = await webFrames(uri, [at.current], 1080); onDone(url, at.current); onClose(); } catch { toast(t('somethingWrong')); }
+      setBusy(false); return;
+    }
     try {
       const list = await player.generateThumbnailsAsync([at.current], { maxWidth: 1080 });
       if (!list?.[0]) throw new Error('none');
@@ -74,7 +86,7 @@ export function CoverPicker({ open, player, from, to, start, ratio, onDone, onGa
     <Modal visible={open} animationType="slide" onRequestClose={onClose}>
       <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#000' }}>
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', height: insets.top + 56 }}>
-          <Press onPress={onClose} hitSlop={10} style={{ flex: 1 }}><T weight="medium" size={16} style={{ color: '#fff' }}>{t('cancel')}</T></Press>
+          <Press onPress={onClose} hitSlop={10} style={{ flex: 1, alignItems: 'flex-start' }}><T weight="medium" size={16} style={{ color: '#fff' }}>{t('cancel')}</T></Press>
           <T weight="bold" size={16} style={{ color: '#fff' }}>{t('coverWord')}</T>
           <Press onPress={save} hitSlop={10} style={{ flex: 1, alignItems: 'flex-end' }}>{busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" size={16} style={{ color: '#fe2c55' }}>{t('save')}</T>}</Press>
         </View>
