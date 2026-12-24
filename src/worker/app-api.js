@@ -888,7 +888,7 @@ async function appApi(request, env, url, ctx) {
       if (!(await maySendCode(db, email, who.ip))) return fail('Too many codes. Wait 15 minutes and try again.', 429);
       const ticket = toBase64(crypto.getRandomValues(new Uint8Array(24))).replace(/[^a-zA-Z0-9]/g, '');
       await db.insert('app_signups', { ticket_hash: await sha256(ticket), email, name: name || handle || email.split('@')[0], username: handle || null, password_hash: await hashPassword(password), expires_at: new Date(Date.now() + 60 * 60e3).toISOString() }, { returning: false });
-      const sent = await supabaseAuth(env, '/otp', { email, create_user: true });
+      const sent = await sendEmailCode(env, db, email);
       if (!sent.ok) return fail('We could not send the code. Try again in a minute.', 502);
       return reply({ needCode: true, ticket, sentTo: maskEmail(email), digits: await codeDigits(db) });
     }
@@ -913,7 +913,7 @@ async function appApi(request, env, url, ctx) {
       if (await twoStepOn(listener.id)) {
         const ticket = toBase64(crypto.getRandomValues(new Uint8Array(24))).replace(/[^a-zA-Z0-9]/g, '');
         await db.insert('app_login_tickets', { ticket_hash: await sha256(ticket), listener_id: listener.id, expires_at: new Date(Date.now() + 15 * 60e3).toISOString() }, { returning: false });
-        const sent = await supabaseAuth(env, '/otp', { email: listener.email, create_user: false });
+        const sent = await sendEmailCode(env, db, listener.email);
         if (!sent.ok) return fail('We could not send the code. Try again in a minute.', 502);
         return reply({ needCode: true, ticket, sentTo: maskEmail(listener.email), digits: await codeDigits(db) });
       }
@@ -932,7 +932,7 @@ async function appApi(request, env, url, ctx) {
       if (!validEmail(email)) return fail(typed.includes('@') && !typed.startsWith('@') ? 'Enter a valid email.' : 'No account has that username.');
       const who = await whoIsAsking(request);
       if (!(await maySendCode(db, email, who.ip))) return fail('Too many codes. Wait 15 minutes and try again.', 429);
-      const sent = await supabaseAuth(env, '/otp', { email, create_user: true });
+      const sent = await sendEmailCode(env, db, email);
       if (!sent.ok) return fail('We could not send the code. Try again in a minute.', 502);
       return reply({ ok: true, sentTo: maskEmail(email), digits: await codeDigits(db) });
     }
@@ -2133,12 +2133,26 @@ async function appApi(request, env, url, ctx) {
   }
 }
 
-async function supabaseAuth(env, route, payload) {
+/** A code by email, always a code. Supabase Auth sends one only to an email it knows and has marked as confirmed; any other
+ *  gets a "Confirm your email" link that leads nowhere here. So the email is made ready first: that opens nothing by
+ *  itself (it has no password there), and the account in the app still waits for the code to come back. */
+export async function sendEmailCode(env, db, email) {
+  for (let i = 0; ; i++) {
+    const row = await db.rpc('app_auth_person', { p_email: email }); const known = Array.isArray(row) ? row[0] : row;
+    if (known?.ready) break;
+    // Never ready, no email: better to say try again than to send the link.
+    if (i === 2) return { ok: false };
+    const made = known?.id ? await supabaseAuth(env, '/admin/users/' + known.id, { email_confirm: true }, 'PUT') : await supabaseAuth(env, '/admin/users', { email, email_confirm: true });
+    if (made.ok) break;
+  }
+  return supabaseAuth(env, '/otp', { email, create_user: false });
+}
+async function supabaseAuth(env, route, payload, method = 'POST') {
   const base = String(env.SUPABASE_URL || '').replace(/\/+$/, '');
-  const key = String(env.SUPABASE_ANON_KEY || env.SUPABASE_SERVICE_ROLE_KEY || '');
+  const key = String((route.startsWith('/admin/') ? '' : env.SUPABASE_ANON_KEY) || env.SUPABASE_SERVICE_ROLE_KEY || '');
   try {
     return await fetch(base + '/auth/v1' + route, {
-      method: 'POST',
+      method,
       headers: { apikey: key, ...(key.startsWith('eyJ') ? { authorization: 'Bearer ' + key } : {}), 'content-type': 'application/json' },
       body: JSON.stringify(payload),
     });

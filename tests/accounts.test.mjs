@@ -26,6 +26,23 @@ run('signing up: no account until the email is proven; a stranger’s try gives 
   assert.equal(s.db.rows('app_signups').length, 0); assert.equal(s.db.rows('app_system_notes').filter((n) => n.kind === 'welcome').length, 1);
 });
 
+run('a code is always a code: a new or half-made email is made ready before it is asked for, never sent the link', async (s) => {
+  const known = new Map([['old@luka.test', { id: 'u-old', ready: true }], ['half@luka.test', { id: 'u-half', ready: false }]]); const said = []; let down = false;
+  s.db.rpcs.set('app_auth_person', ({ p_email }) => known.get(p_email) || null);
+  const before = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const at = String(url).split('/auth/v1')[1]; if (!at) return before(url, init);
+    const body = JSON.parse(init.body); said.push([init.method, at, body.email || '', body.create_user]);
+    if (at.startsWith('/admin/users')) { if (down) return new Response('{}', { status: 500 }); known.set(body.email || 'half@luka.test', { id: 'x', ready: body.email_confirm }); return new Response('{}'); }
+    assert.equal(known.get(body.email)?.ready, true, 'asked for only once it is ready'); return new Response('{}');
+  };
+  const ask = async (email) => { said.length = 0; const r = await s.call('POST', '/api/app/code', { body: { email }, headers: from('203.0.113.9') }); return [r.status, said.map((x) => x[0] + ' ' + x[1])]; };
+  assert.deepEqual(await ask('new@luka.test'), [200, ['POST /admin/users', 'POST /otp']]); assert.equal(said.at(-1)[3], false);
+  assert.deepEqual(await ask('half@luka.test'), [200, ['PUT /admin/users/u-half', 'POST /otp']]); assert.deepEqual(await ask('old@luka.test'), [200, ['POST /otp']]);
+  said.length = 0; const up = await s.call('POST', '/api/app/signup', { body: { email: 'sign@luka.test', password: 'owner-pass-1', name: 'S' }, headers: from('203.0.113.9') }); assert.equal(up.data.needCode, true); assert.deepEqual(said.map((x) => x[1]), ['/admin/users', '/otp']);
+  down = true; const no = await ask('later@luka.test'); assert.equal(no[0], 502); assert.ok(!no[1].includes('POST /otp'), 'no link either');
+});
+
 run('a forgotten password: set again right after a code; the other phones are signed out', async (s) => {
   const old = await s.person(1, { email: 'b@luka.test', password_hash: 'pbkdf2$1$c2FsdA==$aGFzaA==' });
   assert.equal((await s.call('POST', '/api/app/me/password', { token: old, body: { password: 'new-pass-123' } })).status, 403, 'needs the current one');

@@ -22,7 +22,7 @@ export const READS = {
   app_follow_list: ['app_people_follows', 'app_follows', 'app_artists', 'app_listeners', 'app_message_blocks', 'app_paused', 'app_wave_settings', 'app_follow_requests'],
   app_wave_recent_stats: ['app_waves'], app_wave_algo_stats: ['app_waves'], app_streaks: ['app_messages'], app_story_numbers: ['app_story_views', 'app_stories'],
 };
-const JUST_READS = new Set(['app_reads', 'app_find_waves', 'app_heard_songs', 'app_story_month', 'app_streaks_ending', 'app_studio_report', 'app_studio_song', 'app_studio_sounds', 'app_studio_stats', 'app_studio_track_stats', 'app_tracks_alike', 'app_usage',
+const JUST_READS = new Set(['app_auth_person', 'app_reads', 'app_find_waves', 'app_heard_songs', 'app_story_month', 'app_streaks_ending', 'app_studio_report', 'app_studio_song', 'app_studio_sounds', 'app_studio_stats', 'app_studio_track_stats', 'app_tracks_alike', 'app_usage',
   'app_vectors_missing', 'app_wave_best_times', 'app_wave_insights', 'app_waves_overview', 'app_metrics_add', 'app_error_log', 'app_count_city', 'app_count_drop', 'app_count_play']);
 const WRITES = { app_wave_bump: ['app_waves'], app_wave_comment_bump: ['app_wave_comments'], app_wave_comment_dislike_bump: ['app_wave_comments'], app_alert_followers: ['app_alerts'], app_story_stepped: ['app_story_views', 'app_stories'], app_highlight_opened: ['app_highlights'] };
 
