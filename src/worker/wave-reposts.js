@@ -16,7 +16,7 @@ export async function withNudge(db, waves, me) {
   return waves.map((w) => (pick.has(w.id) ? { ...w, nudge: true } : w));
 }
 
-export async function handleReposts({ path, method, request, db, me, reply, fail, body, faces, blockedWith, settingsOf, myFollows, canSee, allowed }) {
+export async function handleReposts({ path, method, request, db, me, reply, fail, body, mediaUrl, blockedWith, canSee, allowed }) {
   const offered = path.match(/^\/api\/app\/w\/waves\/(\d+)\/repost-offer$/);
   if (offered && method === 'POST') {
     if (!me) return reply({ ok: true });
@@ -41,15 +41,12 @@ export async function handleReposts({ path, method, request, db, me, reply, fail
     return reply({ ok: true });
   }
   if (method !== 'GET') return null;
-  const rows = (await db.select('app_wave_reposts', 'select=account_id,created_at,note&wave_id=eq.' + id + '&order=created_at.desc&limit=300').catch(() => [])) || [];
-  const [blocked, f, conf, hearts] = await Promise.all([blockedWith(), myFollows(), settingsOf(rows.map((r) => r.account_id)),
-    rows.length ? db.select('app_repost_likes', 'select=owner_id,account_id&wave_id=eq.' + id + '&limit=5000').then((r) => r || []).catch(() => []) : []]);
-  // A private account's repost is for its followers.
-  const open = rows.filter((r) => { const x = Number(r.account_id); return x === me || (!blocked.has(x) && (!conf(x).private || f.people.has(x))); });
-  const face = await faces(open.map((r) => r.account_id));
-  const items = open.map((r) => { const x = Number(r.account_id); const p = face(x); return p && { person: p, at: r.created_at, note: r.note || '', mine: x === me, following: f.people.has(x), likes: hearts.filter((h) => Number(h.owner_id) === x).length, liked: hearts.some((h) => Number(h.owner_id) === x && Number(h.account_id) === me) }; }).filter(Boolean)
-    .sort((a, b) => Number(b.mine) - Number(a.mine) || Number(b.following) - Number(a.following));
-  return reply({ total: items.length, following: items.filter((x) => x.following).length, items: items.slice(0, 100) });
+  // Yours, the people you follow, then the rest: counted and put in order by the database, a page at a time.
+  const q = new URL(request.url).searchParams; const whole = (k, most, not) => Math.max(0, Math.min(most, Math.floor(Number(q.get(k) ?? not)) || 0));
+  const skip = whole('skip', 1e6, 0); const got = await db.rpc('app_repost_list', { p_wave: id, p_me: me || 0, p_skip: skip, p_limit: whole('limit', 200, 60) || 60 });
+  const all = (Array.isArray(got) ? got[0] : got) || { total: 0, following: 0, items: [] };
+  const items = (all.items || []).filter((x) => x.person).map((x) => ({ ...x, person: { ...x.person, avatar: mediaUrl(x.person.avatar || '') } }));
+  return reply({ total: Number(all.total) || 0, following: Number(all.following) || 0, items, more: skip + items.length < Number(all.total) });
 }
 
 // Cities people write in either language, so "جدة" and "Jeddah" are the same place.

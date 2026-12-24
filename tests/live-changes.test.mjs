@@ -23,8 +23,7 @@ test('numbers of waves: public ones and your own, nothing else', async () => {
   const s = setup();
   try {
     const a = await s.person(1, { name: 'A' });
-    s.db.seed('app_waves', [{ id: 1, account_id: 2, status: 'live', visibility: 'everyone', likes: 4, comments: 2, saves: 1, shares: 0, views: 9 }, { id: 2, account_id: 2, status: 'live', visibility: 'me', likes: 1 }, { id: 3, account_id: 1, status: 'live', visibility: 'me', likes: 5 }]);
-    s.db.rpcs.set('app_repost_counts', () => [{ wave_id: 1, n: 3 }]);
+    s.db.seed('app_waves', [{ id: 1, account_id: 2, status: 'live', visibility: 'everyone', likes: 4, comments: 2, saves: 1, shares: 0, views: 9, reposts: 3 }, { id: 2, account_id: 2, status: 'live', visibility: 'me', likes: 1 }, { id: 3, account_id: 1, status: 'live', visibility: 'me', likes: 5 }]);
     const r = (await s.call('GET', '/api/app/w/numbers?ids=1,2,3,x', { token: a })).data.waves;
     assert.deepEqual(r.map((w) => [w.id, w.likes, w.reposts]), [[1, 4, 3], [3, 5, 0]]);
   } finally { s.done(); }
