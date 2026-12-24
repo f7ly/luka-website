@@ -7,7 +7,6 @@ import { createSupabase, createSupabaseStorage } from '../src/worker/supabase-db
 import { protectionReport, watchFiles } from '../src/worker/file-check.js';
 import { fetchSound } from '../src/worker/audio-import.js';
 import { wrongWith } from '../src/worker/file-kinds.js';
-import worker from '../src/worker/index.js';
 
 const bin = (s) => Uint8Array.from(s, (c) => c.charCodeAt(0) & 255);
 const pad = (s, n = 400) => { const b = new Uint8Array(s.length + n); b.set(bin(s)); for (let i = s.length; i < b.length; i += 1) b[i] = (i * 73 + 129) % 251 | 128; return b; };
