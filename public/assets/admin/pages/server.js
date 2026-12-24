@@ -9,8 +9,9 @@ import { badge, button, empty, kpi, kpis, pageHeading, panel, table } from '../c
 const working = (value) => (value ? t('Working') : t('Needs attention'));
 
 async function load(view) {
-  const [report, health, caught, updates, speed, config, usage] = await Promise.all([api('/api/admin/diagnostics'), api('/api/health'), api('/api/admin/app/errors').catch(() => ({ errors: [] })), api('/api/admin/app/updates').catch(() => null), api('/api/admin/app/speed').catch(() => null), api('/api/admin/app/config').catch(() => null), api('/api/admin/app/usage').catch(() => null)]);
+  const [report, health, caught, updates, speed, config, usage, guard] = await Promise.all([api('/api/admin/diagnostics'), api('/api/health'), api('/api/admin/app/errors').catch(() => ({ errors: [] })), api('/api/admin/app/updates').catch(() => null), api('/api/admin/app/speed').catch(() => null), api('/api/admin/app/config').catch(() => null), api('/api/admin/app/usage').catch(() => null), api('/api/admin/app/protection').catch(() => null)]);
   const switches = config?.flags || null;
+  const stopped = { 'bad-file': t('Unsafe file'), 'wrong-password': t('Wrong password'), 'wrong-code': t('Wrong code'), locked: t('Too many tries') };
   const errors = caught.errors || [];
   const kind = (s) => (s === 'app-crash' ? t('App crash') : s === 'server' ? t('Server') : t('App'));
   const checks = report.checks || {};
@@ -63,6 +64,15 @@ async function load(view) {
       </div>
       <p class="text-muted">${t('New updates start at')}: ${[100, 10].map((n) => button(n + '%', { action: 'start', id: n, kind: updates.start === n ? '' : 'ghost' }))}</p>`,
       { note: t('Release a new update to some phones first, or send everyone back to the one before it.') }) : ''}
+    ${guard ? panel(t('Protection'), html`
+      ${kpis([
+        kpi(t('Unsafe files stopped'), num(guard.files), t('last 7 days')),
+        kpi(t('Wrong sign-ins'), num(guard.tries), t('last 7 days')),
+        kpi(t('Accounts protected'), num(guard.locked), t('last 7 days')),
+      ])}
+      ${guard.latest.length ? table([t('What'), t('Account'), t('Where'), t('When')], guard.latest.map((r) => html`
+        <tr><td class="start"><span class="badge ${r.kind === 'bad-file' || r.kind === 'locked' ? 'bad' : ''}">${stopped[r.kind] || r.kind}</span></td><td dir="ltr">${r.who || '—'}</td><td>${r.place || '—'}</td><td>${dateTime(r.at)}</td></tr>`)) : empty(t('Nothing was stopped'))}`,
+      { note: t('Every uploaded picture, video, sound and link is looked at from the inside, and again within minutes.') }) : ''}
     ${switches ? panel(t('App switches'), html`<ul class="media-list">
       ${[['live', t('Instant messages and alerts'), t('Off: phones check every few seconds instead.')], ['wavesPosting', t('Posting waves'), t('Off: nobody can post a new wave; drafts are kept.')], ['messages', t('Sending messages'), t('Off: nobody can send a message.')], ['signups', t('New accounts'), t('Off: nobody can make a new account.')]].map(([key, name, note]) => html`
         <li class="media-row"><div class="media-info grow"><b>${name}</b><small>${note}</small></div>

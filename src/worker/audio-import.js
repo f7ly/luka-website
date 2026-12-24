@@ -47,6 +47,8 @@ export async function fetchSound(link) {
   if (!address) return { error: 'This link doesn’t lead to a file. Use Google Drive, Dropbox, OneDrive or the file’s own link.' };
   const response = await fetch(address, { redirect: 'follow', headers: { accept: 'audio/*,*/*;q=0.5' }, signal: AbortSignal.timeout(60000) }).catch(() => null);
   if (!response || !response.ok) return { error: 'The file couldn’t be opened. Make sure anyone with the link can see it.' };
+  // Wherever the link led in the end is held to the same rules.
+  if (response.url && !fileAddress(response.url)) return { error: 'This link doesn’t lead to a file. Use Google Drive, Dropbox, OneDrive or the file’s own link.' };
   if (Number(response.headers.get('content-length')) > MOST) return { error: 'The file is too big (48 MB at most).' };
   const reader = response.body?.getReader(); const parts = []; let size = 0;
   if (!reader) return { error: 'The file couldn’t be opened. Make sure anyone with the link can see it.' };

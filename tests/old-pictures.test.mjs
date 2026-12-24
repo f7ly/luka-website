@@ -52,7 +52,7 @@ test('a GIF is fine for the photo and the background: a real one, 5 MB at most; 
     const a = await s.person(1); const set = async (p) => { const r = await s.call('PATCH', '/api/app/w/settings', { token: a, body: { background: p } }); await s.settle(); return r.status; };
     s.db.seed('app_artists', [{ id: 5, account_id: 1, name: 'LuKa', username: 'luka', avatar_url: '', listener_page: 0, published: 1, wave_name: 'L', wave_username: 'l', wave_avatar: '' }]);
     Object.assign(w.files, { 'waves/1/ok.gif': { head: 'GIF89a', size: 4e6 }, 'waves/1/big.gif': { head: 'GIF89a', size: 6e6 }, 'waves/1/film.gif': { head: '\0\0\0 ft', size: 1e6 } });
-    assert.equal(await set('waves/1/ok.gif'), 200); assert.equal(await set('waves/1/big.gif'), 413); assert.equal(await set('waves/1/film.gif'), 413);
+    assert.equal(await set('waves/1/ok.gif'), 200); assert.equal(await set('waves/1/big.gif'), 413); assert.equal(await set('waves/1/film.gif'), 415);
     assert.deepEqual(w.gone, ['waves/1/big.gif', 'waves/1/film.gif']);
     assert.equal((await s.call('PATCH', '/api/app/w/identity', { token: a, body: { avatar: 'waves/1/ok.gif' } })).status, 200);
     const up = await s.call('POST', '/api/app/w/upload', { token: a, body: { ext: 'gif', what: 'background' } }); assert.match(up.data.video.path, /\.gif$/);
