@@ -10,6 +10,7 @@ import { useAccount } from '../lib/account';
 import { apart } from '../lib/words';
 import type { Wave } from '../lib/waves';
 import { Avatar, Glass, Icon, Press, T } from './ui';
+import { shadow } from './WaveActions';
 import { NoteCard, Reposts, useMe } from './WaveRepost';
 
 type One = { key: string; id: number; name: string; avatar: string; note?: string; mine?: boolean };
@@ -28,7 +29,8 @@ export function FriendFaces({ wave, active, onRepost }: { wave: Wave; active: bo
   const mine: One | null = wave.reposted && token && !wave.mine ? { key: 'me', id: 0, name: me.name, avatar: me.avatar, note: wave.myNote || '', mine: true } : null;
   const theirs: One[] = (wave.repostedBy || []).map((p) => ({ ...p, key: 'p' + p.id }));
   const all = [...theirs, ...(mine ? [mine] : [])];
-  const loved: One[] = all.length ? [] : (wave.likedBy || []).map((p) => ({ ...p, key: 'l' + p.id }));
+  // On yours they float up over it instead.
+  const loved: One[] = all.length || wave.mine ? [] : (wave.likedBy || []).map((p) => ({ ...p, key: 'l' + p.id }));
   const n = Math.max(theirs.length, wave.repostedCount || 0) + (mine ? 1 : 0);
   const turns: Turn[] = [];
   if (theirs.length) turns.push({ key: 'all', faces: [...theirs.slice(0, mine ? 2 : 3), ...(mine ? [mine] : [])], words: n > 1 ? t('nReposted', { n }) : t('oneReposted', { name: apart(theirs[0].name) }), button: mine ? 'pencil' : onRepost ? 'repost' : undefined, press: 'list' });
@@ -101,7 +103,7 @@ export function RepostButton({ on, count, onPress }: { on?: boolean; count?: str
   const drawn = useAnimatedStyle(() => ({ width: 36 * tick.value, opacity: tick.value > 0.02 ? 1 : 0 }));
   return (
     <Press haptic onPress={onPress} scaleTo={0.88} accessibilityLabel={t(on ? 'removeRepost' : 'repostWave')} style={{ alignItems: 'center', width: 56, height: count ? 66 : 54 }}>
-      <View style={{ width: 36, height: 36, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } }}>
+      <View style={[{ width: 36, height: 36 }, shadow]}>
         <Animated.View style={[{ position: 'absolute', width: 36, height: 36 }, arrows]}><Image source={require('../../assets/repost.png')} style={{ width: 36, height: 36 }} /></Animated.View>
         <Animated.View style={[{ position: 'absolute', left: 0, height: 36, overflow: 'hidden' }, drawn]}><Image source={require('../../assets/repost-tick.png')} style={{ width: 36, height: 36 }} /></Animated.View>
       </View>

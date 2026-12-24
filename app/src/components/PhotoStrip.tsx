@@ -52,7 +52,7 @@ export function PhotoStrip({ photos, current, onGo, onMove, onDelete, onAdd, can
         {away ? null : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} scrollEnabled={held === null} contentContainerStyle={{ gap: GAP, paddingHorizontal: PAD, alignItems: 'center' }}>
           {photos.map((uri, i) => (
-            <GestureDetector key={uri + i} gesture={gestureFor(i)}>
+            <GestureDetector key={uri + i} gesture={gestureFor(i)} touchAction="pan-x">
               <View style={{ width: W, height: H, borderRadius: 9, overflow: 'hidden', borderWidth: 2, borderColor: i === current ? '#fff' : 'transparent', opacity: held === i ? 0.25 : i === current ? 1 : 0.75 }}>
                 <Image source={{ uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
               </View>

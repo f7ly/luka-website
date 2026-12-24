@@ -96,18 +96,25 @@ export const soundsList = (token: string | null) => api<Sounds>('/api/app/w/soun
 export const toggle = (id: number, what: 'like' | 'save' | 'not-interested' | 'repost', on: boolean, token: string | null) =>
   (noteTaste(known.get(id), (on ? 1 : -1) * ({ like: 1.5, save: 2, repost: 2, 'not-interested': 4 }[what] * (what === 'not-interested' ? -1 : 1))),
   api(`/api/app/w/waves/${id}/${what}`, { method: on ? 'POST' : 'DELETE', token }).catch(() => {}));
-/** Your repost, on or off, with or without words: there at once; one after another however fast it's tapped, so what's
- *  kept is always the last; and put back as it was, with the reason, if it can't be. */
-const turns = new Map<number, Promise<unknown>>();
-export function setRepost(w: Wave, on: boolean, token: string | null, note?: string): Promise<void> {
-  const was = { reposted: Boolean(w.reposted), myNote: w.myNote || '', reposts: w.reposts || 0 };
-  patchWave(w.id, { reposted: on, reposts: Math.max(0, was.reposts + Number(on) - Number(was.reposted)), myNote: on ? note ?? was.myNote : '' });
-  if (on !== was.reposted) noteTaste(known.get(w.id), on ? 2 : -2);
-  const mine: Promise<void> = (turns.get(w.id) || Promise.resolve()).catch(() => {}).then(() => api(`/api/app/w/waves/${w.id}/repost`, { method: on ? 'POST' : 'DELETE', token, ...(note !== undefined ? { body: { note } } : {}) })).then(() => {}, (e) => { if (turns.get(w.id) === mine) patchWave(w.id, was); throw e; })
-    .finally(() => { if (turns.get(w.id) === mine) turns.delete(w.id); });
-  turns.set(w.id, mine);
+/** Your like, save or repost (with or without words), on or off: there at once; one after another however fast it's
+ *  tapped, so what's kept is always the last; then the numbers as the database has them; and put back as it was, with the
+ *  reason, if it can't be. */
+type Mark = 'like' | 'save' | 'repost'; type Numbers = { likes?: number; saves?: number; reposts?: number };
+const FIELD = { like: ['liked', 'likes'], save: ['saved', 'saves'], repost: ['reposted', 'reposts'] } as const;
+const turns = new Map<string, Promise<unknown>>();
+export function setMark(w: Wave, what: Mark, on: boolean, token: string | null, note?: string): Promise<void> {
+  const [flag, field] = FIELD[what]; const key = what + w.id; const had = Boolean(w[flag]); const n = Number(w[field]) || 0;
+  const was: Partial<Wave> = { [flag]: had, [field]: n, ...(what === 'repost' ? { myNote: w.myNote || '' } : {}) };
+  patchWave(w.id, { [flag]: on, [field]: Math.max(on ? 1 : 0, n + Number(on) - Number(had)), ...(what === 'repost' ? { myNote: on ? note ?? (w.myNote || '') : '' } : {}) });
+  if (on !== had) noteTaste(known.get(w.id), (on ? 1 : -1) * (what === 'like' ? 1.5 : 2));
+  const mine: Promise<void> = (turns.get(key) || Promise.resolve()).catch(() => {})
+    .then(() => api<Numbers>(`/api/app/w/waves/${w.id}/${what}`, { method: on ? 'POST' : 'DELETE', token, ...(note !== undefined ? { body: { note } } : {}) }))
+    .then((r) => { if (turns.get(key) === mine && typeof r?.[field] === 'number') patchWave(w.id, { [field]: Math.max(r[field]!, on ? 1 : 0) }); }, (e) => { if (turns.get(key) === mine) patchWave(w.id, was); throw e; })
+    .finally(() => { if (turns.get(key) === mine) turns.delete(key); });
+  turns.set(key, mine);
   return mine;
 }
+export const setRepost = (w: Wave, on: boolean, token: string | null, note?: string) => setMark(w, 'repost', on, token, note);
 export const saveSound = (trackId: number, on: boolean, token: string | null) =>
   api(`/api/app/w/sounds/${trackId}/save`, { method: on ? 'POST' : 'DELETE', token }).catch(() => {});
 export const reportView = (id: number, seconds: number, done: boolean, token: string | null) =>

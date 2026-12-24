@@ -223,7 +223,7 @@ export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCoun
           </ScrollView>
         </View>
       </GestureDetector>
-      <GestureDetector gesture={side}>
+      <GestureDetector gesture={side} touchAction="pan-y">
         <Animated.View collapsable={false} style={[{ flex: 1, backgroundColor: PANEL, borderTopLeftRadius: 14, borderTopRightRadius: 14, overflow: 'hidden' }, below]}>
           <View style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 8, borderBottomWidth: 0.5, borderBottomColor: LINE }}>
             {([['people', 'eye-outline', compact(data?.count ?? story.views ?? 0), t('whoViewed')], ['numbers', 'stats-chart-outline', t('numbersWord'), t('numbersWord')]] as const).map(([k, icon, label, says]) => (

@@ -161,6 +161,7 @@ export function createFake() {
         for (const r of list) {
           const existing = keys ? rows.find((x) => keys.every((k) => same(x[k], r[k] ?? null))) : null;
           if (existing) {
+            if (prefer.includes('ignore-duplicates')) continue;
             if (conflict && prefer.includes('merge-duplicates')) Object.assign(existing, r);
             else if (!conflict) return json({ message: 'duplicate key value violates unique constraint', code: '23505' }, 409);
             out.push(existing);
@@ -238,6 +239,11 @@ const BUILTIN_RPCS = {
       return { wave_id: Number(id), n: re.length, reposted: re.slice(0, 3).map((r) => ({ ...faceOf(db, r.account_id), ...(r.note ? { note: r.note } : {}) })), liked: li.slice(0, 3).map((r) => faceOf(db, r.account_id)),
         note: db.rowsOf('app_wave_reposts').find((r) => Number(r.wave_id) === Number(id) && Number(r.account_id) === Number(p_me))?.note || '' };
     }).filter((r) => r && (r.n || r.liked.length || r.note));
+  },
+  app_wave_likers: ({ p_wave, p_me, p_skip, p_limit }, db) => {
+    const off = blockedOf(db, p_me); const ing = followed(db, p_me);
+    const seen = db.rowsOf('app_wave_likes').filter((l) => Number(l.wave_id) === Number(p_wave) && !off.has(Number(l.account_id))).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+    return { total: seen.length, items: seen.slice(p_skip, p_skip + p_limit).map((l) => ({ ...faceOf(db, l.account_id), at: l.created_at, me: Number(l.account_id) === Number(p_me), following: ing.has(Number(l.account_id)), here: Number(l.account_id) === Number(p_me) })) };
   },
   app_repost_list: ({ p_wave, p_me, p_skip, p_limit }, db) => {
     const ing = followed(db, p_me); const off = blockedOf(db, p_me); const hearts = db.rowsOf('app_repost_likes').filter((h) => Number(h.wave_id) === Number(p_wave));

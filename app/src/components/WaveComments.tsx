@@ -3,6 +3,7 @@
 // "Liked by creator" when the wave's maker liked it. The box to write stays right above the keyboard.
 // Long press a comment for more (save its sticker, report, delete). Like TikTok, a comment can carry a
 // photo, a sticker (saved ones and recently used, + to add your own) or a voice note (tap the mic).
+import { LikesPage } from './LikesPage';
 import { Translated } from './Translated';
 import { useQuietAway } from '../lib/awake';
 import AsyncStorage from '../lib/storage';
@@ -426,19 +427,55 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
   );
 
   const [barH, setBarH] = useState(150);
+  // Your own wave: Comments and Likes side by side, a swipe or a tap between them.
+  const [page, setPage] = useState<'comments' | 'likes'>('comments'); const [across, setAcross] = useState(0);
+  const slideTo = useSharedValue(0);
+  useEffect(() => { setPage('comments'); slideTo.value = 0; }, [opened?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const turn = (to: 'comments' | 'likes') => { Keyboard.dismiss(); setPage(to); slideTo.value = withTiming(to === 'likes' ? 1 : 0, { duration: 240, easing: Easing.out(Easing.cubic) }); };
+  const sideways = Gesture.Pan().enabled(Boolean(wave?.mine)).activeOffsetX([-24, 24]).failOffsetY([-14, 14]).simultaneousWithExternalGesture(listGesture).onEnd((e) => { const left = e.translationX < -40 || e.velocityX < -600; const right = e.translationX > 40 || e.velocityX > 600; if (left || right) runOnJS(turn)((rtl ? right : left) ? 'likes' : 'comments'); });
+  const pages = useAnimatedStyle(() => ({ transform: [{ translateX: slideTo.value * across * (rtl ? 1 : -1) }] as any }), [across, rtl]);
+  const [writing, setWriting] = useState(false);
+  // Photo, sticker, name and voice: inside the box until you write, then in a row under it.
+  const small = !writing && !draft && !attach && !panel;
+  const tools = [
+    <Press key="0" onPress={pickPhoto} hitSlop={6}><Icon name="image-outline" size={22} color={colors.muted} /></Press>,
+    <Press key="1" onPress={() => { if (!account.token) { close(); router.push('/account'); return; } Keyboard.dismiss(); setPanel((p) => !p); if (!stickers) loadStickers(); }} hitSlop={6}><Icon name="happy-outline" size={22} color={panel ? '#fe2c55' : colors.muted} /></Press>,
+    <Press key="2" onPress={() => { setDraft((d) => (d && !/\s$/.test(d) ? d + ' @' : d + '@')); setPanel(false); input.current?.focus(); }} hitSlop={6}><Icon name="at" size={22} color={colors.muted} /></Press>,
+    <Press key="3" onPress={startVoice} hitSlop={6}><Icon name="mic-outline" size={22} color={colors.muted} /></Press>,
+  ];
+  const bar = useAnimatedStyle(() => ({ opacity: 1 - slideTo.value }));
+  const chosen = () => setMenuFor({ title: t('filterComments'), items: [...([['top', 'sortTopC', 'flame-outline'], ['new', 'sortNewC', 'time-outline'], ['media', 'withMediaC', 'image-outline']] as [typeof sort, any, string][]).map(([k, label, icon]) => ({ icon, label: t(label), on: sort === k, onPress: () => setSort(k) })), { icon: 'search-outline', label: t('searchComments'), onPress: () => setFinding('') }] as MenuItem[] });
+  const tab = (k: 'comments' | 'likes', label: string) => (
+    <Press key={k} onPress={() => turn(k)} accessibilityState={{ selected: page === k }} style={{ height: 44, justifyContent: 'center' }}>
+      <T weight="bold" size={14.5} style={{ color: page === k ? colors.text : colors.muted }}>{label}</T>
+      {page === k ? <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, backgroundColor: colors.text }} /> : null}
+    </Press>
+  );
   return (
     <Modal visible={shown} transparent animationType="none" onRequestClose={close}>
       <GestureHandlerRootView style={{ flex: 1 }}>
       <Pressable style={{ flex: 1 }} onPress={close} />
       <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, height: sheetH, backgroundColor: colors.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, overflow: 'hidden' }, sheet]}>
         <GestureDetector gesture={drag}>
+        {wave?.mine ? (
+        <View collapsable={false} style={{ flexDirection: dir, alignItems: 'center', gap: 24, height: 45, paddingHorizontal: 16, borderBottomWidth: 0.5, borderBottomColor: colors.line }}>
+          {tab('comments', t('commentsTabN', { n: short(count) }))}{tab('likes', t('likesTabN', { n: short(wave.likes) }))}
+          <View style={{ flex: 1 }} />
+          {page === 'comments' ? <Press onPress={chosen} hitSlop={8} accessibilityLabel={t('filterComments')}><Icon name="options-outline" size={22} /></Press> : null}
+          <Press onPress={close} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="close" size={24} /></Press>
+        </View>
+        ) : (
         <View collapsable={false} style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 12 }}>
           <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: colors.faint, marginBottom: 10 }} />
           <T weight="bold" size={14}>{count === 1 ? t('oneComment') : short(count) + ' ' + t('commentsWord')}</T>
           <Press onPress={close} hitSlop={10} style={{ position: 'absolute', [rtl ? 'left' : 'right']: 14, top: 18 }}><Icon name="close" size={22} /></Press>
         </View>
+        )}
         </GestureDetector>
-        {(list?.length || 0) > 3 ? (
+        <GestureDetector gesture={sideways} touchAction="pan-y">
+        <Animated.View collapsable={false} onLayout={(e) => setAcross(e.nativeEvent.layout.width)} style={[{ flex: 1 }, pages]}>
+        {wave?.mine ? <View style={{ position: 'absolute', top: 0, bottom: 0, [rtl ? 'right' : 'left']: across, width: across } as any}>{across && (page === 'likes' || wave.likes) ? <LikesPage wave={wave} on={page === 'likes'} onClose={close} /> : null}</View> : null}
+        {(wave?.mine ? finding !== null : (list?.length || 0) > 3) ? (
           <View style={{ height: 40, paddingHorizontal: 12, flexDirection: dir, alignItems: 'center', gap: 8, marginBottom: 4 }}>
             {finding === null ? (
               <>
@@ -460,7 +497,16 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
         ) : null}
         <GestureDetector gesture={Gesture.Simultaneous(pullList, listGesture)}>
         <Animated.ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" bounces={false} onScroll={onList} onMomentumScrollEnd={nearEnd} onScrollEndDrag={nearEnd} scrollEventThrottle={16} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: barH + kb + 20 }}>
-          {!list ? <ActivityIndicator color={colors.muted} style={{ marginTop: 20 }} /> : !list.length ? (
+          {wave?.mine ? (
+            <View style={{ flexDirection: dir, gap: 9, paddingTop: 15, paddingBottom: 14, marginHorizontal: -4, borderBottomWidth: 0.5, borderBottomColor: colors.line, marginBottom: 8 }}>
+              <Avatar name={wave.author.name} uri={wave.author.avatar || undefined} size={36} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <T size={13} muted numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left' }}>{wave.author.name} · <T size={13} style={{ color: '#20a9c4' }}>{t('creator')}</T></T>
+                <T size={15} style={{ textAlign: rtl ? 'right' : 'left', writingDirection: 'auto' as any }}>{wave.caption || t(wave.kind === 'photo' ? 'postedPhoto' : 'postedVideo')} <T size={13} muted>{ago(wave.at)}</T></T>
+              </View>
+            </View>
+          ) : null}
+          {!list ? <ActivityIndicator color={colors.muted} style={{ marginTop: 20 }} /> : !list.length ? wave?.mine ? <T size={13.5} muted style={{ textAlign: 'center', marginTop: Math.max(40, sheetH * 0.16) }}>{t('commentsAppear')}</T> : (
             <View style={{ alignItems: 'center', marginTop: 40, gap: 6 }}>
               <T weight="bold" size={16}>{t('noCommentsYet')}</T>
               <T muted size={13}>{t('startTheConversation')}</T>
@@ -482,7 +528,9 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
           ))}</View>}
         </Animated.ScrollView>
         </GestureDetector>
-        <Animated.View onLayout={(e) => setBarH(e.nativeEvent.layout.height)} style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg, borderTopWidth: 0.5, borderTopColor: colors.line, paddingBottom: kb ? 8 : insets.bottom + 8 }, rides]}>
+        </Animated.View>
+        </GestureDetector>
+        <Animated.View pointerEvents={page === 'likes' ? 'none' : 'auto'} onLayout={(e) => setBarH(e.nativeEvent.layout.height)} style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg, borderTopWidth: 0.5, borderTopColor: colors.line, paddingBottom: kb ? 8 : insets.bottom + 8 }, rides, bar]}>
           {people.length ? (
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ maxHeight: 220 }}>
               {people.map((p) => (
@@ -503,11 +551,11 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
             </View>
           ) : null}
           {/* Quick reactions, like TikTok: one tap puts the emoji in the comment. */}
-          <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 8, paddingTop: 8 }}>
-            {['😂', '😍', '🔥', '😭', '👏', '❤️', '😮', '🥹'].map((e) => (
-              <Press key={e} onPress={() => { setDraft((d) => d + e); input.current?.focus(); }} hitSlop={4} scaleTo={0.8}><T style={{ fontSize: 26 }}>{e}</T></Press>
+          <RowScroll style={{ marginTop: 6 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexDirection: dir, gap: 8, paddingHorizontal: 12 }}>
+            {['😁', '🥰', '😂', '😳', '😍', '🔥', '😭', '👏', '❤️', '🥹'].map((e) => (
+              <Press key={e} onPress={() => { setDraft((d) => d + e + e + e); input.current?.focus(); }} scaleTo={0.93} accessibilityLabel={e} style={{ height: 32, paddingHorizontal: 10, borderRadius: 16, backgroundColor: colors.raised, flexDirection: 'row', alignItems: 'center', gap: 6 }}>{[0, 1, 2].map((i) => <T key={i} style={{ fontSize: 19, lineHeight: 25 }}>{e}</T>)}</Press>
             ))}
-          </View>
+          </RowScroll>
           {attach ? (
             <View style={{ flexDirection: dir, paddingHorizontal: 16, paddingTop: 8 }}>
               <View>
@@ -529,18 +577,18 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
             {account.listener?.artist
               ? <Avatar name={inWaves(account.listener.artist).name} uri={inWaves(account.listener.artist).avatar || undefined} size={32} />
               : <Avatar name={account.listener?.name || ''} uri={account.listener?.avatar || undefined} size={32} />}
-            <TextInput ref={input} onFocus={() => setPanel(false)} value={draft} onChangeText={setDraft} placeholder={replyTo ? t('addReply') : t('addComment')} placeholderTextColor={colors.faint} maxLength={500} onSubmitEditing={send} returnKeyType="send" blurOnSubmit={false}
-              style={{ flex: 1, height: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 14, writingDirection: 'auto', outlineStyle: 'none' } as any} />
+            <View style={{ flex: 1, justifyContent: 'center' }}>
+            <TextInput ref={input} onFocus={() => { setPanel(false); setWriting(true); }} onBlur={() => setWriting(false)} value={draft} onChangeText={setDraft} placeholder={replyTo ? t('addReply') : t('addComment')} placeholderTextColor={colors.faint} maxLength={500} onSubmitEditing={send} returnKeyType="send" blurOnSubmit={false}
+              style={{ height: 40, paddingHorizontal: 14, [rtl ? 'paddingLeft' : 'paddingRight']: small ? 122 : 14, borderRadius: 20, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 14, writingDirection: 'auto', textAlign: rtl ? 'right' : 'left', outlineStyle: 'none' } as any} />
+            {small ? <View style={{ position: 'absolute', [rtl ? 'left' : 'right']: 12, flexDirection: dir, gap: 14 } as any}>{tools.slice(0, 3)}</View> : null}
+            </View>
             {busy ? <ActivityIndicator color={colors.muted} /> : draft.trim() || attach ? <Press onPress={send} hitSlop={8}><Icon name="arrow-up-circle" size={34} color="#fe2c55" /></Press> : null}
           </View>
           )}
           {/* Photo, sticker, mention and voice, like TikTok's comment tools. */}
-          {rec === null ? (
+          {rec === null && !small ? (
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 22, paddingHorizontal: 58, paddingTop: 10 }}>
-              <Press onPress={pickPhoto} hitSlop={6}><Icon name="image-outline" size={22} color={colors.muted} /></Press>
-              <Press onPress={() => { if (!account.token) { close(); router.push('/account'); return; } Keyboard.dismiss(); setPanel((p) => !p); if (!stickers) loadStickers(); }} hitSlop={6}><Icon name="happy-outline" size={22} color={panel ? '#fe2c55' : colors.muted} /></Press>
-              <Press onPress={() => { setDraft((d) => (d && !/\s$/.test(d) ? d + ' @' : d + '@')); setPanel(false); input.current?.focus(); }} hitSlop={6}><Icon name="at" size={22} color={colors.muted} /></Press>
-              <Press onPress={startVoice} hitSlop={6}><Icon name="mic-outline" size={22} color={colors.muted} /></Press>
+              {tools}
             </View>
           ) : null}
           {panel ? (
