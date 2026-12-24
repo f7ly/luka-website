@@ -1,4 +1,4 @@
-// luka://track/<id> (the "Open in LuKaMusic" button on a shared link): plays that frequency and opens the player.
+// luka://track/<id> (the "Open in LuKaWaves" button on a shared link): plays that frequency and opens the player.
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect } from 'react';
 import { View } from 'react-native';

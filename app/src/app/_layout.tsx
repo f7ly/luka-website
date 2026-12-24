@@ -29,17 +29,18 @@ import { CatalogProvider, useCatalog } from '../lib/catalog';
 import { onAlertOpened, startAlerts } from '../lib/notifications';
 import { askDeviceAccessOnce } from '../lib/permissions';
 import { Handover } from '../components/Handover';
-import { goWaves, setWavesTab } from '../lib/wavesNav';
+import { goWaves, setWavesTab, useWavesPlace } from '../lib/wavesNav';
 import { backInPlace, noteRoute, openOnNewest, screenBeforeUpdate, reopenFor, setUpdateBack, watchForUpdates } from '../lib/app-updates';
 import { PlayerProvider, usePlayer } from '../lib/player';
 import { JamProvider } from '../lib/jam';
 import { useCarPlay } from '../lib/carplay';
-import { SettingsProvider, useSettings } from '../lib/settings';
+import { SettingsProvider, startsDark, useSettings } from '../lib/settings';
 import { MessageBanner } from '../components/MessageBanner';
 import { ToastHost } from '../components/WaveSheets';
 import { feedAt, feedKept, fillFeeds, primeFeed } from '../lib/waves';
 import { warmSearch } from '../lib/searchIndex';
 import { startConfig } from '../lib/config';
+import { light } from '../lib/theme';
 import { BirthdayGate } from '../components/BirthdayGate';
 
 // Errors anywhere in the app are caught and sent to LuKa (System health in LuKa Studio).
@@ -79,6 +80,13 @@ function webNext() {
   return at;
 }
 
+// Always black, whatever the look: the clock and battery stay white over them.
+const BLACK = /^\/(wave|story|story-create|wave-post|wave-create|wave-stitch|wave-text|wave-layout|wrapped)$/;
+function Bar() {
+  const { colors } = useSettings(); const at = usePathname(); const place = useWavesPlace();
+  return <StatusBar style={colors.dark || BLACK.test(at) || (at === '/waves' && place === 'feed') ? 'light' : 'dark'} />;
+}
+
 function Shell() {
   const { colors, ready } = useSettings();
   const pathname = usePathname();
@@ -108,7 +116,7 @@ function Shell() {
   const player = usePlayer();
   useEffect(() => { if (catalog.tracks.length) warmSearch(catalog.tracks, catalog.artistOf); }, [catalog.tracks]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // LuKaMusic on the car screen (CarPlay).
+  // LuKaWaves on the car screen (CarPlay).
   useCarPlay();
   useEffect(() => { setUpdateBack(colors.bg); SystemUI.setBackgroundColorAsync(colors.bg).catch(() => {}); }, [colors.bg]);
   useEffect(() => watchForUpdates(), []);
@@ -142,7 +150,7 @@ if (back?.waves) {
   if (!ready || !accountReady) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   return (
     <>
-      <StatusBar style={colors.dark ? 'light' : 'dark'} />
+      <Bar />
       {/* The navigation's own colors match the app, so no light edge shows while swiping back. */}
       <ThemeProvider value={{ ...(colors.dark ? DarkTheme : DefaultTheme), colors: { ...(colors.dark ? DarkTheme : DefaultTheme).colors, background: colors.bg, card: colors.bg } }}>
       <Stack id={undefined} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'slide_from_right', animationDuration: 260 }}>
@@ -228,7 +236,7 @@ export default function RootLayout() {
   // If a font cannot load, carry on with the system font instead of a blank screen.
   const fonts = (grotesk || groteskError) && (cairo || cairoError);
   return (
-    <View style={{ flex: 1, backgroundColor: '#000' }}>
+    <View style={{ flex: 1, backgroundColor: fonts || startsDark() ? '#000' : light.bg }}>
     {!fonts ? null : <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <SettingsProvider>
@@ -238,7 +246,7 @@ export default function RootLayout() {
                 <JamProvider>
                   <WideFrame>
                   <TrackMenuProvider>
-                    {opened ? <PageHold><Shell /></PageHold> : <View style={{ flex: 1, backgroundColor: '#030303' }} />}
+                    {opened ? <PageHold><Shell /></PageHold> : <View style={{ flex: 1 }} />}
                     <AccountSlide />
                     <ShareSheetHost />
                     <ToastHost />

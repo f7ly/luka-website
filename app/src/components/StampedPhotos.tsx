@@ -24,7 +24,7 @@ export function StampedPhotos({ wave, onDone }: { wave: Wave; onDone: (files: st
       <View ref={box} collapsable={false} style={{ width: WIDE, height: tall, backgroundColor: '#000' }}>
         <Image key={i} source={{ uri: list[i] }} allowDownscaling={false} style={{ width: WIDE, height: tall }} contentFit="contain" onLoad={(e) => { const w = e.source?.width || wave.width || 1080, h = e.source?.height || wave.height || 1350; if (!size.w) { setSize({ w, h }); shoot(w, h); } }} onError={() => end([])} />
         <View style={{ position: 'absolute', right: 10, bottom: 9, alignItems: 'flex-end' }}>
-          {['LuKaMusic', wave.author.username ? '@' + wave.author.username : wave.author.name].map((x, n) => <T key={x} maxFontSizeMultiplier={1} weight="bold" size={n ? 11 : 13} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.65)', textShadowRadius: 3 }}>{x}</T>)}
+          {['LuKaWaves', wave.author.username ? '@' + wave.author.username : wave.author.name].map((x, n) => <T key={x} maxFontSizeMultiplier={1} weight="bold" size={n ? 11 : 13} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.65)', textShadowRadius: 3 }}>{x}</T>)}
         </View>
       </View>
     </View>

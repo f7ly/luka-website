@@ -25,7 +25,7 @@ export async function linkCard({ url, me, reply, fail, ctx, allowed }) {
     let res = null;
     // Each step of a redirect is checked too.
     for (let i = 0; i < 4 && at; i += 1) {
-      res = await fetch(at.href, { redirect: 'manual', signal: AbortSignal.timeout(5000), headers: { 'user-agent': 'Mozilla/5.0 (compatible; LuKaMusic link preview)', accept: 'text/html' } });
+      res = await fetch(at.href, { redirect: 'manual', signal: AbortSignal.timeout(5000), headers: { 'user-agent': 'Mozilla/5.0 (compatible; LuKaWaves link preview)', accept: 'text/html' } });
       if (res.status < 300 || res.status > 399) break;
       at = openAddress(new URL(res.headers.get('location') || '', at).href);
     }

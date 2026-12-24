@@ -416,7 +416,7 @@ async function alertsTab() {
   return panel(t('Send an alert'), html`
     <form id="appAlertForm">
       <div class="form-grid">
-        ${input(t('Title'), 'title', 'LuKaMusic', { wide: true })}
+        ${input(t('Title'), 'title', 'LuKaWaves', { wide: true })}
         ${textarea(t('Message'), 'body', '', { rows: 3, placeholder: 'نزل تردد جديد، اسمعه الحين' })}
         ${select(t('Opens this song when tapped'), 'itemId', '', [['', t('Just open the app')], ...songs.map((song) => [String(song.id), song.title])], { wide: true })}
       </div>

@@ -1,4 +1,4 @@
-// System notifications, like TikTok's: what LuKaMusic itself tells you. A wave taken down and why, a
+// System notifications, like TikTok's: what LuKaWaves itself tells you. A wave taken down and why, a
 // post that failed, a song found in your clip, a new sign-in. Held down, one can be taken off the list.
 import { Image } from 'expo-image';
 import { router } from 'expo-router';

@@ -342,7 +342,7 @@ async function trackCover(item, origin) {
       if (response.ok) { const info = await response.json(); if (typeof info.thumbnail_url === 'string' && /^https:/.test(info.thumbnail_url)) return info.thumbnail_url; }
     }
   } catch { /* a missing cover only means a plainer link preview */ }
-  return new URL('/assets/IMG_4316.png', origin).href;
+  return new URL('/assets/brand/icon-1024.png', origin).href;
 }
 
 const LIBRARY_FIELDS = 'id,title,description,media_url,external_url,artwork_url';
@@ -406,7 +406,7 @@ async function artistInfo(env, origin) {
 async function trackPage(request, env, url, id) {
   const [songs, artist] = await Promise.all([publishedSongs(env), artistInfo(env, url.origin)]);
   const song = songs.find((row) => String(row.id) === String(Number(id)));
-  const fallbackCover = new URL('/assets/IMG_4316.png', url.origin).href;
+  const fallbackCover = new URL('/assets/brand/icon-1024.png', url.origin).href;
   const name = song ? cleanText(song.title, 160) || 'LuKa' : '';
   const meta = previewTags({
     title: song ? name + ' | LuKa' : 'LuKa',
@@ -425,7 +425,7 @@ async function tracksPage(request, env, url) {
   const meta = previewTags({
     title: 'الترددات | LuKa', description: 'كل أغاني لوكا في مكان واحد.', type: 'website',
     pageUrl: new URL('/tracks', url.origin).href,
-    cover: songs[0] ? await trackCover(songs[0], url.origin) : new URL('/assets/IMG_4316.png', url.origin).href
+    cover: songs[0] ? await trackCover(songs[0], url.origin) : new URL('/assets/brand/icon-1024.png', url.origin).href
   });
   return renderSongPage(request, env, url, { template: '/tracks.html', meta, found: true, cacheable: true, data: { items: songs.map(songData), artist } });
 }
@@ -792,7 +792,7 @@ export default {
         const appInvite = !(signedIn && path.startsWith('/g/')) && path.match(/^\/(j|p|g)\/([A-Za-z0-9]{4,20})\/?$/);
         if (appInvite && ['GET', 'HEAD'].includes(request.method)) return await invitePage(env, url, appInvite[1], appInvite[2]);
         if (path.startsWith('/app-updates/') && env.ASSETS) return env.ASSETS.fetch(request);
-        if (path === '/assets/IMG_4316.png' && env.ASSETS) return env.ASSETS.fetch(request);
+        if ((path === '/assets/IMG_4316.png' || path.startsWith('/assets/brand/')) && env.ASSETS) return env.ASSETS.fetch(request);
         if (path === '/robots.txt') return appRobots(url);
         if (path === '/sitemap.xml') return await appSitemap(env, url);
         // Everything else is the app itself, running in the browser (public/web). Screens are app

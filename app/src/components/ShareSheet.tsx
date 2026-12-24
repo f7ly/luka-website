@@ -1,8 +1,8 @@
 // Sharing a frequency, like Spotify: a sheet with a card of the song (cover, name, artist) on its
 // cover's colour, and a row of apps to send it to. The link opens lukahere.com/f/<id>, which shows the
 // song, plays it, and has a button into the app.
+import { Logo } from './Logo';
 import { SendRow } from './SendRow';
-import { Image } from 'expo-image';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
@@ -175,8 +175,8 @@ export function ShareSheetHost() {
             <T weight="bold" size={18} numberOfLines={2} style={{ color: '#fff', marginTop: 14, textAlign: ar(track.title) ? 'right' : 'left' }}>{track.title}</T>
             <T size={14} numberOfLines={1} style={{ color: 'rgba(255,255,255,0.72)', marginTop: 3, textAlign: ar(track.title) ? 'right' : 'left' }}>{who.name}</T>
             <View style={{ flexDirection: ar(track.title) ? 'row-reverse' : 'row', alignItems: 'center', gap: 7, marginTop: 16 }}>
-              <Image source={require('../../assets/icon.png')} style={{ width: 22, height: 22, borderRadius: 11 }} />
-              <T weight="bold" size={13} style={{ color: '#fff' }}>LuKaMusic</T>
+              <Logo size={22} color="#ffffff" />
+              <T weight="bold" size={13} style={{ color: '#fff' }}>LuKaWaves</T>
             </View>
           </View>
         </View>

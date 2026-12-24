@@ -7,6 +7,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, StatusBar, useWindowDimensions, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Logo } from '../../components/Logo';
 import { Avatar, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../../components/ui';
 import { useAccount } from '../../lib/account';
 import { api, API_BASE } from '../../lib/api';
@@ -157,7 +158,7 @@ export default function TicketPage() {
               <View style={[row, { alignItems: 'center', gap: 7 }]}>
                 {mine
                   ? <Avatar name={me?.name || ''} uri={me?.avatar} size={28} />
-                  : <Image source={require('../../../assets/icon.png')} style={{ width: 28, height: 28, borderRadius: 14 }} />}
+                  : <Logo size={28} />}
                 <T weight="bold" size={15}>{mine ? me?.name : 'LuKa Studio'}</T>
                 {mine && me?.verified ? <VerifiedBadge tone={me?.verified} size={14} /> : null}
                 {m.from === 'ai' ? <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 7, borderWidth: 1, borderColor: colors.faint }}><T muted weight="bold" size={10}>AI</T></View> : null}
@@ -174,7 +175,7 @@ export default function TicketPage() {
         {(ticket?.lukaTyping || ticket?.aiTyping) && !closed ? (
           <View style={{ alignItems: rtl ? 'flex-end' : 'flex-start', gap: 6 }}>
             <View style={[row, { alignItems: 'center', gap: 7 }]}>
-              <Image source={require('../../../assets/icon.png')} style={{ width: 28, height: 28, borderRadius: 14 }} />
+              <Logo size={28} />
               <T muted size={13}>{t('lukaTyping')}</T>
             </View>
             <View style={{ paddingHorizontal: 16, paddingVertical: 14, borderRadius: 18, borderWidth: 1, borderColor: colors.faint }}>

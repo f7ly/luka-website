@@ -1,4 +1,4 @@
-// LuKaMusic on the car screen (CarPlay), like Spotify: tabs for Home, Artists and Your library;
+// LuKaWaves on the car screen (CarPlay), like Spotify: tabs for Home, Artists and Your library;
 // picking a frequency plays it on the phone and opens CarPlay's Now Playing screen.
 // The lists come from the app (setData) and are kept on the phone, so the car shows them even
 // before the app has opened again. Playing itself is done by the app's own player.
@@ -91,13 +91,13 @@ final class LukaCarPlayStore {
     let home = CPListTemplate(title: text("home", "Home"), sections: sections(data["home"]))
     home.tabTitle = text("home", "Home")
     home.tabImage = UIImage(systemName: "house.fill")
-    home.emptyViewTitleVariants = [text("empty", "Open LuKaMusic on your phone")]
+    home.emptyViewTitleVariants = [text("empty", "Open LuKaWaves on your phone")]
     tabs.append(home)
 
     let artists = CPListTemplate(title: text("artists", "Artists"), sections: [CPListSection(items: groupItems(data["artists"]))])
     artists.tabTitle = text("artists", "Artists")
     artists.tabImage = UIImage(systemName: "music.mic")
-    artists.emptyViewTitleVariants = [text("empty", "Open LuKaMusic on your phone")]
+    artists.emptyViewTitleVariants = [text("empty", "Open LuKaWaves on your phone")]
     tabs.append(artists)
 
     let library = CPListTemplate(title: text("library", "Your library"), sections: [CPListSection(items: groupItems(data["library"]))])
@@ -167,7 +167,7 @@ final class LukaCarPlayStore {
       // The app has not started on the phone yet: play as soon as it does.
       pending = payload
       let ok = CPAlertAction(title: text("ok", "OK"), style: .cancel) { [weak self] _ in self?.controller?.dismissTemplate(animated: true, completion: nil) }
-      let alert = CPAlertTemplate(titleVariants: [text("openPhone", "Open LuKaMusic on your phone once, then pick again")], actions: [ok])
+      let alert = CPAlertTemplate(titleVariants: [text("openPhone", "Open LuKaWaves on your phone once, then pick again")], actions: [ok])
       controller?.presentTemplate(alert, animated: true, completion: nil)
     }
   }

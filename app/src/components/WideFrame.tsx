@@ -32,8 +32,8 @@ function Rail({ width }: { width: number }) {
   const onWaves = at === '/waves';
   return (
     <View style={{ width, height: '100%', paddingHorizontal: wide ? 14 : 12, paddingVertical: 22, [rtl ? 'borderLeftWidth' : 'borderRightWidth']: 1, borderColor: colors.line }}>
-      <Press onPress={() => open('/')} scaleTo={0.98} accessibilityLabel="LuKaMusic" style={{ height: 40, justifyContent: 'center', alignItems: wide ? (rtl ? 'flex-end' : 'flex-start') : 'center', paddingHorizontal: wide ? 14 : 0, marginBottom: 18 }}>
-        <T weight="bold" size={wide ? 22 : 17}>{wide ? 'LuKaMusic' : 'LuKa'}</T>
+      <Press onPress={() => open('/')} scaleTo={0.98} accessibilityLabel="LuKaWaves" style={{ height: 40, justifyContent: 'center', alignItems: wide ? (rtl ? 'flex-end' : 'flex-start') : 'center', paddingHorizontal: wide ? 14 : 0, marginBottom: 18 }}>
+        <T weight="bold" size={wide ? 22 : 17}>{wide ? 'LuKaWaves' : 'LuKa'}</T>
       </Press>
       <View style={{ gap: 4 }}>
         {row('home', t('home'), at === '/', () => open('/'))}
@@ -68,7 +68,8 @@ function Wide({ children }: { children: ReactNode }) {
     const root = document.documentElement; root.lang = lang;
     const whole = document.body.clientWidth; const left = Math.floor((whole - rail - fit.column) / 2) + (rtl ? 0 : rail);
     root.style.setProperty('--at', fit.rail ? left + 'px' : '0px'); root.style.setProperty('--col', fit.rail ? fit.column + 'px' : '100%');
-    root.style.background = document.body.style.background = colors.bg;
+    root.style.background = document.body.style.background = colors.bg; root.style.colorScheme = colors.dark ? 'dark' : 'light';
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', colors.bg);
   }, [fit, rail, rtl, lang, colors.bg]);
   return (
     <View style={{ flex: 1, flexDirection: rtl ? 'row-reverse' : 'row', justifyContent: 'center', backgroundColor: colors.bg }}>

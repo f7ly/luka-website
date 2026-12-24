@@ -21,7 +21,7 @@ Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
 });
 
-type Alert = { id: number; title: string; body: string; item_id: number | null; ticket_id?: number | null; link?: string | null; /** From LuKaMusic itself: its kind and details, said in the app's language. */ note?: { kind: string; data: Record<string, any> } | null };
+type Alert = { id: number; title: string; body: string; item_id: number | null; ticket_id?: number | null; link?: string | null; /** From LuKaWaves itself: its kind and details, said in the app's language. */ note?: { kind: string; data: Record<string, any> } | null };
 export type AlertKind = 'support' | 'security' | 'messages' | 'likes' | 'comments' | 'mentions' | 'followers' | 'yours' | 'releases';
 /** What an alert is about, for the switches in Settings › Notifications. */
 export function alertKind(a: Alert): AlertKind {
@@ -100,13 +100,13 @@ export function checkAlerts(): Promise<number> {
       const shown = alerts.slice(-3);
       for (const alert of shown) {
         await Notifications.scheduleNotificationAsync({
-          content: { title: alert.title || 'LuKaMusic', body: alert.body, sound: 'default', data: alert.ticket_id ? { ticketId: alert.ticket_id } : alert.link ? { link: alert.link } : alert.item_id ? { itemId: alert.item_id } : {} },
+          content: { title: alert.title || 'LuKaWaves', body: alert.body, sound: 'default', data: alert.ticket_id ? { ticketId: alert.ticket_id } : alert.link ? { link: alert.link } : alert.item_id ? { itemId: alert.item_id } : {} },
           trigger: null,
         });
       }
       if (alerts.length > shown.length) {
         await Notifications.scheduleNotificationAsync({
-          content: { title: 'LuKaMusic', body: `+${alerts.length - shown.length} ترددات جديدة`, sound: undefined, data: {} },
+          content: { title: 'LuKaWaves', body: `+${alerts.length - shown.length} ترددات جديدة`, sound: undefined, data: {} },
           trigger: null,
         });
       }

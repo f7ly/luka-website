@@ -94,7 +94,7 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
   // Groups sit among the chats, by time (pinned chats stay on top).
   const crews = (groups || []).filter((g) => (!onlyUnread || g.unread > 0) && (!needle || (g.name + ' ' + g.names.join(' ') + ' ' + (g.last?.body || '')).toLowerCase().includes(needle)));
   const all: ({ x: (typeof shown)[number]; g?: undefined } | { g: GroupRow; x?: undefined })[] = ([...shown.map((x) => ({ x })), ...crews.map((g) => ({ g }))] as ({ x: (typeof shown)[number]; g?: undefined } | { g: GroupRow; x?: undefined })[]).sort((a, b) => Number(Boolean(b.x?.pinned)) - Number(Boolean(a.x?.pinned)) || String((b.x || b.g)!.at).localeCompare(String((a.x || a.g)!.at)));
-  // LuKaMusic's own notifications have their place right under Activity.
+  // LuKaWaves's own notifications have their place right under Activity.
   const sys = waves && system.last && !needle && (!onlyUnread || system.unread) ? system.last : null;
   const sysRow = sys ? (
     <InboxRow key="system" face={<RoundIcon icon="file-tray" color="#4b4d58" />} title={t('systemNotes')} line={saidOf(sys, t).title + ' · ' + ago(sys.at)} bold={system.unread > 0} end={system.unread ? <Count n={system.unread} /> : null} onPress={() => { setMenu(false); router.push('/system' as any); }} />

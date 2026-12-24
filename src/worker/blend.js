@@ -40,7 +40,7 @@ export async function handleBlend({ path, method, db, me, viewer, reply, fail, p
   const on = Boolean(theirs?.accepted_at || mine?.accepted_at);
   if (method === 'POST') {
     if (on || mine) return reply({ ok: true, state: on ? 'on' : 'asked' });
-    const tell = (body) => db.insert('app_alerts', { title: viewer.name || 'LuKaMusic', body, listener_id: other, link: '/blend?id=' + me }, { returning: false }).catch(() => {});
+    const tell = (body) => db.insert('app_alerts', { title: viewer.name || 'LuKaWaves', body, listener_id: other, link: '/blend?id=' + me }, { returning: false }).catch(() => {});
     if (theirs) { await db.update('app_blends', 'asker_id=eq.' + other + '&other_id=eq.' + me, { accepted_at: new Date().toISOString() }, { returning: false }); await tell('🎧 Your mix together is ready'); return reply({ ok: true, state: 'on' }); }
     const today = (await db.select('app_blends', 'select=other_id&asker_id=eq.' + me + '&created_at=gt.' + new Date(Date.now() - 864e5).toISOString()).catch(() => [])) || [];
     if (today.length >= 20) return fail('That’s a lot for today. Try again tomorrow.', 429);

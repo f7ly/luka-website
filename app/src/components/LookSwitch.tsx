@@ -1,10 +1,10 @@
 // Language and light/dark on the sign-in screens. Until someone picks, both follow the phone.
-import { Appearance, View } from 'react-native';
+import { View } from 'react-native';
 import { useSettings } from '../lib/settings';
 import { Icon, Press, T } from './ui';
 
 export function LookSwitch() {
-  const { lang, setLang, colors, setAppearance } = useSettings();
+  const { lang, setLang, colors, phone, setAppearance } = useSettings();
   const pill = { height: 36, borderRadius: 18, backgroundColor: colors.raised, flexDirection: 'row' as const, alignItems: 'center' as const, padding: 3 };
   const seg = (on: boolean) => ({ height: 30, paddingHorizontal: 12, borderRadius: 15, justifyContent: 'center' as const, backgroundColor: on ? colors.accent : 'transparent' });
   return (
@@ -17,7 +17,7 @@ export function LookSwitch() {
           <T weight="bold" size={13} style={{ color: lang === 'en' ? colors.accentText : colors.text }}>English</T>
         </Press>
       </View>
-      <Press onPress={() => { const next = colors.dark ? 'light' : 'dark'; setAppearance(next === Appearance.getColorScheme() ? 'system' : next); }} scaleTo={0.9}
+      <Press onPress={() => { const next = colors.dark ? 'light' : 'dark'; setAppearance(next === phone ? 'system' : next); }} scaleTo={0.9}
         style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
         <Icon name={colors.dark ? 'sunny-outline' : 'moon-outline'} size={18} />
       </Press>

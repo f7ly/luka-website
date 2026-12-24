@@ -29,7 +29,7 @@ export function WhatsNew() {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     AsyncStorage.getItem('luka.whatsNew').then((seen) => {
-      // A new install sees everything anyway: only phones that had LuKaMusic before (a saved catalog) get the list.
+      // A new install sees everything anyway: only phones that had LuKaWaves before (a saved catalog) get the list.
       AsyncStorage.getItem('luka.app-catalog').then((old) => { if (seen !== RELEASE && old) setOpen(true); else if (seen !== RELEASE) AsyncStorage.setItem('luka.whatsNew', RELEASE).catch(() => {}); });
     }).catch(() => {});
   }, []);

@@ -166,8 +166,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       heardRef.current = { id: 0, position: 0, duration: 0 };
     }
     if (!current?.id || prefs.current.privateSession) return;
-    // Siri Suggestions, Shortcuts and Spotlight offer it again ("play … on LuKaMusic").
-    donate(current.title, 'LuKaMusic', `https://app.lukahere.com/track/${current.id}`);
+    // Siri Suggestions, Shortcuts and Spotlight offer it again ("play … on LuKaWaves").
+    donate(current.title, 'LuKaWaves', `https://app.lukahere.com/track/${current.id}`);
     // With the account's key, so its taste (its mixes) follows it to any phone.
     api('/api/app/plays', { method: 'POST', body: { track_id: current.id }, token: tokenRef.current }).catch(() => {});
   }, [current?.id]);
@@ -217,7 +217,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const playlist = playlistRef.current;
     if (!playlist || !track) return;
     const who = artistOf(track);
-    const metadata = { title: track.title, artist: who.name, albumTitle: 'LuKaMusic', artworkUrl: track.cover || who.avatar || undefined };
+    const metadata = { title: track.title, artist: who.name, albumTitle: 'LuKaWaves', artworkUrl: track.cover || who.avatar || undefined };
     if (first) playlist.setActiveForLockScreen(true, metadata, { showNextTrack: true, showPreviousTrack: true });
     else playlist.updateLockScreenMetadata(metadata);
   }, [artistOf]);

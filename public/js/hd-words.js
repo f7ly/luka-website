@@ -145,7 +145,7 @@
     'ولا شي. ما تحتاج حساب، وجهّز كل اللي تبيه.': 'Nothing. No account needed, and as many clips as you like.',
     'ليش أرفعه من موقع تيك توك مو التطبيق؟': 'Why upload from TikTok’s website and not the app?',
     'التطبيق يضغط المقطع قبل ما يرفعه، فيروح كل اللي سويناه. الموقع يرفع الملف زي ما هو.': 'The app compresses the clip before uploading it, and all of this is lost. The website uploads the file as it is.',
-    'تطبيقي LuKaMusic': 'My app, LuKaMusic',
+    'تطبيقي LuKaWaves': 'My app, LuKaWaves',
     'LuKa HD — ارفع مقطعك على تيك توك بأعلى جودة': 'LuKa HD — post your clip on TikTok in the best quality'
   };
   const html = document.documentElement;

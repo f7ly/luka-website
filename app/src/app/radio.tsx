@@ -1,6 +1,7 @@
 // Radio, like Spotify's: from an artist or a song, a long mix of theirs and of the artists their
 // followers also follow. Three round pictures on the cover's colour, the title, who is in it,
 // then the songs.
+import { Logo } from '../components/Logo';
 import { PlayIcon } from '../components/Moving';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -155,7 +156,7 @@ function Station() {
       <View style={{ paddingHorizontal: 16, gap: 12 }}>
         {inIt.length ? <T muted size={15}>{t('radioWith', { names: inIt.join(rtl ? '، ' : ', ') })}</T> : null}
         <View style={[row, { gap: 10 }]}>
-          <Image source={require('../../assets/icon.png')} style={{ width: 26, height: 26, borderRadius: 13 }} />
+          <Logo size={26} />
           <T muted size={14}>{t('madeForYou')}</T>
         </View>
         <View style={[row, { gap: 22, marginTop: 4 }]}>
