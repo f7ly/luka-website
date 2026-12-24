@@ -33,7 +33,7 @@ export function useFresh(load: () => unknown, { on = true, every = 20, mine = tr
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   useEffect(() => onChange((c) => {
     if ((c.mine && !mine) || (test.current && !test.current(c))) return;
-    if (seen.current) read(c.mine ? 150 : 350); else stale.current = true;
+    if (seen.current) read(c.mine ? 150 : 100); else stale.current = true;
   }), [mine, read]);
   useFocusEffect(useCallback(() => {
     if (!on) return;

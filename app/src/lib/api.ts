@@ -64,6 +64,10 @@ export function deviceId(): Promise<string> {
 // refreshes behind. Two screens asking the same thing at the same moment share one request.
 const answers = new Map<string, unknown>();
 const flying = new Map<string, Promise<unknown>>();
+// The mark each answer came with: told to the server when asking again, so what hasn't changed isn't sent again.
+const marks = new Map<string, string>();
+const have = (path: string, token?: string | null) => { const key = keyOf(path, token); return (answers.has(key) && marks.get(key)) || '0'; };
+type Got = { data: any; mark?: string; same?: boolean };
 const keyOf = (path: string, token?: string | null) => (token ? token.slice(-12) : '-') + ' ' + path;
 /** The last answer for this GET, or undefined (nothing is fetched). With the phone's database it
  *  also finds answers from earlier launches, read on the spot, so any screen opened before opens at once. */
@@ -113,7 +117,7 @@ const takeWaves = (path: string, data: any, token?: string | null) => {
  *  again starts from there and not from the server's older answer. */
 export function keepAnswer(path: string, token: string | null | undefined, data: unknown) {
   const key = keyOf(path, token);
-  answers.set(key, data);
+  answers.set(key, data); marks.delete(key);
   remember(key, path, data);
 }
 const remember = (key: string, path: string, data: unknown) => {
@@ -147,19 +151,20 @@ export const answersReady: Promise<void> = AsyncStorage.getItem(STORE).then((raw
   order = (saved.order || []).slice(0, 80);
 }).catch(() => {});
 
-async function send<T>(base: string, path: string, method: string, body: unknown, token?: string | null): Promise<T> {
+const send = async <T>(base: string, path: string, method: string, body: unknown, token?: string | null): Promise<T> => (await sendAll(base, path, method, body, token)).data as T;
+async function sendAll(base: string, path: string, method: string, body: unknown, token?: string | null, mark?: string): Promise<Got> {
   const began = Date.now();
   let response: Response;
   try {
-    response = await sendRaw(base, path, method, body, token);
+    response = await sendRaw(base, path, method, body, token, mark);
   } catch (problem) { timeRequest(method, path, Date.now() - began, true); throw problem; }
   timeRequest(method, path, Date.now() - began, response.status >= 500);
   let data: any = null;
   try { data = await response.json(); } catch { data = null; }
   if (!response.ok) throw new ApiError(data?.error || `Request failed (${response.status})`, response.status);
-  return data as T;
+  return { data, mark: response.headers?.get?.('x-mark') || undefined, same: Boolean(mark && response.headers?.get?.('x-same')) };
 }
-async function sendRaw(base: string, path: string, method: string, body: unknown, token?: string | null): Promise<Response> {
+async function sendRaw(base: string, path: string, method: string, body: unknown, token?: string | null, mark?: string): Promise<Response> {
   return fetch(base + path, {
     method,
     headers: {
@@ -167,6 +172,7 @@ async function sendRaw(base: string, path: string, method: string, body: unknown
       ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
       ...(token ? { authorization: `Bearer ${token}` } : {}),
       'x-luka-device': await deviceId().catch(() => ''),
+      ...(mark ? { 'x-have': mark } : {}),
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
@@ -211,11 +217,11 @@ async function dropFromOutbox(ids: number[], bump: number[] = []) {
 // comes back as one answer, instead of one trip each. Slow or big ones go on their own, so they never
 // hold the rest up. If the batch can't be had, each is asked for by itself as before.
 const TOGETHER = /^\/api\/app\/(w\/(?!upload|comment-upload|export|feed)|s\/(?!upload)|x\/|people(\/|$)|follows$|likes$|playlists$|alerts(\?|$)|me$|jam\/mine|posts\/|charts\/|device\/accounts$)/;
-type Asked = { path: string; ok: (data: any) => void; no: (problem: any) => void };
+type Asked = { path: string; ok: (data: Got) => void; no: (problem: any) => void };
 const waitingRoom = new Map<string, Asked[]>();
 let batchOff = 0; // not before this time (the server has none, or it failed)
-function together<T>(path: string, token?: string | null): Promise<T> {
-  return new Promise<T>((ok, no) => {
+function together(path: string, token?: string | null): Promise<Got> {
+  return new Promise<Got>((ok, no) => {
     const who = token || '';
     const room = waitingRoom.get(who);
     if (room && room.length < 24) { room.push({ path, ok, no }); return; }
@@ -223,14 +229,14 @@ function together<T>(path: string, token?: string | null): Promise<T> {
     waitingRoom.set(who, mine);
     setTimeout(async () => {
       if (waitingRoom.get(who) === mine) waitingRoom.delete(who);
-      const alone = () => mine.forEach((a) => { send<any>(API_BASE, a.path, 'GET', undefined, token).then(a.ok, a.no); });
+      const alone = () => mine.forEach((a) => { sendAll(API_BASE, a.path, 'GET', undefined, token, have(a.path, token)).then(a.ok, a.no); });
       if (mine.length === 1) { alone(); return; }
-      let answers: { status: number; data: any }[] | undefined;
-      try { answers = (await send<any>(API_BASE, '/api/app/batch', 'POST', { paths: mine.map((a) => a.path) }, token))?.answers; } catch { answers = undefined; }
+      let answers: { status: number; data: any; mark?: string; same?: boolean }[] | undefined;
+      try { answers = (await send<any>(API_BASE, '/api/app/batch', 'POST', { paths: mine.map((a) => a.path), have: mine.map((a) => have(a.path, token)) }, token))?.answers; } catch { answers = undefined; }
       if (!Array.isArray(answers) || answers.length !== mine.length) { batchOff = Date.now() + 60000; alone(); return; }
       mine.forEach((a, i) => {
         const r = answers![i];
-        if (r.status >= 200 && r.status < 300) a.ok(r.data);
+        if (r.status >= 200 && r.status < 300) a.ok({ data: r.data, mark: r.mark, same: r.same });
         else a.no(new ApiError(r.data?.error || `Request failed (${r.status})`, r.status));
       });
     }, 6);
@@ -279,39 +285,49 @@ const made = (path: string) => { if (QUIETLY.test(path)) return; madeAt = Date.n
 export async function api<T = any>(path: string, { method = 'GET', body, token }: { method?: string; body?: unknown; token?: string | null } = {}): Promise<T> {
   const key = keyOf(path, token);
   if (method === 'GET' && flying.has(key)) return flying.get(key) as Promise<T>;
-  const run = (async () => {
+  const get = method === 'GET' && path !== '/api/app/version' && !path.startsWith('/api/app/catalog');
+  const run: Promise<Got> = (async () => {
     // No waiting for the launch check: ask the app's address straight away, and only if it can't be
     // reached at all, wait for the check and ask the fallback.
     try {
-      if (method === 'GET' && TOGETHER.test(path) && Date.now() > batchOff) return await together<T>(path, token);
-      return await send<T>(API_BASE, path, method, body, token);
+      if (method === 'GET' && TOGETHER.test(path) && Date.now() > batchOff) return await together(path, token);
+      return await sendAll(API_BASE, path, method, body, token, get ? have(path, token) : undefined);
     } catch (problem) {
       if (problem instanceof ApiError || preview) throw problem;
       await reachable;
       if (API_BASE === configured) throw problem;
-      return send<T>(API_BASE, path, method, body, token);
+      return sendAll(API_BASE, path, method, body, token, get ? have(path, token) : undefined);
     }
   })();
   if (method !== 'GET') {
     if (!QUIETLY.test(path)) { madeAt = Date.now(); going++; const end = () => { going = Math.max(0, going - 1); made(path); }; run.then(end, end); }
     // No connection: things that can wait go in the outbox and count as done on the screen.
     if (Platform.OS !== 'web' && QUEUE_ABLE.test(path)) {
-      return run.then((data) => { flushOutbox(); return data; }).catch(async (problem) => {
+      return run.then((r) => { flushOutbox(); return r.data as T; }).catch(async (problem) => {
         if (problem instanceof ApiError) throw problem;
         await addToOutbox({ method, path, body: body !== undefined ? JSON.stringify(body) : null, token, tries: 0 });
         return { ok: true, queued: true } as unknown as T;
       });
     }
-    return run;
+    return run.then((r) => r.data as T);
   }
-  flying.set(key, run);
-  try {
-    const data = await run;
+  const whole = (async () => {
+    const r = await run;
+    if (r.same) {
+      if (answers.has(key)) return answers.get(key) as T;
+      // Gone from here meanwhile: the whole of it.
+      return (await sendAll(API_BASE, path, method, body, token)).data as T;
+    }
+    const data = r.data as T;
     answers.set(key, data);
+    if (r.mark) marks.set(key, r.mark); else marks.delete(key);
+    if (marks.size > 800) marks.delete(marks.keys().next().value as string);
     remember(key, path, data);
     takeWaves(path, data, token);
     return data;
-  } finally {
+  })();
+  flying.set(key, whole);
+  try { return await whole; } finally {
     flying.delete(key);
   }
 }
@@ -321,7 +337,7 @@ export async function api<T = any>(path: string, { method = 'GET', body, token }
 export function forgetAnswers(token?: string | null) {
   if (!token) return;
   const prefix = keyOf('', token);
-  for (const k of [...answers.keys()]) if (k.startsWith(prefix)) answers.delete(k);
+  for (const k of [...answers.keys()]) if (k.startsWith(prefix)) { answers.delete(k); marks.delete(k); }
   quietly((d) => d.runSync('DELETE FROM answers WHERE key LIKE ?', prefix.replace(/[%_]/g, '') + '%'));
   quietly((d) => d.runSync('DELETE FROM outbox WHERE token = ?', token));
   forgetWaves(token);

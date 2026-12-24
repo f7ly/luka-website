@@ -27,15 +27,20 @@ async function batch(request, env, url, ctx) {
   if (request.method !== 'POST') return json({ error: 'Not found.' }, 404);
   const asked = await request.json().catch(() => null);
   const paths = Array.isArray(asked?.paths) ? asked.paths.slice(0, BATCH_MAX) : [];
+  // The marks of the answers the phone has already (see same.js), in the same order.
+  const have = Array.isArray(asked?.have) ? asked.have : [];
   // The same question asked by several of them (who is signed in, who they follow) goes to the database once.
   const shared = { ...env, READS: new Map() };
-  const answers = await Promise.all(paths.map(async (path) => {
+  const answers = await Promise.all(paths.map(async (path, i) => {
     const at = typeof path === 'string' && path.startsWith('/api/app/') && path.length < 4000 ? new URL(path, url.origin) : null;
     if (!at || at.origin !== url.origin || at.pathname === '/api/app/batch' || !runsNearDb(at.pathname)) return { status: 404, data: { error: 'Not found.' } };
     try {
       const headers = new Headers(request.headers); headers.delete('content-type'); headers.delete('content-length');
+      if (typeof have[i] === 'string' && /^[a-f0-9]{1,40}$/.test(have[i])) headers.set('x-have', have[i]);
       const answer = await handleAppApi(new Request(at.toString(), { headers, ...(request.cf ? { cf: request.cf } : {}) }), shared, at, ctx);
-      return { status: answer?.status || 404, data: answer ? await answer.json().catch(() => null) : null };
+      const mark = answer?.headers.get('x-mark');
+      if (answer?.headers.get('x-same')) return { status: 200, same: true, mark };
+      return { status: answer?.status || 404, ...(mark ? { mark } : {}), data: answer ? await answer.json().catch(() => null) : null };
     } catch { return { status: 500, data: { error: 'Try again.' } }; }
   }));
   return json({ answers });
