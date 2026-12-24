@@ -128,6 +128,11 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       if (me.listener?.id) preloadProfileCounts(me.listener.id);
       // Keep the copy on "Who's listening?" fresh (name, photo, blue badge).
       setSaved((list) => {
+        // Its key was lost from the list once: it's put back.
+        if (me.listener?.id && list.some((entry) => !entry.token && entry.listener.id === me.listener.id) && !list.some((entry) => entry.token === current)) {
+          const next = list.map((entry) => (entry.listener.id === me.listener.id ? { token: current, listener: me.listener } : entry));
+          SecureStore.setItemAsync(SAVED_KEY, JSON.stringify(next)).catch(() => {}); return next;
+        }
         if (list.every((entry) => entry.token !== current || JSON.stringify(entry.listener) === JSON.stringify(me.listener))) return list;
         const next = list.map((entry) => (entry.token === current ? { ...entry, listener: me.listener } : entry));
         SecureStore.setItemAsync(SAVED_KEY, JSON.stringify(next)).catch(() => {});
@@ -143,6 +148,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       if (me.listener?.id) AsyncStorage.setItem(CACHE_KEY + me.listener.id, JSON.stringify({ likes: liked.likes || [], playlists: lists.playlists || [], follows: f?.follows || [] })).catch(() => {});
     } catch (error: any) {
       if (error?.status === 401) {
+        // Asked once more before letting go of it: one wrong answer never signs anybody out.
+        await new Promise((ok) => setTimeout(ok, 1500));
+        if (await api('/api/app/me', { token: current }).then(() => true, (again: any) => again?.status !== 401)) return;
         // This account's session ended: forget its key and go to sign in.
         await SecureStore.deleteItemAsync(TOKEN_KEY); setToken(null); setListener(null);
         setSaved((list) => { const next = list.map((x) => (x.token === current ? { ...x, token: '' } : x)); SecureStore.setItemAsync(SAVED_KEY, JSON.stringify(next)).catch(() => {}); return next; });
@@ -173,7 +181,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       // Opening never waits for the network: the account, its name and picture, its likes, playlists
       // and follows come from the phone at once; the server is asked behind, and the screens update.
       let local: Saved[] = [];
-      try { local = JSON.parse((await SecureStore.getItemAsync(SAVED_KEY).catch(() => null)) || '[]'); } catch { /* ignore */ }
+      let readable = true;
+      try { local = JSON.parse((await SecureStore.getItemAsync(SAVED_KEY).catch(() => { readable = false; return null; })) || '[]'); } catch { /* ignore */ }
       setSaved(local);
       const current = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
       const entry = current ? local.find((x) => x.token === current) : undefined;
@@ -201,7 +210,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         // Kept from the phone's own list only when it can still sign in (a signed-out account the server
         // no longer lists for this phone is dropped).
         for (const e of local) if (e.token && !merged.some((x) => x.listener.id === e.listener.id)) merged.push(e);
-        await storeSaved(merged);
+        // A list that couldn't be read is never written over.
+        if (readable) await storeSaved(merged); else setSaved(merged);
       } catch { /* offline: the phone's own list */ }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps

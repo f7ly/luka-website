@@ -80,7 +80,7 @@ export function checkAlerts(): Promise<number> {
         return 0;
       }
       // Signed in: the listener's own alerts come too (LuKa replied to their support ticket).
-      const token = await SecureStore.getItemAsync('luka.session').catch(() => null);
+      const token = await SecureStore.getItemAsync('luka.session', AppState.currentState === 'active');
       const { last, alerts: all } = await api<{ last: number; alerts: Alert[] }>(`/api/app/alerts?after=${Number(saved) || 0}`, { token });
       await AsyncStorage.setItem(LAST, String(last || saved));
       // Each kind follows its switch in Settings › Notifications (and Pause all); the ticket or chat
