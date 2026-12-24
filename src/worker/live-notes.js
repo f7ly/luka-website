@@ -12,6 +12,9 @@ export function tellLive(env, ctx, accountId, note) {
   return job;
 }
 
+/** Every open phone of this account is let go. */
+export const shutLive = (env, id) => (env?.LIVE ? env.LIVE.get(env.LIVE.idFromName('a' + Number(id))).fetch('https://live/shut', { method: 'POST' }).then(() => {}, () => {}) : Promise.resolve());
+
 /** New code for the app is out: every account's open phones fetch it now. */
 export async function ringUpdate(db, env, tell = tellLive) {
   if (!env?.LIVE && tell === tellLive) return;

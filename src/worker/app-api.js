@@ -10,7 +10,7 @@ import { closeAppeal } from './wave-appeals.js';
 import { systemNote } from './system-notes.js';
 import { contentIdApi } from './content-id.js';
 import { alikeTracks } from './vectors.js';
-import { blockersOf, lockedOnes, sure } from './blocks.js';
+import { blockersOf, lockedOnes, pausedOnes, sure } from './blocks.js';
 import { FONTS, langOf, profileData, profileHtml, waveData, waveHtml } from './profile-page.js';
 import { ringChange } from './live-changes.js';
 import { changed, noteChange, tooSoon } from './name-rules.js';
@@ -20,7 +20,8 @@ import { withMoves } from './chart.js';
 import { consumeRateLimit } from './rate-limit.js';
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { handleAudioImport, needsSignIn, signInRefused, signInState, signInWorks } from './audio-import.js';
-import { ringUpdate, ringingAlerts } from './live-notes.js';
+import { bannedOnes, handlePowerAdmin } from './powers.js';
+import { ringUpdate, ringingAlerts, shutLive } from './live-notes.js';
 import { readConfig, saveConfig, switchOn } from './app-config.js';
 import { aiReply, supportAiOn } from './support-ai.js';
 import { handleExtras, studioArtistOf, extrasRound } from './app-extras.js';
@@ -69,9 +70,9 @@ async function sha256(value) {
 }
 
 async function startSession(db, listenerId, request = null, by = null) {
-  // A locked account (under 13) gets no new session.
-  const lock = ((await db.select('app_listeners', 'select=locked&id=eq.' + Number(listenerId) + '&limit=1').catch(() => [])) || [])[0]?.locked;
-  if (lock) { const e = new Error('This account can\u2019t be used.'); e.locked = true; throw e; }
+  // A locked account (under 13, or banned) gets no new session.
+  const lock = ((await sure(() => db.select('app_listeners', 'select=locked&id=eq.' + Number(listenerId) + '&limit=1'))) || [])[0]?.locked;
+  if (lock) { const e = new Error(lock === 'ban' ? 'This account is suspended.' : 'This account can\u2019t be used.'); e.locked = true; throw e; }
   const token = toBase64(crypto.getRandomValues(new Uint8Array(32))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const expires = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
   const who = request ? await whoIsAsking(request) : null;
@@ -108,9 +109,10 @@ async function listenerFrom(request, db) {
   const rows = await db.select('app_sessions', 'select=listener_id,expires_at&token_hash=eq.' + hash + '&limit=1');
   const session = rows?.[0];
   if (!session || new Date(session.expires_at).getTime() < Date.now()) return null;
-  await renew(session);
   const people = await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified,born,locked&id=eq.' + Number(session.listener_id) + '&limit=1');
-  return people?.[0] && !people[0].locked ? people[0] : null;
+  if (!people?.[0] || people[0].locked) return null;
+  await renew(session);
+  return people[0];
 }
 
 // `born` only when the row was read with it: true when the birthday was given (the app asks once if false).
@@ -247,7 +249,8 @@ async function askToFollow(db, ctx, me, owner, artistId) {
 // The whole catalog: artists and every published song with its own audio.
 async function readCatalog(db, lean) {
   const trackQuery = 'select=id,artist_id,kind,title,' + 'description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at,color,canvas_url,mood,early_until,private,publish_at,explicit,genre&published=eq.1&media_url=neq.&order=sort_order.asc,released_at.desc.nullslast,created_at.desc,id.desc';
-  const [artistRows, settings, listenerRows, ...pages] = await Promise.all([
+  const [banned, everyArtist, settings, listenerRows, ...pages] = await Promise.all([
+    sure(() => bannedOnes(db)),
     db.select('app_artists', 'select=id,name,username,bio,avatar_url,cover_url,channel_url,verified,owner,sort_order,subscribers,listener_page,account_id&published=eq.1&order=sort_order.asc,created_at.asc'),
     db.select('settings', 'select=key,value&key=in.(app_config)'),
     db.select('app_artist_listeners', 'select=artist_id,listeners').catch(() => []),
@@ -255,7 +258,10 @@ async function readCatalog(db, lean) {
   ]);
   // Songs still early for followers stay out of the public list until then (followers see them on the artist page).
   const nowIso = new Date().toISOString();
-  const tracks = pages.flatMap((page) => page || []).filter((t) => (!t.early_until || t.early_until < nowIso) && !Number(t.private) && (!t.publish_at || t.publish_at < nowIso));
+  // A banned account's page and songs aren't there at all, and are back as they were once it isn't.
+  const gone = new Set((everyArtist || []).filter((a) => banned.has(Number(a.account_id))).map((a) => Number(a.id)));
+  const artistRows = (everyArtist || []).filter((a) => !gone.has(Number(a.id)));
+  const tracks = pages.flatMap((page) => page || []).filter((t) => !gone.has(Number(t.artist_id)) && (!t.early_until || t.early_until < nowIso) && !Number(t.private) && (!t.publish_at || t.publish_at < nowIso));
   // Monthly listeners in the app (phones that played the artist in the last 28 days).
   const heard = new Map((listenerRows || []).map((r) => [Number(r.artist_id), Number(r.listeners)]));
   // Listeners' upload pages show as the listener (their current name, picture and @username).
@@ -380,7 +386,7 @@ async function appApi(request, env, url, ctx) {
     const extra = await handleExtras(request, env, url, ctx, { db, listenerFrom, mediaUrl, bump: bumpCatalog });
     if (extra) return extra;
     // Comments, reposts, messages, profile extras, insights and uploads (app-social.js).
-    const waves = await handleWaves(request, env, url, ctx, { db, listenerFrom, mediaUrl, handleTaken: usernameTaken });
+    const waves = await handleWaves(request, env, url, ctx, { db, listenerFrom, mediaUrl, handleTaken: usernameTaken, bump: () => bumpCatalog(env) });
     if (waves) return waves;
     const social = await handleSocial(request, env, url, ctx, { db, listenerFrom, mediaUrl });
     if (social) return social;
@@ -1132,7 +1138,7 @@ async function appApi(request, env, url, ctx) {
       // People blocked either way don't come up.
       const asker = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
       const blockRows = asker ? ((await sure(() => db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(blocker_id.eq.' + Number(asker.id) + ',blocked_id.eq.' + Number(asker.id) + ')'))) || []) : [];
-      const blocked = new Set(blockRows.map((b) => (Number(b.blocker_id) === Number(asker?.id) ? Number(b.blocked_id) : Number(b.blocker_id))));
+      const blocked = new Set([...await pausedOnes(db, Number(asker?.id) || 0), ...blockRows.map((b) => (Number(b.blocker_id) === Number(asker?.id) ? Number(b.blocked_id) : Number(b.blocker_id)))]);
       const rows = allRows.filter((r) => !artistAccounts.has(Number(r.id)) && !blocked.has(Number(r.id)));
       const handle = q.replace(/^@/, '');
       const words = q.split(' ');
@@ -1161,7 +1167,8 @@ async function appApi(request, env, url, ctx) {
     // Someone who blocked you can't be found, nor their lists.
     const theirs = method === 'GET' && request.headers.get('authorization') ? path.match(/^\/api\/app\/people\/(\d+)(?:\/(?:followers|following))?$/) : null;
     const asks = theirs ? await listenerFrom(request, db).catch(() => null) : null;
-    if (theirs) { if (asks && (await blockersOf(db, Number(asks.id), [Number(theirs[1])])).size) return fail('Not found.', 404); }
+    const at = method === 'GET' ? path.match(/^\/api\/app\/people\/(\d+)(?:\/(?:followers|following))?$/) : null;
+    if (at && (await blockersOf(db, Number(asks?.id) || 0, [Number(at[1])])).size) return fail('Not found.', 404);
     const personMatch = path.match(/^\/api\/app\/people\/(\d+)$/);
     if (personMatch && method === 'GET') {
       const id = Number(personMatch[1]);
@@ -1253,7 +1260,7 @@ async function appApi(request, env, url, ctx) {
           db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id' + WAVE_FACE + '&listener_page=eq.0&account_id=in.(' + ids.join(',') + ')').then((r) => (r || []).map(waveFace)).catch(() => []),
           // Which of them the person looking already follows (for the button beside each).
           looker ? db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + Number(looker.id) + '&followee_id=in.(' + ids.join(',') + ')').then((r) => new Set((r || []).map((x) => Number(x.followee_id)))).catch(() => new Set()) : new Set(),
-          looker ? blockersOf(db, Number(looker.id), ids) : new Set(),
+          blockersOf(db, Number(looker?.id) || 0, ids),
         ]);
         const byId = new Map(rows.map((r) => [Number(r.id), r]));
         const page = new Map(pages.map((a) => [Number(a.account_id), a]));
@@ -2265,10 +2272,12 @@ export async function invitePage(env, url, kind, code) {
   return new Response(html.replace('index,follow,max-image-preview:large', 'noindex'), { status: ok ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }
 
+const notBanned = async (db, rows, key) => { const off = await bannedOnes(db); return (rows || []).filter((r) => !off.has(Number(r[key]))); };
 /** An artist shared from the app: app.lukahere.com/a/<id>. */
 export async function artistSharePage(env, url, id) {
   const db = createSupabase(env);
-  const artist = (await db.select('app_artists', 'select=id,name,avatar_url,bio&published=eq.1&id=eq.' + Number(id) + '&limit=1'))?.[0];
+  const page = (await db.select('app_artists', 'select=id,name,avatar_url,bio,account_id&published=eq.1&id=eq.' + Number(id) + '&limit=1'))?.[0];
+  const artist = page?.account_id && (await bannedOnes(db)).has(Number(page.account_id)) ? null : page;
   const songs = artist ? (await db.select('app_tracks', 'select=id,title&artist_id=eq.' + Number(id) + '&published=eq.1&media_url=like./media/*&order=released_at.desc.nullslast,id.desc&limit=30')) || [] : [];
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const image = mediaUrl(env, url, artist?.avatar_url);
@@ -2286,7 +2295,7 @@ export async function artistSharePage(env, url, id) {
 /** A listener's profile shared from the app: app.lukahere.com/u/<id>. */
 export async function personSharePage(env, url, id) {
   const db = createSupabase(env);
-  const person = (await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=eq.' + Number(id) + '&limit=1'))?.[0];
+  const person = (await pausedOnes(db)).has(Number(id)) ? null : (await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=eq.' + Number(id) + '&limit=1'))?.[0];
   const labels = person ? await labelsOf(db, id) : [];
   const lists = person && !(await lockedOnes(db, 0, [id])).size ? (await db.select('app_playlists', 'select=id,name&listener_id=eq.' + Number(id) + '&on_profile=eq.1&order=created_at.desc&limit=30')) || [] : [];
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2326,8 +2335,8 @@ export async function appSitemap(env, url) {
   const db = createSupabase(env);
   const trackPage = (o) => db.select('app_tracks', 'select=id,released_at,created_at&published=eq.1&media_url=like./media/*&early_until=is.null&order=id.asc&limit=1000&offset=' + o).catch(() => []);
   const [artists, people, ...trackPages] = await Promise.all([
-    db.select('app_artists', 'select=id,synced_at&published=eq.1&order=id.asc&limit=1000').catch(() => []),
-    db.select('app_listeners', 'select=id&name=neq.&order=id.asc&limit=5000').catch(() => []),
+    db.select('app_artists', 'select=id,synced_at,account_id&published=eq.1&order=id.asc&limit=1000').then((r) => notBanned(db, r, 'account_id')).catch(() => []),
+    db.select('app_listeners', 'select=id&name=neq.&order=id.asc&limit=5000').then((r) => notBanned(db, r, 'id')).catch(() => []),
     ...[0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000].map(trackPage),
   ]);
   const day = (v) => { const d = new Date(v || Date.now()); return Number.isNaN(d.getTime()) ? '' : `<lastmod>${d.toISOString().slice(0, 10)}</lastmod>`; };
@@ -2421,8 +2430,8 @@ export async function appHome(url, env) {
   try {
     const db = createSupabase(env);
     [artists, people] = await Promise.all([
-      db.select('app_artists', 'select=id,name&published=eq.1&order=sort_order.asc,id.asc&limit=500'),
-      db.select('app_listeners', 'select=id,name&name=neq.&order=id.asc&limit=1000'),
+      db.select('app_artists', 'select=id,name,account_id&published=eq.1&order=sort_order.asc,id.asc&limit=500').then((r) => notBanned(db, r, 'account_id')),
+      db.select('app_listeners', 'select=id,name&name=neq.&order=id.asc&limit=1000').then((r) => notBanned(db, r, 'id')),
     ]);
   } catch { /* the page still shows */ }
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2451,7 +2460,9 @@ export async function sharePage(env, url, id) {
   const rows = await db.select('app_tracks', 'select=id,title,artwork_url,media_url,artist_id,color,youtube_id,private,private_code&published=eq.1&id=eq.' + Number(id) + '&limit=1');
   // A private song opens only with its own link (?k=).
   const key = String(url.searchParams.get('k') || '').slice(0, 40);
-  const track = rows?.[0] && (!Number(rows[0].private) || (key && key === rows[0].private_code)) ? rows[0] : null;
+  const by = rows?.[0] ? ((await db.select('app_artists', 'select=account_id&id=eq.' + Number(rows[0].artist_id) + '&limit=1').catch(() => [])) || [])[0] : null;
+  const shut = Boolean(by?.account_id) && (await bannedOnes(db)).has(Number(by.account_id));
+  const track = rows?.[0] && !shut && (!Number(rows[0].private) || (key && key === rows[0].private_code)) ? rows[0] : null;
   const kq = track && Number(track.private) ? 'k=' + encodeURIComponent(key) : '';
   const artist = track ? (await db.select('app_artists', 'select=name,avatar_url&id=eq.' + Number(track.artist_id) + '&limit=1'))?.[0] : null;
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2746,6 +2757,8 @@ export async function handleAppAdmin(request, env, url, role) {
       await db.update('app_wave_reports', 'wave_id=eq.' + id + '&handled=eq.false', { handled: true }, { returning: false }).catch(() => {});
       return json({ ok: true });
     }
+    const powers = await handlePowerAdmin({ path, method: request.method, request, db, role, json, body, shut: (id) => shutLive(env, id), bump: () => bumpCatalog(env) });
+    if (powers) return powers;
     const access = await handleSpecialAccess({ path, method: request.method, db, role, json });
     if (access) return access;
     if (path === '/api/admin/app/listeners' && request.method === 'GET') {
@@ -2754,12 +2767,12 @@ export async function handleAppAdmin(request, env, url, role) {
         db.select('app_push_tokens', 'select=token'),
         db.select('app_likes', 'select=item_id'),
         db.select('app_playlists', 'select=id'),
-        db.select('app_special_access', 'select=account_id&limit=1000').catch(() => []),
+        db.select('app_special_access', 'select=account_id,can_ban,can_verify,can_label&limit=1000').catch(() => []),
       ]);
-      const given = new Set((special || []).map((x) => Number(x.account_id)));
+      const given = new Map((special || []).map((x) => [Number(x.account_id), { can_ban: Boolean(x.can_ban), can_verify: Boolean(x.can_verify), can_label: Boolean(x.can_label) }]));
       const counts = {};
       for (const row of likes || []) counts[row.item_id] = (counts[row.item_id] || 0) + 1;
-      return json({ listeners: (listeners || []).map((l) => ({ ...l, special: given.has(Number(l.id)) })), devices: (tokens || []).length, likes: counts, playlists: (lists || []).length });
+      return json({ listeners: (listeners || []).map((l) => ({ ...l, special: given.get(Number(l.id)) || false })), devices: (tokens || []).length, likes: counts, playlists: (lists || []).length });
     }
     const listenerMatch = path.match(/^\/api\/admin\/app\/listeners\/(\d+)$/);
     // Edit a listener from the dashboard: name, picture, and the blue badge shown in the app.

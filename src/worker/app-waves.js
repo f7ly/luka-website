@@ -14,6 +14,7 @@ import { WAVE_FACE, waveFace } from './faces.js';
 import { handleWaveIdentity, waveNames } from './wave-identity.js';
 import { likeName, mentionsOf } from './names.js';
 import { blockersOf, lockedOnes, nobody, pausedOnes, sure } from './blocks.js';
+import { bannedOnes, handlePower, powersFor } from './powers.js';
 import { cleanLines } from './wave-words.js';
 import { handleSystemNotes, systemNote, systemNow } from './system-notes.js';
 import { settleWave, verdict } from './wave-gate.js';
@@ -28,7 +29,7 @@ import { handlePartners, invitePartners, partnersOf, sharedWaves } from './wave-
 import { carried, dressed, extraEdits, FILTER_KEYS, handleWavesMore, TEXT_MOVES } from './waves-more.js';
 import { putTogether, qualityOf, tasteSay } from './waves-rank.js';
 import { switchOn } from './app-config.js';
-import { tellLive } from './live-notes.js';
+import { shutLive, tellLive } from './live-notes.js';
 import { handleNotes } from './wave-notes.js';
 import { handleAppeals } from './wave-appeals.js';
 import { handleRestricts, isRestricted, restrictedBy } from './restricts.js';
@@ -143,7 +144,8 @@ export async function rankWaves(db) {
  *  good with their files (unless another wave or story uses their sound). Hourly, a few at a time. */
 export async function cleanWaves(db, storage) {
   const month = encodeURIComponent(new Date(Date.now() - 31 * 864e5).toISOString()), week = encodeURIComponent(new Date(Date.now() - 7 * 864e5).toISOString());
-  const rows = (await db.select('app_waves', 'select=id,video_path,poster_path,media,own_sound_path&or=(and(status.eq.removed,removed_at.lt.' + month + '),and(status.eq.blocked,created_at.lt.' + week + '))&order=id.asc&limit=60').catch(() => [])) || [];
+  const off = await bannedOnes(db).catch(() => null); if (!off) return 0;
+  const rows = (await db.select('app_waves', 'select=id,video_path,poster_path,media,own_sound_path&or=(and(status.eq.removed,removed_at.lt.' + month + '),and(status.eq.blocked,created_at.lt.' + week + '))' + (off.size ? '&account_id=not.in.(' + [...off].join(',') + ')' : '') + '&order=id.asc&limit=60').catch(() => [])) || [];
   if (!rows.length) return 0;
   const ids = rows.map((r) => Number(r.id)).join(',');
   const [a, b] = await Promise.all([
@@ -166,7 +168,8 @@ export async function cleanWaves(db, storage) {
 export async function cleanStories(db, storage) {
   const removed = new Date(Date.now() - 864e5).toISOString();
   const archived = new Date(Date.now() - 31 * 864e5).toISOString();
-  let rows = (await db.select('app_stories', 'select=id,media_path,poster_path,drawing_path&or=(expires_at.lt.' + encodeURIComponent(archived) + ',and(status.eq.removed,expires_at.lt.' + encodeURIComponent(removed) + '))&limit=300').catch(() => [])) || [];
+  const off = await bannedOnes(db).catch(() => null); if (!off) return 0; // Nothing of theirs is deleted meanwhile.
+  let rows = (await db.select('app_stories', 'select=id,account_id,media_path,poster_path,drawing_path&or=(expires_at.lt.' + encodeURIComponent(archived) + ',and(status.eq.removed,expires_at.lt.' + encodeURIComponent(removed) + '))' + (off.size ? '&account_id=not.in.(' + [...off].join(',') + ')' : '') + '&limit=300').catch(() => [])) || [];
   if (!rows.length) return 0;
   const kept = new Set(((await db.select('app_story_highlight_items', 'select=story_id&story_id=in.(' + rows.map((r) => Number(r.id)).join(',') + ')').catch(() => [])) || []).map((r) => Number(r.story_id)));
   rows = rows.filter((r) => !kept.has(Number(r.id)));
@@ -180,7 +183,9 @@ export async function cleanStories(db, storage) {
 /** Scheduled waves whose time has come go live (every 5 minutes); each maker is told. */
 export async function publishScheduled(db, env = null) {
   const now = new Date().toISOString();
-  const due = (await db.select('app_waves', 'select=id,account_id,poster_path&status=eq.scheduled&publish_at=lte.' + encodeURIComponent(now) + '&limit=200').catch(() => [])) || [];
+  // (A banned account's wait until it's let back in.)
+  const off = await bannedOnes(db).catch(() => new Set());
+  const due = ((await db.select('app_waves', 'select=id,account_id,poster_path&status=eq.scheduled&publish_at=lte.' + encodeURIComponent(now) + '&limit=200').catch(() => [])) || []).filter((w) => !off.has(Number(w.account_id)));
   for (const w of due) {
     await db.update('app_waves', 'id=eq.' + Number(w.id) + '&status=eq.scheduled', { status: 'checking', publish_at: null, created_at: new Date().toISOString() }, { returning: false }).catch(() => {});
     if ((await settleWave(db, Number(w.id), env).catch(() => null)) === 'blocked') continue;
@@ -210,7 +215,7 @@ export async function acceptFollows(db, owner, asked) {
   if (fans.length) await db.upsert('app_follows', fans, { onConflict: 'listener_id,artist_id', returning: false });
 }
 
-export async function handleWaves(request, env, url, ctx, { db, listenerFrom, mediaUrl: media, handleTaken }) {
+export async function handleWaves(request, env, url, ctx, { db, listenerFrom, mediaUrl: media, handleTaken, bump: bumpSongs = async () => {} }) {
   const path = url.pathname;
   if (!path.startsWith('/api/app/w/')) return null;
   const method = request.method;
@@ -422,6 +427,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (w.status !== 'live') return null;
     return (await visible([w])).length ? w : null;
   };
+  const mayUnban = async (id) => (await powersFor(db, me, id))?.ban === 'unban';
   // Limits on how often one person (or phone) does something: true when it's still allowed.
   const allowed = async (kind, limit, minutes, target = null) => {
     const who = me ? 'a' + me : device ? 'd' + device : '';
@@ -489,6 +495,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   // (The database now counts by itself from the rows: likes, comments, saves, shares, views. See real_counts.)
   const bump = (wave, field, delta) => db.rpc('app_wave_bump', { p_wave: wave, p_field: field, p_delta: delta }).catch(() => {});
 
+  const power = await handlePower({ path, method, request, db, me, viewer, reply, fail, body, ctx, shut: (id) => shutLive(env, id), bump: bumpSongs });
+  if (power) return power;
   const partner = await handlePartners({ path, method, db, me, viewer, reply, fail, ctx });
   if (partner) return partner;
   // Playlists, polls, tagged people, followed hashtags and trending words.
@@ -756,7 +764,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const a = ((await db.select('app_artists', 'select=id,account_id&listener_page=eq.0&or=(wave_username.ilike.' + likeName(name) + ',and(wave_username.is.null,username.ilike.' + likeName(name) + '))&limit=1').catch(() => [])) || [])[0];
     const p = a ? null : ((await db.select('app_listeners', 'select=id&username=ilike.' + likeName(name) + '&limit=1').catch(() => [])) || [])[0];
     if (!a && !p) return fail('Not found.', 404);
-    const owner = a ? Number(a.account_id) : Number(p.id); if (owner && (await blockersOf(db, me, [owner])).size) return fail('Not found.', 404);
+    const owner = a ? Number(a.account_id) : Number(p.id); if (owner && (await blockersOf(db, me, [owner])).size && !(await mayUnban(owner))) return fail('Not found.', 404);
     return reply({ kind: a ? 'artist' : 'person', id: Number((a || p).id) });
   }
   const profX = path.match(/^\/api\/app\/w\/profile\/(person|artist)\/(\d+)$/);
@@ -778,6 +786,9 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       author = { id, name: p.name || '', username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: badge(p), bio: p.bio || '', labels };
     }
     const mine = Boolean(me && accountId === me);
+    const powers = mine ? null : await powersFor(db, me, accountId);
+    // Banned: found only by who may lift it, with the name and picture and nothing else.
+    if (powers?.ban === 'unban') return reply({ author: { ...author, bio: '', following: false }, mine: false, powers, banned: true, stats: { following: 0, followers: 0, likes: 0 }, waves: [], privateWaves: [], reposts: [], saved: [], liked: [], showLiked: false, locked: true, private: false, background: '', links: [] });
     // Blocked either way: only the name and picture, and whether you can unblock (like TikTok).
     if (!mine && accountId && (await blockedWith()).has(accountId)) {
       const youBlocked = ((await db.select('app_message_blocks', 'select=blocker_id&blocker_id=eq.' + me + '&blocked_id=eq.' + accountId + '&limit=1').catch(() => [])) || []).length > 0;
@@ -838,7 +849,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     ]);
     return reply({
       // Private, and you don't follow them: only who it is, the picture and the numbers.
-      author: { ...author, ...(locked ? { bio: '' } : {}), following: Boolean(iFollow) }, mine, requested, followsMe,
+      author: { ...author, ...(locked ? { bio: '' } : {}), following: Boolean(iFollow) }, mine, requested, followsMe, ...(powers ? { powers } : {}),
       stats: { following: Number(real?.following) || 0, followers: Number(real?.followers) || 0, likes: Math.max(likes, Number(real?.likes) || 0) },
       waves, privateWaves, reposts: again, saved, liked: likedWaves, showLiked, locked, private: Boolean(conf.private),
       background: conf.background_path && !locked ? publicFile(conf.background_path) : '', backgroundVideo: conf.background_path && conf.background_video && !locked ? publicFile(conf.background_video) : '', links: locked ? [] : conf.links || [],
@@ -994,9 +1005,11 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     for (const r of tagged) for (const tg of r.tags || []) if (tg.includes(needle)) counts[tg] = (counts[tg] || 0) + 1;
     const tags = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([tag, count]) => ({ tag, count }));
     const blockedPeople = await blockedWith();
+    // Someone banned is still found by who may lift it.
+    const lifts = new Set(me ? (await Promise.all(people.filter((p) => blockedPeople.has(Number(p.id))).slice(0, 4).map(async (p) => ((await mayUnban(p.id)) ? Number(p.id) : 0)))).filter(Boolean) : []);
     const iFollow = await myFollows();
     const known = (p) => (p.artistId ? iFollow.artists.has(Number(p.artistId)) : iFollow.people.has(Number(p.id)));
-    return reply({ people: people.filter((p) => !blockedPeople.has(Number(p.id))).slice(0, 25).map((p) => ({ ...p, following: known(p), me: Boolean(me && Number(p.id) === me) })), tags, waves: await dress(await visible(waves)) });
+    return reply({ people: people.filter((p) => !blockedPeople.has(Number(p.id)) || lifts.has(Number(p.id))).slice(0, 25).map((p) => ({ ...p, following: known(p), me: Boolean(me && Number(p.id) === me) })), tags, waves: await dress(await visible(waves)) });
   }
   // Discover: trending hashtags this week (with a few of their waves) and the top waves.
   if (path === '/api/app/w/discover' && method === 'GET') {

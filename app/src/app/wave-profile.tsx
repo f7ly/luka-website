@@ -49,6 +49,8 @@ type Profile = {
   blocked?: boolean; youBlocked?: boolean;
   /** You asked to follow (private), and whether they follow you. */
   requested?: boolean; followsMe?: boolean;
+  /** What you may do to this account, each naming what a tap does; the server says, and checks again. */
+  powers?: { ban?: 'ban' | 'unban'; verify?: 'verify' | 'unverify'; label?: 'label' | 'unlabel' } | null; banned?: boolean;
 };
 /** Never opened before: their name, face and the waves the phone has, until the server's answer comes
  *  (numbers show as a dash meanwhile). */
@@ -162,6 +164,21 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
     const go = (on: boolean) => { setLimited(on); api('/api/app/w/restrict/' + theirId, { method: on ? 'PUT' : 'DELETE', token: account.token }).then(() => toast(t(on ? 'restrictedNow' : 'restrictOff'))).catch((e: any) => { setLimited(!on); toast(e?.message || t('somethingWrong')); }); };
     if (limited) go(false); else setTimeout(() => setMenu({ title: t('restrictHint', { name: a?.name || '' }), items: [{ icon: 'eye-off-outline', label: t('restrictWord'), onPress: () => go(true) }] }), 320);
   };
+  // Shown to who the server allows, and done there: the page then reads itself again.
+  const power = (act: string, reason?: string) => {
+    api<{ powers: Profile['powers'] }>('/api/app/w/power', { method: 'POST', body: { account: theirId, act, reason }, token: account.token })
+      .then((r) => { setRaw((d) => (d ? { ...d, powers: r.powers } : d)); toast(t('powerDone')); return load(); })
+      .catch((e: any) => { toast(e?.message || t('somethingWrong')); load(); });
+  };
+  const banThem = () => setMenu({ title: t('banWhy'), items: reportReasons(t as any, (reason) =>
+    setMenu({ title: t('banSure', { name: a?.name || '' }), items: [{ icon: 'hand-left-outline', label: t('banWord'), danger: true, onPress: () => power('ban', reason) }] })) });
+  const can = theirId && account.token ? data?.powers : null;
+  const powerItems: MenuItem[] = !can ? [] : [
+    ...(can.verify ? [{ icon: 'checkmark-circle-outline', label: t(can.verify === 'verify' ? 'giveVerify' : 'takeVerify'), onPress: () => power(can.verify!) }] : []),
+    ...(can.label ? [{ icon: 'musical-note-outline', label: t(can.label === 'label' ? 'giveArtist' : 'takeArtist'), onPress: () => power(can.label!) }] : []),
+    ...(can.ban === 'ban' ? [{ icon: 'hand-left-outline', label: t('banWord'), danger: true, onPress: banThem }] : []),
+    ...(can.ban === 'unban' ? [{ icon: 'hand-left-outline', label: t('unbanWord'), onPress: () => setMenu({ title: t('unbanSure', { name: a?.name || '' }), items: [{ icon: 'hand-left-outline', label: t('unbanWord'), onPress: () => power('unban') }] }) }] : []),
+  ] as MenuItem[];
   const moreMenu = () => setMenu({ title: a?.name, items: [
     { icon: 'share-outline', label: t('share'), onPress: share },
     { icon: 'qr-code-outline', label: t('qrCode'), onPress: () => router.push({ pathname: '/wave-qr' as any, params: { kind: which, id: String(Number(id)), name: a?.name || '', username: a?.username || '', avatar: a?.avatar || '', verified: typeof (a?.verified as unknown) === 'string' ? String(a?.verified) : a?.verified ? '1' : '', owner: a?.owner ? '1' : '' } }) },
@@ -169,6 +186,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
     { icon: 'flag-outline', label: t('reportAccount'), onPress: reportUser },
     ...(theirId && account.token && !data?.youBlocked ? [{ icon: 'eye-off-outline', label: t(limited ? 'unrestrictWord' : 'restrictWord'), onPress: limit }] : []),
     { icon: 'ban-outline', label: data?.youBlocked ? t('unblockWord') : t('blockWord'), danger: !data?.youBlocked, onPress: () => block(!data?.youBlocked) },
+    ...powerItems,
   ] });
   const stat = (n: number, label: string, onPress?: () => void) => (
     <Press onPress={onPress} disabled={!onPress} style={{ gap: 2 }}>
@@ -291,7 +309,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
                 </Press>
               ) : null}
             </>
-          ) : data?.blocked ? (
+          ) : data?.banned ? null : data?.blocked ? (
             // Blocked: no follow or message; the one who blocked can unblock here.
             data.youBlocked ? (
               <Press onPress={() => block(false)} style={{ flex: 1, height: 42, borderRadius: 6, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
@@ -335,6 +353,11 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
             {data.youBlocked ? <Icon name="ban-outline" size={40} color={colors.muted} /> : null}
             <T weight="bold" size={17} style={{ textAlign: 'center' }}>{data.youBlocked ? t('youBlockedThem') : t('noPostsWord')}</T>
             {data.youBlocked ? null : <T muted size={14}>{t('accountGone')}</T>}
+          </View>
+        ) : data?.banned ? (
+          <View style={{ alignItems: 'center', gap: 10, paddingTop: 40, paddingHorizontal: 40 }}>
+            <Icon name="hand-left-outline" size={40} color={colors.muted} />
+            <T weight="bold" size={17} style={{ textAlign: 'center' }}>{t('bannedNow')}</T>
           </View>
         ) : data?.locked ? (
           <View style={{ alignItems: 'center', gap: 10, paddingTop: 40, paddingHorizontal: 40 }}>

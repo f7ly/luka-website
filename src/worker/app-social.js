@@ -2,7 +2,7 @@
 // a listener's insights and uploads (private songs too), and who they follow.
 import { endsAt, handleChatMore, starsOf, stillHere, timerOf, votesOn } from './chat-more.js';
 import { isRestricted } from './restricts.js';
-import { blockersOf, lockedOnes, nobody, sure } from './blocks.js';
+import { blockersOf, lockedOnes, nobody, pausedOnes, sure } from './blocks.js';
 import { handleChatShared, stickerIn } from './chat-shared.js';
 import { TRACK_COLUMNS, studioArtistOf } from './app-extras.js';
 import { tellLive } from './live-notes.js';
@@ -198,7 +198,8 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
       db.select('app_artists', 'select=id&account_id=eq.' + me + '&listener_page=eq.0').catch(() => []),
     ]);
     const own = new Set(nums(runs, 'id'));
-    const ids = nums(out, 'followee_id');
+    const off = await pausedOnes(db, me);
+    const ids = nums(out, 'followee_id').filter((x) => !off.has(x));
     const who = await people(ids);
     const backs = new Set(nums(back, 'follower_id'));
     return reply({ artists: nums(artists, 'artist_id').filter((x) => !own.has(x)), people: ids.map((id) => who.get(id)).filter(Boolean).map((p) => ({ ...p, followsBack: backs.has(p.id) })) });
