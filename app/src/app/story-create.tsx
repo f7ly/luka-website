@@ -291,7 +291,7 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
   const account = useAccount();
   const catalog = useCatalog();
   const player = usePlayer();
-  const { t, rtl, lang, colors } = useSettings();
+  const { t, rtl, colors } = useSettings();
   const insets = useSafeAreaInsets();
   const win = useWindowDimensions();
   const frame = storyFrame(win.width, win.height, insets);
@@ -416,7 +416,7 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
     return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const filterName = (key: string) => { const f = FILTERS.find((x) => x.key === key); return f ? (lang === 'ar' ? f.ar : f.en) : ''; };
+  const filterName = (key: string) => { const f = FILTERS.find((x) => x.key === key); return f ? t(f.word) : ''; };
   // On the picture: one finger moves it, two pinch and turn it (it snaps to the middle and to
   // straight); a tap writes on it.
   const live = useRef({ layout, busy: false, w: frame.w, h: frame.h, kind: picked.kind, setLayout });
@@ -748,14 +748,14 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
         {strip && chrome ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ position: 'absolute', left: 0, right: 0, bottom: 64 }} contentContainerStyle={{ gap: 10, paddingHorizontal: 14 }}>
             {FILTERS.map((x) => (
-              <Press key={x.key || 'normal'} onPress={() => { setFilter(x.key); setFlash(filterName(x.key)); }} scaleTo={0.94} style={{ alignItems: 'center', gap: 4 }} accessibilityLabel={lang === 'ar' ? x.ar : x.en}>
+              <Press key={x.key || 'normal'} onPress={() => { setFilter(x.key); setFlash(filterName(x.key)); }} scaleTo={0.94} style={{ alignItems: 'center', gap: 4 }} accessibilityLabel={t(x.word)}>
                 <View style={{ width: 58, height: 78, borderRadius: 10, overflow: 'hidden', borderWidth: filter === x.key ? 2.5 : 1, borderColor: filter === x.key ? '#fff' : 'rgba(255,255,255,0.4)', backgroundColor: '#333' }}>
                   {picked.kind === 'photo' ? <Image source={{ uri: picked.uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
                     : picked.kind === 'video' && thumb ? <Image source={thumb} style={{ width: '100%', height: '100%' }} contentFit="cover" />
                       : <LinearGradient colors={TEXT_BACKS[back] as any} style={{ flex: 1 }} />}
                   <FilterTint filter={x.key} />
                 </View>
-                <T weight="bold" size={11} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{lang === 'ar' ? x.ar : x.en}</T>
+                <T weight="bold" size={11} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{t(x.word)}</T>
               </Press>
             ))}
           </ScrollView>

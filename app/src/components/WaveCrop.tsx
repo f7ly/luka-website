@@ -15,7 +15,7 @@ type Photo = { uri: string; width: number; height: number };
 const SHAPES: [string, number | null][] = [['Original', null], ['9:16', 9 / 16], ['3:4', 3 / 4], ['1:1', 1], ['4:3', 4 / 3], ['16:9', 16 / 9]];
 
 export function WaveCrop({ photos, start, onSave, onCancel }: { photos: Photo[] | null; start: number; onSave: (i: number, p: Photo) => void; onCancel: () => void }) {
-  const { t, lang } = useSettings();
+  const { t } = useSettings();
   const insets = useSafeAreaInsets();
   const screen = useWindowDimensions();
   const [index, setIndex] = useState(start);
@@ -110,7 +110,7 @@ export function WaveCrop({ photos, start, onSave, onCancel }: { photos: Photo[] 
             return (
               <Press key={label} onPress={() => setShape(r)} style={{ width: 58, height: 64, borderRadius: 10, backgroundColor: on ? 'rgba(255,255,255,0.16)' : 'transparent', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                 <View style={{ width: bw, height: bh, borderRadius: 3, borderWidth: 1.5, borderColor: '#fff', borderStyle: r ? 'solid' : 'dashed' }} />
-                <T size={11} weight="bold" style={{ color: '#fff' }}>{label === 'Original' ? (lang === 'ar' ? 'الأصلي' : 'Original') : label}</T>
+                <T size={11} weight="bold" style={{ color: '#fff' }}>{label === 'Original' ? t('originalVolume') : label}</T>
               </Press>
             );
           })}

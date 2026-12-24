@@ -24,7 +24,7 @@ import { arrive } from '../lib/motion';
 import { short, type Wave } from '../lib/waves';
 
 type Person = { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; following?: boolean };
-type Found = { people: Person[]; tags: { tag: string; count: number }[]; waves: Wave[] };
+type Found = { people: Person[]; tags: { tag: string; count: number }[]; waves: Wave[]; /** More of the waves are there. */ more?: boolean };
 type Discover = { tags: { tag: string; count: number; waves: Wave[] }[]; top: Wave[] };
 const HISTORY = 'luka.waveSearches';
 type Tab = 'top' | 'accounts' | 'sounds' | 'tags' | 'waves';
@@ -84,6 +84,22 @@ export default function WaveSearch() {
     return () => { stale = true; clearTimeout(timer); };
   }, [q, account.token, filters.sort, filters.days]);
   const waves = useMemo(() => { const l = found?.waves || []; if (!filters.fresh) return l; const seen = seenOf(account.token, l.map((w) => w.id)); return l.filter((w) => !seen.has(w.id)); }, [found, filters.fresh, account.token]);
+  // The rest of the waves found, a page at a time as you near the end.
+  const foundPage = useRef({ slot: '', page: 0, busy: false });
+  const moreFound = async () => {
+    const n = q.trim(); const extra = (filters.sort ? '&sort=' + filters.sort : '') + (filters.days ? '&days=' + filters.days : ''); const slot = n.toLowerCase() + extra;
+    const kept = searched.current.get(slot); const p = foundPage.current;
+    if (!kept?.more || (p.slot === slot && p.busy)) return;
+    const page = p.slot === slot ? p.page + 1 : 1; const mine = { slot, page: page - 1, busy: true }; foundPage.current = mine;
+    try {
+      const r = await api<Found>(`/api/app/w/search?q=${encodeURIComponent(n)}${extra}&page=${page}`, { token: account.token });
+      const have = new Set(kept.waves.map((w) => w.id)); const next = { ...kept, waves: [...kept.waves, ...r.waves.filter((w) => !have.has(w.id))], more: r.more };
+      searched.current.set(slot, next); mine.page = page;
+      if (foundPage.current === mine) setFound(next);
+    } catch { /* the next scroll tries again */ }
+    mine.busy = false;
+  };
+  const nearFoundEnd = (e: any) => { const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent; if ((tab === 'top' || tab === 'waves') && contentOffset.y + layoutMeasurement.height * 2 > contentSize.height) moreFound(); };
   // Explore: a page at a time as you near the end.
   const [explore, setExplore] = useState<Wave[]>(peek<{ waves: Wave[] }>('/api/app/w/explore?page=0', account.token)?.waves || []);
   const pageAt = useRef(0); const moreLeft = useRef(true); const asking = useRef(false);
@@ -177,7 +193,7 @@ export default function WaveSearch() {
               </Press>
             ))}
           </RowScroll>
-          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" onScroll={nearFoundEnd} scrollEventThrottle={100} contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
             <View style={{ paddingHorizontal: 16 }}>
               {tab === 'top' ? <>
                 {(found?.people || []).slice(0, 3).map(personRow)}

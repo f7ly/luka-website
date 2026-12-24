@@ -1,5 +1,6 @@
 // How a wave sits on the screen: any size is shown whole (nothing cut off) on plain black,
 // unless it is already about the screen's shape; plus the colour filters picked in the editor.
+import type { WordKey } from '../lib/i18n';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, type ReactNode, useState } from 'react';
@@ -32,24 +33,24 @@ export function WholePhoto({ uri, width, height, ratio }: { uri: string; width: 
   );
 }
 
-export const FILTERS: { key: string; en: string; ar: string; tint: string; /** Two colours from top to bottom, in place of one. */ blend?: [string, string]; /** How it's laid on the picture (where the phone can't, it's a plain tint). */ mode?: 'soft-light' | 'multiply' | 'screen' }[] = [
-  { key: '', en: 'Normal', ar: 'عادي', tint: 'transparent' },
-  { key: 'warm', en: 'Warm', ar: 'دافي', tint: 'rgba(255,140,0,0.16)' },
-  { key: 'cool', en: 'Cool', ar: 'بارد', tint: 'rgba(0,120,255,0.16)' },
-  { key: 'vivid', en: 'Vivid', ar: 'حيوي', tint: 'rgba(255,0,110,0.10)' },
-  { key: 'rose', en: 'Rose', ar: 'وردي', tint: 'rgba(255,80,150,0.16)' },
-  { key: 'fade', en: 'Fade', ar: 'باهت', tint: 'rgba(255,255,255,0.18)' },
-  { key: 'night', en: 'Night', ar: 'ليل', tint: 'rgba(0,0,40,0.30)' },
-  { key: 'gold', en: 'Gold', ar: 'ذهبي', tint: 'rgba(255,196,60,0.18)' },
-  { key: 'mint', en: 'Mint', ar: 'نعناعي', tint: 'rgba(60,220,170,0.15)' },
-  { key: 'berry', en: 'Berry', ar: 'توتي', tint: 'rgba(130,30,160,0.18)' },
-  { key: 'sunset', en: 'Sunset', ar: 'غروب', tint: 'transparent', blend: ['rgba(255,90,60,0.32)', 'rgba(120,40,160,0.24)'] },
-  { key: 'dusk', en: 'Dusk', ar: 'مغرب', tint: 'transparent', blend: ['rgba(20,30,90,0.42)', 'rgba(255,130,80,0.16)'] },
-  { key: 'film', en: 'Film', ar: 'فيلم', tint: 'transparent', blend: ['rgba(235,215,170,0.24)', 'rgba(20,40,40,0.34)'] },
-  { key: 'drama', en: 'Drama', ar: 'دراما', tint: 'rgba(60,50,75,0.38)', mode: 'multiply' },
-  { key: 'glow', en: 'Glow', ar: 'وهج', tint: 'rgba(255,185,135,0.24)', mode: 'screen' },
-  { key: 'retro', en: 'Retro', ar: 'ريترو', tint: 'rgba(255,150,60,0.34)', mode: 'soft-light' },
-  { key: 'ocean', en: 'Ocean', ar: 'بحري', tint: 'rgba(0,115,255,0.34)', mode: 'soft-light' },
+export const FILTERS: { key: string; word: WordKey; tint: string; /** Two colours from top to bottom, in place of one. */ blend?: [string, string]; /** How it's laid on the picture (where the phone can't, it's a plain tint). */ mode?: 'soft-light' | 'multiply' | 'screen' }[] = [
+  { key: '', word: 'sizeNormal', tint: 'transparent' },
+  { key: 'warm', word: 'lookWarm', tint: 'rgba(255,140,0,0.16)' },
+  { key: 'cool', word: 'lookCool', tint: 'rgba(0,120,255,0.16)' },
+  { key: 'vivid', word: 'lookVivid', tint: 'rgba(255,0,110,0.10)' },
+  { key: 'rose', word: 'lookRose', tint: 'rgba(255,80,150,0.16)' },
+  { key: 'fade', word: 'lookFade', tint: 'rgba(255,255,255,0.18)' },
+  { key: 'night', word: 'lookNight', tint: 'rgba(0,0,40,0.30)' },
+  { key: 'gold', word: 'lookGold', tint: 'rgba(255,196,60,0.18)' },
+  { key: 'mint', word: 'lookMint', tint: 'rgba(60,220,170,0.15)' },
+  { key: 'berry', word: 'lookBerry', tint: 'rgba(130,30,160,0.18)' },
+  { key: 'sunset', word: 'lookSunset', tint: 'transparent', blend: ['rgba(255,90,60,0.32)', 'rgba(120,40,160,0.24)'] },
+  { key: 'dusk', word: 'lookDusk', tint: 'transparent', blend: ['rgba(20,30,90,0.42)', 'rgba(255,130,80,0.16)'] },
+  { key: 'film', word: 'lookFilm', tint: 'transparent', blend: ['rgba(235,215,170,0.24)', 'rgba(20,40,40,0.34)'] },
+  { key: 'drama', word: 'lookDrama', tint: 'rgba(60,50,75,0.38)', mode: 'multiply' },
+  { key: 'glow', word: 'lookGlow', tint: 'rgba(255,185,135,0.24)', mode: 'screen' },
+  { key: 'retro', word: 'lookRetro', tint: 'rgba(255,150,60,0.34)', mode: 'soft-light' },
+  { key: 'ocean', word: 'lookOcean', tint: 'rgba(0,115,255,0.34)', mode: 'soft-light' },
 ];
 
 /** The colour filter laid over the picture. */

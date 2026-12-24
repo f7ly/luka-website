@@ -35,7 +35,6 @@ function Camera({ t }: { t: (k: any, v?: any) => string }) {
   const { CameraView, useCameraPermissions, useMicrophonePermissions } = require('expo-camera');
   const params = useLocalSearchParams<{ /** Whose wave it opens with, and which part. */ stitch?: string; sound?: string; caption?: string; replyTo?: string; replyName?: string; replyText?: string; replyAvatar?: string }>();
   const catalog = useCatalog();
-  const { lang } = useSettings();
   const insets = useSafeAreaInsets();
   const music = usePlayer();
   const [cam, askCam] = useCameraPermissions();
@@ -228,7 +227,7 @@ function Camera({ t }: { t: (k: any, v?: any) => string }) {
             {FILTERS.map((f) => (
               <Press key={f.key || 'none'} onPress={() => setFilter(f.key)} style={{ alignItems: 'center', gap: 4 }}>
                 <View style={{ width: 52, height: 52, borderRadius: 26, overflow: 'hidden', backgroundColor: '#8d8d93', borderWidth: 2.5, borderColor: filter === f.key ? '#fe2c55' : 'rgba(255,255,255,0.7)' }}><View style={{ flex: 1, backgroundColor: f.tint }} /></View>
-                <T weight="bold" size={11} style={{ color: '#fff' }}>{lang === 'ar' ? f.ar : f.en}</T>
+                <T weight="bold" size={11} style={{ color: '#fff' }}>{t(f.word)}</T>
               </Press>
             ))}
           </ScrollView>

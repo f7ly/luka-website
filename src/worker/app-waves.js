@@ -817,6 +817,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       accountId ? db.select('app_wave_likes', 'select=wave_id&account_id=eq.' + accountId + '&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []) : Promise.resolve([]),
       ...everything,
     ]);
+    const own = [...rows];
     // Waves they share with someone else sit among their own, by time (pinned ones stay first).
     if (joined.length) {
       const have = new Set(rows.map((w) => Number(w.id)));
@@ -827,6 +828,36 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const conf = confs(accountId);
     const requested = !iFollow && asked; const followsMe = theyFollow;
     const locked = !mine && conf.private && !iFollow;
+    const byIds = async (list) => {
+      const ids = nums(list, 'wave_id'); if (!ids.length) return [];
+      const got = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + ids.join(',') + ')').catch(() => [])) || [];
+      const o = new Map(ids.map((x, i) => [x, i]));
+      return dress(await visible(got.sort((a, b) => o.get(Number(a.id)) - o.get(Number(b.id)))));
+    };
+    // Past the first 200 of a list, or their waves in another order: only that part, for whoever may see it.
+    const part = url.searchParams.get('part');
+    if (part) {
+      const from = Math.floor(num(url.searchParams.get('from'), 0, 100000, 0)); const by = url.searchParams.get('sort');
+      const window = '&limit=200&offset=' + from;
+      const done = (rows, waves) => reply({ waves, next: rows.length === 200 ? from + 200 : 0 });
+      if (locked && !mine) return done([], []);
+      if (part === 'waves') {
+        const theirs = artistId ? 'artist_id.eq.' + artistId : 'account_id.eq.' + accountId + ',artist_id.is.null';
+        // In time order the first answer already has every shared one; in any other they take their own place.
+        const all = by && joined.length ? 'or=(and(' + theirs + '),and(visibility.eq.everyone,id.in.(' + joined.join(',') + ')))' : filter;
+        const order = by === 'top' ? 'views.desc,id.desc' : by === 'old' ? 'created_at.asc,id.asc' : 'pinned_at.desc.nullslast,created_at.desc,id.desc';
+        const got = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + all + '&' + live + (mine ? '&visibility=neq.me' : '') + '&order=' + order + window).catch(() => [])) || [];
+        return done(got, await dress(await visible(got)));
+      }
+      if (part === 'private' && mine) {
+        const got = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + filter + '&status=in.(live,hidden)&or=(visibility.eq.me,status.eq.hidden)&order=pinned_at.desc.nullslast,created_at.desc,id.desc' + window).catch(() => [])) || [];
+        return done(got, await shape(got));
+      }
+      const source = { reposts: ['app_wave_reposts', true], saved: ['app_wave_saves', mine], liked: ['app_wave_likes', mine || (conf.show_liked && !locked)] }[part];
+      if (!source?.[1] || !accountId) return done([], []);
+      const got = (await db.select(source[0], 'select=wave_id&account_id=eq.' + accountId + '&order=created_at.desc' + window).catch(() => [])) || [];
+      return done(got, await byIds(got));
+    }
     // Every visit counts, whether or not you turned viewer history on. Its name is kept for you only when the visitor had
     // theirs on at the time; the others are just part of the number.
     if (me && !mine && accountId) {
@@ -839,13 +870,11 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     }
     const showLiked = mine || (conf.show_liked && !locked);
     const reposts = locked ? [] : reposted;
-    const byIds = async (list) => {
-      const ids = nums(list, 'wave_id'); if (!ids.length) return [];
-      const got = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + ids.join(',') + ')').catch(() => [])) || [];
-      const o = new Map(ids.map((x, i) => [x, i]));
-      return dress(await visible(got.sort((a, b) => o.get(Number(a.id)) - o.get(Number(b.id)))));
-    };
     const likes = rows.filter((w) => w.status === 'live' && Number(w.account_id) === accountId).reduce((sum, w) => sum + (Number(w.likes) || 0), 0);
+    // Where each list goes on from. Yours holds both kinds of your waves in one read, so each says how many of it came.
+    const whole = own.length < 200; const quiet = (w) => w.visibility === 'me' || w.status === 'hidden';
+    const next = locked ? {} : { waves: whole ? 0 : mine ? own.filter((w) => w.status === 'live' && w.visibility !== 'me').length : 200, private: whole || !mine ? 0 : own.filter((w) => quiet(w) && ['live', 'hidden'].includes(w.status)).length,
+      reposts: reposts.length < 200 ? 0 : 200, saved: saves.length < 200 ? 0 : 200, liked: !showLiked || liked.length < 200 ? 0 : 200 };
     // The rows side by side, not one behind the other.
     const [waves, privateWaves, again, saved, likedWaves] = await Promise.all([
       locked ? [] : visible(rows.filter((w) => (w.visibility !== 'me' && w.status === 'live') || (mine && ['checking', 'processing', 'blocked', 'review'].includes(w.status)))).then(dress),
@@ -856,7 +885,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       // Private, and you don't follow them: only who it is, the picture and the numbers.
       author: { ...author, ...(locked ? { bio: '' } : {}), following: Boolean(iFollow) }, mine, requested, followsMe, ...(powers ? { powers } : {}),
       stats: { following: Number(real?.following) || 0, followers: Number(real?.followers) || 0, likes: Math.max(likes, Number(real?.likes) || 0) },
-      waves, privateWaves, reposts: again, saved, liked: likedWaves, showLiked, locked, private: Boolean(conf.private),
+      waves, privateWaves, reposts: again, saved, liked: likedWaves, showLiked, locked, next, private: Boolean(conf.private),
       background: conf.background_path && !locked ? publicFile(conf.background_path) : '', backgroundVideo: conf.background_path && conf.background_video && !locked ? publicFile(conf.background_video) : '', links: locked ? [] : conf.links || [],
     });
   }
@@ -1004,15 +1033,19 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     // Filters: the order, and how long ago it was posted (days).
     const order = { likes: 'likes.desc', new: 'created_at.desc' }[url.searchParams.get('sort')] || 'views.desc';
     const days = num(url.searchParams.get('days'), 0, 400, 0);
+    // The rest of the waves, a page at a time (the first answer has everything else).
+    const page = Math.floor(num(url.searchParams.get('page'), 0, 50, 0)); const each = 60;
     const recent = days ? '&created_at=gte.' + new Date(Date.now() - days * 864e5).toISOString() : '';
+    const wavesFound = () => db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + shownToAll + '&or=(caption.ilike.' + like + ',title.ilike.' + like + ',location.ilike.' + like + ')' + recent + '&order=' + order + ',id.desc&limit=' + each + '&offset=' + page * each).then((r) => r || []).catch(() => []);
+    if (page) { const rows = await wavesFound(); return reply({ people: [], tags: [], waves: await dress(await visible(rows)), more: rows.length === each }); }
     const [ppl, arts, waves, tagged] = await Promise.all([
       db.select('app_listeners', 'select=id&or=(name.ilike.' + like + ',username.ilike.' + like + ')&limit=20').then((r) => r || []).catch(() => []),
       db.select('app_artists', 'select=id,account_id,name,username,avatar_url,verified,owner' + WAVE_FACE + '&published=eq.1&listener_page=eq.0&or=(name.ilike.' + like + ',username.ilike.' + like + ',wave_name.ilike.' + like + ',wave_username.ilike.' + like + ')&limit=10').then((r) => (r || []).map(waveFace)).catch(() => []),
-      db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + shownToAll + '&or=(caption.ilike.' + like + ',title.ilike.' + like + ',location.ilike.' + like + ')' + recent + '&order=' + order + '&limit=60').then((r) => r || []).catch(() => []),
+      wavesFound(),
       db.select('app_waves', 'select=tags&' + shownToAll + '&created_at=gte.' + new Date(Date.now() - 90 * 864e5).toISOString() + '&limit=3000').then((r) => r || []).catch(() => []),
     ]);
     // Spelled a little differently, or about the same thing in other words: after the exact ones.
-    const have = new Set(waves.map((w) => Number(w.id)));
+    const have = new Set(waves.map((w) => Number(w.id))); const goesOn = waves.length === each;
     const more = (await findWaves(env, db, q)).filter((x) => !have.has(x)).slice(0, 40);
     if (more.length) {
       const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + shownToAll + recent + '&id=in.(' + more.join(',') + ')').catch(() => [])) || [];
@@ -1030,7 +1063,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const lifts = new Set(me ? (await Promise.all(people.filter((p) => blockedPeople.has(Number(p.id))).slice(0, 4).map(async (p) => ((await mayUnban(p.id)) ? Number(p.id) : 0)))).filter(Boolean) : []);
     const iFollow = await myFollows();
     const known = (p) => (p.artistId ? iFollow.artists.has(Number(p.artistId)) : iFollow.people.has(Number(p.id)));
-    return reply({ people: people.filter((p) => !blockedPeople.has(Number(p.id)) || lifts.has(Number(p.id))).slice(0, 25).map((p) => ({ ...p, following: known(p), me: Boolean(me && Number(p.id) === me) })), tags, waves: await dress(await visible(waves)) });
+    return reply({ people: people.filter((p) => !blockedPeople.has(Number(p.id)) || lifts.has(Number(p.id))).slice(0, 25).map((p) => ({ ...p, following: known(p), me: Boolean(me && Number(p.id) === me) })), tags, waves: await dress(await visible(waves)), more: goesOn });
   }
   // Discover: trending hashtags this week (with a few of their waves) and the top waves.
   if (path === '/api/app/w/discover' && method === 'GET') {

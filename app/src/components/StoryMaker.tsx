@@ -26,7 +26,7 @@ const fold = (v: string) => v.replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أ
 
 /** Writing on a story. Tap Done (or outside) to put it on; empty text takes it off. */
 export function StoryTextTool({ start, k, onDone, moves }: { start: Overlay; k: number; onDone: (o: Overlay) => void; /** Words can move (waves). */ moves?: boolean }) {
-  const { t, lang } = useSettings();
+  const { t } = useSettings();
   const insets = useSafeAreaInsets();
   const [o, setO] = useState<Overlay>({ ...NEW_WORDS, ...start });
   const [colors, setColors] = useState(false);
@@ -88,7 +88,7 @@ export function StoryTextTool({ start, k, onDone, moves }: { start: Overlay; k: 
             {MOVES.map((m) => { const on = (o.move || '') === m.key; return (
               <Press key={m.key || 'none'} onPress={() => setO({ ...o, move: m.key || undefined })} style={{ minWidth: 74, height: 74, borderRadius: 12, borderWidth: 1.5, borderColor: on ? '#fe2c55' : 'rgba(255,255,255,0.4)', backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 8 }}>
                 <MovingWords o={{ ...NEW_WORDS, text: 'Aa', size: 20, color: '#ffffff', style: 'plain', move: m.key || undefined }} run={on} />
-                <T weight="bold" size={11} style={{ color: '#fff' }}>{lang === 'ar' ? m.ar : m.en}</T>
+                <T weight="bold" size={11} style={{ color: '#fff' }}>{t(m.word)}</T>
               </Press>
             ); })}
           </ScrollView>
@@ -100,12 +100,12 @@ export function StoryTextTool({ start, k, onDone, moves }: { start: Overlay; k: 
           </ScrollView>
         ) : (
           <>
-            <T weight="bold" size={13} style={{ color: '#fff', textAlign: 'center' }}>{fontName ? (lang === 'ar' ? fontName.ar : fontName.en) : ''}</T>
+            <T weight="bold" size={13} style={{ color: '#fff', textAlign: 'center' }}>{fontName ? t(fontName.word) : ''}</T>
             <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16 }}>
               {FONT_STYLES.map((f) => {
                 const on = (o.font || 'modern') === f.key;
                 return (
-                  <Press key={f.key} onPress={() => setO({ ...o, font: f.key })} accessibilityLabel={lang === 'ar' ? f.ar : f.en}
+                  <Press key={f.key} onPress={() => setO({ ...o, font: f.key })} accessibilityLabel={t(f.word)}
                     style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, borderColor: '#fff', backgroundColor: on ? '#fff' : 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
                     <OverlayText o={{ ...NEW_WORDS, text: 'Aa', size: 17, font: f.key, color: on ? '#000' : '#fff', style: 'plain' }} />
                   </Press>
@@ -124,7 +124,7 @@ export type StickerKind = 'add' | 'mention' | 'poll' | 'quiz' | 'slider' | 'ques
 /** The stickers sheet, like Instagram's: a search, the kinds to fill in, then the iPhone's own emoji
  *  (every one, in its keyboard's groups, with the ones you used last first). */
 export function StickerSheet({ visible, onClose, onPick, onEmoji, onMusic }: { visible: boolean; onClose: () => void; onPick: (kind: StickerKind) => void; onEmoji: (emoji: string) => void; onMusic?: () => void }) {
-  const { t, colors, font, lang, rtl } = useSettings();
+  const { t, colors, font, rtl } = useSettings();
   const [q, setQ] = useState('');
   const [recent, setRecent] = useState<string[]>(() => { try { return JSON.parse(readNow(RECENT_EMOJI) || '[]'); } catch { return []; } });
   const [group, setGroup] = useState(() => (recent.length ? 'recent' : 'people'));
@@ -142,7 +142,7 @@ export function StickerSheet({ visible, onClose, onPick, onEmoji, onMusic }: { v
   const list = term
     ? EMOJI_GROUPS.flatMap((g) => g.emoji.filter((e, i) => e === term || g.names[i].includes(term) || fold(g.namesAr[i]).includes(fold(term)))).slice(0, 160)
     : group === 'recent' ? recent : EMOJI_GROUPS.find((g) => g.key === group)?.emoji || [];
-  const groupName = group === 'recent' ? t('recentlyUsed') : (() => { const g = EMOJI_GROUPS.find((x) => x.key === group); return g ? (lang === 'ar' ? g.ar : g.en) : ''; })();
+  const groupName = group === 'recent' ? t('recentlyUsed') : (() => { const g = EMOJI_GROUPS.find((x) => x.key === group); return g ? t(g.word) : ''; })();
   const tabs: { key: string; icon: any }[] = [...(recent.length ? [{ key: 'recent', icon: 'time-outline' }] : []), ...EMOJI_GROUPS.map((g) => ({ key: g.key, icon: g.icon }))];
   const chips: { kind: StickerKind | 'music'; icon: any; label: string; color: string }[] = [
     { kind: 'place', icon: 'location', label: t('placeWord'), color: '#8a3ab9' },

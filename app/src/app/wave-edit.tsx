@@ -96,7 +96,7 @@ export default function WaveEdit() {
             <TextInput ref={captionRef} value={caption} onChangeText={setCaption} placeholder={t('waveDescription')} placeholderTextColor={colors.faint} multiline maxLength={2200}
               style={{ minHeight: 96, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlignVertical: 'top', writingDirection: 'auto', outlineStyle: 'none' } as any} />
           </View>
-          <Press onPress={() => (wave.kind === 'photo' || Platform.OS === 'web' ? pickCover() : setCovering(true))} style={{ width: 96, height: 128, borderRadius: 8, overflow: 'hidden', backgroundColor: '#111' }}>
+          <Press onPress={() => (wave.kind === 'photo' ? pickCover() : setCovering(true))} style={{ width: 96, height: 128, borderRadius: 8, overflow: 'hidden', backgroundColor: '#111' }}>
             {coverUri ? <Image source={{ uri: coverUri }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}
             <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingVertical: 4, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center' }}>
               <T weight="bold" size={11} style={{ color: '#fff' }}>{t('editCover')}</T>
@@ -123,7 +123,7 @@ export default function WaveEdit() {
           {saving ? <ActivityIndicator color="#fff" /> : <T weight="bold" size={16} style={{ color: '#fff' }}>{t('save')}</T>}
         </Press>
       </View>
-      {wave.kind !== 'photo' ? <CoverPicker open={covering} player={player} from={wave.edits?.trimStart || 0} to={wave.edits?.trimEnd || wave.duration * (wave.edits?.speed || 1)} ratio={wave.height && wave.width ? wave.height / wave.width : 16 / 9} onClose={() => setCovering(false)} onGallery={pickCover} onDone={(uri) => setCover(uri)} /> : null}
+      {wave.kind !== 'photo' ? <CoverPicker open={covering} uri={wave.video} player={player} from={wave.edits?.trimStart || 0} to={wave.edits?.trimEnd || wave.duration * (wave.edits?.speed || 1)} ratio={wave.height && wave.width ? wave.height / wave.width : 16 / 9} onClose={() => setCovering(false)} onGallery={pickCover} onDone={(uri) => setCover(uri)} /> : null}
       <Sheet open={sheet === 'people'} onClose={() => setSheet('')} title={t('tagPeople')}>
         <TagPeople value={tagged} onChange={setTagged} onDone={() => setSheet('')} />
       </Sheet>

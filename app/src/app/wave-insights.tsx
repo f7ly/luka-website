@@ -88,14 +88,14 @@ function OneWave({ id }: { id: number }) {
         <Figure label={t('totalViews')} value={short(views)} />
         <Figure label={t('reachedPeople')} value={short(d.reached || 0)} />
         <Figure label={t('totalPlay')} value={spent(d.seconds, lang)} />
-        <Figure label={t('avgWatch')} value={(views ? (d.seconds / views).toFixed(1) : '0') + (lang === 'ar' ? 'ث' : 's')} />
+        <Figure label={t('avgWatch')} value={(views ? (d.seconds / views).toFixed(1) : '0') + t('sShort')} />
         <Figure label={t('watchedFull')} value={(views ? Math.round((d.finished / views) * 100) : 0) + '%'} />
         <Figure label={t('followersPart')} value={fans + '%'} />
       </View>
       {views ? (
         <>
           <Card title={t('viewsPerDay')}><Bars values={days.map((x) => x.views)} label={(i) => dayWord(days[i].day, lang)} ends={[dayWord(days[0].day, lang), dayWord(days[days.length - 1].day, lang)]} /></Card>
-          {w.kind !== 'photo' && hold.length ? <Card title={t('keptWatching')} hint={t('keptWatchingHint')}><Bars values={hold.map(Number)} color="#25f4ee" label={(i) => Math.round((w.duration * i) / 10) + (lang === 'ar' ? 'ث' : 's') + ' %'} ends={['0', Math.round(w.duration) + (lang === 'ar' ? 'ث' : 's')]} /></Card> : null}
+          {w.kind !== 'photo' && hold.length ? <Card title={t('keptWatching')} hint={t('keptWatchingHint')}><Bars values={hold.map(Number)} color="#25f4ee" label={(i) => Math.round((w.duration * i) / 10) + t('sShort') + ' %'} ends={['0', Math.round(w.duration) + t('sShort')]} /></Card> : null}
           <Card title={t('viewerKinds')}>
             <View style={{ flexDirection: dir, height: 12, borderRadius: 6, overflow: 'hidden', backgroundColor: colors.raised }}><View style={{ width: `${fans}%`, backgroundColor: '#fe2c55' }} /></View>
             <View style={{ flexDirection: dir, justifyContent: 'space-between' }}><T size={13}>{t('followersPart')} {fans}%</T><T muted size={13}>{t('othersPart')} {100 - fans}%</T></View>
