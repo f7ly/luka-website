@@ -1799,7 +1799,6 @@ const words = {
   featuredHint: ['Your waves that use “{name}”. Pick one to be its featured wave.', 'موجاتك اللي على «{name}». اختر وحدة تكون المميزة.'],
   featuredNone: ['You have no waves with this trdd. Make or upload one to be its featured wave.', 'ما عندك موجات على هالتردد. سوّ أو ارفع وحدة تكون المميزة.'],
   featuredAdd: ['Add featured wave', 'أضف موجة مميزة'],
-  featuredTag: ['Featured', 'مميزة'],
   makeWave2: ['Create wave', 'سوّ موجة'],
   uploadWave2: ['Upload wave', 'ارفع موجة'],
   useSoundWord: ['Use sound', 'استخدم الصوت'],
