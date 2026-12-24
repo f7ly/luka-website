@@ -13,13 +13,14 @@ const server = (p, { lose = 0 } = {}) => { p.answer = async (path) => {
   return {};
 }; };
 
-test('drafts of one account are not shown to the other, and ones kept before this stay', async () => {
+test('drafts of one account are not shown to the other; ones kept before this are the first account’s', async () => {
   const p = phoneWith('a.mp4', 'b.mp4'); p.kv.set('luka.waveDrafts', JSON.stringify([draft('old')]));
-  const app = await openApp(p); const D = await app.lib('waveDraft');
+  const app = await openApp(p); const D = await app.lib('waveDraft'); await (await app.lib('who')).setFirst(1);
   app.as(1); await D.saveDraft(draft('a')); app.as(2); await D.saveDraft(draft('b'));
-  assert.deepEqual((await D.listDrafts()).map((d) => d.id), ['b', 'old']);
+  assert.deepEqual((await D.listDrafts()).map((d) => d.id), ['b']);
   app.as(1); assert.deepEqual((await D.listDrafts()).map((d) => d.id), ['a', 'old']);
-  await D.removeDraft('a'); app.as(2); assert.deepEqual((await D.listDrafts()).map((d) => d.id), ['b', 'old']);
+  await D.removeDraft('a'); app.as(2); assert.deepEqual((await D.listDrafts()).map((d) => d.id), ['b']);
+  app.as(1); assert.deepEqual((await D.listDrafts()).map((d) => d.id), ['old']);
 });
 test('many drafts of one account never push out the other’s', async () => {
   const app = await openApp(phoneWith('a.mp4')); const D = await app.lib('waveDraft');
@@ -99,13 +100,13 @@ test('stories waiting from before this update carry on from the account that mad
   app.as(2); await S.wakeStories('token-2'); assert.deepEqual(sent(), []);
   app.as(1); await S.wakeStories('token-1'); await until(() => sent().length, 'sent'); assert.deepEqual(sent(), ['token-1']);
 });
-test('story drafts are each account’s own, and older ones stay', async () => {
+test('story drafts are each account’s own, and older ones the first account’s', async () => {
   const p = newPhone(); p.os = 'web'; p.kv.set('luka.storyDrafts', JSON.stringify([{ id: 1, at: 1, cover: '', data: { items: [] } }]));
-  const app = await openApp(p); const L = await app.lib('localData');
+  const app = await openApp(p); const L = await app.lib('localData'); await (await app.lib('who')).setFirst(2);
   app.as(1); await L.saveStoryDraft([{ uri: 'a', kind: 'photo' }], {}); await new Promise((r) => setTimeout(r, 5));
   app.as(2); assert.deepEqual(L.storyDrafts().map((d) => d.id), [1]);
   await L.saveStoryDraft([{ uri: 'b', kind: 'photo' }], {}); assert.equal(L.storyDrafts().length, 2);
-  L.deleteStoryDraft(L.storyDrafts()[0].id); app.as(1); assert.equal(L.storyDrafts().length, 2, 'the other’s are still there');
+  L.deleteStoryDraft(L.storyDrafts()[0].id); app.as(1); assert.equal(L.storyDrafts().length, 1, 'the other’s is still there');
 });
 
 test('a story that could not be deleted comes back, and says so', async () => {

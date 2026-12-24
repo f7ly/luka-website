@@ -9,9 +9,14 @@ export async function specialOnes(db, ids) {
   return new Set(((await read().catch(read).catch(() => [])) || []).map((r) => Number(r.account_id)));
 }
 
-/** The one label a profile shows: Special Access where it was given, else Artist on an artist's account. */
+/** The app's own account (@LuKaWaves): the only one that says Official. Nobody can give it or take it. */
+const OFFICIAL = 19;
+export const isOfficial = (account) => Number(account) === OFFICIAL;
+
+/** The one label a profile shows: Official on the app's own account, Special Access where it was given, else Artist on an artist's account. */
 export async function labelsOf(db, account, artistPage = false) {
   const id = Number(account) || 0;
+  if (isOfficial(id)) return ['official'];
   const [special, byHand, page] = await Promise.all([
     specialOnes(db, [id]),
     // Given or hidden from someone's profile (powers.js): a look, nothing is allowed by it.
@@ -24,9 +29,11 @@ export async function labelsOf(db, account, artistPage = false) {
 /** The app owner's own accounts. (app_artists.owner is only a mark: other pages wear it too.) */
 export const ownersOf = async (db) => ((await db.select('app_listeners', 'select=id&owner_account=is.true&order=id.asc').catch(() => [])) || []).map((r) => Number(r.id));
 
-/** The same line on a page outside the app: @username · Artist (or Special Access). */
-const LABEL = { artist: 'Artist', special: 'Special Access' };
+/** The same line on a page outside the app: @username · Artist (or Special Access, or Official). */
+const LABEL = { artist: 'Artist', special: 'Special Access', official: 'Official' };
 export const HANDLE_STYLE = '@font-face{font-family:LM;src:url(/assets/fonts/spacegrotesk-500medium.woff2) format("woff2");font-weight:500;font-display:swap}.at{display:flex;align-items:center;max-width:100%;color:rgba(255,255,255,.62);font-size:15px;line-height:20px;margin:3px 0 0;white-space:nowrap}.at bdi{direction:ltr;overflow:hidden;text-overflow:ellipsis}.at b{flex:none;direction:ltr;font-family:LM,sans-serif;font-weight:500}.at i{flex:none;width:2.2px;height:2.2px;border-radius:50%;background:currentColor;margin:1px 5.2px 0}';
+/** The app's own account's mark on those pages (they're dark), as large as the others. */
+export const OFFICIAL_MARK = '<img src="/assets/brand/official-dark.svg" alt="✓" width="22" height="22" style="flex:none;vertical-align:middle">';
 /** `name` comes escaped. */
 export const handleLine = (name, labels = []) => [name ? `<bdi>@${name}</bdi>` : '', ...labels.map((l) => `<b>${LABEL[l]}</b>`)].filter(Boolean).join('<i></i>');
 

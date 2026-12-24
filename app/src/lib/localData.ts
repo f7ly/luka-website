@@ -8,7 +8,7 @@ import { database, quietly } from './db';
 import Storage, { readNow } from './storage';
 import type { Person } from './social';
 // A verified mark with a colour of its own, as it's kept in the table.
-const MARKS = ['', '', 'pink', 'black'];
+const MARKS = ['', '', 'pink', 'black', 'official'];
 
 // Each account on the phone has its own people and watched stories (`account`); the ones kept before, with nobody's name
 // on them, are read again from the server.
@@ -109,8 +109,8 @@ export function storiesSeenLocal(ids: number[]): Set<number> {
 export type StoryDraftFile = { id: number; at: number; cover: string; data: any };
 const draftsKey = 'luka.storyDrafts';
 /** Your saved story drafts, newest first. */
-/** This account's (and the ones kept before each account had its own). */
-export const storyDrafts = () => allStoryDrafts().filter((x) => isMine(x.data)).slice(0, 30);
+/** This account's (the ones kept before each account had its own are the first account's, see who.ts). */
+export const storyDrafts = () => allStoryDrafts().filter((x) => isMine(x.data, x.at)).slice(0, 30);
 function allStoryDrafts(): StoryDraftFile[] {
   const d = db();
   if (!d) { try { return JSON.parse(readNow(draftsKey) || '[]'); } catch { return []; } }
@@ -138,7 +138,7 @@ export async function saveStoryDraft(items: { uri: string; kind: string }[], dat
   if (replace) deleteStoryDraft(replace, false);
   const d = db();
   if (d) { try { d.runSync('INSERT INTO story_drafts (at, cover, data) VALUES (?, ?, ?)', Date.now(), cover, JSON.stringify(row)); return; } catch { /* old storage below */ } }
-  let n = 1; const list = allStoryDrafts().filter((x) => !isMine(x.data) || n++ < 30);
+  let n = 1; const list = allStoryDrafts().filter((x) => !isMine(x.data, x.at) || n++ < 30);
   Storage.setItem(draftsKey, JSON.stringify([{ id: Date.now(), at: Date.now(), cover, data: row }, ...list])).catch(() => {});
 }
 export function deleteStoryDraft(id: number, files = true) {

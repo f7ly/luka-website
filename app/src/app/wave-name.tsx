@@ -8,6 +8,7 @@ import { Icon, Press, T } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { myArtist } from '../lib/myProfile';
 import { api } from '../lib/api';
+import { sayWhy } from '../lib/sayWhy';
 import { useSettings } from '../lib/settings';
 import { cleanUsername } from '../lib/usernameCheck';
 
@@ -53,7 +54,7 @@ export default function WaveName() {
       if (page) await account.setInWaves(handle ? { username: value } : { name: value });
       else await (handle ? account.setUsername(value) : account.rename(value));
       router.back();
-    } catch (e: any) { setWrong(e?.message || t('somethingWrong')); } finally { setSaving(false); }
+    } catch (e: any) { setWrong(sayWhy(e, t)); } finally { setSaving(false); }
   };
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const start = rtl ? 'right' as const : 'left' as const;

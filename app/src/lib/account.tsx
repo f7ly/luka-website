@@ -1,5 +1,5 @@
 // Listener account: sign in, liked songs and playlists. Signed-out listeners keep likes on the phone.
-import { setWho, tellWho } from './who';
+import { readFirst, setFirst, setWho, tellWho } from './who';
 import AsyncStorage from './storage';
 import { AppState } from 'react-native';
 import * as SecureStore from './secure';
@@ -190,7 +190,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       let local: Saved[] = [];
       let readable = true;
       try { local = JSON.parse((await SecureStore.getItemAsync(SAVED_KEY).catch(() => { readable = false; return null; })) || '[]'); } catch { /* ignore */ }
-      setSaved(local);
+      setSaved(local); readFirst();
       const current = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
       const entry = current ? local.find((x) => x.token === current) : undefined;
       if (current) {
@@ -209,7 +209,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       if (current && entry) reload(current);
       // The server also knows which accounts were used on this phone (kept even if the app's own list is lost).
       try {
-        const remote = await api<{ accounts: Listener[] }>('/api/app/device/accounts');
+        const remote = await api<{ accounts: Listener[]; first?: { id: number; since: string } | null }>('/api/app/device/accounts');
+        if (remote.first) setFirst(remote.first.id, remote.first.since);
         const merged = remote.accounts.map((person) => {
           const mine = local.find((x) => x.listener.id === person.id);
           return { token: mine?.token || '', listener: mine ? { ...mine.listener, ...person, artist: person.artist !== undefined ? person.artist : mine.listener.artist } : person };

@@ -7,7 +7,7 @@ import { Platform } from 'react-native';
 import AsyncStorage from './storage';
 import { api } from './api';
 import { put, type File } from './waveUpload';
-import { isMine, onWho, whoNow } from './who';
+import { firstKnown, firstNow, isMine, onWho, whoNow } from './who';
 
 export type SongJob = { /** The account sending it (none: kept before accounts had their own). */ owner?: number; id: number; title: string; uri: string; name: string; ext: string; type: string; size: number; publish: boolean; state: 'up' | 'processing' | 'ready' | 'failed'; part: number; note?: string; /** Bytes a second, lately. */ speed?: number };
 const KEY = 'luka.songUploads';
@@ -24,9 +24,9 @@ const set = (id: number, patch: Partial<SongJob> | null, save = true) => {
   watchers.forEach((f) => f());
   if (save) keep();
 };
-let seen: { of: Record<number, SongJob>; who: number; list: Record<number, SongJob> } | null = null;
+let seen: { of: Record<number, SongJob>; who: number; first: number; list: Record<number, SongJob> } | null = null;
 const mineNow = () => {
-  if (!seen || seen.of !== jobs || seen.who !== whoNow()) seen = { of: jobs, who: whoNow(), list: Object.fromEntries(Object.entries(jobs).filter(([, j]) => isMine(j))) };
+  if (!seen || seen.of !== jobs || seen.who !== whoNow() || seen.first !== firstNow()) seen = { of: jobs, who: whoNow(), first: firstNow(), list: Object.fromEntries(Object.entries(jobs).filter(([, j]) => isMine(j))) };
   return seen.list;
 };
 /** This account's. */
@@ -111,5 +111,7 @@ let read = false;
 export async function wakeSongs(as: string | null) {
   if (!as) return; const who = whoNow(); tokens.set(who, as);
   if (!read) { read = true; try { for (const j of JSON.parse((await AsyncStorage.getItem(KEY)) || '[]') as SongJob[]) if (!jobs[j.id]) set(j.id, j.state === 'processing' ? j : { ...j, state: 'failed', note: 'cut' }, false); } catch { /* nothing kept */ } }
+  // One kept with no owner waits until it's known whose it is.
+  if (Object.values(jobs).some((j) => !j.owner)) await firstKnown();
   Object.values(jobs).forEach((j) => { if (j.state !== 'processing' || !isMine(j) || whoNow() !== who) return; if (!j.owner) set(j.id, { owner: who }); run(j.id); });
 }

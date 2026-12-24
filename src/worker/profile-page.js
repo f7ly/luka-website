@@ -5,7 +5,7 @@ import { APP_ICONS } from './brand.js';
 import { badge } from './badge.js';
 import { WAVE_FACE, waveFace } from './faces.js';
 import { pausedOnes } from './blocks.js';
-import { HANDLE_STYLE, handleLine, labelsOf } from './labels.js';
+import { HANDLE_STYLE, handleLine, labelsOf, OFFICIAL_MARK } from './labels.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const short = (n) => { n = Number(n) || 0; const cut = (x, s) => (Math.floor(x * 10) / 10).toString().replace(/\.0$/, '') + s; return n >= 1e6 ? cut(n / 1e6, 'M') : n >= 1e4 ? cut(n / 1e3, 'K') : n.toLocaleString('en-US'); };
@@ -112,8 +112,8 @@ export function profileHtml(p, { origin, lang, media }) {
     ['waves', p.shut ? shut : p.waves.length ? grid(p.waves) : none(w.none)], ['reposts', p.shut ? shut : p.reposts.length ? grid(p.reposts) : none(w.noReposts)], ['liked', !p.showLiked || p.shut ? none(w.likedHidden) : p.liked.length ? grid(p.liked) : none(w.none)]];
   return head(`${p.name} (@${p.username}) | LuKaWaves`, about.slice(0, 300), p.avatar, `<link rel="canonical" href="${esc(page)}"><meta name="robots" content="${p.shut ? 'noindex' : 'index,follow,max-image-preview:large'}"><script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`)
     + `<body data-app="luka:/${esc(inside)}" data-missing="${esc(w.missing)}" data-copied="${esc(w.copied)}"><main>
-<div class="back0"${p.back ? ` style="background-image:url(&quot;${esc(p.back)}&quot;)"` : ''}></div><header><button data-do="back" aria-label="${w.back}">${ICON.back}</button><button data-do="share" aria-label="${w.share}">${ICON.share}</button></header>
-<div class="top"><div class="who"><h1><span>${esc(p.name)}</span>${p.verified ? `<span class="tick${p.owner || p.verified === 'black' ? ' w' : p.verified === 'pink' ? ' p' : ''}">✓</span>` : ''}</h1><div class="at">${handleLine(esc(p.username), p.labels)}</div>
+<div class="back0"${p.back ? ` style="background-color:#000;background-image:url(&quot;${esc(p.back)}&quot;)"` : ''}></div><header><button data-do="back" aria-label="${w.back}">${ICON.back}</button><button data-do="share" aria-label="${w.share}">${ICON.share}</button></header>
+<div class="top"><div class="who"><h1><span>${esc(p.name)}</span>${p.verified === 'official' ? OFFICIAL_MARK : p.verified ? `<span class="tick${p.owner || p.verified === 'black' ? ' w' : p.verified === 'pink' ? ' p' : ''}">✓</span>` : ''}</h1><div class="at">${handleLine(esc(p.username), p.labels)}</div>
 <div class="nums"><span><b>${short(p.following)}</b>${w.following}</span><span><b>${short(p.followers)}</b>${w.followers}</span><span><b>${short(p.posts)}</b>${w.posts}</span></div></div>${face(p)}</div>
 ${p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ''}${p.links.map((l) => `<a class="ln" data-do="link" href="${esc(l)}" rel="nofollow ugc noopener" target="_blank">${ICON.link}<span dir="ltr">${esc(l.replace(/^https?:\/\//i, ''))}</span></a>`).join('')}
 <div class="act"><button class="fo" data-do="sheet">${w.follow}</button><button class="ms" data-do="sheet">${w.message}</button>${p.others.length ? `<button class="mo" data-do="more" aria-label="${w.suggested}">${ICON.down}</button>` : ''}</div>

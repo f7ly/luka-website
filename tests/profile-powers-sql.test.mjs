@@ -27,6 +27,14 @@ test('Special Access: who may, on whom, how many, and back as it was', { skip: !
       insert into app_listeners (id, name) select g, 'n' || g from generate_series(100, 115) g;
       insert into app_artists (id, account_id, name, username, verified, owner) values (2,6,'LuKa','Luka',1,1),(37,4,'Nawal','nawal',1,1),(50,7,'Singer','singer',1,0);
       insert into app_special_access (account_id) values (1),(6),(17),(18);`);
+    // The app's own account: a mark nobody else can have, and that nothing here changes.
+    sql(file('20270101_official_mark.sql')); sql("insert into app_listeners (id, name, verified) values (19, 'LuKaWaves', 4)");
+    assert.equal(sql("select app_badge(4)::text || app_badge(1)::text || app_badge(2)::text || app_badge(3)::text || app_badge(0, 1)::text"), '"official"true"pink""black"true');
+    assert.throws(() => sql('update app_listeners set verified = 4 where id = 18')); assert.throws(() => sql('update app_artists set verified = 4 where id = 50'));
+    assert.equal(sql("select app_power_act(6,19,'verify','')"), 'mark'); assert.equal(sql("select app_power_act(6,19,'unverify','')"), 'mark');
+    sql('select app_set_special_access(19, true)'); assert.equal(sql('select verified from app_listeners where id = 19'), '4');
+    sql('select app_set_special_access(19, false)'); assert.equal(sql('select verified from app_listeners where id = 19'), '4');
+    sql("delete from studio_activity; delete from app_listeners where id = 19");
     const act = (a, t, w, r = '') => sql(`select app_power_act(${a},${t},'${w}','${r}')`);
     const all = () => sql(`select string_agg(t.r, '|' order by t.r) from (select 'l' || row_to_json(l) r from app_listeners l union all select 'a' || row_to_json(a) from app_artists a union all select 'p' || row_to_json(p) from app_paused p union all select 's' || row_to_json(s) from app_artist_labels s) t`);
     const undoLast = () => sql('select app_power_undo((select max(id) from app_power_log where undone_at is null and actor_id is not null))');

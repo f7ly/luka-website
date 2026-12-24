@@ -165,7 +165,7 @@ async function listenersTab() {
       <td class="start">
         <span style="display:inline-flex;align-items:center;gap:8px">
           ${person.avatar_url ? html`<img src="${person.avatar_url}" alt="" style="width:28px;height:28px;border-radius:50%;object-fit:cover">` : ''}
-          <b>${person.name}</b>${Number(person.verified) ? html` <span class="badge good">${t('Verified')}</span>` : ''}${person.special ? html` <span class="badge">${t('Special Access')}</span>` : ''}
+          <b>${person.name}</b>${Number(person.verified) === 4 ? html` <img src="/assets/brand/official-dark.svg" alt="" width="17" height="17"> <span class="badge">Official</span>` : Number(person.verified) ? html` <span class="badge good">${t('Verified')}</span>` : ''}${person.special ? html` <span class="badge">${t('Special Access')}</span>` : ''}
         </span>
       </td>
       <td dir="ltr" class="start">${person.email.endsWith('@apple.lukahere') ? t('Apple account') : person.email}</td>
@@ -193,8 +193,8 @@ function openListenerForm(person) {
         <input type="hidden" name="avatar_url" value="${person.avatar_url || ''}">
         ${fileInput(t('Photo'), 'avatar_file', 'image/*', { compact: true, hint: person.avatar_url ? t('Leave empty to keep the current photo.') : '' })}
         ${person.avatar_url ? toggle('remove_avatar', t('Remove the photo'), t('Shows the first letter of the name instead.'), false) : ''}
-        ${toggle('verified', t('Verified user'), t('Shows the blue badge next to their name in the app.'), Number(person.verified))}
-        ${role() === 'owner' ? toggle('special', t('Special Access'), t('A label under their name, and a black badge.'), Boolean(person.special)) : ''}
+        ${Number(person.verified) === 4 ? '' : toggle('verified', t('Verified user'), t('Shows the blue badge next to their name in the app.'), Number(person.verified))}
+        ${role() === 'owner' && Number(person.verified) !== 4 ? toggle('special', t('Special Access'), t('A label under their name, and a black badge.'), Boolean(person.special)) : ''}
         ${role() === 'owner' && person.special ? html`
           ${toggle('can_ban', t('May ban accounts'), t('From the menu on a profile. Ten a day; the owner has no limit.'), person.special.can_ban)}
           ${toggle('can_verify', t('May give the blue badge'), '', person.special.can_verify)}

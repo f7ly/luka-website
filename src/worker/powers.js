@@ -1,6 +1,6 @@
 // What Special Access may do from someone's profile: ban, the blue mark and the Artist label. The rules themselves
 // (who, on whom, ten bans a day) are in the database, in the same step as the change: app_power_act.
-import { labelsOf, ownersOf } from './labels.js';
+import { isOfficial, labelsOf, ownersOf } from './labels.js';
 import { systemNote } from './system-notes.js';
 
 const REASONS = { spam: ['Spam', 'سبام'], abuse: ['Abuse', 'إساءة'], nudity: ['Nudity', 'عري'], violence: ['Violence', 'عنف'], rights: ['Rights', 'حقوق'], other: ['Other', 'سبب ثاني'] };
@@ -27,8 +27,8 @@ export async function powersFor(db, me, account) {
   const out = {
     ...(mine.can_ban ? { ban: them.locked === 'ban' ? 'unban' : 'ban' } : {}),
     ...(mine.can_verify && !fixed ? { verify: (pages?.length ? pages : [them]).some((x) => Number(x.verified)) ? 'unverify' : 'verify' } : {}),
-    // Special Access shows in its place, so there's nothing to give or take.
-    ...(mine.can_label && !theirs ? { label: labels.includes('artist') ? 'unlabel' : 'label' } : {}),
+    // Special Access (or Official) shows in its place, so there's nothing to give or take.
+    ...(mine.can_label && !theirs && !isOfficial(id) ? { label: labels.includes('artist') ? 'unlabel' : 'label' } : {}),
   };
   return Object.keys(out).length ? out : null;
 }
@@ -37,6 +37,7 @@ export async function handlePower({ path, method, request, db, me, viewer, reply
   if (path !== '/api/app/w/power' || method !== 'POST') return null;
   const data = await body(request); const id = Number(data.account) || 0; const act = String(data.act || '');
   if (!me || !id || !ACTS.includes(act)) return fail('Not allowed.', 403);
+  if (isOfficial(id) && /label/.test(act)) return fail('Not allowed.', 403);
   const why = act === 'ban' ? REASONS[data.reason] : null;
   const said = await db.rpc('app_power_act', { p_actor: me, p_target: id, p_act: act, p_reason: why?.[0] || '' });
   if (said !== 'ok' && said !== 'same') return fail(...(NO[said] || NO.no));

@@ -136,6 +136,7 @@ const AR: Record<string, string> = {
   'This wave can’t be stitched.': 'هالموجة ما ينسوى عليها ستيتش.', 'This wave isn’t taken down.': 'هالموجة ما انشالت.', 'You already appealed this one.': 'اعترضت على هذي من قبل.',
   'Write a few words.': 'اكتب كم كلمة.',
   'You follow a lot of hashtags. Unfollow one first.': 'تتابع هاشتاقات كثيرة. ألغِ واحد أول.', 'You have a lot of playlists. Remove one first.': 'عندك قوائم كثيرة. احذف وحدة أول.', 'Your list is full. Remove something first.': 'قائمتك ممتلية. احذف شي أول.',
+  'Upload failed': 'ما رفعت الصورة. جرّب مرة ثانية.',
   'This name or picture breaks the community rules.': 'هذا يخالف قوانين المجتمع. اختر غيره.',
 };
 // "You can change your name again after 2026-12-30."

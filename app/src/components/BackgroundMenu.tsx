@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useAccount } from '../lib/account';
 import { changeBackground, removeBackground } from '../lib/profilePhotos';
+import { sayWhy } from '../lib/sayWhy';
 import { useSettings } from '../lib/settings';
 import { useFitter } from './PhotoCropper';
 import { MenuSheet, toast, type MenuItem } from './WaveSheets';
@@ -15,11 +16,11 @@ export function useBackgroundMenu({ has, now, shown, after }: { has: boolean; no
   const change = async () => {
     const was = now();
     try { if (await changeBackground(account, { fit: fitter.fit, gifTooBig: t('gifTooBig'), photosOnly: t('photosOnly') }, (uri) => shown(uri ?? was), setBusy)) after?.(); }
-    catch (problem: any) { toast(problem?.message || t('somethingWrong')); }
+    catch (problem: any) { toast(sayWhy(problem, t)); }
   };
   const remove = async () => {
     const was = now(); setBusy(true); shown('');
-    try { await removeBackground(account); after?.(); } catch (problem: any) { shown(was); toast(problem?.message || t('somethingWrong')); } finally { setBusy(false); }
+    try { await removeBackground(account); after?.(); } catch (problem: any) { shown(was); toast(sayWhy(problem, t)); } finally { setBusy(false); }
   };
   const items: MenuItem[] = [
     { icon: 'image-outline', label: t('choosePhotoBack'), onPress: change },

@@ -4,7 +4,7 @@ import AsyncStorage from './storage';
 import type { Edits } from '../components/WaveLook';
 import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
-import { isMine, whoNow } from './who';
+import { firstKnown, isMine, isOld, whoNow } from './who';
 
 /** The camera and in-app gallery need the parts added in 1.7.0; older builds use the system picker. */
 export const cameraReady = Platform.OS !== 'web' && Boolean(requireOptionalNativeModule('ExpoCamera')) && Boolean(requireOptionalNativeModule('ExpoMediaLibrary'));
@@ -66,7 +66,7 @@ export const here = (uri: string) => {
 };
 const KEY = 'luka.waveDrafts';
 /** This account's drafts. */
-export const listDrafts = async () => (await allDrafts()).filter(isMine);
+export const listDrafts = async () => (await allDrafts()).filter((d) => isMine(d, d.savedAt));
 async function allDrafts(): Promise<Draft[]> {
   try {
     const list: Draft[] = JSON.parse((await AsyncStorage.getItem(KEY)) || '[]');
@@ -77,7 +77,7 @@ export async function saveDraft(d: Draft, owner = whoNow(), force = true) {
   // Thirty for each account. None is ever thrown away for a new one: saving says it's full (a post that couldn't go up
   // is kept all the same).
   const list = (await allDrafts()).filter((x) => x.id !== d.id);
-  if (!force && list.filter((x) => !x.owner || x.owner === owner).length >= MOST_DRAFTS) throw new Error('draftsFull');
+  if (!force && list.filter((x) => x.owner === owner || (owner === whoNow() && isMine(x, x.savedAt))).length >= MOST_DRAFTS) throw new Error('draftsFull');
   let media = d.media;
   try {
     const FS = require('expo-file-system/legacy');
@@ -105,9 +105,14 @@ export const noteUnsaved = (d: Draft | null) => (d ? AsyncStorage.setItem(unsave
 /** The one left behind in the last day, if its files are still on the phone. */
 export async function takeUnsaved(): Promise<Draft | null> {
   try {
-    // Its own, or one written down before each account had its own.
-    const key = (await AsyncStorage.getItem(unsavedKey())) ? unsavedKey() : UNSAVED;
-    const d: Draft | null = JSON.parse((await AsyncStorage.getItem(key)) || 'null');
+    // Its own; or one written down before each account had its own, for the first account only (anyone else leaves it there).
+    const who = whoNow(); let key = unsavedKey(); let kept = await AsyncStorage.getItem(key);
+    if (!kept) {
+      kept = await AsyncStorage.getItem(UNSAVED); if (!kept) return null;
+      await firstKnown(); key = UNSAVED;
+      if (whoNow() !== who || !isOld(JSON.parse(kept)?.savedAt)) return null;
+    }
+    const d: Draft | null = JSON.parse(kept);
     await AsyncStorage.removeItem(key);
     if (!d?.media?.length || Date.now() - Date.parse(d.savedAt) > 864e5) return null;
     const FS = require('expo-file-system/legacy');
