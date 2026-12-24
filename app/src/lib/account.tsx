@@ -56,7 +56,7 @@ type Account = {
   /** Changes the @username; throws with the reason when it is taken or not allowed. */
   setUsername: (username: string) => Promise<void>;
   /** Sends a photo from the phone (a local file address) as the profile picture; '' removes it. */
-  setPhoto: (uri: string) => Promise<void>;
+  setPhoto: (uri: string, gif?: boolean) => Promise<void>;
   /** An artist's Waves profile only: name, @username, picture (a path already sent up; `shown` from the phone meanwhile), bio. */
   setInWaves: (change: { name?: string; username?: string; avatar?: string; bio?: string }, shown?: string) => Promise<void>;
   changePassword: (current: string, next: string) => Promise<void>;
@@ -343,7 +343,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           put(waves);
         } catch (problem) { put(before); throw problem; }
       },
-      setPhoto: async (uri) => {
+      setPhoto: async (uri, gif) => {
         if (!uri) {
           const { listener: updated } = await call('/api/app/me', { method: 'PATCH', body: { avatar: '' } });
           setListener(updated);
@@ -355,7 +355,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         try {
           const blob = await (await fetch(uri)).blob();
           // GIFs are sent as they are, so they keep moving.
-          const type = /\.gif($|\?)/i.test(uri) || blob.type === 'image/gif' ? 'image/gif' : 'image/jpeg';
+          const type = gif || /\.gif($|\?)/i.test(uri) || blob.type === 'image/gif' ? 'image/gif' : 'image/jpeg';
           const response = await fetch(API_BASE + '/api/app/me/avatar', { method: 'POST', headers: { 'content-type': type, authorization: `Bearer ${token}` }, body: blob });
           const data = await response.json().catch(() => ({}));
           if (!response.ok) throw new ApiError(data?.error || 'Upload failed', response.status);

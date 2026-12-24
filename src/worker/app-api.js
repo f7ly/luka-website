@@ -1784,8 +1784,7 @@ async function appApi(request, env, url, ctx) {
       const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/gif': 'gif' }[type];
       if (!ext) return fail('Send a photo.', 415);
       const bytes = await request.arrayBuffer();
-      // GIFs (moving pictures) may be bigger than photos.
-      if (!bytes.byteLength || bytes.byteLength > (ext === 'gif' ? 10 : 6) * 1024 * 1024) return fail('The photo is too big.', 413);
+      if (!bytes.byteLength || bytes.byteLength > (ext === 'gif' ? 5 : 6) * 1024 * 1024) return fail('The photo is too big.', 413);
       if (ext === 'gif' && new TextDecoder().decode(new Uint8Array(bytes, 0, 4)) !== 'GIF8') return fail('Send a photo.', 415);
       const no = ext === 'heic' ? '' : await profileLook(env, db, me, { image: bytes, type });
       if (no) return fail(no);

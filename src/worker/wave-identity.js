@@ -2,7 +2,7 @@
 import { profileLook } from './judge.js';
 import { studioArtistOf } from './app-extras.js';
 import { waveFace, wavesStart } from './faces.js';
-import { dropPictures } from './old-pictures.js';
+import { dropPictures, gifStop } from './old-pictures.js';
 import { changeAfter, changed, noteChange, tooSoon } from './name-rules.js';
 
 const PERSON = /^(?=.{1,10}$)[A-Za-z0-9](?:[a-z0-9._]*[a-z0-9])?$/;
@@ -33,7 +33,8 @@ export async function handleWaveIdentity({ request, env, ctx, db, me, body, repl
   }
   if (data.avatar !== undefined) {
     const p = text(data.avatar, 200);
-    if (!new RegExp('^waves/' + me + '/[a-z0-9]+(-cover)?\\.(jpg|jpeg|png|webp)$').test(p)) return fail('Send a photo.');
+    if (!new RegExp('^waves/' + me + '/[a-z0-9]+(-cover)?\\.(jpg|jpeg|png|webp|gif)$').test(p)) return fail('Send a photo.');
+    { const no = await gifStop(env, p); if (no) { ctx.waitUntil(dropPictures(db, env, [p]).catch(() => {})); return fail(no, 413); } }
     if ((await lookAt([p], '', { kind: 'profile', ref: me })).hits.length) { ctx.waitUntil(dropPictures(db, env, [p]).catch(() => {})); return fail('This name or picture breaks the community rules.'); }
     patch.wave_avatar = '/media/' + p;
   }
