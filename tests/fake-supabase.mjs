@@ -199,6 +199,12 @@ const NO_ID = new Set(['app_paused', 'app_milestones', 'app_notes', 'app_chat_ti
 // Unique keys that make a plain insert fail on a repeat (like the real tables).
 const UNIQUE = { app_errors: ['fingerprint'] };
 
+const setting = (db, id) => db.rowsOf('app_wave_settings').find((s) => Number(s.account_id) === Number(id)) || {};
+const blockedOf = (db, me) => new Set([...db.rowsOf('app_paused').map((p) => Number(p.account_id)).filter((x) => x !== Number(me)), ...db.rowsOf('app_message_blocks').flatMap((b) => (Number(b.blocker_id) === Number(me) ? [Number(b.blocked_id)] : Number(b.blocked_id) === Number(me) ? [Number(b.blocker_id)] : []))]);
+const followed = (db, me) => { const off = blockedOf(db, me); const runs = new Set(db.rowsOf('app_follows').filter((f) => Number(f.listener_id) === Number(me)).map((f) => Number(f.artist_id)));
+  return new Set([...db.rowsOf('app_people_follows').filter((f) => Number(f.follower_id) === Number(me)).map((f) => Number(f.followee_id)), ...db.rowsOf('app_artists').filter((a) => a.account_id && !Number(a.listener_page) && runs.has(Number(a.id))).map((a) => Number(a.account_id))].filter((x) => x !== Number(me) && !off.has(x))); };
+const faceOf = (db, id) => { const l = db.rowsOf('app_listeners').find((x) => Number(x.id) === Number(id)); const a = db.rowsOf('app_artists').find((x) => Number(x.account_id) === Number(id) && !Number(x.listener_page));
+  return l ? { id: Number(id), ...(a ? { artistId: Number(a.id) } : {}), name: a ? a.wave_name || a.name : l.name || '', username: (a ? a.wave_username || a.username : l.username) || '', avatar: (a ? a.wave_avatar || a.avatar_url : l.avatar_url) || '', verified: Boolean(Number((a || l).verified)) } : null; };
 const BUILTIN_RPCS = {
   app_wave_bump: ({ p_wave, p_field, p_delta }, db) => { const w = db.rowsOf('app_waves').find((x) => Number(x.id) === Number(p_wave)); if (w) w[p_field] = (Number(w[p_field]) || 0) + Number(p_delta); },
   app_wave_comment_bump: ({ p_comment, p_delta }, db) => { const c = db.rowsOf('app_wave_comments').find((x) => Number(x.id) === Number(p_comment)); if (c) c.likes = (Number(c.likes) || 0) + Number(p_delta); },
@@ -221,6 +227,24 @@ const BUILTIN_RPCS = {
       out.set(r.wave_id, r);
     }
     return [...out.values()];
+  },
+  // As supabase/migrations/20261224_reposts_whole.sql has them.
+  app_repost_line: ({ p_me, p_ids }, db) => {
+    const ing = followed(db, p_me);
+    return p_ids.map((id) => {
+      const w = db.rowsOf('app_waves').find((x) => Number(x.id) === Number(id)); if (!w) return null;
+      const of = (t) => db.rowsOf(t).filter((r) => Number(r.wave_id) === Number(id) && ing.has(Number(r.account_id)) && Number(r.account_id) !== Number(w.account_id)).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+      const re = of('app_wave_reposts'); const li = of('app_wave_likes').filter((r) => setting(db, r.account_id).show_likes !== false);
+      return { wave_id: Number(id), n: re.length, reposted: re.slice(0, 3).map((r) => ({ ...faceOf(db, r.account_id), ...(r.note ? { note: r.note } : {}) })), liked: li.slice(0, 3).map((r) => faceOf(db, r.account_id)),
+        note: db.rowsOf('app_wave_reposts').find((r) => Number(r.wave_id) === Number(id) && Number(r.account_id) === Number(p_me))?.note || '' };
+    }).filter((r) => r && (r.n || r.liked.length || r.note));
+  },
+  app_repost_list: ({ p_wave, p_me, p_skip, p_limit }, db) => {
+    const ing = followed(db, p_me); const off = blockedOf(db, p_me); const hearts = db.rowsOf('app_repost_likes').filter((h) => Number(h.wave_id) === Number(p_wave));
+    const seen = db.rowsOf('app_wave_reposts').filter((r) => { const x = Number(r.account_id); return Number(r.wave_id) === Number(p_wave) && (x === Number(p_me) || (!off.has(x) && (!setting(db, x).private || ing.has(x)))); })
+      .map((r) => { const x = Number(r.account_id); return { person: faceOf(db, x), at: r.created_at, note: r.note || '', mine: x === Number(p_me), following: ing.has(x), likes: hearts.filter((h) => Number(h.owner_id) === x).length, liked: hearts.some((h) => Number(h.owner_id) === x && Number(h.account_id) === Number(p_me)) }; })
+      .sort((a, b) => Number(b.mine) - Number(a.mine) || Number(b.following) - Number(a.following) || Date.parse(b.at) - Date.parse(a.at));
+    return { total: seen.length, following: seen.filter((x) => x.following).length, items: seen.slice(p_skip, p_skip + p_limit) };
   },
   app_error_log: (a, db) => {
     const rows = db.rowsOf('app_errors');

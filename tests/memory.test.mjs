@@ -27,7 +27,7 @@ test('an answer that was on its way while something was written is not kept, nor
 test('beside the database: a block, a like and a sign-out show at once, and a page asked again asks nothing', async () => {
   const s = setup();
   try {
-    for (const f of ['app_follow_counts', 'app_repost_counts']) s.db.rpcs.set(f, () => []);
+    for (const f of ['app_follow_counts', 'app_repost_line']) s.db.rpcs.set(f, () => []);
     const a = await s.person(1); const b = await s.person(2); s.wave(1, 2);
     const waiting = []; const near = new NearDb({ waitUntil(p) { waiting.push(p); } }, s.env);
     const env = { ...s.env, NEAR_DB: { idFromName: (n) => n, get: () => ({ fetch: (r, o) => near.fetch(r instanceof Request ? r : new Request(r, o)) }) } };

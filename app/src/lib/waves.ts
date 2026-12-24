@@ -33,7 +33,7 @@ export type Wave = {
   nudge?: boolean;
   /** Why For You showed it (follow, tag:…, sound, …). */
   why?: string[];
-  reposts?: number;
+  reposts?: number; /** A private account's: not passed on. */ noRepost?: boolean;
   /** What you said with your repost. */
   myNote?: string;
   /** People you follow who liked it. */
@@ -96,6 +96,18 @@ export const soundsList = (token: string | null) => api<Sounds>('/api/app/w/soun
 export const toggle = (id: number, what: 'like' | 'save' | 'not-interested' | 'repost', on: boolean, token: string | null) =>
   (noteTaste(known.get(id), (on ? 1 : -1) * ({ like: 1.5, save: 2, repost: 2, 'not-interested': 4 }[what] * (what === 'not-interested' ? -1 : 1))),
   api(`/api/app/w/waves/${id}/${what}`, { method: on ? 'POST' : 'DELETE', token }).catch(() => {}));
+/** Your repost, on or off, with or without words: there at once; one after another however fast it's tapped, so what's
+ *  kept is always the last; and put back as it was, with the reason, if it can't be. */
+const turns = new Map<number, Promise<unknown>>();
+export function setRepost(w: Wave, on: boolean, token: string | null, note?: string): Promise<void> {
+  const was = { reposted: Boolean(w.reposted), myNote: w.myNote || '', reposts: w.reposts || 0 };
+  patchWave(w.id, { reposted: on, reposts: Math.max(0, was.reposts + Number(on) - Number(was.reposted)), myNote: on ? note ?? was.myNote : '' });
+  if (on !== was.reposted) noteTaste(known.get(w.id), on ? 2 : -2);
+  const mine: Promise<void> = (turns.get(w.id) || Promise.resolve()).catch(() => {}).then(() => api(`/api/app/w/waves/${w.id}/repost`, { method: on ? 'POST' : 'DELETE', token, ...(note !== undefined ? { body: { note } } : {}) })).then(() => {}, (e) => { if (turns.get(w.id) === mine) patchWave(w.id, was); throw e; })
+    .finally(() => { if (turns.get(w.id) === mine) turns.delete(w.id); });
+  turns.set(w.id, mine);
+  return mine;
+}
 export const saveSound = (trackId: number, on: boolean, token: string | null) =>
   api(`/api/app/w/sounds/${trackId}/save`, { method: on ? 'POST' : 'DELETE', token }).catch(() => {});
 export const reportView = (id: number, seconds: number, done: boolean, token: string | null) =>

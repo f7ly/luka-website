@@ -74,7 +74,7 @@ const AR: Record<string, string> = {
   'This account is not linked to an artist page.': 'هالحساب مو مربوط بصفحة فنان.',
   'This account isn’t available.': 'هالحساب مو متاح.', 'This account can’t be used.': 'هالحساب ما يقدر يدخل.',
   'This account uses 2-step verification. Log in with your password first.': 'هالحساب مفعّل التحقق بخطوتين. ادخل بكلمة السر أول.',
-  'This collection is gone.': 'المجموعة انحذفت.', 'This comment is gone.': 'التعليق انحذف.', 'This highlight is gone.': 'الهايلايت انحذف.', 'This invite is gone.': 'الدعوة انتهت.', 'This is gone.': 'انحذف.', 'This message is gone.': 'الرسالة انحذفت.', 'This repost is gone.': 'إعادة النشر انحذفت.', 'This story is gone.': 'الستوري راح.', 'This wave is gone.': 'الموجة انحذفت.',
+  'This collection is gone.': 'المجموعة انحذفت.', 'This comment is gone.': 'التعليق انحذف.', 'This highlight is gone.': 'الهايلايت انحذف.', 'This invite is gone.': 'الدعوة انتهت.', 'This is gone.': 'انحذف.', 'This message is gone.': 'الرسالة انحذفت.', 'This repost is gone.': 'إعادة النشر انحذفت.', 'This story is gone.': 'الستوري راح.', 'This wave is gone.': 'الموجة انحذفت.', "This wave can't be reposted.": 'هالموجة ما ينعاد نشرها.',
   'This device is already signed out.': 'هالجهاز مسجّل خروج أصلاً.',
   'This email already has an account.': 'هالإيميل له حساب.',
   'This invite link has expired.': 'رابط الدعوة انتهى.', 'This link is private or expired.': 'الرابط خاص أو انتهى.',

@@ -96,6 +96,24 @@ run('searches steer For You with their reason, count up, and can be cleared', as
   await s.call('DELETE', '/api/app/w/searched', { token: me }); assert.equal(s.db.rows('app_wave_searches').length, 0);
 });
 
+run('reposts: only what is for everyone and never your own; a page at a time; blocked and private ones stay out; the line moves live', async (s) => {
+  const me = await s.person(10); const maker = await s.person(11); const others = []; for (let i = 20; i < 26; i++) others.push(await s.person(i));
+  s.wave(1, 11); s.wave(2, 11, { visibility: 'followers' }); s.wave(3, 12); await s.person(12); s.db.seed('app_wave_settings', [{ account_id: 12, private: true }, { account_id: 25, private: true }]);
+  s.db.seed('app_people_follows', [{ follower_id: 10, followee_id: 20 }, { follower_id: 10, followee_id: 11 }, { follower_id: 10, followee_id: 12 }]);
+  const re = (t, id, method = 'POST') => s.call(method, `/api/app/w/waves/${id}/repost`, { token: t, body: {} });
+  assert.equal((await re(maker, 1)).status, 403); assert.equal((await re(me, 2)).status, 403); assert.equal((await re(me, 3)).status, 403);
+  assert.equal((await s.call('GET', '/api/app/w/waves/3', { token: me })).data.wave.noRepost, true);
+  const line = async () => { const w = (await s.call('GET', '/api/app/w/numbers?ids=1', { token: me })).data.waves[0]; return [w.repostedCount, w.repostedBy.map((p) => p.id)]; };
+  assert.deepEqual(await line(), [0, []]);
+  for (const t of others) assert.equal((await re(t, 1)).status, 200);
+  assert.deepEqual(await line(), [1, [20]]);
+  s.db.seed('app_message_blocks', [{ blocker_id: 24, blocked_id: 10 }]);
+  const page = async (q = '') => (await s.call('GET', '/api/app/w/waves/1/reposts' + q, { token: me })).data;
+  const first = await page('?limit=3'); assert.deepEqual([first.total, first.following, first.items.length, first.more, first.items[0].person.id], [4, 1, 3, true, 20]);
+  const next = await page('?skip=3&limit=3'); assert.deepEqual([next.items.length, next.more], [1, false]);
+  await re(others[0], 1, 'DELETE'); assert.deepEqual(await line(), [0, []]);
+});
+
 run('a repost with a few words: followers see them, and they can change', async (s) => {
   const me = await s.person(10); const fan = await s.person(12); await s.person(11); s.wave(1, 11);
   s.db.seed('app_people_follows', [{ follower_id: 12, followee_id: 10 }]);

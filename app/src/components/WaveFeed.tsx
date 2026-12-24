@@ -24,7 +24,7 @@ import { onChange } from '../lib/fresh';
 import { useFit } from '../lib/screenFit';
 import { useSettings } from '../lib/settings';
 import { isPosted, posted } from '../lib/justPosted';
-import { clock, patchWave, setViewing, showsWords, stashWave, reportView, short, subscribeWaves, toggle, useViewing, wavesVersion, withChanges, type Said, type Wave } from '../lib/waves';
+import { clock, patchWave, setViewing, showsWords, stashWave, reportView, setRepost, short, subscribeWaves, toggle, useViewing, wavesVersion, withChanges, type Said, type Wave } from '../lib/waves';
 import { Avatar, Icon, Press, smallCover, T, VerifiedBadge } from './ui';
 import { arrive, leave } from '../lib/motion';
 import { RichText } from './RichText';
@@ -45,6 +45,7 @@ import { keepSong, localSong } from '../lib/songCache';
 import { PHOTO_SECONDS, PhotoPager } from './PhotoPager';
 import { PullSpinner } from './PullSpinner';
 import { RepostNudge } from './WaveRepost';
+import { toast } from './WaveSheets';
 import { FriendFaces, RepostButton, RepostedBar } from './FriendFaces';
 
 // Whose story was opened from here: their ring goes quiet at once on all their waves.
@@ -267,7 +268,10 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
         const n = r.waves?.[0]; const w = now.current;
         if (!n || lastMade() > asked - 3000) return;
         const next: Partial<Wave> = { likes: Math.max(n.likes || 0, w.liked ? 1 : 0), comments: n.comments, saves: Math.max(n.saves || 0, w.saved ? 1 : 0), shares: n.shares, ...(n.reposts !== undefined ? { reposts: Math.max(n.reposts, w.reposted ? 1 : 0) } : {}) };
-        if ((Object.keys(next) as (keyof Wave)[]).some((k) => (w[k] || 0) !== (next[k] || 0))) patchWave(w.id, next);
+        // Someone you follow has just reposted it, or taken it back: the line over the name follows.
+        const line = (x: Partial<Wave>) => JSON.stringify([(x.repostedBy || []).map((p) => [p.id, p.name, p.avatar, p.note || '']), x.repostedCount || 0]);
+        const moved = n.repostedBy && line(n) !== line(w);
+        if (moved || (Object.keys(next) as (keyof Wave)[]).some((k) => (w[k] || 0) !== (next[k] || 0))) patchWave(w.id, { ...next, ...(moved ? { repostedBy: n.repostedBy, repostedCount: n.repostedCount } : {}) });
       }).catch(() => {});
     };
     const first = setTimeout(look, 900); const tick = setInterval(look, 10000);
@@ -294,11 +298,10 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
   const [reposted, setReposted] = useState(false);
   const repostTimer = useRef<any>(null);
   useEffect(() => { if (!active) setReposted(false); return () => clearTimeout(repostTimer.current); }, [active]);
-  const canRepost = !wave.mine && !wave.state && (!wave.visibility || wave.visibility === 'everyone');
+  const canRepost = !wave.mine && !wave.state && (!wave.visibility || wave.visibility === 'everyone') && !wave.noRepost;
   const repost = (on = !wave.reposted) => {
     if (!account.token) { signIn(); return; }
-    patchWave(wave.id, on ? { reposted: true, reposts: (wave.reposts || 0) + (wave.reposted ? 0 : 1) } : { reposted: false, myNote: '', reposts: Math.max(0, (wave.reposts || 0) - (wave.reposted ? 1 : 0)) });
-    toggle(wave.id, 'repost', on, account.token);
+    setRepost(wave, on, account.token).catch((e) => { clearTimeout(repostTimer.current); setReposted(false); toast(e?.message || t('somethingWrong')); });
     clearTimeout(repostTimer.current); setReposted(on);
     if (on) repostTimer.current = setTimeout(() => setReposted(false), 3500);
   };
