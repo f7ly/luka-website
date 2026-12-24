@@ -235,7 +235,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
   }
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      {data?.background ? (
+      {data?.background && !data.locked ? (
         <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' }, back]}>
           <Image source={{ uri: data.background }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
           <LinearGradient colors={['rgba(0,0,0,0)', colors.bg]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 131 }} />
@@ -265,10 +265,10 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
             </View>
           </View>
           <View ref={faceRef} collapsable={false}>
-            {stories.length ? (
+            {stories.length && !data?.locked ? (
               <Press onPress={watchStories} onLongPress={openFace} scaleTo={0.96} accessibilityLabel={t('yourStory')}><StoryRing tight uri={a?.avatar || undefined} name={a?.name || ''} size={120} fresh={!stories[0].allSeen} close={stories[0].closeFriends} /></Press>
             ) : <Press onPress={openFace} disabled={data?.author.gone} scaleTo={0.97} accessibilityLabel={t('profilePhoto')}><Avatar name={a?.name || ''} uri={a?.avatar || undefined} size={116} /></Press>}
-            {a?.id && !a.gone && !data?.blocked && account.token ? <View pointerEvents="box-none" style={{ position: 'absolute', top: -10, left: -10, right: -10, alignItems: 'center' }}><ProfileNote account={a.id} name={a.name} mine={Boolean(data?.mine)} /></View> : null}
+            {a?.id && !a.gone && !data?.blocked && !data?.locked && account.token ? <View pointerEvents="box-none" style={{ position: 'absolute', top: -10, left: -10, right: -10, alignItems: 'center' }}><ProfileNote account={a.id} name={a.name} mine={Boolean(data?.mine)} /></View> : null}
             {data?.mine ? (
               <Press onPress={() => startWave(router.push)} style={{ position: 'absolute', right: 0, bottom: 4, width: 32, height: 32, borderRadius: 16, backgroundColor: '#20b8f0', alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="add" size={18} color="#fff" />
@@ -277,8 +277,8 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
           </View>
         </View>
 
-        {a?.bio ? <T size={14} style={{ paddingHorizontal: 16, marginTop: 14, writingDirection: 'auto' as any }}>{a.bio}</T> : null}
-        {(data?.links || []).map((l) => (
+        {a?.bio && !data?.locked ? <T size={14} style={{ paddingHorizontal: 16, marginTop: 14, writingDirection: 'auto' as any }}>{a.bio}</T> : null}
+        {(data?.locked ? [] : data?.links || []).map((l) => (
           <Press key={l} onPress={() => Linking.openURL(l).catch(() => {})} style={{ flexDirection: dir, alignItems: 'center', gap: 6, paddingHorizontal: 16, marginTop: 6 }}>
             <Icon name="link-outline" size={14} /><T weight="bold" size={13} numberOfLines={1}>{l.replace(/^https?:\/\//, '')}</T>
           </Press>
@@ -311,17 +311,17 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
                   <T weight="bold" size={15}>{t('message')}</T>
                 </Press>
               ) : null}
-              <Press onPress={() => (a?.artistId ? router.push({ pathname: '/artist', params: { id: String(a.artistId) } }) : router.push({ pathname: '/person', params: { id: String(a?.id) } }))} style={{ width: 42, height: 42, borderRadius: 6, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+              {data?.locked ? null : <Press onPress={() => (a?.artistId ? router.push({ pathname: '/artist', params: { id: String(a.artistId) } }) : router.push({ pathname: '/person', params: { id: String(a?.id) } }))} style={{ width: 42, height: 42, borderRadius: 6, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="musical-notes-outline" size={19} />
-              </Press>
+              </Press>}
             </>
           )}
         </View>
 
         {suggest && !data?.mine ? <SuggestedPeople /> : null}
         {/* Highlights: stories kept on the profile. */}
-        {id && !data?.blocked ? <View style={{ marginTop: 8 }}><StoryHighlights kind={which} id={Number(id)} mine={Boolean(data?.mine)} /></View> : null}
-        <View onLayout={(e) => { tabsAt.value = e.nativeEvent.layout.y; }} style={{ marginTop: 10 }}>{tabRow}</View>
+        {id && !data?.blocked && !data?.locked ? <View style={{ marginTop: 8 }}><StoryHighlights kind={which} id={Number(id)} mine={Boolean(data?.mine)} /></View> : null}
+        <View onLayout={(e) => { tabsAt.value = e.nativeEvent.layout.y; }} style={{ marginTop: 10 }}>{data?.locked ? null : tabRow}</View>
         <GestureDetector gesture={sideways} touchAction="pan-y">
         <View collapsable={false} style={{ minHeight: Math.max(420, height - barH - 47 - (insets.bottom + 120)) }}>
         {tab === 'waves' && !data?.locked && !data?.blocked && id ? <PlaylistRow kind={which} id={Number(id)} /> : null}
@@ -381,7 +381,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
       <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, height: barH + 2, paddingTop: top, backgroundColor: colors.bg }, topBar]}>
         <Animated.View style={[{ height: 38, alignItems: 'center', justifyContent: 'center', paddingHorizontal: data?.mine ? 140 : 104 }, topName]}><T weight="bold" size={16} numberOfLines={1}>{a?.name}</T></Animated.View>
       </Animated.View>
-      <Animated.View pointerEvents={stuck ? 'auto' : 'none'} style={[{ position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: colors.bg, paddingTop: top }, pinnedBar]}>
+      <Animated.View pointerEvents={stuck && !data?.locked ? 'auto' : 'none'} style={[{ position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: colors.bg, paddingTop: top, display: data?.locked ? 'none' : 'flex' }, pinnedBar]}>
         <View style={{ height: 42, alignItems: 'center', justifyContent: 'center', paddingBottom: 4, paddingHorizontal: data?.mine ? 140 : 104 }}><T weight="bold" size={16} numberOfLines={1}>{a?.name}</T></View>
         {tabRow}
       </Animated.View>

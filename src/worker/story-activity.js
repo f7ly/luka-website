@@ -54,7 +54,7 @@ export async function storySticker(db, base, k, { me, blockedWith, settingsOf, a
   const owner = Number(s.account_id);
   if (owner !== me) {
     if (!(s.stickers || []).some((x) => x.type === 'mention' && Number(x.id) === me)) return null;
-    if ((await blockedWith()).has(owner) || (!s.artist_id && (await settingsOf([owner]))(owner).private)) return null;
+    if ((await blockedWith()).has(owner) || (await settingsOf([owner]))(owner).private) return null;
   }
   const who = (await authors([s]))(s);
   return { ...base, type: 'story', storyId: Number(s.id), cover: publicFile(s.poster_path || (s.kind === 'photo' ? s.media_path : '')), by: who?.username || who?.name || '' };

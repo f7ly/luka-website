@@ -7,7 +7,7 @@ const SHORT = new Set(['app_tracks', 'app_alerts', 'app_metrics', 'settings']);
 // Rows the database counts or cleans by itself when another table changes.
 const ALSO = {
   app_wave_views: ['app_waves'], app_wave_likes: ['app_waves'], app_wave_saves: ['app_waves'], app_wave_shares: ['app_waves'], app_wave_comments: ['app_waves', 'app_wave_comment_likes'],
-  app_wave_reposts: ['app_waves', 'app_repost_likes'], app_repost_likes: ['app_wave_reposts'],
+  app_wave_reposts: ['app_waves', 'app_repost_likes', 'app_repost_replies'], app_repost_reply_likes: ['app_repost_replies'], app_repost_likes: ['app_wave_reposts'],
   app_wave_comment_likes: ['app_wave_comments'], app_wave_comment_dislikes: ['app_wave_comments'],
 };
 // Deleting one of these takes rows of others with it.
@@ -17,7 +17,7 @@ export const READS = {
   app_follow_counts: ['app_people_follows', 'app_follows', 'app_artists', 'app_listeners', 'app_wave_likes', 'app_waves', 'app_paused'],
   app_repost_line: ['app_wave_reposts', 'app_wave_likes', 'app_people_follows', 'app_follows', 'app_artists', 'app_listeners', 'app_message_blocks', 'app_paused', 'app_wave_settings'],
   app_wave_likers: ['app_wave_likes', 'app_people_follows', 'app_follows', 'app_artists', 'app_listeners', 'app_message_blocks', 'app_paused', 'app_wave_settings', 'app_restricts', 'app_presence'],
-  app_repost_list: ['app_wave_reposts', 'app_repost_likes', 'app_people_follows', 'app_follows', 'app_artists', 'app_listeners', 'app_message_blocks', 'app_paused', 'app_wave_settings'],
+  app_repost_list: ['app_repost_replies', 'app_repost_reply_likes', 'app_wave_reposts', 'app_repost_likes', 'app_people_follows', 'app_follows', 'app_artists', 'app_listeners', 'app_message_blocks', 'app_paused', 'app_wave_settings'],
   app_friend_ids: ['app_people_follows', 'app_follows', 'app_artists', 'app_close_friends', 'app_message_blocks', 'app_paused'],
   app_follow_list: ['app_people_follows', 'app_follows', 'app_artists', 'app_listeners', 'app_message_blocks', 'app_paused', 'app_wave_settings', 'app_follow_requests'],
   app_wave_recent_stats: ['app_waves'], app_wave_algo_stats: ['app_waves'], app_streaks: ['app_messages'], app_story_numbers: ['app_story_views', 'app_stories'],

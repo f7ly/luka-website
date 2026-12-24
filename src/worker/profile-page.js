@@ -54,8 +54,8 @@ export async function profileData(db, name, media) {
   const [again, liked] = await Promise.all([open(reposts), showLiked ? db.select('app_wave_likes', 'select=wave_id&account_id=eq.' + account + '&order=created_at.desc&limit=12').then((r) => open((r || []).map((x) => Number(x.wave_id)))).catch(() => []) : []]);
   const face = (a) => ({ name: a.name || '', username: a.username || '', avatar: media(a.avatar_url || ''), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)) });
   return {
-    ...face(who), bio: who.bio || '', kind: artist ? 'artist' : 'person', id: Number(who.id), shut,
-    back: conf.background_path ? media(conf.background_path) : '', links: (conf.links || []).filter((l) => /^https?:\/\//i.test(l)), following: Number(real.following) || 0, followers: Number(real.followers) || 0, likes: Number(real.likes) || 0,
+    ...face(who), bio: shut ? '' : who.bio || '', kind: artist ? 'artist' : 'person', id: Number(who.id), shut,
+    back: conf.background_path && !shut ? media(conf.background_path) : '', links: (shut ? [] : conf.links || []).filter((l) => /^https?:\/\//i.test(l)), following: Number(real.following) || 0, followers: Number(real.followers) || 0, likes: Number(real.likes) || 0,
     waves: shut ? [] : waves, reposts: again, liked, showLiked, songs, others: others.filter((a) => a.username && Number(a.id) !== (artist ? Number(artist.id) : 0)).slice(0, 8).map(face),
   };
 }

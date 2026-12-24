@@ -2074,6 +2074,8 @@ const words = {
   likesTabN: ['Likes {n}', 'اللايكات {n}'],
   filterComments: ['Filter comments', 'رتّب التعليقات'],
   searchPeople2: ['Search people', 'ابحث عن أحد'],
+  moreRepliesN: ['View {n} more', 'شوف {n} بعد'],
+  deleteReplyQ: ['Delete this reply?', 'تحذف الرد؟'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 

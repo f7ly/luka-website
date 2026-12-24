@@ -4,9 +4,9 @@
 // itself while it's open. Swipe the lower part sideways for your next story, pull the top down to close.
 import { Image } from 'expo-image';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { FadeIn, runOnJS, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import Animated, { FadeIn, runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
@@ -50,7 +50,6 @@ export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCoun
   const [tab, setTab] = useState<'people' | 'numbers'>('people');
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
-  const [pulling, setPulling] = useState(false);
   const [about, setAbout] = useState<Viewer | null>(null);
   // Kept per story, so going between them is instant; each is asked for again when it's chosen.
   const [kept, setKept] = useState<Record<number, Kept>>(() => Object.fromEntries(stories.filter((s) => viewersKept.has(s.id)).map((s) => [s.id, { people: viewersKept.get(s.id) }])));
@@ -90,7 +89,16 @@ export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCoun
   };
   const shut = () => { place(true); onClose(); };
   const step = (d: number) => { const to = si + d; if (to >= 0 && to < stories.length) onPick(to); };
-  const side = Gesture.Pan().activeOffsetX([-26, 26]).failOffsetY([-14, 14]).onEnd((e) => {
+  // The list scrolls like any other. At its top, pulling on takes the whole page down with the finger and closes it.
+  const list = Gesture.Native(); const listY = useSharedValue(0); const from = useSharedValue(-1);
+  const onList = useAnimatedScrollHandler((e) => { listY.value = e.contentOffset.y; });
+  const pull = Gesture.Pan().activeOffsetY([-9999, 10]).failOffsetX([-20, 20]).simultaneousWithExternalGesture(list)
+    .onStart(() => { from.value = -1; })
+    .onUpdate((e) => { if (from.value < 0) { if (listY.value > 0.5 || e.translationY <= 0) return; from.value = e.translationY; } open.value = Math.max(0, Math.min(1, 1 - Math.max(0, e.translationY - from.value) / 420)); })
+    .onEnd((e) => { if (from.value < 0) return; if (e.translationY - from.value > 120 || e.velocityY > 900) runOnJS(shut)(); else open.value = withTiming(1, { duration: 200 }); from.value = -1; });
+  // Its own stretch at the top gives way to that, so nothing moves twice.
+  const still = useAnimatedStyle(() => ({ transform: [{ translateY: Math.min(0, listY.value) }] }));
+  const side = Gesture.Pan().activeOffsetX([-26, 26]).failOffsetY([-14, 14]).simultaneousWithExternalGesture(list).onEnd((e) => {
     if (Math.abs(e.translationX) < 60 && Math.abs(e.velocityX) < 600) return;
     runOnJS(step)((e.translationX < 0 ? 1 : -1) * (rtl ? -1 : 1));
   });
@@ -241,9 +249,10 @@ export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCoun
             : tab === 'numbers' ? (
               !now.numbers ? (now.failed ? trouble : !story.views ? nobody : <Rows dir={dir} />) : !now.numbers.views ? nobody : <Numbers n={now.numbers} bottom={insets.bottom + 24} lang={lang} dir={dir} align={align} />
             ) : (
-              <FlatList data={shown} keyExtractor={(p) => String(p.id)} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" initialNumToRender={14}
-                refreshControl={<RefreshControl refreshing={pulling} tintColor="#fff" onRefresh={() => { setPulling(true); load(id, false).finally(() => setPulling(false)); }} />}
-                contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+              <GestureDetector gesture={Gesture.Simultaneous(pull, list)}>
+              <Animated.FlatList data={shown} keyExtractor={(p) => String(p.id)} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" initialNumToRender={14}
+                style={[{ flex: 1 }, still]} alwaysBounceVertical showsVerticalScrollIndicator={false} onScroll={onList} scrollEventThrottle={16}
+                contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 24 }}
                 ListHeaderComponent={top}
                 ListEmptyComponent={!data ? (now.failed ? trouble : <Rows dir={dir} />) : data.people.length ? <T size={14} style={{ color: SOFT, textAlign: 'center', padding: 30 }}>{t('noOneMatches')}</T> : nobody}
                 renderItem={({ item: p }) => (
@@ -265,6 +274,7 @@ export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCoun
                     </Press>
                   </Animated.View>
                 )} />
+              </GestureDetector>
             )}
         </Animated.View>
       </GestureDetector>

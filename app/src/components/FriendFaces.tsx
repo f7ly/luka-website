@@ -11,7 +11,7 @@ import { apart } from '../lib/words';
 import type { Wave } from '../lib/waves';
 import { Avatar, Glass, Icon, Press, T } from './ui';
 import { shadow } from './WaveActions';
-import { NoteCard, Reposts, useMe } from './WaveRepost';
+import { NoteCard, Reposts, tookReposts, useMe } from './WaveRepost';
 
 type One = { key: string; id: number; name: string; avatar: string; note?: string; mine?: boolean };
 /** What the line says now: everyone together, or one person's words. */
@@ -25,7 +25,7 @@ export function FriendFaces({ wave, active, onRepost }: { wave: Wave; active: bo
   const { token } = useAccount();
   const me = useMe();
   const [note, setNote] = useState(false);
-  const [list, setList] = useState(false);
+  const [list, setList] = useState(() => tookReposts(wave.id));
   const mine: One | null = wave.reposted && token && !wave.mine ? { key: 'me', id: 0, name: me.name, avatar: me.avatar, note: wave.myNote || '', mine: true } : null;
   const theirs: One[] = (wave.repostedBy || []).map((p) => ({ ...p, key: 'p' + p.id }));
   const all = [...theirs, ...(mine ? [mine] : [])];
