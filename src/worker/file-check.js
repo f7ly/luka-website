@@ -62,18 +62,23 @@ export async function gateFiles({ path, method, request, env, db, listenerFrom, 
 const MARK = 'files_checked';
 // Files from before the watch began are only reported: nothing old is deleted by itself.
 const BEGAN = Date.parse('2026-12-24T20:00:00Z');
+/** Its own round (wrangler.toml says the same). */
+export const WATCH = '2-59/5 * * * *';
 /** Every few minutes: files that came or changed since the last look, oldest first. */
-export async function watchFiles(db, env, most = 10) {
+export async function watchFiles(db, env, most = 16) {
   const from = ((await db.select('app_private', 'select=value&key=eq.' + MARK + '&limit=1').catch(() => null)) || [])[0]?.value || null;
   const rows = (await db.rpc('app_new_files', { p_after: from, p_limit: most }).catch(() => null)) || [];
-  let last = from; let caught = 0;
+  let last = from; let caught = 0; let kept = from;
+  const keep = async () => { if (last && last !== kept) { await db.upsert('app_private', [{ key: MARK, value: String(last), updated_at: new Date().toISOString() }], { onConflict: 'key', returning: false }); kept = last; } };
   for (const f of rows) {
     const seen = await checkStored(env, f.name, false);
     if (seen.wrong === undefined && !seen.gone) break; // couldn't be read: looked at again next time
     if (seen.wrong) { if (Date.parse(String(f.at).replace(' ', 'T').replace(/\+00$/, 'Z')) < BEGAN) await oldOne(db, f.name); else await takeDown(db, env, f.name); caught += 1; }
     last = f.at;
+    // A bad one takes many calls: how far it got is kept at once, and the rest wait for the next round.
+    if (seen.wrong) { await keep(); if (caught >= 2) break; }
   }
-  if (last && last !== from) await db.upsert('app_private', [{ key: MARK, value: String(last), updated_at: new Date().toISOString() }], { onConflict: 'key', returning: false });
+  await keep();
   return { looked: rows.length, caught };
 }
 const oldOne = async (db, path) => { for (const owner of await ownersOf(db)) await systemNote(db, owner, 'text', { title: 'LuKa Studio', body: 'الحماية شكّت بملف قديم وما حذفته: ' + path }).catch(() => {}); };

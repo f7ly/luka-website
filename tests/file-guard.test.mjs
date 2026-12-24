@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { FAKE_URL } from './fake-supabase.mjs';
 import { setup } from './helpers.mjs';
 import { createSupabase, createSupabaseStorage } from '../src/worker/supabase-db.js';
-import { protectionReport, watchFiles } from '../src/worker/file-check.js';
+import { WATCH, protectionReport, watchFiles } from '../src/worker/file-check.js';
 import { fetchSound } from '../src/worker/audio-import.js';
 import { wrongWith } from '../src/worker/file-kinds.js';
 
@@ -97,4 +97,21 @@ test('every few minutes the new files are looked at again: a swapped one comes d
     assert.equal(s.db.rows('app_waves')[0].status, 'blocked');
     assert.deepEqual(await watchFiles(db, s.env), { looked: 0, caught: 0 }, 'each once');
   } finally { st.back(); s.done(); }
+});
+
+test('the watch has a round of its own, and one round never makes more calls than allowed', async () => {
+  const { readFileSync } = await import('node:fs'); const { default: worker } = await import('../src/worker/index.js');
+  assert.ok(readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8').includes(`"${WATCH}"`));
+  const s = setup(); const files = {}; const all = [];
+  for (let i = 10; i < 40; i += 1) { const name = `waves/2/f${i}.mp4`; files[name] = i < 14 ? PAGE : MP4; all.push({ name, at: `2026-12-26 10:00:${i}.1+00` }); }
+  const st = stored(s, files); const inner = globalThis.fetch; let calls = 0; globalThis.fetch = (...a) => { calls += 1; return inner(...a); };
+  try {
+    await s.person(1, { owner_account: true }); await s.person(6, { owner_account: true }); await s.person(2);
+    s.db.rpcs.set('app_new_files', (x) => all.filter((f) => !x.p_after || f.at > x.p_after).slice(0, x.p_limit));
+    for (let round = 0; round < 4; round += 1) {
+      calls = 0; const jobs = []; await worker.scheduled({ cron: WATCH, scheduledTime: Date.now() }, s.env, { waitUntil: (p) => jobs.push(p) }); await Promise.all(jobs);
+      assert.ok(calls <= 45, 'calls: ' + calls);
+    }
+    assert.equal(st.gone.length, 4); assert.equal(s.db.rows('app_private').find((r) => r.key === 'files_checked').value, all.at(-1).at, 'it got to the end');
+  } finally { globalThis.fetch = inner; st.back(); s.done(); }
 });

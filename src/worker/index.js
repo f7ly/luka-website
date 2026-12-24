@@ -6,7 +6,7 @@ import { watchErrors } from './watch-errors.js';
 import { clearOldNotes } from './system-notes.js';
 import { settleWaiting, settleWave } from './wave-gate.js';
 import { noteSecurity, tries, watchSignIns, whoIsAsking } from './account-guard.js';
-import { noteBadFile, watchFiles } from './file-check.js';
+import { WATCH, noteBadFile, watchFiles } from './file-check.js';
 import { fileHeaders, guardPage } from './page-guard.js';
 import { lookAgain } from './judge.js';
 import { remindStreaks } from './app-social.js';
@@ -1965,10 +1965,10 @@ export default {
 
   // Run ticket cleanup on the configured Cron Trigger, not on every request.
   async scheduled(controller, env, ctx) {
+    // Files that came or changed, looked at from the inside: a round of its own, since one run may only make so many calls.
+    if (controller.cron === WATCH) { ctx.waitUntil(watchFiles(createSupabase(env), env).catch((e) => console.error('watch files: ' + (e?.message || e)))); return; }
     // Every 5 minutes: scheduled waves whose time has come go live. Nothing else runs that often.
     if (controller.cron === '*/5 * * * *') {
-      // Files that came or changed: looked at from the inside.
-      ctx.waitUntil(watchFiles(createSupabase(env), env).catch((e) => console.error('watch files: ' + (e?.message || e))));
       // Once an hour, here and not with the hourly work: one run may only make so many calls, and that one uses them up.
       const at = new Date(controller.scheduledTime || Date.now()).getUTCMinutes(); if (at >= 30 && at < 35) ctx.waitUntil(lookAgain(env, createSupabase(env), settleWave).catch((e) => console.error('look again: ' + (e?.message || e))));
       else ctx.waitUntil(closeFiles(createSupabase(env), env).catch((e) => console.error('close files: ' + (e?.message || e))));
