@@ -46,7 +46,7 @@ export async function hearWords({ id, request, env, db, reply, fail }) {
   const lines = linesOf(res); const change = { words: lines, words_lang: text(res.transcription_info?.language, 8) || null };
   // Said out loud against the rules: written words can be heard wrong, so a person looks before anything goes.
   if (lines.length) {
-    const seen = await judge(env, [], lines.map((l) => l.w).join(' '));
+    const seen = await judge(env, [], lines.map((l) => l.w).join(' '), db, w.account_id);
     if (seen.done && seen.hits.length) { change.check_rules = 'maybe:' + seen.hits.join(','); await logLook(db, { kind: 'wave', ref: id, account: w.account_id, seen, result: 'held' }); }
   }
   await db.update('app_waves', 'id=eq.' + id, change, { returning: false });

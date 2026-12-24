@@ -91,12 +91,12 @@ export async function contentIdApi(path, method, request, url, { db, env, body, 
       // Pictures from inside the video, against the rules.
       const frames = it.kind ? (Array.isArray(it.frames) ? it.frames : []).filter((f) => typeof f === 'string' && f.length < 400000 && /^[A-Za-z0-9+/=]+$/.test(f)).slice(0, 12) : [];
       if (frames.length && (!row.check_rules || row.check_rules === 'cover' || row.check_rules.startsWith('maybe:'))) {
-        const seen = await judge(env, frames.map((f) => 'data:image/jpeg;base64,' + f), row.caption);
+        const seen = await judge(env, frames.map((f) => 'data:image/jpeg;base64,' + f), row.caption, db, row.account_id);
         if (seen.done) change.check_rules = verdict(seen, 'ok');
         if (change.check_rules === 'ok') change.check_rules = String((await db.select('app_waves', 'select=check_rules&id=eq.' + id + '&limit=1').catch(() => []))?.[0]?.check_rules || '').startsWith('maybe:') ? undefined : 'ok';
         await logLook(db, { kind: 'wave', ref: id, account: row.account_id, seen, result: !seen.done ? 'failed' : seen.hits.length ? 'down' : seen.maybe.length ? 'held' : 'ok' });
       } else if (frames.length && it.kind === 'story') {
-        const seen = await judge(env, frames.map((f) => 'data:image/jpeg;base64,' + f), row.caption);
+        const seen = await judge(env, frames.map((f) => 'data:image/jpeg;base64,' + f), row.caption, db, row.account_id);
         await storyLooked(db, { id, account: row.account_id, poster: row.poster_path, seen });
       }
       await db.update(k.table, 'id=eq.' + id, change, { returning: false }).catch(() => {});

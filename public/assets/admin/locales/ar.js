@@ -859,6 +859,8 @@ export default {
   'Remove the photo': 'شيل الصورة',
   'Shows the first letter of the name instead.': 'يطلع أول حرف من الاسم بدالها.',
   'Verified user': 'مستخدم موثّق',
+  'Special Access': 'Special Access',
+  'A label under their name, and a black badge.': 'تاق تحت الاسم وتوثيق أسود.',
   'Shows the blue badge next to their name in the app.': 'تطلع العلامة الزرقاء جنب اسمه في التطبيق.',
   'Write a name.': 'اكتب اسم.',
   'Add a YouTube channel or a YouTube Music (Topic) link.': 'حط رابط قناة يوتيوب أو رابط يوتيوب ميوزك (Topic).',

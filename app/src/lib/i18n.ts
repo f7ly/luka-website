@@ -79,6 +79,8 @@ const words = {
   lightMode: ['Light', 'فاتح'],
   notifications: ['New release alerts', 'تنبيه لما ينزل جديد'],
   artist: ['Artist', 'فنان'],
+  labelArtist: ['Artist', 'Artist'],
+  labelSpecial: ['Special Access', 'Special Access'],
   about: ['About', 'عن الفنان'],
   popular: ['Popular', 'الأشهر'],
   follow: ['Accounts', 'الحسابات'],

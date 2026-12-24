@@ -3,7 +3,7 @@
 import AsyncStorage from './storage';
 import { api } from './api';
 
-type Counts = { followers: number; following: number };
+type Counts = { followers: number; following: number; labels?: string[] };
 const KEY = 'luka.profileCounts';
 export const countsCache = new Map<number, Counts>();
 
@@ -24,7 +24,7 @@ export async function preloadProfileCounts(id: number): Promise<Counts | null> {
   await loaded;
   try {
     const d = await api<{ person: Counts }>(`/api/app/people/${id}`);
-    const next = { followers: d.person.followers || 0, following: d.person.following || 0 };
+    const next = { followers: d.person.followers || 0, following: d.person.following || 0, labels: d.person.labels || [] };
     setProfileCounts(id, next);
     return next;
   } catch { return countsCache.get(id) || null; }

@@ -11,7 +11,7 @@ import { PlaylistArt } from '../components/PlaylistArt';
 import { TrackRow } from '../components/TrackRow';
 import { ProfileExtras } from '../components/ProfileExtras';
 import { useTrackMenu } from '../components/TrackMenu';
-import { Avatar, Glass, Icon, PictureGlow, Press, T, useRow, VerifiedBadge, GlassIcon } from '../components/ui';
+import { Avatar, Glass, Icon, PictureGlow, Press, ProfileLabels, T, useRow, VerifiedBadge, GlassIcon } from '../components/ui';
 import { api, peek } from '../lib/api';
 import { useAccount } from '../lib/account';
 import { followPerson, followsPerson, usePeopleFollows } from '../lib/people';
@@ -20,7 +20,7 @@ import { usePlayer } from '../lib/player';
 import { useFresh } from '../lib/fresh';
 import { useSettings } from '../lib/settings';
 
-type Person = { id: number; name: string; username?: string; avatar: string; verified: boolean; followers?: number; following?: number; isFollowing?: boolean; uploadsPage?: number };
+type Person = { id: number; name: string; username?: string; avatar: string; verified: boolean; labels?: string[]; followers?: number; following?: number; isFollowing?: boolean; uploadsPage?: number };
 type List = { id: number; name: string; items: number[] };
 
 export default function PersonScreen() {
@@ -66,6 +66,7 @@ export default function PersonScreen() {
             </View>
           ) : null}
           {person?.username ? <T muted size={14}>@{person.username}</T> : null}
+          <ProfileLabels labels={person?.labels} center />
           {person ? (
             <View style={[row, { gap: 6, alignItems: 'center' }]}>
               <Press onPress={() => router.push({ pathname: '/people-list', params: { id: String(person.id), kind: 'followers' } })} hitSlop={6}>

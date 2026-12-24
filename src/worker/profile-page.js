@@ -3,6 +3,7 @@
 // Nothing here is more than anyone may see.
 import { badge } from './badge.js';
 import { WAVE_FACE, waveFace } from './faces.js';
+import { LABEL, labelsOf } from './labels.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const short = (n) => { n = Number(n) || 0; const cut = (x, s) => (Math.floor(x * 10) / 10).toString().replace(/\.0$/, '') + s; return n >= 1e6 ? cut(n / 1e6, 'M') : n >= 1e4 ? cut(n / 1e3, 'K') : n.toLocaleString('en-US'); };
@@ -34,13 +35,14 @@ export async function profileData(db, name, media) {
   const account = artist ? Number(artist.account_id) || 0 : Number(person.id);
   const from = artist ? 'artist_id=eq.' + Number(artist.id) : 'account_id=eq.' + account + '&artist_id=is.null';
   const COLS = 'select=id,kind,video_path,poster_path,views&status=eq.live&visibility=eq.everyone&';
-  const [conf, real, waves, reposts, songs, others] = await Promise.all([
+  const [conf, real, waves, reposts, songs, others, labels] = await Promise.all([
     account ? db.select('app_wave_settings', 'select=private,links,show_liked,background_path&account_id=eq.' + account + '&limit=1').then((r) => r?.[0] || {}).catch(() => ({ private: true })) : {},
     db.rpc('app_follow_counts', { p_account: account, p_artist: artist ? Number(artist.id) : 0 }).then((x) => (Array.isArray(x) ? x[0] : x) || {}).catch(() => ({})),
     db.select('app_waves', COLS + from + '&order=pinned_at.desc.nullslast,created_at.desc&limit=9').then((r) => r || []).catch(() => []),
     account ? db.select('app_wave_reposts', 'select=wave_id&account_id=eq.' + account + '&order=created_at.desc&limit=12').then((r) => (r || []).map((x) => Number(x.wave_id))).catch(() => []) : [],
     artist ? db.select('app_tracks', 'select=id,title&artist_id=eq.' + Number(artist.id) + '&published=eq.1&private=eq.0&media_url=like./media/*&order=released_at.desc.nullslast,id.desc&limit=6').then((r) => r || []).catch(() => []) : [],
     db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id' + WAVE_FACE + '&published=eq.1&listener_page=eq.0&account_id=not.is.null&order=verified.desc,sort_order.asc&limit=9').then((r) => (r || []).map(waveFace)).catch(() => []),
+    labelsOf(db, account, Boolean(artist)),
   ]);
   const shut = conf.private === true;
   // Someone else's wave shows here only when it and their own account are open.
@@ -55,7 +57,7 @@ export async function profileData(db, name, media) {
   const [again, liked] = await Promise.all([open(reposts), showLiked ? db.select('app_wave_likes', 'select=wave_id&account_id=eq.' + account + '&order=created_at.desc&limit=12').then((r) => open((r || []).map((x) => Number(x.wave_id)))).catch(() => []) : []]);
   const face = (a) => ({ name: a.name || '', username: a.username || '', avatar: media(a.avatar_url || ''), verified: badge(a), owner: Boolean(Number(a.owner)) });
   return {
-    ...face(who), bio: shut ? '' : who.bio || '', kind: artist ? 'artist' : 'person', id: Number(who.id), shut,
+    ...face(who), labels, bio: shut ? '' : who.bio || '', kind: artist ? 'artist' : 'person', id: Number(who.id), shut,
     back: conf.background_path && !shut ? media(conf.background_path) : '', links: (shut ? [] : conf.links || []).filter((l) => /^https?:\/\//i.test(l)), following: Number(real.following) || 0, followers: Number(real.followers) || 0, likes: Number(real.likes) || 0,
     waves: shut ? [] : waves, reposts: again, liked, showLiked, songs, others: others.filter((a) => a.username && Number(a.id) !== (artist ? Number(artist.id) : 0)).slice(0, 8).map(face),
   };
@@ -67,6 +69,7 @@ a{color:inherit;text-decoration:none}button{font:inherit;color:inherit;border:0;
 .back0{position:absolute!important;z-index:0!important;top:0;left:0;right:0;height:230px;background:#16181c center/cover}.back0:after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,.12) 30%,#000)}
 header{position:relative;z-index:2;display:flex;justify-content:space-between;padding:10px 12px}header button{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:rgba(30,32,36,.55);border:.5px solid rgba(255,255,255,.16);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}header svg{width:21px;height:21px}[dir=rtl] header svg{transform:scaleX(-1)}
 .top{position:relative;z-index:1;display:flex;gap:12px;padding:12px 16px 0;align-items:flex-start}.who{flex:1;min-width:0}h1{margin:0;font-size:clamp(24px,7.6vw,31px);line-height:1.22;display:flex;align-items:center;gap:7px;overflow-wrap:anywhere;unicode-bidi:plaintext}.at{color:rgba(255,255,255,.62);font-size:15px;margin-top:3px}.at span{direction:ltr;unicode-bidi:isolate}
+.lb{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.lb span{height:22px;line-height:22px;padding:0 7px;border-radius:4px;background:rgba(255,255,255,.13);font-size:12px;font-weight:700;direction:ltr}
 .tick{width:21px;height:21px;flex:none;border-radius:50%;background:#20b8f0;color:#fff;font-size:12px;line-height:21px;text-align:center}.tick.w{background:#fff;color:#000}.tick.p{background:#ff5fa8}
 .face{width:112px;height:112px;flex:none;border-radius:50%;object-fit:cover;background:#1a1c20;display:grid;place-items:center;font-size:42px;font-weight:700}
 .nums{display:flex;gap:24px;margin-top:15px}.nums b{display:block;font-size:19px;line-height:1.25}.nums span{font-size:14px;color:rgba(255,255,255,.62)}
@@ -107,7 +110,7 @@ export function profileHtml(p, { origin, lang, media }) {
   return head(`${p.name} (@${p.username}) | LuKaMusic`, about.slice(0, 300), p.avatar, `<link rel="canonical" href="${esc(page)}"><meta name="robots" content="${p.shut ? 'noindex' : 'index,follow,max-image-preview:large'}"><script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`)
     + `<body data-app="luka:/${esc(inside)}" data-missing="${esc(w.missing)}" data-copied="${esc(w.copied)}"><main>
 <div class="back0"${p.back ? ` style="background-image:url(&quot;${esc(p.back)}&quot;)"` : ''}></div><header><button data-do="back" aria-label="${w.back}">${ICON.back}</button><button data-do="share" aria-label="${w.share}">${ICON.share}</button></header>
-<div class="top"><div class="who"><h1><span>${esc(p.name)}</span>${p.verified ? `<span class="tick${p.owner ? ' w' : p.verified === 'pink' ? ' p' : ''}">✓</span>` : ''}</h1><div class="at"><span>@${esc(p.username)}</span></div>
+<div class="top"><div class="who"><h1><span>${esc(p.name)}</span>${p.verified ? `<span class="tick${p.owner || p.verified === 'black' ? ' w' : p.verified === 'pink' ? ' p' : ''}">✓</span>` : ''}</h1><div class="at"><span>@${esc(p.username)}</span></div>${p.labels.length ? `<div class="lb">${p.labels.map((l) => `<span>${LABEL[l]}</span>`).join('')}</div>` : ''}
 <div class="nums"><span><b>${short(p.following)}</b>${w.following}</span><span><b>${short(p.followers)}</b>${w.followers}</span><span><b>${short(p.likes)}</b>${w.likes}</span></div></div>${face(p)}</div>
 ${p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ''}${p.links.map((l) => `<a class="ln" data-do="link" href="${esc(l)}" rel="nofollow ugc noopener" target="_blank">${ICON.link}<span dir="ltr">${esc(l.replace(/^https?:\/\//i, ''))}</span></a>`).join('')}
 <div class="act"><button class="fo" data-do="sheet">${w.follow}</button><button class="ms" data-do="sheet">${w.message}</button>${p.others.length ? `<button class="mo" data-do="more" aria-label="${w.suggested}">${ICON.down}</button>` : ''}</div>

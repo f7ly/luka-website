@@ -11,7 +11,7 @@ import { ActivityIndicator, Linking, Platform, Pressable, RefreshControl, Scroll
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { interpolate, runOnJS, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, Extrapolation } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
+import { Avatar, GlassIcon, Icon, Press, ProfileLabels, T, VerifiedBadge } from '../components/ui';
 import { WaveTiles } from '../components/WaveGrid';
 import { useAccount } from '../lib/account';
 import { askedPerson, followPerson, followsPerson, forgetFollows, onFollowMoved, noteAsked, usePeopleFollows } from '../lib/people';
@@ -164,7 +164,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
   };
   const moreMenu = () => setMenu({ title: a?.name, items: [
     { icon: 'share-outline', label: t('share'), onPress: share },
-    { icon: 'qr-code-outline', label: t('qrCode'), onPress: () => router.push({ pathname: '/wave-qr' as any, params: { kind: which, id: String(Number(id)), name: a?.name || '', username: a?.username || '', avatar: a?.avatar || '', verified: (a?.verified as unknown) === 'pink' ? 'pink' : a?.verified ? '1' : '', owner: a?.owner ? '1' : '' } }) },
+    { icon: 'qr-code-outline', label: t('qrCode'), onPress: () => router.push({ pathname: '/wave-qr' as any, params: { kind: which, id: String(Number(id)), name: a?.name || '', username: a?.username || '', avatar: a?.avatar || '', verified: typeof (a?.verified as unknown) === 'string' ? String(a?.verified) : a?.verified ? '1' : '', owner: a?.owner ? '1' : '' } }) },
     ...(data?.followsMe ? [{ icon: 'person-remove-outline', label: t('removeFollower'), onPress: () => { api(`/api/app/w/followers/${a!.id}`, { method: 'DELETE', token: account.token }).then(load).catch(() => {}); } }] : []),
     { icon: 'flag-outline', label: t('reportAccount'), onPress: reportUser },
     ...(theirId && account.token && !data?.youBlocked ? [{ icon: 'eye-off-outline', label: t(limited ? 'unrestrictWord' : 'restrictWord'), onPress: limit }] : []),
@@ -258,6 +258,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
               {a?.username ? <T muted size={15}>@{a.username}</T> : null}
             </View>
+            <ProfileLabels labels={a?.labels} />
             <View style={{ flexDirection: dir, gap: 26, marginTop: 14 }}>
               {stat(data?.stats.following || 0, t('followingTab'), a && a.id ? () => router.push({ pathname: '/people-list', params: { id: String(a.id), kind: 'following', waves: '1', name: a.name } }) : undefined)}
               {stat(data?.stats.followers || 0, t('followers'), a && a.id ? () => router.push({ pathname: '/people-list', params: { id: String(a.id), kind: 'followers', waves: '1', name: a.name } }) : undefined)}

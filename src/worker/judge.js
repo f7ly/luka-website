@@ -2,6 +2,7 @@
 // rules, with Cloudflare's decision models. Each rule gets a likelihood: near certain, it's taken down
 // by itself; doubtful, it waits for a person; anything else is fine. Every look is written down
 // (app_safety_log), which is also how repeated breaking of the rules is noticed.
+import { specialOnes } from './labels.js';
 import { systemNote } from './system-notes.js';
 
 const PICTURES = {
@@ -22,6 +23,8 @@ const WORDS = {
   harass: 'Is the text a serious insult or harassment aimed at a person?',
 };
 const SURE = 0.85, DOUBT = 0.55;
+// Holds for every account, with no exception.
+const ALWAYS = ['minors'];
 const TASK = 'Posted publicly in an Arabic music app used by all ages. Judge it against the community rules. Cars, drifting, swimming pools, football, dancing, sad songs, and figures of speech about love and songs ("this song killed me") are all fine.';
 
 async function ask(env, images, words) {
@@ -41,8 +44,9 @@ async function ask(env, images, words) {
   return null;
 }
 
-/** { done, hits: rules broken for sure, maybe: rules it may break, scores }. `done` is false when nothing could look. */
-export async function judge(env, images, words = '') {
+/** { done, hits: rules broken for sure, maybe: rules it may break, scores }. `done` is false when nothing could look.
+ *  `db` and `account`: whose it is. */
+export async function judge(env, images, words, db, account) {
   const said = String(words || '').trim().slice(0, 1500);
   if (!env.AI || (!images.length && !said)) return { done: false, hits: [], maybe: [], scores: {} };
   const got = await ask(env, images, said);
@@ -52,7 +56,9 @@ export async function judge(env, images, words = '') {
   // An insult in a caption isn't worth a person's look; only a clear one counts.
   const hits = Object.keys(top).filter((k) => top[k] >= (k === 'harass' ? 0.92 : SURE));
   const maybe = Object.keys(top).filter((k) => !hits.includes(k) && k !== 'harass' && top[k] >= DOUBT);
-  return { done: true, hits, maybe, scores: got.scores, model: got.model };
+  const seen = { done: true, hits, maybe, scores: got.scores, model: got.model };
+  if (![...hits, ...maybe].some((k) => !ALWAYS.includes(k)) || !(await specialOnes(db, [account])).size) return seen;
+  return { ...seen, hits: hits.filter((k) => ALWAYS.includes(k)), maybe: maybe.filter((k) => ALWAYS.includes(k)) };
 }
 
 /** Written down: what was looked at, what came out, and how sure it was. */
@@ -64,7 +70,9 @@ export function logLook(db, { kind, ref, account, seen, result }) {
 const STRIKES = 3, WINDOW = 7 * 864e5, REST = 864e5;
 /** Three posts taken down in a week: posting rests for a day after the last one. Gives when it ends, or 0. */
 export async function restingUntil(db, account) {
-  const rows = (await db.select('app_safety_log', 'select=created_at&account_id=eq.' + Number(account) + '&result=eq.down&kind=in.(wave,story)&created_at=gt.' + encodeURIComponent(new Date(Date.now() - WINDOW).toISOString()) + '&order=created_at.desc&limit=' + STRIKES).catch(() => [])) || [];
+  const all = (await db.select('app_safety_log', 'select=created_at,rules&account_id=eq.' + Number(account) + '&result=eq.down&kind=in.(wave,story)&created_at=gt.' + encodeURIComponent(new Date(Date.now() - WINDOW).toISOString()) + '&order=created_at.desc&limit=50').catch(() => [])) || [];
+  const special = all.length >= STRIKES && (await specialOnes(db, [account])).size;
+  const rows = special ? all.filter((r) => String(r.rules || '').split(',').some((k) => ALWAYS.includes(k))) : all;
   const until = rows.length >= STRIKES ? Date.parse(rows[0].created_at) + REST : 0;
   return until > Date.now() ? until : 0;
 }
@@ -103,7 +111,7 @@ export async function lookAgain(env, db, settle) {
       images.push('data:' + (r.headers.get('content-type') || 'image/jpeg').split(';')[0] + ';base64,' + btoa(bin));
     }
     if (!images.length) continue;
-    const seen = await judge(env, images, [w.title, w.caption].filter(Boolean).join(' '));
+    const seen = await judge(env, images, [w.title, w.caption].filter(Boolean).join(' '), db, w.account_id);
     await logLook(db, { kind: 'wave', ref: w.id, account: w.account_id, seen, result: !seen.done ? 'failed' : seen.hits.length ? 'down' : seen.maybe.length ? 'held' : 'ok' });
     if (!seen.done) return;
     await db.update('app_waves', 'id=eq.' + Number(w.id), { check_rules: seen.hits.length ? seen.hits.join(',') : seen.maybe.length ? 'maybe:' + seen.maybe.join(',') : 'ok' }, { returning: false });
@@ -120,7 +128,7 @@ export async function profileLook(env, db, me, { words = '', image = null, type 
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
     images.push('data:' + type + ';base64,' + btoa(bin));
   }
-  const seen = await judge(env, images, words);
+  const seen = await judge(env, images, words, db, me);
   if (!seen.done) return '';
   await logLook(db, { kind: 'profile', ref: me, account: me, seen, result: seen.hits.length ? 'down' : 'ok' });
   return seen.hits.length ? NOT_FINE : '';

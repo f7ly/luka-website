@@ -1,6 +1,7 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
-import { badge } from './badge.js';
+import { badge, markAs } from './badge.js';
+import { handleSpecialAccess, LABEL, labelsOf } from './labels.js';
 import { catalogChanges } from './catalog-delta.js';
 import { codeDigits, learnDigits, maySendCode, noteSecurity, tries, warnOfTries, weakPassword, whoIsAsking } from './account-guard.js';
 import { clearStrike, logLook, noteStrike, profileLook } from './judge.js';
@@ -1170,7 +1171,7 @@ async function appApi(request, env, url, ctx) {
         asks,
       ]);
       if (!person) return fail('Not found.', 404);
-      const [playlists, real, mine, uploads, locked] = await Promise.all([
+      const [playlists, real, mine, uploads, locked, labels] = await Promise.all([
         db.select('app_playlists', 'select=id,name,created_at&listener_id=eq.' + id + '&on_profile=eq.1&order=created_at.desc&limit=50').then((r) => r || []),
         // The same count the lists show: each once, nobody who's gone, never themselves.
         db.rpc('app_follow_counts', { p_account: id, p_artist: 0 }).then((x) => (Array.isArray(x) ? x[0] : x) || null).catch(() => null),
@@ -1178,13 +1179,14 @@ async function appApi(request, env, url, ctx) {
         // Songs this listener uploaded (their hidden page, like SoundCloud).
         db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.1&limit=1').then((r) => r?.[0]).catch(() => null),
         lockedOnes(db, Number(viewer?.id) || 0, [id]),
+        labelsOf(db, id),
       ]);
       // Private, and you don't follow them: the name, the picture and the numbers.
       const lists = locked.size ? [] : playlists; const uploadsPage = locked.size ? null : uploads;
       const ids = lists.map((l) => l.id);
       const items = ids.length ? (await db.select('app_playlist_items', 'select=playlist_id,item_id,position&playlist_id=in.(' + ids.join(',') + ')&order=position.asc')) || [] : [];
       return reply({
-        person: { id: person.id, name: person.name, username: person.username || '', avatar: person.avatar_url || '', verified: badge(person), followers: Number(real?.followers) || 0, following: Number(real?.following) || 0, isFollowing: mine, uploadsPage: uploadsPage ? Number(uploadsPage.id) : 0 },
+        person: { id: person.id, name: person.name, username: person.username || '', avatar: person.avatar_url || '', verified: badge(person), labels, followers: Number(real?.followers) || 0, following: Number(real?.following) || 0, isFollowing: mine, uploadsPage: uploadsPage ? Number(uploadsPage.id) : 0 },
         playlists: lists.map((l) => ({ id: l.id, name: l.name, items: items.filter((x) => x.playlist_id === l.id).map((x) => x.item_id) })),
       });
     }
@@ -2285,17 +2287,18 @@ export async function artistSharePage(env, url, id) {
 export async function personSharePage(env, url, id) {
   const db = createSupabase(env);
   const person = (await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=eq.' + Number(id) + '&limit=1'))?.[0];
+  const labels = person ? await labelsOf(db, id) : [];
   const lists = person && !(await lockedOnes(db, 0, [id])).size ? (await db.select('app_playlists', 'select=id,name&listener_id=eq.' + Number(id) + '&on_profile=eq.1&order=created_at.desc&limit=30')) || [] : [];
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const image = mediaUrl(env, url, person?.avatar_url);
   const deep = person ? 'luka://person?id=' + Number(person.id) : '';
-  const badge = person && Number(person.verified) ? ' <span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:' + (Number(person.verified) === 2 ? '#ff5fa8' : '#3d9df2') + ';color:#fff;font-size:13px;line-height:20px;vertical-align:middle">✓</span>' : '';
+  const badge = person && Number(person.verified) ? ' <span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:' + ({ 2: '#ff5fa8;color:#fff', 3: '#fff;color:#000' }[Number(person.verified)] || '#3d9df2;color:#fff') + ';font-size:13px;line-height:20px;vertical-align:middle">✓</span>' : '';
   const html = pageShell({
     title: person ? person.name + ' · LuKaMusic' : 'LuKaMusic',
     description: person ? `${person.name} على LuKaMusic${lists.length ? ' · قوائمه: ' + lists.slice(0, 5).map((l) => l.name).join('، ') : ''}`.slice(0, 300) : 'LuKaMusic',
     image, pageUrl: url.origin + '/u/' + Number(id), tint: '#2a2b30', deep,
     ld: person ? { '@context': 'https://schema.org', '@type': 'ProfilePage', mainEntity: { '@type': 'Person', name: person.name, image: image || undefined, url: url.origin + '/u/' + Number(id) } } : null,
-    body: person ? `${image ? `<img class="round" src="${esc(image)}" alt="${esc(person.name)}">` : ''}<h1>${esc(person.name)}${badge}</h1><p>مستمع على LuKaMusic</p><a class="open" href="${esc(deep)}">افتح في LuKaMusic</a>${lists.length ? `<h2>القوائم</h2><ul class="list">${lists.map((l) => `<li>${esc(l.name)}</li>`).join('')}</ul>` : ''}` : '<h1>LuKaMusic</h1><p>هالحساب مو موجود.</p>',
+    body: person ? `${image ? `<img class="round" src="${esc(image)}" alt="${esc(person.name)}">` : ''}<h1>${esc(person.name)}${badge}</h1>${labels.length ? `<p dir="ltr" style="display:flex;justify-content:center;gap:6px;margin:0 0 10px">${labels.map((l) => `<span style="padding:3px 7px;border-radius:4px;background:rgba(255,255,255,.13);color:#fff;font-size:12px;font-weight:700">${LABEL[l]}</span>`).join('')}</p>` : ''}<p>مستمع على LuKaMusic</p><a class="open" href="${esc(deep)}">افتح في LuKaMusic</a>${lists.length ? `<h2>القوائم</h2><ul class="list">${lists.map((l) => `<li>${esc(l.name)}</li>`).join('')}</ul>` : ''}` : '<h1>LuKaMusic</h1><p>هالحساب مو موجود.</p>',
   });
   return new Response(html, { status: person ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } });
 }
@@ -2743,16 +2746,20 @@ export async function handleAppAdmin(request, env, url, role) {
       await db.update('app_wave_reports', 'wave_id=eq.' + id + '&handled=eq.false', { handled: true }, { returning: false }).catch(() => {});
       return json({ ok: true });
     }
+    const access = await handleSpecialAccess({ path, method: request.method, db, role, json });
+    if (access) return access;
     if (path === '/api/admin/app/listeners' && request.method === 'GET') {
-      const [listeners, tokens, likes, lists] = await Promise.all([
+      const [listeners, tokens, likes, lists, special] = await Promise.all([
         db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified,created_at&order=created_at.desc&limit=500'),
         db.select('app_push_tokens', 'select=token'),
         db.select('app_likes', 'select=item_id'),
         db.select('app_playlists', 'select=id'),
+        db.select('app_special_access', 'select=account_id&limit=1000').catch(() => []),
       ]);
+      const given = new Set((special || []).map((x) => Number(x.account_id)));
       const counts = {};
       for (const row of likes || []) counts[row.item_id] = (counts[row.item_id] || 0) + 1;
-      return json({ listeners: listeners || [], devices: (tokens || []).length, likes: counts, playlists: (lists || []).length });
+      return json({ listeners: (listeners || []).map((l) => ({ ...l, special: given.has(Number(l.id)) })), devices: (tokens || []).length, likes: counts, playlists: (lists || []).length });
     }
     const listenerMatch = path.match(/^\/api\/admin\/app\/listeners\/(\d+)$/);
     // Edit a listener from the dashboard: name, picture, and the blue badge shown in the app.
@@ -2767,7 +2774,7 @@ export async function handleAppAdmin(request, env, url, role) {
       }
       if (data.avatar_url !== undefined) patch.avatar_url = String(data.avatar_url || '').slice(0, 500);
       // Still on keeps the badge's own colour.
-      if (data.verified !== undefined) patch.verified = !Number(data.verified) ? 0 : Number(((await db.select('app_listeners', 'select=verified&id=eq.' + Number(listenerMatch[1]) + '&limit=1').catch(() => [])) || [])[0]?.verified) === 2 ? 2 : 1;
+      if (data.verified !== undefined) patch.verified = markAs(data.verified, Number(data.verified) ? (await db.select('app_listeners', 'select=verified&id=eq.' + Number(listenerMatch[1]) + '&limit=1'))?.[0]?.verified : 0);
       // The @username, with no app rules from here (someone else holding it is asked about first).
       const handle = String(data.username || '').trim() ? await setHandle(db, 'listener', Number(listenerMatch[1]), data.username, Boolean(data.take)) : null;
       if (handle?.error) return json({ error: handle.error }, 400);
@@ -2887,7 +2894,8 @@ export async function handleAppAdmin(request, env, url, role) {
         // The name comes from the links now; an empty one keeps what is there (or is read again below).
         if (!row.name) delete row.name;
         if (!row.channel_url && !row.topic_url && !row.spotify_id) return json({ error: 'Add a YouTube channel, a YouTube Music (Topic) link or a Spotify link.' }, 400);
-        const before = (await db.select('app_artists', 'select=channel_url,topic_url,spotify_id&id=eq.' + id + '&limit=1'))?.[0];
+        const before = (await db.select('app_artists', 'select=channel_url,topic_url,spotify_id,verified&id=eq.' + id + '&limit=1'))?.[0];
+        row.verified = markAs(row.verified, before?.verified); // still on, it stays the colour it was
         await db.update('app_artists', 'id=eq.' + id, row, { returning: false });
         // A new or changed channel link: read it straight away.
         let added = 0;
