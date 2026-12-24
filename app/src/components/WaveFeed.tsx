@@ -184,6 +184,7 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
   if (!list.length) {
     return <View style={{ height, width: whole, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', padding: 30 }}>{loading ? <ActivityIndicator color="#fff" /> : empty}</View>;
   }
+  const again = async () => { if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); setRefreshing(true); try { await onRefresh?.(); } finally { setRefreshing(false); } };
   return (
     <View style={{ height, width: whole, backgroundColor: '#000', overflow: 'hidden' }}>
       <Animated.View style={[{ height, width, alignSelf: 'center', overflow: 'hidden' }, shrink]}>
@@ -192,7 +193,9 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
         data={list}
         keyExtractor={(w) => String(w.id)}
         renderItem={renderItem}
-        refreshControl={onRefresh ? <RefreshControl tintColor="transparent" progressViewOffset={60} refreshing={refreshing} onRefresh={async () => { if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); setRefreshing(true); try { await onRefresh(); } finally { setRefreshing(false); } }} /> : undefined}
+        refreshControl={onRefresh ? <RefreshControl tintColor="transparent" progressViewOffset={60} refreshing={refreshing} onRefresh={again} /> : undefined}
+        // A browser has no pull of its own here: far enough down when the finger lifts is the same.
+        onScrollEndDrag={Platform.OS === 'web' && onRefresh ? (e) => { if (e.nativeEvent.contentOffset.y < -60 && !refreshing) again(); } : undefined}
         pagingEnabled
         snapToInterval={height}
         snapToAlignment="start"
@@ -382,7 +385,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
       ) : near ? (
         <WaveVideo wave={wave} track={track} active={here && !opening} paused={paused || !awake || !active} fit={fit} barBottom={bottomInset} under={under} fast={fast} onEnded={onEnded} onWords={timed ? setWordsOn : undefined} saidBottom={clear ? bottom + 60 : bottom + 9 + words + 22} />
       ) : wave.poster ? (
-        <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fit} />
+        <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={Platform.OS === 'web' ? fitFor(wave.width, wave.height, width, area) : fit} />
       ) : null}
       <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, width, height: stage }}><FilterTint filter={wave.edits?.filter} /></View>
       {wave.stitch && opening && near ? <StitchIntro stitch={wave.stitch} playing={here && !paused && awake && active} heard={heard} width={width} height={stage} onDone={() => setOpening(false)} />

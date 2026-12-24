@@ -67,7 +67,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
   const { t, colors, rtl } = useSettings();
   const account = useAccount();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const path = `/api/app/w/profile/${which}/${Number(id)}`;
   const [tools, setTools] = useState(false);
@@ -195,12 +195,13 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
   // The background sits behind the page: it scrolls with it and stretches when pulled down, so there is
   // no empty gap and the system's refresh spinner shows on top of it, like every other app.
   const BG = top + 150;
-  // Scrolled past the tabs: they stay at the top with the name, like TikTok.
+  // Scrolled past the tabs: they stay at the top with the name, like TikTok. The kept row shows only from the moment the
+  // page's own reaches its place, so there's never one over the other.
   const tabsAt = useSharedValue(9999);
   const [stuck, setStuck] = useState(false);
   const barH = top + 42;
   useAnimatedReaction(() => pulled.value > tabsAt.value - barH, (on, was) => { if (on !== was) runOnJS(setStuck)(on); }, [barH]);
-  const pinnedBar = useAnimatedStyle(() => ({ opacity: interpolate(pulled.value, [tabsAt.value - barH - 40, tabsAt.value - barH], [0, 1], Extrapolation.CLAMP) }));
+  const pinnedBar = useAnimatedStyle(() => ({ opacity: pulled.value >= tabsAt.value - barH ? 1 : 0 }));
   // Moved up: the buttons and the clock stand on a plain bar, never on the name or the picture; the name comes into it.
   const topBar = useAnimatedStyle(() => ({ opacity: interpolate(pulled.value, [6, 34], [0, 1], Extrapolation.CLAMP) }));
   const topName = useAnimatedStyle(() => ({ opacity: interpolate(pulled.value, [64, 96], [0, 1], Extrapolation.CLAMP), transform: [{ translateY: interpolate(pulled.value, [64, 96], [8, 0], Extrapolation.CLAMP) }] }));
@@ -322,7 +323,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
         {id && !data?.blocked ? <View style={{ marginTop: 8 }}><StoryHighlights kind={which} id={Number(id)} mine={Boolean(data?.mine)} /></View> : null}
         <View onLayout={(e) => { tabsAt.value = e.nativeEvent.layout.y; }} style={{ marginTop: 10 }}>{tabRow}</View>
         <GestureDetector gesture={sideways}>
-        <View collapsable={false} style={{ minHeight: 420 }}>
+        <View collapsable={false} style={{ minHeight: Math.max(420, height - barH - 47 - (insets.bottom + 120)) }}>
         {tab === 'waves' && !data?.locked && !data?.blocked && id ? <PlaylistRow kind={which} id={Number(id)} /> : null}
         {tab === 'saved' && data?.mine ? (
           <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 12, paddingVertical: 10 }}>
