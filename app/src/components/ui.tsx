@@ -150,7 +150,7 @@ export const smallCover = (uri: string | undefined) => uri?.replace(/(i\.ytimg\.
 export function Cover({ uri: original, size, radius = 6, style, natural = false, maxHeight, ratio }: { uri?: string; size: number; radius?: number; style?: StyleProp<ViewStyle>; natural?: boolean; maxHeight?: number; ratio?: number | null }) {
   const { colors, font, flags } = useSettings();
   const small = smallCover(original);
-  const uri = !natural && size <= 130 ? small : lighter(original, flags.dataSaver);
+  const uri = size <= 130 ? small : lighter(original, flags.dataSaver);
   const [loaded, setLoaded] = useState<number | null>(null);
   useEffect(() => { setLoaded(null); }, [uri]);
   // YouTube pictures without a known shape are almost always 16:9 videos.

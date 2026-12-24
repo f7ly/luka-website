@@ -38,6 +38,27 @@ test('fan spotlight: only others’ open waves with the artist’s trdds, and go
     await put([]); assert.deepEqual((await s.call('GET', '/api/app/w/music/5')).data.fans, []);
   } finally { s.done(); }
 });
+test('the featured wave: the artist’s own with that trdd, first on its sound page', async () => {
+  const { s, artist, fan } = await world();
+  try {
+    s.db.seed('app_waves', [wave(30, 1, 1, { created_at: '2020-01-01T00:00:00Z' }), wave(31, 1, 1, { visibility: 'me', explore: false })]);
+    const own = (token = artist, track = 1) => s.call('GET', '/api/app/w/music/5/own?track=' + track, { token });
+    assert.deepEqual((await own()).data.waves.map((w) => w.id), [30]); assert.equal((await own(fan)).status, 404); assert.equal((await own(artist, 9)).status, 404);
+    const put = (waveId, token = artist, trackId = 1) => s.call('PUT', '/api/app/w/music/5/featured', { token, body: { trackId, waveId } });
+    for (const no of [put(30, fan), put(10), put(31), put(12), put(30, artist, 9)]) assert.equal((await no).status, 404, 'not someone else’s, a closed one, or another trdd’s');
+    const page = async (token) => { const d = (await s.call('GET', '/api/app/w/sound/1', { token })).data; return [d.waves.map((w) => w.id)[0], d.featured, d.mine, d.count]; };
+    assert.deepEqual((await page(artist)).slice(1), [0, true, 3]);
+    assert.equal((await put(30)).status, 200);
+    assert.deepEqual(await page(fan), [30, 30, false, 3]); assert.deepEqual(await page(), [30, 30, false, 3]); assert.equal((await own()).data.featured, 30); assert.deepEqual((await s.call('GET', '/api/app/w/music/5', { token: artist })).data.featured, [1]);
+    // A private account: its waves are in nobody's feed, but its followers have the featured one first.
+    const its = s.db.rows('app_waves').find((w) => w.id === 30); its.explore = false; s.db.seed('app_wave_settings', [{ account_id: 1, private: true }]);
+    assert.equal((await page(fan))[1], 0); assert.equal((await page(artist))[0], 30); assert.deepEqual((await own()).data.waves.map((w) => w.id), [30]);
+    s.db.seed('app_follows', [{ listener_id: 2, artist_id: 5 }]); s.db.seed('app_people_follows', [{ follower_id: 2, followee_id: 1 }]); assert.equal((await page(fan))[0], 30);
+    Object.assign(its, { visibility: 'me' });
+    assert.equal((await page(fan))[1], 0, 'closed since');
+    await put(0); assert.equal(s.db.rows('app_sound_featured').length, 0);
+  } finally { s.done(); }
+});
 test('a private artist’s trdds tab is for followers', async () => {
   const { s, artist, fan } = await world();
   try {

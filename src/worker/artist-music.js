@@ -6,7 +6,7 @@ const ids = (rows, key) => [...new Set((rows || []).map((r) => Number(r[key])).f
 
 /** `tools` come from app-waves.js: what a viewer may see is decided in one place. */
 export async function handleArtistMusic({ db, me, path, method, request, reply, fail, body, tools }) {
-  const m = path.match(/^\/api\/app\/w\/music\/(\d+)(?:\/(pin|spotlight|fans))?$/);
+  const m = path.match(/^\/api\/app\/w\/music\/(\d+)(?:\/(pin|spotlight|fans|own|featured))?$/);
   if (!m) return null;
   const { WAVE_COLUMNS, shownToAll, visible, dress, blockedWith, settingsOf, myFollows } = tools;
   const id = Number(m[1]); const part = m[2] || '';
@@ -38,18 +38,39 @@ export async function handleArtistMusic({ db, me, path, method, request, reply, 
       db.select('app_tracks', 'select=id,duration_ms&artist_id=eq.' + id + '&published=eq.1&duration_ms=gt.0&limit=5000'),
       db.select('app_fan_spotlight', 'select=wave_id&artist_id=eq.' + id + '&order=place.asc&limit=' + FANS),
     ]);
+    const used = (uses || []).map((u) => Number(u.track_id));
+    const first = mine && used.length ? await db.select('app_sound_featured', 'select=track_id&track_id=in.(' + used.join(',') + ')') : [];
     const order = ids(picked, 'wave_id');
     // A wave taken down, or made private since, isn't shown.
     const fans = order.length ? (await dress(await visible(await fansOf(order)))).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)) : [];
     return reply({ mine, pinned: ids(pins, 'track_id'), fans,
-      uses: Object.fromEntries((uses || []).filter((u) => Number(u.uses) > 0).map((u) => [u.track_id, Number(u.uses)])),
+      // (Yours counts to you even while your account is private.)
+      uses: Object.fromEntries((uses || []).map((u) => [u.track_id, Math.max(Number(u.uses) || 0, mine && u.made ? 1 : 0)]).filter((u) => u[1] > 0)),
       made: mine ? (uses || []).filter((u) => u.made).map((u) => Number(u.track_id)) : [],
+      featured: ids(first, 'track_id'),
       seconds: Object.fromEntries((lengths || []).map((t) => [t.id, Math.round(Number(t.duration_ms) / 1000)])) });
   }
   if (!part) return null;
   if (!me) return fail('Sign in first.', 401);
   if (!mine) return fail('Not found.', 404);
   if (part === 'fans' && method === 'GET') return reply({ waves: await dress(await visible(await fansOf())) });
+  // The artist's own waves with a trdd (a private account's too: its followers see them), and which of them comes first on its sound page.
+  const ownWith = (track, more = '') => db.select('app_waves', 'select=' + WAVE_COLUMNS + '&status=eq.live&visibility=eq.everyone&account_id=eq.' + account + '&or=(track_id.eq.' + track + ',matched_track_id.eq.' + track + ')' + more + '&order=created_at.desc&limit=200');
+  const isTheirs = async (track) => Boolean(track && (await db.select('app_tracks', 'select=id&id=eq.' + track + '&artist_id=eq.' + id + '&published=eq.1&limit=1'))?.length);
+  if (part === 'own' && method === 'GET') {
+    const track = Number(new URL(request.url).searchParams.get('track')) || 0;
+    if (!(await isTheirs(track))) return fail('Not found.', 404);
+    const [rows, now] = await Promise.all([ownWith(track), db.select('app_sound_featured', 'select=wave_id&track_id=eq.' + track + '&limit=1')]);
+    return reply({ waves: await dress(rows || []), featured: Number(now?.[0]?.wave_id) || 0 });
+  }
+  if (part === 'featured' && method === 'PUT') {
+    const data = await body(request); const track = Number(data.trackId) || 0; const wave = Number(data.waveId) || 0;
+    if (!(await isTheirs(track))) return fail('Not found.', 404);
+    if (!wave) { await db.remove('app_sound_featured', 'track_id=eq.' + track); return reply({ ok: true }); }
+    if (!(await ownWith(track, '&id=eq.' + wave))?.length) return fail('Not found.', 404);
+    await db.upsert('app_sound_featured', [{ track_id: track, wave_id: wave, created_at: new Date().toISOString() }], { onConflict: 'track_id', returning: false });
+    return reply({ ok: true });
+  }
   if (part === 'pin' && method === 'PUT') {
     const data = await body(request); const track = Number(data.trackId) || 0;
     if (!data.on) { await db.remove('app_music_pins', 'artist_id=eq.' + id + '&track_id=eq.' + track); return reply({ ok: true }); }
@@ -69,6 +90,16 @@ export async function handleArtistMusic({ db, me, path, method, request, reply, 
     return reply({ ok: true, waves: keep });
   }
   return null;
+}
+
+/** A trdd's sound page: the wave its artist put first (0: none), and whether whoever is looking is that artist. */
+export async function soundFirst(db, me, track) {
+  const [row, first] = await Promise.all([
+    me ? db.select('app_tracks', 'select=artist_id&id=eq.' + track + '&limit=1').then((r) => r?.[0]).catch(() => null) : null,
+    db.select('app_sound_featured', 'select=wave_id&track_id=eq.' + track + '&limit=1').then((r) => Number(r?.[0]?.wave_id) || 0).catch(() => 0),
+  ]);
+  const mine = Boolean(row && (await db.select('app_artists', 'select=id&id=eq.' + Number(row.artist_id) + '&account_id=eq.' + me + '&limit=1').catch(() => []))?.length);
+  return { first, mine };
 }
 
 /** An m4a's length in milliseconds, from the first of its bytes (0: it isn't said there). */

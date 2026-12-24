@@ -88,7 +88,8 @@ let city: City | null = (() => { try { return JSON.parse(readNow('luka.waves.cit
 const cityWatchers = new Set<() => void>();
 function setCity(next: City) { if (city?.en === next.en) return; city = next; Storage.setItem('luka.waves.city', JSON.stringify(next)).catch(() => {}); cityWatchers.forEach((w) => w()); }
 export const useCity = () => useSyncExternalStore((w) => { cityWatchers.add(w); return () => { cityWatchers.delete(w); }; }, () => city, () => city);
-export const listOf = (kind: 'person' | 'artist' | 'sound', id: number, token: string | null) => api<{ waves: Wave[]; count: number }>(kind === 'sound' && id < 0 ? `/api/app/w/original/${-id}` : `/api/app/w/${kind}/${id}`, { token });
+export type SoundWaves = { waves: Wave[]; count: number; /** The trdd is yours. */ mine?: boolean; /** The wave its artist put first (0: none). */ featured?: number };
+export const listOf = (kind: 'person' | 'artist' | 'sound', id: number, token: string | null) => api<SoundWaves>(kind === 'sound' && id < 0 ? `/api/app/w/original/${-id}` : `/api/app/w/${kind}/${id}`, { token });
 export const savedWaves = (token: string | null) => api<{ waves: Wave[] }>('/api/app/w/saved', { token });
 export const oneWave = (id: number, token: string | null) => api<{ wave: Wave }>(`/api/app/w/waves/${id}`, { token });
 export const soundsList = (token: string | null) => api<Sounds>('/api/app/w/sounds', { token });
