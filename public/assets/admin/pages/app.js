@@ -195,6 +195,10 @@ function openListenerForm(person) {
         ${person.avatar_url ? toggle('remove_avatar', t('Remove the photo'), t('Shows the first letter of the name instead.'), false) : ''}
         ${toggle('verified', t('Verified user'), t('Shows the blue badge next to their name in the app.'), Number(person.verified))}
         ${role() === 'owner' ? toggle('special', t('Special Access'), t('A label under their name, and a black badge.'), Boolean(person.special)) : ''}
+        ${role() === 'owner' && person.special ? html`
+          ${toggle('can_ban', t('May ban accounts'), t('From the menu on a profile. Ten a day; the owner has no limit.'), person.special.can_ban)}
+          ${toggle('can_verify', t('May give the blue badge'), '', person.special.can_verify)}
+          ${toggle('can_label', t('May give the Artist label'), '', person.special.can_label)}` : ''}
       </div>
       ${statusLine()}
       ${formActions(cancelButton(), button(t('Save'), { type: 'submit', kind: 'primary' }))}
@@ -213,6 +217,9 @@ async function saveListener(form) {
   const person = listeners.find((p) => String(p.id) === String(form.dataset.id));
   const special = form.elements.special;
   if (special && special.checked !== Boolean(person?.special)) await api(`/api/admin/app/listeners/${form.dataset.id}/special`, { method: special.checked ? 'PUT' : 'DELETE' });
+  const powers = {};
+  if (special?.checked && person?.special) for (const p of ['ban', 'verify', 'label']) { const el = form.elements['can_' + p]; if (el && el.checked !== Boolean(person.special['can_' + p])) powers[p] = el.checked; }
+  if (Object.keys(powers).length) await api(`/api/admin/app/listeners/${form.dataset.id}/powers`, { method: 'PATCH', body: powers });
   // Someone else has that @username: ask, then take it (they get a new one).
   if (result.taken) {
     const handle = record.username.trim().replace(/^@+/, '');

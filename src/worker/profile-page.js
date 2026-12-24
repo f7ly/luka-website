@@ -3,6 +3,7 @@
 // Nothing here is more than anyone may see.
 import { badge } from './badge.js';
 import { WAVE_FACE, waveFace } from './faces.js';
+import { pausedOnes } from './blocks.js';
 import { HANDLE_STYLE, handleLine, labelsOf } from './labels.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -33,6 +34,7 @@ export async function profileData(db, name, media) {
   if (person) artist = waveFace(((await db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,bio,account_id' + WAVE_FACE + '&published=eq.1&listener_page=eq.0&account_id=eq.' + Number(person.id) + '&limit=1').catch(() => [])) || [])[0]);
   const who = artist || person; if (!who) return null;
   const account = artist ? Number(artist.account_id) || 0 : Number(person.id);
+  const off = await pausedOnes(db); if (off.has(account)) return null;
   const from = artist ? 'artist_id=eq.' + Number(artist.id) : 'account_id=eq.' + account + '&artist_id=is.null';
   const COLS = 'select=id,kind,video_path,poster_path,views&status=eq.live&visibility=eq.everyone&';
   const [conf, real, waves, reposts, songs, others, labels] = await Promise.all([
@@ -50,7 +52,7 @@ export async function profileData(db, name, media) {
     if (shut || !ids.length) return [];
     const rows = (await db.select('app_waves', COLS.replace('views&', 'views,account_id&') + 'id=in.(' + ids.join(',') + ')').catch(() => [])) || [];
     if (!rows.length) return [];
-    const closed = new Set(((await db.select('app_wave_settings', 'select=account_id&private=is.true&account_id=in.(' + [...new Set(rows.map((w) => Number(w.account_id)))].join(',') + ')').catch(() => null)) || rows).map((x) => Number(x.account_id)));
+    const closed = new Set([...off, ...((await db.select('app_wave_settings', 'select=account_id&private=is.true&account_id=in.(' + [...new Set(rows.map((w) => Number(w.account_id)))].join(',') + ')').catch(() => null)) || rows).map((x) => Number(x.account_id))]);
     return ids.map((id) => rows.find((w) => Number(w.id) === id)).filter((w) => w && !closed.has(Number(w.account_id))).slice(0, 6);
   };
   const showLiked = conf.show_liked === true;
@@ -59,7 +61,7 @@ export async function profileData(db, name, media) {
   return {
     ...face(who), labels, bio: shut ? '' : who.bio || '', kind: artist ? 'artist' : 'person', id: Number(who.id), shut,
     back: conf.background_path && !shut ? media(conf.background_path) : '', links: (shut ? [] : conf.links || []).filter((l) => /^https?:\/\//i.test(l)), following: Number(real.following) || 0, followers: Number(real.followers) || 0, likes: Number(real.likes) || 0,
-    waves: shut ? [] : waves, reposts: again, liked, showLiked, songs, others: others.filter((a) => a.username && Number(a.id) !== (artist ? Number(artist.id) : 0)).slice(0, 8).map(face),
+    waves: shut ? [] : waves, reposts: again, liked, showLiked, songs, others: others.filter((a) => a.username && !off.has(Number(a.account_id)) && Number(a.id) !== (artist ? Number(artist.id) : 0)).slice(0, 8).map(face),
   };
 }
 
@@ -132,7 +134,7 @@ const PLAYER = `(function(){var v=document.querySelector('video'),a=document.que
 /** A wave anyone may watch, or null. */
 export async function waveData(db, id, media) {
   const w = (await db.select('app_waves', 'select=id,kind,account_id,artist_id,video_path,poster_path,media,caption,title,track_id,sound_start,sound_volume,video_volume,likes,comments,shares,width,height,created_at&status=eq.live&visibility=eq.everyone&id=eq.' + Number(id) + '&limit=1').catch(() => []))?.[0];
-  if (!w) return null;
+  if (!w || (await pausedOnes(db)).has(Number(w.account_id))) return null;
   const [conf, artist, person, track] = await Promise.all([
     db.select('app_wave_settings', 'select=private&account_id=eq.' + Number(w.account_id) + '&limit=1').then((r) => r?.[0] || {}).catch(() => ({ private: true })),
     w.artist_id ? db.select('app_artists', 'select=name,username,avatar_url,verified,owner' + WAVE_FACE + '&id=eq.' + Number(w.artist_id) + '&limit=1').then((r) => waveFace(r?.[0])).catch(() => null) : null,

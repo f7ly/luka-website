@@ -1,6 +1,7 @@
 import { badge } from './badge.js';
 import { watchMilestones } from './milestones.js';
 import { chatClock } from './chat-more.js';
+import { undoable } from './powers.js';
 import { ownersOf } from './labels.js';
 import { clearOldNotes, systemNote } from './system-notes.js';
 import { settleWaiting, settleWave } from './wave-gate.js';
@@ -1702,7 +1703,7 @@ export default {
           const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit') || 50)));
           const supabase = createSupabase(env);
           const activity = await supabase.select('studio_activity','select=id,action,entity,entity_id,detail,created_at&order=id.desc&limit='+limit);
-          return json({ activity });
+          return json({ activity: role === 'owner' ? await undoable(supabase, activity || []) : activity });
         }
 
         // Content

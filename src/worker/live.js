@@ -24,6 +24,11 @@ export class Live {
       for (const ws of this.state.getWebSockets()) { try { ws.send(note); } catch { /* closing */ } }
       return new Response('ok');
     }
+    // Banned: every open phone of the account is let go (it can't come back in).
+    if (url.pathname === '/shut' && request.method === 'POST') {
+      for (const ws of this.state.getWebSockets()) { try { ws.close(4001, 'signed out'); } catch { /* gone */ } }
+      return new Response('ok');
+    }
     return new Response('Not found.', { status: 404 });
   }
 

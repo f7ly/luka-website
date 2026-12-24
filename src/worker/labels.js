@@ -12,11 +12,13 @@ export async function specialOnes(db, ids) {
 /** The one label a profile shows: Special Access where it was given, else Artist on an artist's account. */
 export async function labelsOf(db, account, artistPage = false) {
   const id = Number(account) || 0;
-  const [special, page] = await Promise.all([
+  const [special, byHand, page] = await Promise.all([
     specialOnes(db, [id]),
+    // Given or hidden from someone's profile (powers.js): a look, nothing is allowed by it.
+    id ? db.select('app_artist_labels', 'select=shown&account_id=eq.' + id + '&limit=1').then((r) => r?.[0]).catch(() => null) : null,
     artistPage || !id ? [] : db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.0&limit=1').catch(() => []),
   ]);
-  return special.has(id) ? ['special'] : artistPage || page?.length ? ['artist'] : [];
+  return special.has(id) ? ['special'] : (byHand ? byHand.shown : artistPage || page?.length) ? ['artist'] : [];
 }
 
 /** The app owner's own accounts. (app_artists.owner is only a mark: other pages wear it too.) */
