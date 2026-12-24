@@ -5,6 +5,7 @@ import { waveFace, wavesStart } from './faces.js';
 import { dropPictures, gifStop } from './old-pictures.js';
 import { REASONS } from './powers.js';
 import { handleFullMusic } from './full-music.js';
+import { handleFullPost } from './full-waves.js';
 
 const NO = { no: ['Not allowed.', 403], gone: ['Not found.', 404], mark: ['Not allowed.', 403], reason: ['Pick a reason.', 400] };
 const PERSON_ACTS = ['ban', 'unban', 'hide', 'show', 'verify', 'unverify', 'label', 'unlabel', 'special', 'unspecial', 'delete'];
@@ -39,7 +40,8 @@ export async function handleFull(all) {
   if (!isOfficial(me)) return fail('Not allowed.', 403);
   // What's hidden or banned in the music, in the catalog's own shape.
   if (path === '/api/app/w/full/hidden' && method === 'GET') return reply((await db.rpc('app_full_hidden')) || { artists: [], tracks: [] });
-  const at = path.match(/^\/api\/app\/w\/full\/(person|track|artist)\/(\d+)$/); if (!at) return fail('Not found.', 404);
+  const at = path.match(/^\/api\/app\/w\/full\/(person|track|artist|wave|story|comment)\/(\d+)$/); if (!at) return fail('Not found.', 404);
+  if (['wave', 'story', 'comment'].includes(at[1])) return handleFullPost({ ...all, kind: at[1], id: Number(at[2]) });
   if (at[1] !== 'person') return handleFullMusic({ ...all, kind: at[1], id: Number(at[2]) });
   const id = Number(at[2]);
   const person = first(await db.select('app_listeners', 'select=id,name,username,avatar_url,bio&id=eq.' + id + '&limit=1')); if (!person) return fail('Not found.', 404);

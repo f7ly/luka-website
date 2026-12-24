@@ -1,5 +1,7 @@
 // Stories, the maker's side: who saw one, what they did, and its numbers. And highlights as a set:
 // every one on a profile with its stories, so opening one and moving to the next is instant.
+import { withHeld } from './full-waves.js';
+import { isOfficial } from './labels.js';
 const nums = (rows, k) => [...new Set((rows || []).map((r) => Number(r[k])).filter(Boolean))];
 const STEPS = ['forward', 'back', 'exits', 'next', 'done', 'replays', 'profile', 'link', 'shares'];
 
@@ -78,7 +80,7 @@ export async function highlightSet({ db, q, me, storyColumns, storyGroups, publi
     me ? db.select('app_highlight_seen', 'select=highlight_id,seen_at&account_id=eq.' + me + '&highlight_id=in.(' + ids.join(',') + ')').then((r) => new Map((r || []).map((x) => [Number(x.highlight_id), Date.parse(x.seen_at)]))).catch(() => new Map()) : new Map(),
   ]);
   const storyIds = nums(items, 'story_id');
-  const rows = storyIds.length ? (await db.select('app_stories', 'select=' + storyColumns + '&id=in.(' + storyIds.join(',') + ')&status=eq.live').catch(() => [])) || [] : [];
+  const rows = await withHeld(db, me, 'story', storyIds.length ? (await db.select('app_stories', 'select=' + storyColumns + '&id=in.(' + storyIds.join(',') + ')&status=' + (isOfficial(me) ? 'in.(live,hidden,removed)' : 'eq.live')).catch(() => [])) || [] : []);
   const groups = await storyGroups(rows);
   const byId = new Map(groups.flatMap((g) => g.stories.map((s) => [Number(s.id), { s, g }])));
   return list.map((h) => {

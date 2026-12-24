@@ -15,6 +15,11 @@ export async function touched(db, path, me) {
     const c = await one(db, 'app_wave_comments', 'select=wave_id,account_id&id=eq.' + m[1]); if (!c) return { who: [] };
     return { who: [Number(c.account_id), Number((await one(db, 'app_waves', 'select=account_id&id=eq.' + Number(c.wave_id)))?.account_id) || 0], wave: Number(c.wave_id) };
   }
+  // Something of theirs changed by the app's own account.
+  if ((m = path.match(/^\/api\/app\/w\/full\/(wave|story|comment)\/(\d+)$/))) {
+    const r = await one(db, { wave: 'app_waves', story: 'app_stories', comment: 'app_wave_comments' }[m[1]], 'select=*&id=eq.' + m[2]); if (!r) return { who: [] };
+    return { who: [Number(r.account_id)], ...(m[1] === 'story' ? { what: 'stories' } : { wave: Number(m[1] === 'wave' ? r.id : r.wave_id) }) };
+  }
   // A story of yours, or one taken down: the people who follow you see the ring come and go.
   if (/^\/api\/app\/w\/stories(\/\d+)?$/.test(path)) return { who: await fansOf(db, me), what: 'stories' };
   return { who: [] };

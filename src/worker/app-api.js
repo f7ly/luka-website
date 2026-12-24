@@ -8,9 +8,9 @@ import { badge, markAs } from './badge.js';
 import { HANDLE_STYLE, handleLine, handleSpecialAccess, labelsOf, OFFICIAL_MARK } from './labels.js';
 import { catalogChanges } from './catalog-delta.js';
 import { codeDigits, learnDigits, maySendCode, noteSecurity, tries, warnOfTries, leaked, weakPassword, whoIsAsking } from './account-guard.js';
-import { clearStrike, logLook, noteStrike, profileLook } from './judge.js';
+import { profileLook } from './judge.js';
 import { handleSafetyAdmin } from './safety-admin.js';
-import { closeAppeal } from './wave-appeals.js';
+import { closeAppeal, waveMoved, waveReportsDone } from './wave-appeals.js';
 import { systemNote } from './system-notes.js';
 import { handleSecurity, useBackupCode } from './account-security.js';
 import { contentIdApi } from './content-id.js';
@@ -2809,17 +2809,13 @@ export async function handleAppAdmin(request, env, url, role) {
       const was = ((await db.select('app_waves', 'select=account_id,status,poster_path&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
       // An appeal that stays as it was.
       if (data.appeal === false) { if (was && await closeAppeal(db, id, 'refused')) later(ctx, systemNote(db, was.account_id, 'appealNo', { waveId: id }, { link: '/wave-appeal?id=' + id, cover: was.poster_path || null })); return json({ ok: true }); }
-      const reporters = ((await db.select('app_wave_reports', 'select=reporter_id&wave_id=eq.' + id + '&handled=eq.false&reporter_id=not.is.null&limit=500').catch(() => [])) || []).map((r) => Number(r.reporter_id));
       if (data.status === 'removed' || data.status === 'live') {
-        // Put back by a person: what the machine said about it no longer counts.
+        // Put back by a person: what the machine said about it no longer counts, nor that the app's own account hid it.
+        if (data.status === 'live') await letGo(db, 'wave', id);
         await db.update('app_waves', 'id=eq.' + id, { status: data.status, removed_at: null, ...(data.status === 'live' ? { check_rules: 'ok' } : {}) }, { returning: false });
-        if (was && was.status !== data.status) later(ctx, data.status === 'live' ? clearStrike(db, 'wave', id) : logLook(db, { kind: 'wave', ref: id, account: was.account_id, seen: { hits: ['person'] }, result: 'down' }).then(() => noteStrike(db, was.account_id)));
-        if (data.status === 'live') later(ctx, closeAppeal(db, id, 'accepted'));
-        if (was && was.status !== data.status) later(ctx, systemNote(db, was.account_id, data.status === 'live' ? 'staffBack' : 'staffDown', { waveId: id }, { link: data.status === 'live' ? '/wave?id=' + id : '/wave-appeal?id=' + id, cover: was.poster_path || null }));
+        later(ctx, waveMoved(db, id, was, data.status));
       }
-      // Whoever reported it hears how it ended.
-      later(ctx, Promise.all([...new Set(reporters)].map((r) => systemNote(db, r, 'reportDone', { removed: data.status === 'removed' }))));
-      await db.update('app_wave_reports', 'wave_id=eq.' + id + '&handled=eq.false', { handled: true }, { returning: false }).catch(() => {});
+      await waveReportsDone(db, id, data.status === 'removed');
       return json({ ok: true });
     }
     const powers = await handlePowerAdmin({ path, method: request.method, request, db, role, json, body, shut: (id) => shutLive(env, id), bump: () => bumpCatalog(env) });

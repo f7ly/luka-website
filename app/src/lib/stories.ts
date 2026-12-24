@@ -15,6 +15,7 @@ import { onWho, whoNow } from './who';
 import type { StoryLayout, StorySticker } from '../components/StoryLayers';
 
 export type Story = {
+  /** Hidden or banned (the app's own account sees it still). */ hidden?: boolean;
   id: number; kind: 'photo' | 'video'; media: string; poster: string; duration: number; trackId: number | null; /** The song Content ID heard in its own sound. */ matchedTrackId?: number | null; /** Another wave's original sound heard in it. */ original?: Original; soundStart: number; caption: string; at: string; seen: boolean; mine: boolean;
   overlays?: Overlay[]; stickers?: StorySticker[]; closeFriends?: boolean; /** Yours, for the people who follow you. */ forFollowers?: boolean; /** Yours, sent only to people in Messages. */ onlySent?: boolean; videoMuted?: boolean; replies?: boolean; filter?: string; liked?: boolean; layout?: StoryLayout | null; drawing?: string;
   /** Yours, still going up (shown from the phone meanwhile), or it couldn't go up. */ uploading?: boolean; failed?: boolean;

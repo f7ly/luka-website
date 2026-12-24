@@ -14,6 +14,7 @@ import { wholeLink } from '../lib/myProfile';
 import type { Shape } from '../lib/pictureFile';
 import { newPicture } from '../lib/profilePhotos';
 import { againHidden } from '../lib/hiddenMusic';
+import { patchWave } from '../lib/waves';
 import { sayWhy } from '../lib/sayWhy';
 import { useSettings } from '../lib/settings';
 
@@ -21,6 +22,7 @@ type Kind = 'line' | 'handle' | 'words' | 'links' | 'date' | 'switch' | Shape;
 const FIELDS: Record<string, [Kind, WordKey]> = {
   avatar: ['round', 'editPhoto'], cover: ['wide', 'coverWord'], name: ['line', 'nameLabel'], username: ['handle', 'usernameLabel'], bio: ['words', 'bioLabel'], links: ['links', 'linksLabel'],
   artwork: ['square', 'coverWord'], title: ['line', 'songTitle'], lyrics: ['words', 'lyrics'], description: ['words', 'description'], genre: ['line', 'genre'], caption: ['line', 'caption'], record_label: ['line', 'recordLabel'], released_at: ['date', 'releaseDate'],
+  headline: ['line', 'studioTitle'], about: ['words', 'caption'], said: ['words', 'commentWord'], place: ['line', 'location'], alt: ['words', 'altWord'], allow_replies: ['switch', 'allowReplies'], allow_download: ['switch', 'waveDownloads'],
   explicit: ['switch', 'explicit'], allow_comments: ['switch', 'allowComments'], allow_downloads: ['switch', 'allowDownloads'],
 };
 const PICTURES: string[] = ['round', 'wide', 'square'];
@@ -55,7 +57,7 @@ export default function FullEdit() {
       body[k] = [...new Set(list.map(wholeLink))];
     }
     setBusy('save'); setWrong('');
-    try { await api(path, { method: 'PATCH', body, token: account.token }); if (kind !== 'person') againHidden(); router.back(); } catch (e) { setWrong(sayWhy(e, t)); setBusy(''); }
+    try { await api(path, { method: 'PATCH', body, token: account.token }); if (kind === 'track' || kind === 'artist') againHidden(); if (kind === 'wave') patchWave(Number(id), { ...(body.about !== undefined ? { caption: body.about } : {}), ...(body.headline !== undefined ? { title: body.headline } : {}), ...(body.place !== undefined ? { location: body.place } : {}), ...(body.allow_comments !== undefined ? { allowComments: body.allow_comments } : {}), ...(body.allow_download !== undefined ? { allowDownload: body.allow_download } : {}) }); router.back(); } catch (e) { setWrong(sayWhy(e, t)); setBusy(''); }
   };
   const pick = async (k: string) => {
     if (busy) return; setWrong('');
