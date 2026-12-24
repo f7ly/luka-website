@@ -1,0 +1,2 @@
+// The app's own icons for a page: the browser tab (white on a dark browser, black on a light one) and "Add to Home Screen".
+export const APP_ICONS = '<link rel="icon" type="image/png" sizes="48x48" href="/assets/brand/favicon-48.png" media="(prefers-color-scheme: dark)"><link rel="icon" type="image/png" sizes="48x48" href="/assets/brand/favicon-48-light.png" media="(prefers-color-scheme: light)"><link rel="icon" type="image/svg+xml" href="/assets/brand/favicon.svg"><link rel="apple-touch-icon" href="/assets/brand/icon-180.png">';

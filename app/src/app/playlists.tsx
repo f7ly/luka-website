@@ -1,5 +1,5 @@
 // Playlists (like SoundCloud): search, Create, and Import a playlist from Spotify, Apple Music or
-// Deezer (its songs that are in LuKaMusic go into a new playlist).
+// Deezer (its songs that are in LuKaWaves go into a new playlist).
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, TextInput, View } from 'react-native';

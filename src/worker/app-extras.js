@@ -431,7 +431,7 @@ export async function extrasRound(env, db) {
     const savers = (await db.select('app_presave_users', 'select=listener_id&presave_id=eq.' + Number(p.id)).catch(() => [])) || [];
     if (tid && savers.length) await db.upsert('app_likes', savers.map((s) => ({ listener_id: Number(s.listener_id), item_id: tid })), { onConflict: 'listener_id,item_id', returning: false }).catch(() => {});
     for (let i = 0; i < savers.length; i += 500) {
-      await db.insert('app_alerts', savers.slice(i, i + 500).map((s) => ({ title: 'LuKaMusic', body: (tid ? '🎉 نزلت الحين: ' : '⏳ ') + p.title, listener_id: Number(s.listener_id) })), { returning: false }).catch(() => {});
+      await db.insert('app_alerts', savers.slice(i, i + 500).map((s) => ({ title: 'LuKaWaves', body: (tid ? '🎉 نزلت الحين: ' : '⏳ ') + p.title, listener_id: Number(s.listener_id) })), { returning: false }).catch(() => {});
     }
     await db.update('app_presaves', 'id=eq.' + Number(p.id), { announced: 1, track_id: tid || null }, { returning: false }).catch(() => {});
   }

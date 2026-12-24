@@ -1,5 +1,6 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
+import { APP_ICONS } from './brand.js';
 import { dropPictures } from './old-pictures.js';
 import { sameOrWhole } from './same.js';
 import { ringCatalog } from './live-notes.js';
@@ -1524,7 +1525,7 @@ async function appApi(request, env, url, ctx) {
       return reply({ artistId });
     }
     // Transfer your faves: a Spotify, Apple Music or Deezer playlist/album link → the ids of its songs
-    // that are in LuKaMusic (matched by title), for a new playlist made by the app.
+    // that are in LuKaWaves (matched by title), for a new playlist made by the app.
     if (path === '/api/app/s/import' && method === 'POST') {
       const link = String((await body(request)).link || '').trim();
       const found = /^https:\/\//.test(link) ? await musicLinkSongs(env, link).catch(() => null) : null;
@@ -2275,10 +2276,10 @@ const pageShell = ({ title, description, image, pageUrl, tint, body, deep, ld })
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${esc(title)}</title><meta name="description" content="${esc(description)}">
-<meta property="og:type" content="website"><meta property="og:site_name" content="LuKaMusic">
+<meta property="og:type" content="website"><meta property="og:site_name" content="LuKaWaves">
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${esc(pageUrl)}">${image ? `<meta property="og:image" content="${esc(image)}"><meta name="twitter:image" content="${esc(image)}">` : ''}
-<meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#000">
+<meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#000">${APP_ICONS}
 <link rel="canonical" href="${esc(pageUrl)}"><meta name="robots" content="index,follow,max-image-preview:large">
 ${ldScript(ld)}
 <style>
@@ -2294,14 +2295,14 @@ nav.more{display:flex;flex-direction:column;gap:8px;margin-top:10px}nav.more a{d
 ul.list{list-style:none;padding:0;margin:26px 0 0;text-align:start}ul.list li{padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)}
 ul.list a{color:#fff;text-decoration:none}ul.list span{display:block;color:rgba(255,255,255,.55);font-size:13px;margin-top:2px}
 h2{font-size:17px;margin:28px 0 0;text-align:start}
-</style></head><body><main>${body}<small><a href="/" style="color:inherit;text-decoration:none">LuKaMusic</a></small></main></body></html>`;
+</style></head><body><main>${body}<small><a href="/" style="color:inherit;text-decoration:none">LuKaWaves</a></small></main></body></html>`;
 };
 
 /** A Jam invite (app.lukahere.com/j/<code>) or a collaborative playlist invite (/p/<code>): opens the app. */
 export async function invitePage(env, url, kind, code) {
   const db = createSupabase(env);
   const clean = String(code).replace(/[^A-Za-z0-9]/g, '').slice(0, 20);
-  let title = 'LuKaMusic', line = '', ok = false;
+  let title = 'LuKaWaves', line = '', ok = false;
   if (kind === 'j') {
     const jam = (await db.select('app_jams', 'select=host_id,ended&code=eq.' + clean.toUpperCase() + '&limit=1').catch(() => []))?.[0];
     if (jam && !Number(jam.ended)) {
@@ -2310,14 +2311,14 @@ export async function invitePage(env, url, kind, code) {
     } else line = 'هالجام خلص.';
   } else if (kind === 'g') {
     const g = (await db.select('app_groups', 'select=name&invite_code=eq.' + clean + '&limit=1').catch(() => []))?.[0];
-    if (g) { title = g.name || 'قروب على LuKaMusic'; line = 'ادخل القروب وسولف معهم.'; ok = true; } else line = 'رابط الدعوة انتهى.';
+    if (g) { title = g.name || 'قروب على LuKaWaves'; line = 'ادخل القروب وسولف معهم.'; ok = true; } else line = 'رابط الدعوة انتهى.';
   } else {
     const list = (await db.select('app_playlists', 'select=name,listener_id&collab=eq.1&invite_code=eq.' + clean + '&limit=1').catch(() => []))?.[0];
     if (list) { title = list.name; line = 'قائمة مشتركة: انضم وضيف أغانيك.'; ok = true; } else line = 'رابط الدعوة انتهى.';
   }
   const deep = ok ? `luka://${kind === 'j' ? 'jam' : kind === 'g' ? 'g' : 'join'}/${clean}` : '';
-  const body = `<img class="cover" src="${url.origin}/assets/IMG_4316.png" alt="" style="width:46%;border-radius:22%"><h1>${title.replace(/[&<>"']/g, '')}</h1><p>${line}</p>${ok ? `<a class="open" href="${deep}">افتح في LuKaMusic</a>` : ''}`;
-  const html = pageShell({ title, description: line, image: url.origin + '/assets/IMG_4316.png', pageUrl: url.origin + url.pathname, tint: '#2a2b30', body, deep });
+  const body = `<img src="${url.origin}/assets/brand/mark.svg" alt="" style="width:46%"><h1>${title.replace(/[&<>"']/g, '')}</h1><p>${line}</p>${ok ? `<a class="open" href="${deep}">افتح في LuKaWaves</a>` : ''}`;
+  const html = pageShell({ title, description: line, image: url.origin + '/assets/brand/icon-1024.png', pageUrl: url.origin + url.pathname, tint: '#2a2b30', body, deep });
   return new Response(html.replace('index,follow,max-image-preview:large', 'noindex'), { status: ok ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }
 
@@ -2332,11 +2333,11 @@ export async function artistSharePage(env, url, id) {
   const image = mediaUrl(env, url, artist?.avatar_url);
   const deep = artist ? 'luka://artist?id=' + Number(artist.id) : '';
   const html = pageShell({
-    title: artist ? artist.name + ' · LuKaMusic' : 'LuKaMusic',
-    description: artist ? `اسمع ${artist.name} على LuKaMusic${songs.length ? ': ' + songs.slice(0, 5).map((x) => x.title).join('، ') : ''}`.slice(0, 300) : 'LuKaMusic',
+    title: artist ? artist.name + ' · LuKaWaves' : 'LuKaWaves',
+    description: artist ? `اسمع ${artist.name} على LuKaWaves${songs.length ? ': ' + songs.slice(0, 5).map((x) => x.title).join('، ') : ''}`.slice(0, 300) : 'LuKaWaves',
     image, pageUrl: url.origin + '/a/' + Number(id), tint: '#2a2b30', deep,
     ld: artist ? { '@context': 'https://schema.org', '@type': 'MusicGroup', name: artist.name, url: url.origin + '/a/' + Number(id), image: image || undefined, track: songs.slice(0, 20).map((x) => ({ '@type': 'MusicRecording', name: x.title, url: url.origin + '/f/' + x.id })) } : null,
-    body: artist ? `${image ? `<img class="round" src="${esc(image)}" alt="${esc(artist.name)}">` : ''}<h1>${esc(artist.name)}</h1><p>فنان على LuKaMusic</p><a class="open" href="${esc(deep)}">افتح في LuKaMusic</a><a href="/artist?id=${Number(id)}" style="display:block;margin-top:10px;padding:13px;border-radius:30px;border:1px solid rgba(255,255,255,.25);color:#fff;text-decoration:none;font-weight:600;text-align:center">استمع من المتصفح</a>${songs.length ? `<h2>الترددات</h2><ul class="list">${songs.map((x) => `<li><a href="/f/${x.id}">${esc(x.title)}</a></li>`).join('')}</ul>` : ''}` : '<h1>LuKaMusic</h1><p>هالفنان مو موجود.</p>',
+    body: artist ? `${image ? `<img class="round" src="${esc(image)}" alt="${esc(artist.name)}">` : ''}<h1>${esc(artist.name)}</h1><p>فنان على LuKaWaves</p><a class="open" href="${esc(deep)}">افتح في LuKaWaves</a><a href="/artist?id=${Number(id)}" style="display:block;margin-top:10px;padding:13px;border-radius:30px;border:1px solid rgba(255,255,255,.25);color:#fff;text-decoration:none;font-weight:600;text-align:center">استمع من المتصفح</a>${songs.length ? `<h2>الترددات</h2><ul class="list">${songs.map((x) => `<li><a href="/f/${x.id}">${esc(x.title)}</a></li>`).join('')}</ul>` : ''}` : '<h1>LuKaWaves</h1><p>هالفنان مو موجود.</p>',
   });
   return new Response(html, { status: artist ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } });
 }
@@ -2352,11 +2353,11 @@ export async function personSharePage(env, url, id) {
   const deep = person ? 'luka://person?id=' + Number(person.id) : '';
   const badge = person && Number(person.verified) ? ' <span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:' + ({ 2: '#ff5fa8;color:#fff', 3: '#fff;color:#000' }[Number(person.verified)] || '#3d9df2;color:#fff') + ';font-size:13px;line-height:20px;vertical-align:middle">✓</span>' : '';
   const html = pageShell({
-    title: person ? person.name + ' · LuKaMusic' : 'LuKaMusic',
-    description: person ? `${person.name} على LuKaMusic${lists.length ? ' · قوائمه: ' + lists.slice(0, 5).map((l) => l.name).join('، ') : ''}`.slice(0, 300) : 'LuKaMusic',
+    title: person ? person.name + ' · LuKaWaves' : 'LuKaWaves',
+    description: person ? `${person.name} على LuKaWaves${lists.length ? ' · قوائمه: ' + lists.slice(0, 5).map((l) => l.name).join('، ') : ''}`.slice(0, 300) : 'LuKaWaves',
     image, pageUrl: url.origin + '/u/' + Number(id), tint: '#2a2b30', deep,
     ld: person ? { '@context': 'https://schema.org', '@type': 'ProfilePage', mainEntity: { '@type': 'Person', name: person.name, image: image || undefined, url: url.origin + '/u/' + Number(id) } } : null,
-    body: person ? `${image ? `<img class="round" src="${esc(image)}" alt="${esc(person.name)}">` : ''}<h1>${esc(person.name)}${badge}</h1>${person.username || labels.length ? `<style>${HANDLE_STYLE}</style><div class="at" style="justify-content:center;margin:0 0 10px">${handleLine(esc(person.username), labels)}</div>` : ''}<p>مستمع على LuKaMusic</p><a class="open" href="${esc(deep)}">افتح في LuKaMusic</a>${lists.length ? `<h2>القوائم</h2><ul class="list">${lists.map((l) => `<li>${esc(l.name)}</li>`).join('')}</ul>` : ''}` : '<h1>LuKaMusic</h1><p>هالحساب مو موجود.</p>',
+    body: person ? `${image ? `<img class="round" src="${esc(image)}" alt="${esc(person.name)}">` : ''}<h1>${esc(person.name)}${badge}</h1>${person.username || labels.length ? `<style>${HANDLE_STYLE}</style><div class="at" style="justify-content:center;margin:0 0 10px">${handleLine(esc(person.username), labels)}</div>` : ''}<p>مستمع على LuKaWaves</p><a class="open" href="${esc(deep)}">افتح في LuKaWaves</a>${lists.length ? `<h2>القوائم</h2><ul class="list">${lists.map((l) => `<li>${esc(l.name)}</li>`).join('')}</ul>` : ''}` : '<h1>LuKaWaves</h1><p>هالحساب مو موجود.</p>',
   });
   return new Response(html, { status: person ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } });
 }
@@ -2408,18 +2409,18 @@ export async function appWebPage(env, url, page) {
   try { artists = (await createSupabase(env).select('app_artists', 'select=id,name&published=eq.1&order=sort_order.asc,id.asc&limit=500')) || []; } catch { /* the app still opens */ }
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const names = artists.slice(0, 10).map((a) => a.name).join('، ');
-  const title = 'LuKaMusic | اسمع الترددات والأغاني';
-  const description = 'LuKaMusic: اسمع الترددات والأغاني العربية من المتصفح أو الآيفون. ' + names;
-  const image = url.origin + '/assets/IMG_4316.png';
+  const title = 'LuKaWaves | اسمع الترددات والأغاني';
+  const description = 'LuKaWaves: اسمع الترددات والأغاني العربية من المتصفح أو الآيفون. ' + names;
+  const image = url.origin + '/assets/brand/icon-1024.png';
   const ld = { '@context': 'https://schema.org', '@graph': [
-    { '@type': 'WebSite', name: 'LuKaMusic', url: url.origin + '/', inLanguage: 'ar', potentialAction: { '@type': 'SearchAction', target: url.origin + '/find?q={q}', 'query-input': 'required name=q' } },
-    { '@type': 'WebApplication', name: 'LuKaMusic', url: url.origin + '/', applicationCategory: 'MusicApplication', operatingSystem: 'iOS, Web', offers: { '@type': 'Offer', price: '0', priceCurrency: 'SAR' } },
+    { '@type': 'WebSite', name: 'LuKaWaves', url: url.origin + '/', inLanguage: 'ar', potentialAction: { '@type': 'SearchAction', target: url.origin + '/find?q={q}', 'query-input': 'required name=q' } },
+    { '@type': 'WebApplication', name: 'LuKaWaves', url: url.origin + '/', applicationCategory: 'MusicApplication', operatingSystem: 'iOS, Web', offers: { '@type': 'Offer', price: '0', priceCurrency: 'SAR' } },
   ] };
   const head = `<meta name="description" content="${esc(description)}"><link rel="canonical" href="${esc(url.origin + (url.pathname === '/' ? '/' : url.pathname))}">
-<meta property="og:type" content="website"><meta property="og:site_name" content="LuKaMusic"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:image" content="${esc(image)}"><meta property="og:url" content="${esc(url.origin + url.pathname)}"><meta property="og:locale" content="ar_SA">
-<meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#000"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="LuKaMusic"><link rel="apple-touch-icon" href="/assets/IMG_4316.png">
+<meta property="og:type" content="website"><meta property="og:site_name" content="LuKaWaves"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:image" content="${esc(image)}"><meta property="og:url" content="${esc(url.origin + url.pathname)}"><meta property="og:locale" content="ar_SA">
+<meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#000"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="LuKaWaves">${APP_ICONS}
 <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`;
-  const links = `<h1>LuKaMusic</h1><p>${esc(description)}</p>${artists.length ? '<h2>الفنانين</h2><ul>' + artists.map((a) => `<li><a href="/a/${a.id}">${esc(a.name)}</a></li>`).join('') + '</ul>' : ''}`;
+  const links = `<h1>LuKaWaves</h1><p>${esc(description)}</p>${artists.length ? '<h2>الفنانين</h2><ul>' + artists.map((a) => `<li><a href="/a/${a.id}">${esc(a.name)}</a></li>`).join('') + '</ul>' : ''}`;
   const html = (await page.text())
     .replace('<html lang="en">', '<html lang="ar" dir="ltr">') // the app turns itself for Arabic: turned here as well, it came out mirrored and twice as wide
     .replace(/<title>[^<]*<\/title>/, `<title>${esc(title)}</title>${head}`)
@@ -2486,10 +2487,10 @@ export async function appHome(url, env) {
   } catch { /* the page still shows */ }
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const html = pageShell({
-    title: 'LuKaMusic', description: 'LuKaMusic: ترددات وفنانين ومستمعين. ' + (artists || []).slice(0, 8).map((a) => a.name).join('، '),
-    image: url.origin + '/assets/IMG_4316.png', pageUrl: url.origin + '/', tint: '#2a2b30', deep: '',
-    ld: { '@context': 'https://schema.org', '@type': 'WebSite', name: 'LuKaMusic', url: url.origin + '/' },
-    body: `<h1>LuKaMusic</h1><p>افتح التطبيق على جوالك.</p><a class="open" href="luka://">افتح LuKaMusic</a>`
+    title: 'LuKaWaves', description: 'LuKaWaves: ترددات وفنانين ومستمعين. ' + (artists || []).slice(0, 8).map((a) => a.name).join('، '),
+    image: url.origin + '/assets/brand/icon-1024.png', pageUrl: url.origin + '/', tint: '#2a2b30', deep: '',
+    ld: { '@context': 'https://schema.org', '@type': 'WebSite', name: 'LuKaWaves', url: url.origin + '/' },
+    body: `<h1>LuKaWaves</h1><p>افتح التطبيق على جوالك.</p><a class="open" href="luka://">افتح LuKaWaves</a>`
       + ((artists || []).length ? `<h2>الفنانين</h2><ul class="list">${artists.map((a) => `<li><a href="/a/${a.id}">${esc(a.name)}</a></li>`).join('')}</ul>` : '')
       + ((people || []).length ? `<h2>المستمعين</h2><ul class="list">${people.map((p) => `<li><a href="/u/${p.id}">${esc(p.name)}</a></li>`).join('')}</ul>` : ''),
   });
@@ -2517,22 +2518,22 @@ export async function sharePage(env, url, id) {
   const artist = track ? (await db.select('app_artists', 'select=name,avatar_url&id=eq.' + Number(track.artist_id) + '&limit=1'))?.[0] : null;
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const abs = (v) => mediaUrl(env, url, v);
-  const title = track ? track.title : 'LuKaMusic';
+  const title = track ? track.title : 'LuKaWaves';
   const who = artist?.name || 'LuKa';
-  const cover = abs(track?.artwork_url) || (track?.youtube_id ? `https://i.ytimg.com/vi/${track.youtube_id}/hqdefault.jpg` : url.origin + '/assets/IMG_4316.png');
+  const cover = abs(track?.artwork_url) || (track?.youtube_id ? `https://i.ytimg.com/vi/${track.youtube_id}/hqdefault.jpg` : url.origin + '/assets/brand/icon-1024.png');
   const tint = /^#[0-9a-f]{6}$/i.test(track?.color || '') ? track.color : '#2a2b30';
   const pageUrl = url.origin + '/f/' + Number(id);
   const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${esc(title)} · ${esc(who)}</title>
-<meta name="description" content="اسمعه على LuKaMusic">
-<meta property="og:type" content="music.song"><meta property="og:site_name" content="LuKaMusic">
-<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(who)} · LuKaMusic">
+<meta name="description" content="اسمعه على LuKaWaves">
+<meta property="og:type" content="music.song"><meta property="og:site_name" content="LuKaWaves">
+<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(who)} · LuKaWaves">
 <meta property="og:url" content="${esc(pageUrl)}"><meta property="og:image" content="${esc(cover)}">
 <link rel="canonical" href="${esc(pageUrl)}"><meta name="robots" content="${track ? 'index,follow,max-image-preview:large' : 'noindex'}">
 ${track ? ldScript({ '@context': 'https://schema.org', '@type': 'MusicRecording', name: track.title, url: pageUrl, image: cover, byArtist: who ? { '@type': 'MusicGroup', name: who, url: url.origin + '/a/' + Number(track.artist_id) } : undefined }) : ''}
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${esc(cover)}">
-<meta name="theme-color" content="#000">
+<meta name="theme-color" content="#000">${APP_ICONS}
 <style>
 ${FONTS}*{box-sizing:border-box}html{background:#000}body{margin:0;min-height:100vh;font-family:LC,LG,-apple-system,"Segoe UI",sans-serif;color:#fff;
 background:linear-gradient(180deg,${tint} 0%,#000 70%);display:flex;align-items:center;justify-content:center;padding:28px}
@@ -2548,9 +2549,9 @@ nav.more{display:flex;flex-direction:column;gap:8px;margin-top:10px}nav.more a{d
 <h1>${esc(title)}</h1><p>${esc(who)}</p>
 ${at ? `<p style="margin-top:10px">من ${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}</p>` : ''}
 ${track?.media_url ? `<audio controls preload="none" src="${esc(abs(track.media_url))}${at ? '#t=' + at : ''}"></audio>` : ''}
-${track ? `<a class="open" href="luka://track/${Number(track.id)}${[at ? 't=' + at : '', kq].filter(Boolean).length ? '?' + [at ? 't=' + at : '', kq].filter(Boolean).join('&') : ''}">افتح في LuKaMusic</a><a href="/track/${Number(track.id)}${[at ? 't=' + at : '', kq].filter(Boolean).length ? '?' + [at ? 't=' + at : '', kq].filter(Boolean).join('&') : ''}" style="display:block;margin-top:10px;padding:13px;border-radius:30px;border:1px solid rgba(255,255,255,.25);color:#fff;text-decoration:none;font-weight:600;text-align:center">استمع من المتصفح</a>` : '<p>هالتردد مو موجود.</p>'}
+${track ? `<a class="open" href="luka://track/${Number(track.id)}${[at ? 't=' + at : '', kq].filter(Boolean).length ? '?' + [at ? 't=' + at : '', kq].filter(Boolean).join('&') : ''}">افتح في LuKaWaves</a><a href="/track/${Number(track.id)}${[at ? 't=' + at : '', kq].filter(Boolean).length ? '?' + [at ? 't=' + at : '', kq].filter(Boolean).join('&') : ''}" style="display:block;margin-top:10px;padding:13px;border-radius:30px;border:1px solid rgba(255,255,255,.25);color:#fff;text-decoration:none;font-weight:600;text-align:center">استمع من المتصفح</a>` : '<p>هالتردد مو موجود.</p>'}
 ${track ? `<nav class="more">${track.youtube_id ? `<a href="https://music.youtube.com/watch?v=${esc(track.youtube_id)}">YouTube Music</a>` : ''}<a href="https://open.spotify.com/search/${encodeURIComponent(title + ' ' + who)}">Spotify</a><a href="https://music.apple.com/search?term=${encodeURIComponent(title + ' ' + who)}">Apple Music</a></nav>` : ''}
-<small>LuKaMusic</small>
+<small>LuKaWaves</small>
 </main></body></html>`;
   return new Response(html, { status: track ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } });
 }
@@ -3042,7 +3043,7 @@ export async function handleAppAdmin(request, env, url, role) {
       const data = await body(request);
       const message = text(data.body, 180);
       if (!message) return json({ error: 'Write the message.' }, 400);
-      const sent = await sendAlert(env, { title: text(data.title, 60) || 'LuKaMusic', body: message, data: data.itemId ? { itemId: Number(data.itemId) } : {} });
+      const sent = await sendAlert(env, { title: text(data.title, 60) || 'LuKaWaves', body: message, data: data.itemId ? { itemId: Number(data.itemId) } : {} });
       return json({ ok: true, sent });
     }
     return json({ error: 'Not found.' }, 404);
@@ -3612,7 +3613,7 @@ export function musicLink(link) {
   return null;
 }
 const foldTitle = (v) => String(v || '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, '').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-const jsonOf = async (u) => { const r = await fetch(u, { headers: { 'user-agent': 'LuKaMusic/1.0 (lukahere.com)' } }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+const jsonOf = async (u) => { const r = await fetch(u, { headers: { 'user-agent': 'LuKaWaves/1.0 (lukahere.com)' } }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
 const dayOf = (v) => { const d = String(v || ''); return /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10) : /^\d{4}-\d{2}$/.test(d) ? d + '-01' : /^\d{4}$/.test(d) ? d + '-01-01' : null; };
 
 /** Spotify's public card for a link (no keys, no Premium): the artist's name and picture. */
@@ -3804,7 +3805,7 @@ async function sendAlert(env, { title, body: message, data }) {
   try {
     const already = itemId ? (await db.select('app_alerts', 'select=id&item_id=eq.' + itemId + '&limit=1'))?.length : 0;
     if (already) return 0;
-    await db.insert('app_alerts', { title: String(title || 'LuKaMusic').slice(0, 60), body: String(message).slice(0, 180), item_id: itemId }, { returning: false });
+    await db.insert('app_alerts', { title: String(title || 'LuKaWaves').slice(0, 60), body: String(message).slice(0, 180), item_id: itemId }, { returning: false });
   } catch (error) { console.error('Saving alert failed:', error); }
   const rows = await db.select('app_push_tokens', 'select=token');
   const tokens = (rows || []).map((row) => row.token);
@@ -3823,7 +3824,7 @@ export async function announceRelease(env, item) {
   try {
     // Songs of the app open in the app; the website's own songs only announce themselves.
     const who = item.artist ? ' — ' + String(item.artist).slice(0, 40) : '';
-    await sendAlert(env, { title: 'LuKaMusic', body: 'نزل جديد: ' + String(item.title || '').slice(0, 80) + who, data: item.app ? { itemId: item.id } : {} });
+    await sendAlert(env, { title: 'LuKaWaves', body: 'نزل جديد: ' + String(item.title || '').slice(0, 80) + who, data: item.app ? { itemId: item.id } : {} });
   } catch (error) {
     console.error('Release announcement failed:', error && error.stack ? error.stack : error);
   }

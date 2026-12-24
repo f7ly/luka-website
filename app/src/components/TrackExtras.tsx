@@ -183,7 +183,7 @@ export function SongWords({ track, artist }: { track: { id: number; title: strin
               <View style={{ flex: 1 }}><T weight="bold" size={15} style={{ color: '#fff' }} numberOfLines={1}>{track.title}</T><T size={13} style={{ color: 'rgba(255,255,255,0.7)' }}>{artist}</T></View>
             </View>
             <T weight="bold" size={26} style={{ color: '#fff', lineHeight: 38, writingDirection: 'auto' as any }}>{sharing}</T>
-            <T weight="bold" size={13} style={{ color: 'rgba(255,255,255,0.7)' }}>LuKaMusic</T>
+            <T weight="bold" size={13} style={{ color: 'rgba(255,255,255,0.7)' }}>LuKaWaves</T>
           </View>
         </View>
       ) : null}

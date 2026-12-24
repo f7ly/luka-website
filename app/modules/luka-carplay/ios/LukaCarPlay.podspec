@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
   s.name           = 'LukaCarPlay'
   s.version        = '1.0.0'
-  s.summary        = 'LuKaMusic on the car screen (CarPlay audio app)'
+  s.summary        = 'LuKaWaves on the car screen (CarPlay audio app)'
   s.author         = 'LuKa'
   s.homepage       = 'https://lukahere.com'
   s.license        = 'MIT'

@@ -1,7 +1,7 @@
 import SwiftUI
 import WidgetKit
 
-/// Today's song on the home screen: the cover, the title and the artist. Tapping opens it in LuKaMusic.
+/// Today's song on the home screen: the cover, the title and the artist. Tapping opens it in LuKaWaves.
 struct SongEntry: TimelineEntry {
   let date: Date
   let id: Int
@@ -12,7 +12,7 @@ struct SongEntry: TimelineEntry {
 
 struct SongProvider: TimelineProvider {
   func placeholder(in context: Context) -> SongEntry {
-    SongEntry(date: Date(), id: 0, title: "LuKaMusic", artist: "", cover: nil)
+    SongEntry(date: Date(), id: 0, title: "LuKaWaves", artist: "", cover: nil)
   }
 
   func getSnapshot(in context: Context, completion: @escaping (SongEntry) -> Void) {
@@ -27,10 +27,10 @@ struct SongProvider: TimelineProvider {
   }
 
   private func load(_ done: @escaping (SongEntry) -> Void) {
-    guard let url = URL(string: "https://app.lukahere.com/api/app/x/widget") else { return done(SongEntry(date: Date(), id: 0, title: "LuKaMusic", artist: "", cover: nil)) }
+    guard let url = URL(string: "https://app.lukahere.com/api/app/x/widget") else { return done(SongEntry(date: Date(), id: 0, title: "LuKaWaves", artist: "", cover: nil)) }
     URLSession.shared.dataTask(with: url) { data, _, _ in
       guard let data = data, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-        return done(SongEntry(date: Date(), id: 0, title: "LuKaMusic", artist: "", cover: nil))
+        return done(SongEntry(date: Date(), id: 0, title: "LuKaWaves", artist: "", cover: nil))
       }
       let id = json["id"] as? Int ?? 0
       let title = json["title"] as? String ?? ""
@@ -83,7 +83,7 @@ struct SongOfDayView: View {
             Text(entry.title).font(.headline).foregroundColor(.white).lineLimit(2)
             Text(entry.artist).font(.subheadline).foregroundColor(.white.opacity(0.7)).lineLimit(1)
             Spacer(minLength: 0)
-            Label("LuKaMusic", systemImage: "play.circle.fill").font(.caption.bold()).foregroundColor(.white)
+            Label("LuKaWaves", systemImage: "play.circle.fill").font(.caption.bold()).foregroundColor(.white)
           }
           Spacer(minLength: 0)
         }
@@ -110,7 +110,7 @@ struct SongOfDayWidget: Widget {
       SongOfDayView(entry: entry)
     }
     .configurationDisplayName("أغنية اليوم")
-    .description("أغنية جديدة كل يوم من LuKaMusic.")
+    .description("أغنية جديدة كل يوم من LuKaWaves.")
     .supportedFamilies([.systemSmall, .systemMedium])
   }
 }

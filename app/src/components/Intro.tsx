@@ -1,20 +1,26 @@
-// The website's opening, in the app: the floating disc with "Music is Life ...",
+// The website's opening, in the app: the floating logo with "Music is Life ...",
 // then "Made By who? LuKa | لوكـا", then it fades into the app. A tap skips it.
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { openingJustPlayed } from '../lib/app-updates';
+import { useSettings } from '../lib/settings';
 import { fonts } from '../lib/theme';
+import { Logo } from './Logo';
 
 const SCENE_ONE = 3600;
 const SCENE_TWO = 3200;
 
 export function Intro({ onLeave }: { onLeave: () => void }) {
+  // White on black, or black on white when the app is light.
+  const { colors } = useSettings();
+  const strong = colors.dark ? '#f5f5f5' : '#111111';
+  const ink = (n: number) => (colors.dark ? `rgba(255,255,255,${n})` : `rgba(17,17,17,${n})`);
   // Just started on new code from the opening: straight into the app.
   const [skipped] = useState(() => openingJustPlayed() || (Platform.OS === 'web' && location.pathname !== '/' && !/^\/luka/.test(location.pathname)));
   const [gone, setGone] = useState(skipped);
-  // Start only once the disc picture is ready, so the disc and "Music is Life" come in together.
+  // Start only once the logo is ready, so it and "Music is Life" come in together.
   const [discReady, setDiscReady] = useState(false);
   useEffect(() => { const id = setTimeout(() => setDiscReady(true), 1500); return () => clearTimeout(id); }, []);
   const all = useSharedValue(1);
@@ -49,26 +55,26 @@ export function Intro({ onLeave }: { onLeave: () => void }) {
 
   if (gone) return null;
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: '#030303', zIndex: 100 }, wrap]}>
+    <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.dark ? '#030303' : colors.bg, zIndex: 100 }, wrap]}>
       <Pressable style={StyleSheet.absoluteFill} onPress={leave}>
-        <View pointerEvents="none" style={[styles.ring, { transform: [{ scaleX: 1.35 }, { rotate: '-18deg' }] }]} />
-        <View pointerEvents="none" style={[styles.ring, { top: '24%', bottom: '24%', left: '15%', right: '15%', borderColor: 'rgba(255,255,255,0.035)', transform: [{ scaleX: 0.8 }, { rotate: '28deg' }] }]} />
+        <View pointerEvents="none" style={[styles.ring, { borderColor: ink(0.055), transform: [{ scaleX: 1.35 }, { rotate: '-18deg' }] }]} />
+        <View pointerEvents="none" style={[styles.ring, { top: '24%', bottom: '24%', left: '15%', right: '15%', borderColor: ink(0.035), transform: [{ scaleX: 0.8 }, { rotate: '28deg' }] }]} />
 
         <Animated.View style={[styles.center, one]}>
           <Animated.View style={disc}>
-            <Image source={require('../../assets/intro-disc.png')} style={{ width: 220, height: 220 }} contentFit="contain" priority="high" onLoad={() => setDiscReady(true)} onDisplay={() => setDiscReady(true)} />
+            <Logo size={190} onReady={() => setDiscReady(true)} />
           </Animated.View>
-          <Text style={styles.tagline}>
-            <Text style={{ color: '#f5f5f5', fontFamily: fonts.latin.bold }}>Music</Text>
+          <Text style={[styles.tagline, { color: ink(0.48) }]}>
+            <Text style={{ color: strong, fontFamily: fonts.latin.bold }}>Music</Text>
             <Text> is Life</Text>
-            <Text style={{ color: 'rgba(255,255,255,0.32)' }}> ...</Text>
+            <Text style={{ color: ink(0.32) }}> ...</Text>
           </Text>
         </Animated.View>
 
         <Animated.View style={[styles.center, two]}>
           <Image source={require('../../assets/intro-portrait.png')} style={styles.portrait} contentFit="cover" />
-          <Text style={styles.question}>Made By who?</Text>
-          <Text style={styles.name}>
+          <Text style={[styles.question, { color: ink(0.5) }]}>Made By who?</Text>
+          <Text style={[styles.name, { color: strong }]}>
             <Text style={{ fontFamily: fonts.latin.bold }}>LuKa</Text>
             <Text> | </Text>
             <Text style={{ fontFamily: fonts.arabic.medium, fontSize: 30 }}>لوكـا</Text>
@@ -80,10 +86,10 @@ export function Intro({ onLeave }: { onLeave: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  ring: { position: 'absolute', top: '12%', bottom: '12%', left: '7%', right: '7%', borderRadius: 1000, borderWidth: 1, borderColor: 'rgba(255,255,255,0.055)' },
+  ring: { position: 'absolute', top: '12%', bottom: '12%', left: '7%', right: '7%', borderRadius: 1000, borderWidth: 1 },
   center: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 18 },
-  tagline: { color: 'rgba(255,255,255,0.48)', fontFamily: fonts.latin.regular, fontSize: 40, letterSpacing: -2.4, textAlign: 'center' },
-  portrait: { width: 126, height: 126, borderRadius: 63, borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)', marginBottom: 4 },
-  question: { color: 'rgba(255,255,255,0.5)', fontFamily: fonts.latin.regular, fontSize: 26, letterSpacing: -1.1 },
-  name: { color: '#f5f5f5', fontFamily: fonts.latin.regular, fontSize: 36, letterSpacing: -1.8, writingDirection: 'ltr' },
+  tagline: { fontFamily: fonts.latin.regular, fontSize: 40, letterSpacing: -2.4, textAlign: 'center' },
+  portrait: { width: 126, height: 126, borderRadius: 63, borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)', backgroundColor: '#030303', marginBottom: 4 },
+  question: { fontFamily: fonts.latin.regular, fontSize: 26, letterSpacing: -1.1 },
+  name: { fontFamily: fonts.latin.regular, fontSize: 36, letterSpacing: -1.8, writingDirection: 'ltr' },
 });

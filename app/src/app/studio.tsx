@@ -1,5 +1,6 @@
 // LuKa Studio for artists, laid out like YouTube Studio: a header with "+" and the account picture,
 // and four tabs at the bottom — Dashboard, Content, Analytics and Customize.
+import { Logo } from '../components/Logo';
 import { RowScroll } from '../components/WaveSheets';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
@@ -377,7 +378,7 @@ export default function StudioPage() {
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10, flexDirection: dir, alignItems: 'center', gap: 12 }}>
         {<GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} />}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, direction: 'ltr' } as any}>
-          <Image source={require('../../assets/icon.png')} style={{ width: 30, height: 30, borderRadius: 15 }} />
+          <Logo size={30} />
           <T weight="bold" size={24}>Studio</T>
         </View>
         <Press onPress={addNew} hitSlop={8} scaleTo={0.9} accessibilityLabel={t('studioAdd')}>

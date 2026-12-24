@@ -1,15 +1,16 @@
 // Language and light/dark, saved on the phone. Arabic lays the screens out right to left.
-import AsyncStorage from './storage';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import AsyncStorage, { readNow } from './storage';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Appearance as PhoneLook, AppState } from 'react-native';
 import { setShownLang, deviceLang, translate, type Lang, type WordKey } from './i18n';
+import { followPhone, type Look } from './phoneLook';
 import { dark, fonts, light, type Palette } from './theme';
 
 type Appearance = 'system' | 'dark' | 'light';
 type Settings = {
   lang: Lang;
   rtl: boolean;
-  appearance: Appearance;
+  appearance: Appearance; /** The phone's own light or dark, whatever was picked here. */ phone: Look;
   /** Text a step larger, for the whole app: 1 is as designed. */
   bigger: number; setBigger: (n: number) => void;
   colors: Palette;
@@ -47,18 +48,26 @@ export type Flags = typeof DEFAULT_FLAGS;
 export type FlagKey = keyof Flags;
 const PRIVATE_HOURS = 6;
 
+// Read at once, so the first thing on screen is already in the look that was picked.
+const savedLook = (): Appearance => { const v = readNow('luka.lookReset') ? readNow('luka.appearance') : null; return v === 'dark' || v === 'light' ? v : 'system'; };
+
+/** Before anything is up: is the first thing on screen dark? */
+export const startsDark = () => { const v = savedLook(); return v === 'system' ? PhoneLook.getColorScheme() !== 'light' : v === 'dark'; };
+
 const SettingsContext = createContext<Settings | null>(null);
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
-  // The phone's own light/dark. Read again when the app comes back, since iOS can change it while we are away.
-  const [scheme, setScheme] = useState(PhoneLook.getColorScheme());
+  // The phone's own light/dark, live. (In a browser there's nothing to tell: the page only listens.)
+  const [phone, setPhone] = useState<Look>(() => (PhoneLook.getColorScheme() === 'light' ? 'light' : 'dark'));
+  const follow = useRef<ReturnType<typeof followPhone> | null>(null);
   useEffect(() => {
-    const look = PhoneLook.addChangeListener(({ colorScheme }) => setScheme(colorScheme));
-    const back = AppState.addEventListener('change', (state) => { if (state === 'active') setScheme(PhoneLook.getColorScheme()); });
-    return () => { look.remove(); back.remove(); };
+    const f = follow.current = followPhone(PhoneLook as any, setPhone); let away = false;
+    const back = AppState.addEventListener('change', (state) => { if (state === 'background') away = true; else if (state === 'active' && away) { away = false; f.back(); } });
+    return () => { f.stop(); back.remove(); };
   }, []);
   const [lang, setLangState] = useState<Lang>(deviceLang());
-  const [appearance, setAppearanceState] = useState<Appearance>('system');
+  const [appearance, setAppearanceState] = useState<Appearance>(savedLook);
+  useEffect(() => { follow.current?.pick(appearance); }, [appearance]);
   const [ready, setReady] = useState(false);
   const [flags, setFlags] = useState<Flags>(DEFAULT_FLAGS);
   const [bigger, setBiggerNow] = useState(1);
@@ -105,11 +114,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<Settings>(() => {
-    const isDark = appearance === 'system' ? scheme !== 'light' : appearance === 'dark';
+    const isDark = appearance === 'system' ? phone !== 'light' : appearance === 'dark';
     return {
       lang,
       rtl: lang === 'ar',
-      appearance,
+      appearance, phone,
       colors: isDark ? dark : light,
       font: lang === 'ar' ? fonts.arabic : fonts.latin,
       t: (key, vars) => translate(lang, key, vars),
@@ -122,7 +131,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       privateSession: privateUntil > now,
       setPrivateSession,
     };
-  }, [lang, appearance, scheme, setLang, setAppearance, ready, flags, bigger, setBigger, setFlag, privateUntil, now, setPrivateSession]);
+  }, [lang, appearance, phone, setLang, setAppearance, ready, flags, bigger, setBigger, setFlag, privateUntil, now, setPrivateSession]);
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }

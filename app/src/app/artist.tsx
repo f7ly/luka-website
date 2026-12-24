@@ -101,7 +101,7 @@ export default function Artist() {
       <View style={{ width: '100%', height: headerHeight }}>
         {/* Like Spotify: the name big on the photo, at the bottom, with the badge beside it. */}
         {/* Like Spotify: the name on one line (the text shrinks to fit a long name), and under it the
-            badge with "Verified by LuKaMusic". */}
+            badge with "Verified by LuKaWaves". */}
         <View style={{ position: 'absolute', left: 16, right: 16, bottom: 14, gap: 6 }}>
           {/* The name on one line, the badge beside it, centred on the name's height. */}
           <View style={[row, { alignItems: 'center', gap: Math.round(nameSize * 0.12) }]}>

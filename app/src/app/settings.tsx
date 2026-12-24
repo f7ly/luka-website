@@ -391,7 +391,7 @@ export default function SettingsScreen() {
                     style={{ height: 52, borderRadius: 18, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
                     <T weight="bold" size={16} style={{ color: me ? colors.danger : colors.text }}>{me ? t('signOut') : t('signIn')}</T>
                   </Press>
-                  <T muted size={12} style={{ textAlign: 'center' }}>LuKaMusic {Constants.expoConfig?.version || ''}</T>
+                  <T muted size={12} style={{ textAlign: 'center' }}>LuKaWaves {Constants.expoConfig?.version || ''}</T>
                 </View>
               </>
             )}

@@ -1,4 +1,4 @@
-// System notifications: what LuKaMusic itself tells an account. Each is kept as a kind and its details
+// System notifications: what LuKaWaves itself tells an account. Each is kept as a kind and its details
 // (the phone says it in its own language) and also rings the phone, unless it's only for the record.
 //
 //  waveDown {why}      a wave broke the rules        storyDown {why}   a story broke the rules
@@ -43,7 +43,7 @@ const SAID = {
   twoStepOff: '🔐 2-step verification was turned off.',
   songReady: '🎵 Your song’s sound file is ready.',
   songFailed: 'Your song’s sound file couldn’t be used. Open it to see why.',
-  welcome: 'Welcome to LuKaMusic.',
+  welcome: 'Welcome to LuKaWaves.',
 };
 // Kept in the list without ringing the phone.
 const QUIET = new Set(['waveDeleted', 'waveRestored', 'soundLinked', 'reportGot', 'welcome']);
@@ -53,7 +53,7 @@ export async function systemNote(db, to, kind, data = {}, { link = null, cover =
   if (!account || !(SAID[kind] || kind === 'text')) return null;
   const said = kind === 'text' ? String(data.body || '') : SAID[kind];
   const row = (await db.insert('app_system_notes', { account_id: account, kind, data, link, cover }).catch(() => null))?.[0];
-  if (!quiet) await db.insert('app_alerts', { title: String(data.title || 'LuKaMusic').slice(0, 60), body: said.slice(0, 180), listener_id: account, link: '/system', note: { kind, data } }, { returning: false }).catch(() => {});
+  if (!quiet) await db.insert('app_alerts', { title: String(data.title || 'LuKaWaves').slice(0, 60), body: said.slice(0, 180), listener_id: account, link: '/system', note: { kind, data } }, { returning: false }).catch(() => {});
   return Number(row?.id) || null;
 }
 

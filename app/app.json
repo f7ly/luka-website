@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "LuKaMusic",
+    "name": "LuKaWaves",
     "slug": "luka",
     "scheme": "luka",
     "version": "1.8.0",
@@ -10,6 +10,11 @@
     "newArchEnabled": true,
     "ios": {
       "bundleIdentifier": "com.lukahere.app",
+      "icon": {
+        "light": "./assets/icon-lukawaves-light.png",
+        "dark": "./assets/icon-lukawaves-dark.png",
+        "tinted": "./assets/icon-lukawaves-tinted.png"
+      },
       "supportsTablet": false,
       "infoPlist": {
         "UIBackgroundModes": [
@@ -18,10 +23,10 @@
           "fetch"
         ],
         "ITSAppUsesNonExemptEncryption": false,
-        "NSBluetoothAlwaysUsageDescription": "LuKaMusic uses Bluetooth to play on your headphones and speakers.",
-        "NSLocalNetworkUsageDescription": "LuKaMusic looks for speakers on your Wi-Fi to play on them.",
+        "NSBluetoothAlwaysUsageDescription": "LuKaWaves uses Bluetooth to play on your headphones and speakers.",
+        "NSLocalNetworkUsageDescription": "LuKaWaves looks for speakers on your Wi-Fi to play on them.",
         "NSSupportsLiveActivities": true,
-        "NSFaceIDUsageDescription": "LuKaMusic uses Face ID to unlock the app when you turn on the lock.",
+        "NSFaceIDUsageDescription": "LuKaWaves uses Face ID to unlock the app when you turn on the lock.",
         "NSUserActivityTypes": [
           "com.lukahere.app.play"
         ],
@@ -47,10 +52,10 @@
         ],
         "FacebookAppID": "1721771242996080",
         "SCSDKClientId": "03b0474c-da49-4f45-810d-8d55d3b3e307",
-        "NSCameraUsageDescription": "LuKaMusic uses the camera to film your waves.",
-        "NSMicrophoneUsageDescription": "LuKaMusic uses the microphone to record sound in your waves.",
-        "NSPhotoLibraryUsageDescription": "LuKaMusic shows your photos and videos so you can post them as waves.",
-        "NSPhotoLibraryAddUsageDescription": "LuKaMusic saves waves to your photos."
+        "NSCameraUsageDescription": "LuKaWaves uses the camera to film your waves.",
+        "NSMicrophoneUsageDescription": "LuKaWaves uses the microphone to record sound in your waves.",
+        "NSPhotoLibraryUsageDescription": "LuKaWaves shows your photos and videos so you can post them as waves.",
+        "NSPhotoLibraryAddUsageDescription": "LuKaWaves saves waves to your photos."
       },
       "associatedDomains": [
         "applinks:app.lukahere.com",
@@ -71,7 +76,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "LuKaMusic uses the microphone to record sound in your waves.",
+          "microphonePermission": "LuKaWaves uses the microphone to record sound in your waves.",
           "recordAudioAndroid": false,
           "enableBackgroundPlayback": true
         }
@@ -90,15 +95,15 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "LuKaMusic shows your photos and videos so you can post them as waves and set your profile picture.",
-          "cameraPermission": "LuKaMusic uses the camera to film your waves.",
-          "microphonePermission": "LuKaMusic uses the microphone to record sound in your waves."
+          "photosPermission": "LuKaWaves shows your photos and videos so you can post them as waves and set your profile picture.",
+          "cameraPermission": "LuKaWaves uses the camera to film your waves.",
+          "microphonePermission": "LuKaWaves uses the microphone to record sound in your waves."
         }
       ],
       [
         "expo-tracking-transparency",
         {
-          "userTrackingPermission": "Lets LuKaMusic suggest frequencies that fit what you like."
+          "userTrackingPermission": "Lets LuKaWaves suggest frequencies that fit what you like."
         }
       ],
       "expo-localization",
@@ -107,16 +112,16 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "LuKaMusic uses the camera to film your waves.",
-          "microphonePermission": "LuKaMusic uses the microphone to record sound in your waves.",
+          "cameraPermission": "LuKaWaves uses the camera to film your waves.",
+          "microphonePermission": "LuKaWaves uses the microphone to record sound in your waves.",
           "recordAudioAndroid": true
         }
       ],
       [
         "expo-media-library",
         {
-          "photosPermission": "LuKaMusic shows your photos and videos so you can post them as waves.",
-          "savePhotosPermission": "LuKaMusic saves waves to your photos.",
+          "photosPermission": "LuKaWaves shows your photos and videos so you can post them as waves.",
+          "savePhotosPermission": "LuKaWaves saves waves to your photos.",
           "isAccessMediaLocationEnabled": false
         }
       ]

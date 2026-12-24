@@ -46,7 +46,7 @@ public class LukaDeviceModule: Module {
       }
     }
 
-    // Face ID / Touch ID (or the phone's passcode) before LuKaMusic opens, when the listener turned it on.
+    // Face ID / Touch ID (or the phone's passcode) before LuKaWaves opens, when the listener turned it on.
     Function("canLock") { () -> Bool in
       LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
     }
@@ -56,7 +56,7 @@ public class LukaDeviceModule: Module {
     }
 
     // Siri and Shortcuts: what was just played is offered again (Siri Suggestions, the Shortcuts app,
-    // Spotlight). Opening it opens its app.lukahere.com address, which LuKaMusic plays.
+    // Spotlight). Opening it opens its app.lukahere.com address, which LuKaWaves plays.
     Function("donate") { (title: String, subtitle: String, link: String) -> Void in
       DispatchQueue.main.async {
         guard let url = URL(string: link) else { return }

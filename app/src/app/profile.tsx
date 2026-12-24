@@ -79,7 +79,7 @@ export default function Profile() {
               <T weight="bold" size={14}>{t('edit')}</T>
             </Glass>
           </Press>
-          <GlassIcon icon="share-outline" size={36} iconSize={17} label={t('share')} onPress={() => { if (asArtist && me.artist) { shareArtist(me.artist); return; } const link = `${API_BASE}/u/${me.id}`; Share.share(Platform.OS === 'ios' ? { message: `${me.name} — LuKaMusic`, url: link } : { message: `${me.name} — LuKaMusic\n${link}` }).catch(() => {}); }} />
+          <GlassIcon icon="share-outline" size={36} iconSize={17} label={t('share')} onPress={() => { if (asArtist && me.artist) { shareArtist(me.artist); return; } const link = `${API_BASE}/u/${me.id}`; Share.share(Platform.OS === 'ios' ? { message: `${me.name} — LuKaWaves`, url: link } : { message: `${me.name} — LuKaWaves\n${link}` }).catch(() => {}); }} />
           <GlassIcon icon="settings-outline" size={36} iconSize={18} label={t('settings')} onPress={() => router.push('/settings')} />
         </View>
       </View>

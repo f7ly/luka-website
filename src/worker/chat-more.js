@@ -104,7 +104,7 @@ export async function chatClock(db, env, ctx) {
   for (const d of due) {
     // Taken first, so two clocks never send it twice.
     if (!(await db.update('app_messages_later', 'id=eq.' + Number(d.id) + '&state=eq.waiting', { state: 'sent' }))?.length) continue;
-    const from = Number(d.account_id), to = Number(d.to_id); const name = ((await db.select('app_listeners', 'select=name&id=eq.' + from + '&limit=1')) || [])[0]?.name || 'LuKaMusic';
+    const from = Number(d.account_id), to = Number(d.to_id); const name = ((await db.select('app_listeners', 'select=name&id=eq.' + from + '&limit=1')) || [])[0]?.name || 'LuKaWaves';
     const ends = await endsAt(db, d.kind, from, to);
     if (d.kind === 'group') {
       const people = (await db.select('app_group_members', 'select=account_id,muted&group_id=eq.' + to + '&limit=200')) || [];

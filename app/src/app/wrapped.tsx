@@ -23,7 +23,7 @@ export default function Wrapped() {
   useEffect(() => { api<Year>('/api/app/x/wrapped', { token: account.token }).then(setData).catch(() => setData(null)); }, [account.token]);
 
   const share = async () => {
-    try { const file = await captureRef(card, { format: 'png', quality: 1, result: 'tmpfile' }); await Share.share({ url: file, message: t('wrapped') + ' · LuKaMusic' }); } catch { /* nothing */ }
+    try { const file = await captureRef(card, { format: 'png', quality: 1, result: 'tmpfile' }); await Share.share({ url: file, message: t('wrapped') + ' · LuKaWaves' }); } catch { /* nothing */ }
   };
   const artists = (data?.topArtists || []).map((a) => catalog.artists.find((x) => x.id === a.id)).filter(Boolean);
   const songs = (data?.topSongs || []).map((s) => catalog.byId(s.id)).filter(Boolean);
@@ -67,7 +67,7 @@ export default function Wrapped() {
                   ))}
                 </View>
               ) : <T style={{ color: colors.faint }}>{t('nothingYet')}</T>}
-              <T weight="bold" size={13} style={{ color: 'rgba(255,255,255,0.6)' }}>LuKaMusic</T>
+              <T weight="bold" size={13} style={{ color: 'rgba(255,255,255,0.6)' }}>LuKaWaves</T>
             </LinearGradient>
           </View>
         )}

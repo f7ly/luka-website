@@ -1,6 +1,6 @@
 name: Build iPhone app (IPA)
 
-# Builds LuKaMusic as an unsigned .ipa, ready to be signed and installed.
+# Builds LuKaWaves as an unsigned .ipa, ready to be signed and installed.
 # Run it from the Actions tab (Run workflow) or by pushing a tag like app-v1.0.0.
 on:
   workflow_dispatch:
@@ -53,7 +53,7 @@ jobs:
           SCHEME=$(basename "$WORKSPACE" .xcworkspace)
           xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' \
-            -archivePath "$PWD/build/LuKaMusic.xcarchive" archive \
+            -archivePath "$PWD/build/LuKaWaves.xcarchive" archive \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > build.log 2>&1 \
             || { grep -nE " error: |error: |fatal error" build.log | head -60; tail -n 60 build.log; exit 1; }
           tail -n 15 build.log
@@ -61,9 +61,9 @@ jobs:
       - name: Pack the IPA
         run: |
           mkdir -p build/ipa/Payload
-          cp -R build/LuKaMusic.xcarchive/Products/Applications/*.app build/ipa/Payload/
-          cd build/ipa && zip -qry ../LuKaMusic.ipa Payload
-          ls -lh ../LuKaMusic.ipa
+          cp -R build/LuKaWaves.xcarchive/Products/Applications/*.app build/ipa/Payload/
+          cd build/ipa && zip -qry ../LuKaWaves.ipa Payload
+          ls -lh ../LuKaWaves.ipa
 
       - name: Release name
         id: tag
@@ -76,9 +76,9 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || steps.tag.outputs.tag }}
-          name: LuKaMusic ${{ steps.tag.outputs.version }} (build ${{ github.run_number }})
+          name: LuKaWaves ${{ steps.tag.outputs.version }} (build ${{ github.run_number }})
           body: |
-            LuKaMusic for iPhone, version ${{ steps.tag.outputs.version }}.
+            LuKaWaves for iPhone, version ${{ steps.tag.outputs.version }}.
             The .ipa is unsigned: sign it with your certificate before installing.
-          files: app/build/LuKaMusic.ipa
+          files: app/build/LuKaWaves.ipa
           make_latest: true

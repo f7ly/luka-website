@@ -1,4 +1,4 @@
-// Lock with Face ID: when it's on, LuKaMusic asks for Face ID (or the passcode) on opening and
+// Lock with Face ID: when it's on, LuKaWaves asks for Face ID (or the passcode) on opening and
 // after being away for a minute. Music keeps playing behind the lock.
 import AsyncStorage from '../lib/storage';
 import { useEffect, useRef, useState } from 'react';
@@ -21,7 +21,7 @@ export function useAppLockSetting(): [boolean, (on: boolean) => Promise<void>] {
   useEffect(() => { listeners.add(setOn); return () => { listeners.delete(setOn); }; }, []);
   return [on, async (next: boolean) => {
     // Turning it on asks once, so it can't lock out someone whose Face ID doesn't work; turning it off, so only you can.
-    if (!(await unlock('LuKaMusic'))) return;
+    if (!(await unlock('LuKaWaves'))) return;
     lockOn = next;
     listeners.forEach((l) => l(next));
     AsyncStorage.setItem(KEY, next ? '1' : '0').catch(() => {});
@@ -60,7 +60,7 @@ export function AppLock() {
   return (
     <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', gap: 18, zIndex: 1000 }}>
       <Icon name="lock-closed" size={46} />
-      <T weight="bold" size={20}>LuKaMusic</T>
+      <T weight="bold" size={20}>LuKaWaves</T>
       <GlassText label={t('unlock')} onPress={ask} />
     </View>
   );
