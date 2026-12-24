@@ -1,0 +1,71 @@
+// The ♫ tab on an artist's profile, and tabs that show only when there's something in them.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup } from './helpers.mjs';
+import { lengthOf, readLengths } from '../src/worker/artist-music.js';
+const wave = (id, account_id, track_id, more = {}) => ({ id, kind: 'video', account_id, artist_id: null, track_id, matched_track_id: null, video_path: `waves/${account_id}/k${id}.mp4`, poster_path: '', status: 'live', visibility: 'everyone', explore: true, people: [], views: id, created_at: new Date().toISOString(), ...more });
+const world = async () => {
+  const s = setup(); const artist = await s.person(1); const fan = await s.person(2); const other = await s.person(3);
+  s.db.seed('app_artists', [{ id: 5, name: 'Art', username: 'art', account_id: 1, published: 1, listener_page: 0 }]);
+  s.db.seed('app_tracks', [1, 2, 3, 4].map((id) => ({ id, artist_id: 5, published: 1, title: 't' + id, duration_ms: id === 1 ? 61000 : null })).concat([{ id: 9, artist_id: 7, published: 1, title: 'x' }]));
+  s.db.seed('app_waves', [wave(10, 2, 1), wave(11, 3, 1), wave(12, 1, 2), wave(13, 2, 9), wave(14, 3, 1, { visibility: 'me', explore: false })]);
+  return { s, artist, fan, other };
+};
+test('an artist’s trdds: how many waves use each, its length, and pins only the artist sets', async () => {
+  const { s, artist, fan } = await world();
+  try {
+    const seen = (await s.call('GET', '/api/app/w/music/5', { token: fan })).data;
+    assert.deepEqual(seen.uses, { 1: 2, 2: 1 }); assert.deepEqual(seen.seconds, { 1: 61 }); assert.equal(seen.mine, false); assert.deepEqual(seen.made, []);
+    assert.deepEqual((await s.call('GET', '/api/app/w/music/5', { token: artist })).data.made, [2]);
+    const pin = (trackId, on = true, token = artist) => s.call('PUT', '/api/app/w/music/5/pin', { token, body: { trackId, on } });
+    assert.equal((await pin(1, true, fan)).status, 404); assert.equal((await pin(9)).status, 404, 'someone else’s trdd');
+    for (const n of [1, 2, 3]) assert.equal((await pin(n)).status, 200);
+    assert.equal((await pin(4)).status, 409); await pin(1, false); assert.equal((await pin(4)).status, 200);
+    assert.deepEqual((await s.call('GET', '/api/app/w/music/5')).data.pinned.sort(), [2, 3, 4]);
+  } finally { s.done(); }
+});
+test('fan spotlight: only others’ open waves with the artist’s trdds, and gone once they close', async () => {
+  const { s, artist, fan } = await world();
+  try {
+    assert.deepEqual((await s.call('GET', '/api/app/w/music/5/fans', { token: artist })).data.waves.map((w) => w.id).sort(), [10, 11]);
+    assert.equal((await s.call('GET', '/api/app/w/music/5/fans', { token: fan })).status, 404);
+    const put = (waves) => s.call('PUT', '/api/app/w/music/5/spotlight', { token: artist, body: { waves } });
+    assert.deepEqual((await put([11, 10, 12, 13, 14])).data.waves, [11, 10], 'not their own, another artist’s, or a closed one');
+    assert.equal((await put([1, 2, 3, 4, 5, 6])).status, 409);
+    assert.deepEqual((await s.call('GET', '/api/app/w/music/5')).data.fans.map((w) => w.id), [11, 10]);
+    Object.assign(s.db.rows('app_waves').find((w) => w.id === 11), { visibility: 'me', explore: false });
+    assert.deepEqual((await s.call('GET', '/api/app/w/music/5')).data.fans.map((w) => w.id), [10]);
+    await put([]); assert.deepEqual((await s.call('GET', '/api/app/w/music/5')).data.fans, []);
+  } finally { s.done(); }
+});
+test('a private artist’s trdds tab is for followers', async () => {
+  const { s, artist, fan } = await world();
+  try {
+    s.db.seed('app_wave_settings', [{ account_id: 1, private: true }]);
+    assert.equal((await s.call('GET', '/api/app/w/music/5', { token: fan })).status, 404); assert.equal((await s.call('GET', '/api/app/w/music/5', { token: artist })).status, 200);
+    s.db.seed('app_follows', [{ listener_id: 2, artist_id: 5 }]);
+    assert.equal((await s.call('GET', '/api/app/w/music/5', { token: fan })).status, 200);
+  } finally { s.done(); }
+});
+test('the profile says whether anyone tagged them in a wave you may see', async () => {
+  const { s, fan } = await world();
+  try {
+    const tagged = async (id) => (await s.call('GET', '/api/app/w/profile/person/' + id, { token: fan })).data.tagged;
+    assert.equal(await tagged(3), false);
+    s.db.seed('app_waves', [wave(20, 1, null, { people: [3], visibility: 'me', explore: false })]); assert.equal(await tagged(3), false, 'one nobody else sees');
+    s.db.seed('app_waves', [wave(21, 2, null, { people: [3] })]); assert.equal(await tagged(3), true);
+  } finally { s.done(); }
+});
+test('a trdd’s length is read from the start of its file, once', async () => {
+  const head = new Uint8Array(200); const v = new DataView(head.buffer); v.setUint32(40, 0x6d766864); v.setUint32(56, 1000); v.setUint32(60, 185500);
+  assert.equal(lengthOf(head), 185500); assert.equal(lengthOf(new Uint8Array(100)), 0);
+  const s = setup();
+  try {
+    s.db.seed('app_artists', [{ id: 5, account_id: 1, published: 1 }]);
+    s.db.seed('app_tracks', [1, 2, 3].map((id) => ({ id, artist_id: 5, published: 1, media_url: `/media/audio/yt-${id}.m4a`, duration_ms: null })));
+    const { createSupabase } = await import('../src/worker/supabase-db.js'); const db = createSupabase(s.env);
+    const files = { download: async (key, range) => { assert.equal(range, 'bytes=0-4095'); return key.includes('-1') ? new Response(head) : new Response('x', { status: key.includes('-2') ? 404 : 503 }); } };
+    assert.equal(await readLengths(db, files), 2);
+    assert.deepEqual(s.db.rows('app_tracks').map((x) => x.duration_ms), [185500, 0, null], 'storage busy: asked again later');
+  } finally { s.done(); }
+});

@@ -76,7 +76,7 @@ export async function dressed(rows, { db, me, faces, nums, blockedWith }) {
 
 /** Its own addresses; null when it's not one of them. */
 export async function handleWavesMore(h) {
-  const { path, method, url, request, ctx, db, me, viewer, reply, fail, text, body, nums, live, WAVE_COLUMNS, shape, visible, canSee, blockedWith, settingsOf, myFollows, faces, publicFile, num } = h;
+  const { path, method, url, request, ctx, db, me, viewer, reply, fail, text, body, nums, live, WAVE_COLUMNS, shape, visible, canSee, blockedWith, settingsOf, myFollows, faces, publicFile, num, letIn } = h;
   const signedOut = () => fail('Sign in first.', 401);
 
   // ---------- Playlists: your waves in order, on your profile ----------
@@ -181,7 +181,7 @@ export async function handleWavesMore(h) {
     const id = Number(inX[1]);
     if (id !== me) {
       if ((await blockedWith()).has(id)) return reply({ waves: [] });
-      if ((await settingsOf([id]))(id).private && !(me && (await myFollows()).people.has(id))) return reply({ waves: [] });
+      if ((await settingsOf([id]))(id).private && !(me && letIn(await myFollows(), id, (await db.select('app_artists', 'select=id&account_id=eq.' + id + '&limit=1').catch(() => []))?.[0]?.id))) return reply({ waves: [] });
     }
     const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&people=cs.{' + id + '}&order=created_at.desc&limit=90').catch(() => [])) || [];
     return reply({ waves: await shape(await visible(rows)) });
