@@ -1405,6 +1405,20 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     }
     return ok.length;
   };
+  // Each post has a number of its own, the same however often the phone tries: what it became, if it did.
+  const postKey = (k) => /^[a-z0-9]{12,40}$/.test(String(k || ''));
+  const storyBefore = async (k) => (postKey(k) ? ((await db.select('app_stories', 'select=' + storyColumns + '&account_id=eq.' + me + '&post_key=eq.' + k + '&limit=1').catch(() => [])) || [])[0] || null : null);
+  // Deleted while it was going up: off if it got here, and turned away if it's still on its way (asked before it's
+  // put in, and again after: whichever of the two came first, it never shows).
+  const dropped = async (k) => (postKey(k) ? Boolean((await db.select('app_post_drops', 'select=post_key&account_id=eq.' + me + '&post_key=eq.' + k + '&limit=1'))?.length) : false);
+  const postDropX = path.match(/^\/api\/app\/w\/posting\/([a-z0-9]{12,40})$/);
+  if (postDropX && method === 'DELETE') {
+    await db.upsert('app_post_drops', [{ account_id: me, post_key: postDropX[1] }], { onConflict: 'account_id,post_key', ignoreDuplicates: true, returning: false });
+    const mine = 'account_id=eq.' + me + '&post_key=eq.' + postDropX[1] + '&status=neq.removed';
+    await Promise.all([db.update('app_stories', mine, { status: 'removed' }, { returning: false }), db.update('app_waves', mine, { status: 'removed', removed_at: new Date().toISOString() }, { returning: false })]);
+    ctx.waitUntil(db.remove('app_post_drops', 'account_id=eq.' + me + '&at=lt.' + encodeURIComponent(new Date(Date.now() - 30 * 864e5).toISOString()), { returning: false }).catch(() => {}));
+    return reply({ ok: true });
+  }
   if (path === '/api/app/w/stories' && method === 'POST') {
     if (!(await switchOn(db, 'wavesPosting'))) return fail('Posting is paused for a little while. Try again soon.', 503);
     const data = await body(request);
@@ -1414,6 +1428,9 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const photo = /^(jpg|jpeg|png|webp|heic)$/.test(m[1]);
     const poster = new RegExp('^waves/' + me + '/[a-z0-9]+-cover\\.jpg$').test(text(data.poster, 200)) ? text(data.poster, 200) : (photo ? media : null);
     if (await restingUntil(db, me)) return fail('Posting is paused for a day: several of your posts broke the community rules. See System notifications.', 403);
+    // Tried again after its answer was lost: it's up already.
+    if (await dropped(data.key)) return fail('This story is gone.', 410);
+    const had = await storyBefore(data.key); if (had) return reply({ story: storyOut(had, false) });
     if (!(await allowed('story', 30, 1440))) return fail('That’s a lot of stories today. Try again tomorrow.', 429);
     let artistId = null;
     if (data.asArtist) {
@@ -1439,7 +1456,10 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     // Sent in pieces: shown once the workflow has joined and shrunk it (a minute or two).
     const pieces = photo ? 0 : Math.max(0, Math.min(BIG_PARTS, Number(data.parts) || 0));
     if (pieces > 1) { row.status = 'processing'; row.big_parts = pieces; }
-    const rows = await db.insert('app_stories', row);
+    if (postKey(data.key)) row.post_key = data.key;
+    // The same one twice at once: the first is the answer to both.
+    let rows; try { rows = await db.insert('app_stories', row); } catch (problem) { const first = problem?.code === '23505' ? await storyBefore(data.key) : null; if (!first) throw problem; return reply({ story: storyOut(first, false) }); }
+    if (await dropped(data.key).catch(() => false)) { await db.update('app_stories', 'account_id=eq.' + me + '&post_key=eq.' + data.key, { status: 'removed' }, { returning: false }); return fail('This story is gone.', 410); }
     // Shrunk (sent in pieces), or a video with no cover yet: the workflow sees to it.
     if (!photo) ctx.waitUntil(kickWorkflowFile(env, 'video-shrink.yml'));
     // Its own sound: Content ID finds the song in it (one sent in pieces is listened to once joined).
@@ -2008,8 +2028,6 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
 
   // Posting: the phone asks where to send the video (and its cover picture), sends them straight to
   // storage, then publishes the wave.
-  // Each post has a number of its own, the same however often the phone tries: the wave it became, if it did.
-  const postKey = (k) => /^[a-z0-9]{12,40}$/.test(String(k || ''));
   const postedBefore = async (k) => {
     if (!postKey(k)) return null;
     const w = ((await db.select('app_waves', 'select=' + WAVE_COLUMNS + ',publish_at&account_id=eq.' + me + '&post_key=eq.' + k + '&limit=1').catch(() => [])) || [])[0];
@@ -2021,6 +2039,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const data = await body(request);
     // Tried again after its answer was lost: it's up already, nothing is sent again.
     const had = await postedBefore(data.key);
+    const story = data.what === 'story' ? await storyBefore(data.key) : null;
+    if (story) return reply({ postedStory: storyOut(story, false) });
     if (had) return reply({ posted: (await shape([had]))[0], ...(had.status === 'scheduled' ? { scheduled: had.publish_at } : {}) });
     // Several taken down lately: posting rests for a day (see judge.js).
     const back = data.what === 'background';
@@ -2136,6 +2156,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     // The same post twice at once: the first one is the answer to both.
     let rows; try { rows = await db.insert('app_waves', row); } catch (problem) { const first = problem?.code === '23505' ? await postedBefore(data.key) : null; if (!first) throw problem; return again(first); }
     const w = Array.isArray(rows) ? rows[0] : rows;
+    if (await dropped(data.key).catch(() => false)) { await db.update('app_waves', 'account_id=eq.' + me + '&post_key=eq.' + data.key, { status: 'removed', removed_at: new Date().toISOString() }, { returning: false }); return fail('This wave is gone.', 410); }
     if (w?.id && invited.length) await invitePartners(db, Number(w.id), me, viewer.name, invited).catch(() => {});
     // A video with its own sound: Content ID listens to it soon (the check runs on GitHub).
     if (pieces > 1) ctx.waitUntil(kickWorkflowFile(env, 'video-shrink.yml'));

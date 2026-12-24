@@ -4,11 +4,11 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { Alert, useWindowDimensions, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { inWaves, useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
-import { loadStories, retryStories, useStories, useStoryPosting, type StoryGroup } from '../lib/stories';
+import { dropFailedToSend, failedToSend, loadStories, retryStories, useStories, useStoryPosting, type StoryGroup } from '../lib/stories';
 import { api } from '../lib/api';
 import { useNotes, type Note, type NoteOf } from '../lib/notes';
 import { Bubble, NoteSheet } from './Notes';
@@ -69,6 +69,13 @@ export function StoryTray({ dark, notes }: { /** Over black, whatever the theme.
   const me = account.asArtist && account.listener.artist ? { name: inWaves(account.listener.artist).name, avatar: inWaves(account.listener.artist).avatar } : { name: account.listener.name, avatar: account.listener.avatar };
   const open = (g: StoryGroup) => router.push({ pathname: '/story', params: { key: g.key } });
   const add = () => router.push('/story-create');
+  // Couldn't go up: your story opens on it, to try again or delete it. One sent only to people is asked about here.
+  const failed = () => {
+    const s = mine?.stories.find((x) => x.failed);
+    if (mine && s) { router.push({ pathname: '/story', params: { key: mine.key, start: String(s.id) } }); return; }
+    if (!failedToSend()) { retryStories(); return; }
+    Alert.alert(t('storyFailed'), undefined, [{ text: t('tryAgain'), onPress: retryStories }, { text: t('deleteStory'), style: 'destructive', onPress: dropFailedToSend }, { text: t('cancel'), style: 'cancel' }]);
+  };
   // In the Inbox its middle is over the middle of the pictures in the list under it.
   const SIZE = notes ? 88 : 68; const FACE = 78; const EACH = notes ? 98 : 74;
   const wrote = useNotes(); const [reading, setReading] = useState<NoteOf | null>(null);
@@ -92,10 +99,10 @@ export function StoryTray({ dark, notes }: { /** Over black, whatever the theme.
       contentContainerStyle={{ minWidth: width, paddingHorizontal: notes ? 4 : 12, gap: notes ? 0 : 12, ...(notes ? { paddingTop: 14 } : {}), flexDirection: rtl ? 'row-reverse' : 'row' }}>
       <View style={{ width: EACH, alignItems: 'center', gap: 5 }}>
         {over(wrote.mine, () => router.push('/wave-note' as any), t('noteHint'))}
-        <Press onPress={posting === 'failed' ? retryStories : mine ? () => open(mine) : add} onLongPress={add} scaleTo={0.94} accessibilityLabel={t('yourStory')}>
+        <Press onPress={posting === 'failed' ? failed : mine ? () => open(mine) : add} onLongPress={add} scaleTo={0.94} accessibilityLabel={t('yourStory')}>
           {notes && !mine && posting !== 'up' ? <View style={{ width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' }}><View><Avatar name={me.name} uri={me.avatar || undefined} size={FACE} />{plus}</View></View> : <StoryRing uri={me.avatar || undefined} name={me.name} size={SIZE} fresh={Boolean(mine)} spinning={posting === 'up'}>{plus}</StoryRing>}
         </Press>
-        <T size={notes ? 13 : 12} weight={notes ? 'medium' : 'regular'} numberOfLines={1} muted={!notes && !mine} style={{ textAlign: 'center', ...(dark ? { color: '#fff' } : {}) }}>{posting === 'failed' ? t('tapToRetry') : t('yourStory')}</T>
+        <T size={notes ? 13 : 12} weight={notes ? 'medium' : 'regular'} numberOfLines={1} muted={!notes && !mine} style={{ textAlign: 'center', ...(dark ? { color: '#fff' } : {}) }}>{posting === 'failed' ? t('storyFailedShort') : t('yourStory')}</T>
       </View>
       {others.map((g) => (
         <View key={g.key} style={{ alignItems: 'center', gap: 5 }}>

@@ -22,6 +22,7 @@ import { CLOSE_GREEN, sliding, placedBox, STORY_BAR, StoryBackdrop, storyFrame, 
 import { Avatar, Glass, Icon, Press, smallCover, T, VerifiedBadge } from '../components/ui';
 import { FilterTint } from '../components/WaveLook';
 import { useAccount } from '../lib/account';
+import { ask } from '../lib/ask';
 import { api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
@@ -143,8 +144,8 @@ export default function StoryScreen() {
   const prevGroup = () => { if (gi > 0) { setGi(gi - 1); setSi(0); } };
   const nextRef = useRef(goNext);
   nextRef.current = goNext;
-  // Yours, still going up: again from the start, until it's there.
-  const finished = () => { if (story?.uploading && goingUp(story.id)) { restart(); return; } ended.current = true; nextRef.current(); };
+  // (Yours still going up too: it goes on behind.)
+  const finished = () => { ended.current = true; nextRef.current(); };
 
   // The video, or the song over a photo (a video with a song plays the song, its own sound off; and
   // off too when its maker turned it off). From the phone when fetched ahead (opens at once).
@@ -389,9 +390,12 @@ export default function StoryScreen() {
   };
   const ownAction = async (what: 'edit' | 'takeOut' | 'delete' | 'archive' | 'highlight' | 'save' | 'settings' | 'replies') => {
     setOwnMenu(false);
-    if (!story || story.id < 0 || !group) return;
+    if (!story || !group || (story.id < 0 && what !== 'delete')) return;
     if (what === 'delete') {
-      const ok = await new Promise<boolean>((done) => Alert.alert(t('deleteStoryQ'), undefined, [{ text: t('cancel'), style: 'cancel', onPress: () => done(false) }, { text: t('delete'), style: 'destructive', onPress: () => done(true) }]));
+      // It waits while you're asked, so the one under your finger is the one that goes.
+      setMenu(true);
+      const ok = await ask(t('deleteStoryQ'), '', t('delete'), t('cancel'));
+      setMenu(false);
       if (!ok) return;
       try { await deleteStory(story.id, account.token); } catch (e: any) { say(e?.message || t('somethingWrong')); return; }
       dropFromList();
@@ -520,7 +524,7 @@ export default function StoryScreen() {
   };
 
   const more = () => {
-    if (!story || !group || story.id < 0) return;
+    if (!story || !group || (story.id < 0 && !story.mine)) return;
     setMenu(true);
     const done = () => setMenu(false);
     if (story.mine) {
@@ -558,6 +562,8 @@ export default function StoryScreen() {
   const below = height - (frame.top + frame.h);
   const face = { name: group.owner.name, avatar: group.owner.avatar };
   const canReply = !story.mine && story.replies !== false;
+  // One still going up, or that couldn't: deleted from here.
+  const trash = <Press onPress={() => ownAction('delete')} hitSlop={10} scaleTo={0.9} accessibilityLabel={t('deleteStory')} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="trash-outline" size={23} color="#fff" /></Press>;
   return (
     <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000' }, behind]} />
@@ -671,12 +677,16 @@ export default function StoryScreen() {
                 <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 10 }}>
                   <ActivityIndicator color="#fff" size="small" />
                   <T weight="bold" size={14} style={{ color: '#fff' }}>{t('uploadingWord')}</T>
+                  <View style={{ flex: 1 }} />{trash}
                 </View>
               ) : story.mine && story.failed ? (
+                <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 10 }}>
                 <Press onPress={() => { retryStories(); patch(story.id, (s) => ({ ...s, failed: false, uploading: true })); }} style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 10 }} accessibilityLabel={t('tapToRetry')}>
                   <Icon name="alert-circle" size={22} color="#ff3040" />
                   <T weight="bold" size={14} style={{ color: '#fff' }}>{t('couldntUploadRetry')}</T>
                 </Press>
+                {trash}
+                </View>
               ) : story.mine ? (
                 // Yours, like Instagram: Activity (the last faces), Share on…, Mention, Send, More.
                 <View style={{ flex: 1, flexDirection: dir, alignItems: 'center' }}>

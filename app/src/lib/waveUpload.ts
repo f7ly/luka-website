@@ -9,6 +9,7 @@ import { here, removeDraft, saveDraft, type Draft } from './waveDraft';
 import { patchWave, type Wave } from './waves';
 import { keepPosted } from './justPosted';
 import { onWho, whoNow } from './who';
+import { forgetPost, sendDrops } from './postDrops';
 
 export type File = { uri?: string; blob?: Blob | null; type: string };
 export type UploadJob = {
@@ -35,13 +36,44 @@ const setLast = (owner: number, next: Input | null) => { if (next) lasts.set(own
 const jobNow = () => jobs.get(whoNow()) || null;
 export const useUpload = () => useSyncExternalStore((f) => { watchers.add(f); const off = onWho(f); return () => { watchers.delete(f); off(); }; }, jobNow, jobNow);
 export const dismissUpload = () => { const owner = whoNow(); const job = jobNow(); if (job && job.state !== 'up' && job.state !== 'checking') { if (job.state === 'failed') setLast(owner, null).then(cleanCopies); set(owner, null); } };
-const newKey = () => Date.now().toString(36) + Array.from({ length: 3 }, () => Math.random().toString(36).slice(2, 8)).join('');
+export const newKey = () => Date.now().toString(36) + Array.from({ length: 3 }, () => Math.random().toString(36).slice(2, 8)).join('');
+
+/** One post on its way: it can be stopped at any moment, and one that hasn't moved for a minute stops by itself. */
+export const pace = { stuck: 60e3 };
+export type Trip = {
+  why: '' | 'cancelled' | 'stuck'; stop: (why: 'cancelled' | 'stuck') => void;
+  /** Something went. */ moved: () => void;
+  /** What to undo when it's stopped (gives the way to take that back). */ on: (undo: () => void) => () => void;
+  /** Waits for this, or until it's stopped. */ race: <R>(p: Promise<R>) => Promise<R>;
+  end: () => void;
+};
+export function trip(): Trip {
+  const each = Math.min(5000, pace.stuck / 4); let last = Date.now(); let tick = last;
+  const undo = new Set<() => void>(); let stopNow: (e: Error) => void = () => {};
+  const gate = new Promise<never>((_, no) => { stopNow = no; }); gate.catch(() => {});
+  const me: Trip = {
+    why: '',
+    stop(why) { if (me.why) return; me.why = why; clearInterval(every); stopNow(new Error(why)); for (const f of undo) { try { f(); } catch { /* over already */ } } undo.clear(); },
+    moved() { last = Date.now(); },
+    on(f) { undo.add(f); return () => { undo.delete(f); }; },
+    race: (p) => { last = Date.now(); return Promise.race([p, gate]); },
+    end() { clearInterval(every); },
+  };
+  const every = setInterval(() => {
+    const now = Date.now();
+    // The phone had the app asleep: that time doesn't count (the upload goes on by itself meanwhile).
+    if (now - tick > each * 3) last = now;
+    tick = now;
+    if (now - last > pace.stuck) me.stop('stuck');
+  }, each);
+  return me;
+}
 
 /** A video heavier than one file may be goes up in pieces (our workflow joins and shrinks it). */
 export const ONE_FILE = 48 * 1024 * 1024;
 export const PIECE = 40 * 1024 * 1024;
 /** Sends the file in pieces, one at a time: each is cut into a small file, sent, then thrown away. */
-export async function putInPieces(uri: string, slots: { url: string }[], onPart: (part: number) => void = () => {}) {
+export async function putInPieces(uri: string, slots: { url: string }[], onPart: (part: number) => void = () => {}, go?: Trip) {
   const FS = require('expo-file-system');
   const handle = new FS.File(uri).open();
   try {
@@ -51,27 +83,30 @@ export async function putInPieces(uri: string, slots: { url: string }[], onPart:
       try {
         piece.create({ overwrite: true });
         await piece.write(bytes);
-        await steady(() => put(slots[i].url, { uri: piece.uri, type: 'application/octet-stream' } as File, (p) => onPart((i + p) / slots.length)));
+        await steady(() => put(slots[i].url, { uri: piece.uri, type: 'application/octet-stream' } as File, (p) => onPart((i + p) / slots.length), go), go);
       } finally { try { piece.delete(); } catch { /* gone */ } }
     }
   } finally { try { handle.close(); } catch { /* closed */ } }
 }
 
 /** One file up to its signed address, telling how much has gone. */
-export async function put(url: string, file: File, onPart: (part: number) => void) {
+export async function put(url: string, file: File, tell: (part: number) => void, go?: Trip) {
+  if (go?.why) throw new Error(go.why);
+  let most = -1; const onPart = (part: number) => { if (part > most) { most = part; go?.moved(); } if (!go?.why) tell(part); };
   const headers = { 'content-type': file.type, 'x-upsert': 'true', 'cache-control': 'max-age=31536000' };
   if (Platform.OS !== 'web' && file.uri && /^file:/.test(file.uri)) {
     const FS = require('expo-file-system/legacy');
     // A background session: the upload carries on when you leave the app or lock the phone.
     const task = FS.createUploadTask(url, file.uri, { httpMethod: 'PUT', uploadType: FS.FileSystemUploadType.BINARY_CONTENT, headers, sessionType: FS.FileSystemSessionType?.BACKGROUND ?? 0 },
       (p: { totalBytesSent: number; totalBytesExpectedToSend: number }) => { if (p.totalBytesExpectedToSend > 0) onPart(p.totalBytesSent / p.totalBytesExpectedToSend); });
-    const r = await task.uploadAsync();
+    const off = go?.on(() => { task.cancelAsync().catch(() => {}); });
+    let r: any; try { r = await (go ? go.race(task.uploadAsync() as Promise<any>) : task.uploadAsync()); } finally { off?.(); }
     if (!r || r.status < 200 || r.status >= 300) throw new Error('upload ' + (r?.status || ''));
   } else {
     const body = file.blob || (await (await fetch(file.uri!)).blob());
     // The browser's older way of sending is the one that says how much has gone.
-    await new Promise<void>((ok, no) => {
-      const x = new XMLHttpRequest();
+    const x = new XMLHttpRequest(); const off = go?.on(() => x.abort());
+    const sent = new Promise<void>((ok, no) => {
       x.open('PUT', url);
       Object.entries(headers).forEach(([k, v]) => x.setRequestHeader(k, v));
       x.upload.onprogress = (e) => { if (e.lengthComputable && e.total) onPart(e.loaded / e.total); };
@@ -79,13 +114,14 @@ export async function put(url: string, file: File, onPart: (part: number) => voi
       x.onerror = () => no(new Error('upload '));
       x.send(body);
     });
+    try { await (go ? go.race(sent) : sent); } finally { off?.(); }
   }
   onPart(1);
 }
 
 /** The network can drop for a moment: three tries before it counts as failed. */
-export async function steady<R>(go: () => Promise<R>): Promise<R> {
-  for (let n = 0; ; n++) { try { return await go(); } catch (e: any) { if (n >= 2 || (e?.status >= 400 && e.status < 500)) throw e; await new Promise((ok) => setTimeout(ok, 1500 * (n + 1))); } }
+export async function steady<R>(go: () => Promise<R>, on?: Trip): Promise<R> {
+  for (let n = 0; ; n++) { try { return await go(); } catch (e: any) { if (on?.why || n >= 2 || (e?.status >= 400 && e.status < 500)) throw e; const wait = new Promise((ok) => setTimeout(ok, 1500 * (n + 1))); await (on ? on.race(wait) : wait); } }
 }
 
 /** How big each file is, so the percentage follows the bytes (a video outweighs its cover). */
@@ -139,7 +175,9 @@ export async function gateOf(id: number, token: string | null) {
   return 'later';
 }
 
+const trips = new Map<Input, Trip>();
 async function run(input: Input) {
+  const go = trip(); trips.set(input, go);
   const id = input.draft.id; const owner = input.owner!; const job = () => jobs.get(owner);
   set(owner, { id, cover: input.cover, progress: 0.02, state: 'up' });
   try {
@@ -150,7 +188,7 @@ async function run(input: Input) {
     type Slot = { url: string; path: string };
     const heavy = await sizeOf(input.main);
     const parts = input.extra.length === 0 && heavy > ONE_FILE ? Math.ceil(heavy / PIECE) : 0;
-    const slots = await api<{ video: Slot; poster: Slot; more?: Slot[]; parts?: Slot[]; posted?: Wave; scheduled?: string }>('/api/app/w/upload', { method: 'POST', body: { key: input.key, ext: input.ext, more: input.extra.length, parts }, token: input.token });
+    const slots = await go.race(api<{ video: Slot; poster: Slot; more?: Slot[]; parts?: Slot[]; posted?: Wave; scheduled?: string }>('/api/app/w/upload', { method: 'POST', body: { key: input.key, ext: input.ext, more: input.extra.length, parts }, token: input.token }));
     // (Up already: the last try got there, only its answer was lost.)
     if (!slots.posted && parts && (slots.parts?.length || 0) < parts) throw new Error('This video is too long to post.');
     const files: { file: File; slot: Slot }[] = slots.posted ? [] : [
@@ -167,23 +205,24 @@ async function run(input: Input) {
     const worker = async () => {
       while (next < files.length) {
         const i = next++;
-        if (parts && i === 0) await putInPieces(files[i].file.uri!, slots.parts!, (part) => { done[i] = part; tell(); });
-        else await steady(() => put(files[i].slot.url, files[i].file, (part) => { done[i] = part; tell(); }));
+        if (parts && i === 0) await putInPieces(files[i].file.uri!, slots.parts!, (part) => { done[i] = part; tell(); }, go);
+        else await steady(() => put(files[i].slot.url, files[i].file, (part) => { done[i] = part; tell(); }, go), go);
       }
     };
     await Promise.all([worker(), worker(), worker()]);
     // A voice recorded over it goes up first, as its own small file.
     const voice = input.body.edits?.voice;
     if (voice?.uri && !slots.posted) {
-      const slot = await api<{ url: string; path: string }>('/api/app/w/comment-upload', { method: 'POST', body: { ext: 'm4a' }, token: input.token });
-      await put(slot.url, { uri: voice.uri, type: 'audio/mp4' }, () => {});
+      const slot = await go.race(api<{ url: string; path: string }>('/api/app/w/comment-upload', { method: 'POST', body: { ext: 'm4a' }, token: input.token }));
+      await put(slot.url, { uri: voice.uri, type: 'audio/mp4' }, () => {}, go);
       input.body = { ...input.body, edits: { ...input.body.edits, voice: { path: slot.path, from: voice.from, seconds: voice.seconds, volume: voice.volume, effect: voice.effect } } };
     }
-    const r = slots.posted ? { wave: slots.posted, scheduled: slots.scheduled } : await api<{ wave: Wave; scheduled?: string }>('/api/app/w/waves', { method: 'POST', token: input.token, body: {
+    const r = slots.posted ? { wave: slots.posted, scheduled: slots.scheduled } : await go.race(api<{ wave: Wave; scheduled?: string }>('/api/app/w/waves', { method: 'POST', token: input.token, body: {
       ...input.body, key: input.key,
       video: slots.video.path, parts, poster: input.poster ? slots.poster.path : '',
       photos: (slots.more || []).slice(0, input.extra.length).map((s) => s.path),
-    } });
+    } }));
+    go.end();
     removeDraft(id).catch(() => {});
     setLast(owner, null);
     // It plays from the phone's own copies (they go the next time the app opens): nothing black while it's fetched back.
@@ -199,6 +238,7 @@ async function run(input: Input) {
       set(owner, { id, cover: input.cover, progress: 1, state: 'checking', wave: r.wave, list: input.list });
       tellUp();
       const end = await gateOf(r.wave.id, input.token);
+      if (go.why === 'cancelled') return;
       if (end === 'blocked') { patchWave(r.wave.id, { state: 'blocked' }); if (mine()) set(owner, { id, cover: input.cover, progress: 1, state: 'blocked', wave: { ...r.wave, state: 'blocked' }, list: input.list }); return; }
       if (end !== 'live') { if (job()?.id === id) set(owner, null); return; }
       r.wave = { ...r.wave, state: undefined };
@@ -212,11 +252,28 @@ async function run(input: Input) {
     if (mine()) set(owner, { id, cover: input.cover, progress: 1, state: 'done', wave: r.wave, list: input.list, scheduled: r.scheduled });
     if (r.scheduled) setTimeout(() => { if (job()?.id === id && job()?.state === 'done') set(owner, null); }, 7000);
   } catch (problem: any) {
+    // Cancelled: everything was seen to there.
+    if (go.why === 'cancelled') return;
     require('./errors').reportError(problem, { place: 'wave upload' });
     // Nothing lost: it waits in Drafts, and the card can try again.
     saveDraft(input.draft, owner).catch(() => {});
     set(owner, { id, cover: input.cover, progress: job()?.progress || 0, state: 'failed', error: problem?.message });
-  }
+  } finally { go.end(); if (trips.get(input) === go) trips.delete(input); }
+}
+/** The way to cancel the wave going up now, or null. It stops at once and its draft stays; one that reached the
+ *  server at the last moment (while you were being asked) is deleted there. */
+export function uploadToCancel(): (() => void) | null {
+  const owner = whoNow(); const input = lasts.get(owner);
+  if (!input || jobs.get(owner)?.state !== 'up') return null;
+  return () => {
+    trips.get(input)?.stop('cancelled');
+    const job = jobs.get(owner); const wave = job?.id === input.draft.id ? job.wave : undefined;
+    if (job?.id === input.draft.id) set(owner, null);
+    if (lasts.get(owner) === input) setLast(owner, null);
+    if (wave) require('./wavesDb').dropWave(wave.id);
+    forgetPost(owner, input.key, input.token);
+    saveDraft(input.draft, owner).catch(() => {}).then(cleanCopies);
+  };
 }
 
 // Written down until it's up: one that failed, or was cut short by closing the app, is there the next time with "try again".
@@ -237,7 +294,9 @@ async function takeOld(owner: number, artistId?: number | null) {
 const woke = new Set<number>();
 export async function wakeUpload(token: string | null, artistId?: number | null) {
   const owner = whoNow();
-  if (!owner || woke.has(owner) || !token || Platform.OS === 'web') return; woke.add(owner);
+  if (!owner || woke.has(owner) || !token) return; woke.add(owner);
+  sendDrops(owner, token);
+  if (Platform.OS === 'web') return;
   try {
     await takeOld(owner, artistId);
     const kept = JSON.parse((await require('./storage').default.getItem(lastKey(owner))) || 'null');

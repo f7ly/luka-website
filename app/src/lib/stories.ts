@@ -6,7 +6,8 @@ import { useSyncExternalStore } from 'react';
 import { api, peek } from './api';
 import { adoptMedia, keepAhead } from './mediaCache';
 import { noteStorySeen, storiesSeenLocal } from './localData';
-import { ONE_FILE, PIECE, put, putInPieces, type File, ownCopy, steady } from './waveUpload';
+import { ONE_FILE, PIECE, put, putInPieces, type File, type Trip, newKey, ownCopy, steady, trip } from './waveUpload';
+import { droppedKeys, forgetPost, sendDrops } from './postDrops';
 import type { Original } from './originals';
 import type { Overlay } from './waveDraft';
 import { onWho, whoNow } from './who';
@@ -162,8 +163,15 @@ function takeOff(id: number) {
   changed();
   return () => { if (groups === now) { groups = was; changed(); } else if (asked) loadStories(asked); };
 }
-/** Fails (and the story is back) when it couldn't be deleted. */
+/** Fails (and the story is back) when it couldn't be deleted. One still going up (or that couldn't) stops at once. */
 export async function deleteStory(id: number, token: string | null) {
+  if (id < 0) {
+    const mine = [...pending.entries()].find(([, s]) => s.id === id)?.[0];
+    if (mine) { dropWaiting(mine); return; }
+    // It got there while you were being asked.
+    const there = landed.get(id); if (!there) return;
+    id = there;
+  }
   const back = takeOff(id);
   try { await api(`/api/app/w/stories/${id}`, { method: 'DELETE', token }); } catch (problem) { back(); throw problem; }
 }
@@ -177,7 +185,7 @@ export const storyAudience = (visibility: 'everyone' | 'followers' | 'friends' |
 
 type NewStory = {
   main: File; ext: string; poster: File | null; kind: 'photo' | 'video'; duration: number; trackId: number | null; soundStart: number; caption: string; asArtist: boolean;
-  overlays: Overlay[]; stickers: StorySticker[]; audience: 'everyone' | 'followers' | 'friends' | 'direct'; /** The account posting it, and how it's shown. */ owner?: number; token?: string | null; by?: StoryOwner; /** Also sent to these people in Messages. */ to?: number[]; videoMuted: boolean; allowReplies: boolean; filter: string; layout?: StoryLayout | null; drawing?: File | null;
+  overlays: Overlay[]; stickers: StorySticker[]; audience: 'everyone' | 'followers' | 'friends' | 'direct'; /** The account posting it, and how it's shown. */ owner?: number; token?: string | null; by?: StoryOwner; /** This story's own number, the same however often it's tried: the server never puts it up twice. */ key?: string; /** It couldn't go up: it waits for you to try again (or delete it). */ failed?: boolean; /** Also sent to these people in Messages. */ to?: number[]; videoMuted: boolean; allowReplies: boolean; filter: string; layout?: StoryLayout | null; drawing?: File | null;
 };
 /** Up in the background: the files to their signed addresses, then the story itself. */
 async function bytesOf(uri?: string) {
@@ -185,30 +193,34 @@ async function bytesOf(uri?: string) {
   try { return Number((await require('expo-file-system/legacy').getInfoAsync(uri, { size: true }))?.size) || 0; } catch { return 0; }
 }
 
-export async function postStory(story: NewStory, token: string | null) {
+/** Goes up; fails with why it couldn't. */
+async function postStory(story: NewStory, token: string | null, go: Trip) {
   const owner = story.owner ?? whoNow();
   setPosting(owner, 'up'); changed();
   try {
     type Slot = { url: string; path: string };
     const size = await bytesOf(story.main.uri);
     const parts = size > ONE_FILE ? Math.ceil(size / PIECE) : 0;
-    const slots = await api<{ video: Slot; poster: Slot; drawing?: Slot | null; parts?: Slot[] }>('/api/app/w/upload', { method: 'POST', body: { ext: story.ext, more: 0, drawing: Boolean(story.drawing), parts }, token });
+    const slots = await go.race(api<{ video: Slot; poster: Slot; drawing?: Slot | null; parts?: Slot[]; postedStory?: Story }>('/api/app/w/upload', { method: 'POST', body: { what: 'story', key: story.key, ext: story.ext, more: 0, drawing: Boolean(story.drawing), parts }, token }));
+    // (Up already: the last try got there, only its answer was lost.)
+    if (slots.postedStory) { landed.set(pending.get(story)?.id || 0, slots.postedStory.id); return true; }
     if (parts && (slots.parts?.length || 0) < parts) throw new Error('too big');
     await Promise.all([
-      parts ? putInPieces(story.main.uri!, slots.parts!) : steady(() => put(slots.video.url, story.main, () => {})),
-      story.poster ? steady(() => put(slots.poster.url, story.poster!, () => {})) : Promise.resolve(),
-      story.drawing && slots.drawing ? steady(() => put(slots.drawing!.url, story.drawing!, () => {})) : Promise.resolve(),
+      parts ? putInPieces(story.main.uri!, slots.parts!, undefined, go) : steady(() => put(slots.video.url, story.main, () => {}, go), go),
+      story.poster ? steady(() => put(slots.poster.url, story.poster!, () => {}, go), go) : Promise.resolve(),
+      story.drawing && slots.drawing ? steady(() => put(slots.drawing!.url, story.drawing!, () => {}, go), go) : Promise.resolve(),
     ]);
-    const posted = await api<{ story?: Story }>('/api/app/w/stories', { method: 'POST', token, body: {
-      media: slots.video.path, parts, poster: story.poster ? slots.poster.path : '', duration: story.duration,
+    const posted = await go.race(api<{ story?: Story }>('/api/app/w/stories', { method: 'POST', token, body: {
+      key: story.key, media: slots.video.path, parts, poster: story.poster ? slots.poster.path : '', duration: story.duration,
       trackId: story.trackId, soundStart: story.soundStart, caption: story.caption, asArtist: story.asArtist,
       overlays: story.overlays, stickers: story.stickers, audience: story.audience, to: story.to || [], videoMuted: story.videoMuted, allowReplies: story.allowReplies, filter: story.filter, layout: story.layout || null, drawing: story.drawing && slots.drawing ? slots.drawing.path : '',
-    } });
+    } }));
+    if (posted?.story?.id) landed.set(pending.get(story)?.id || 0, posted.story.id);
     // Your own video plays from this phone, never downloaded again.
     if (posted?.story?.kind === 'video' && !parts && story.main.uri) await adoptMedia(posted.story.media, story.main.uri, Date.now() + 24 * 36e5);
-    setPosting(owner, null); changed();
     return true;
   } catch (problem: any) {
+    if (go.why === 'cancelled') throw problem;
     // The phone's own words (with the upload's address in them) go to the error log, not on screen.
     require('./errors').reportError(problem, { place: 'story upload' });
     // The server's own reason ("too many today") is shown; anything else gets a plain sentence.
@@ -217,7 +229,7 @@ export async function postStory(story: NewStory, token: string | null) {
 }
 const dropCopy = (story: NewStory) => {
   // The copy made for sending (from the photos) isn't needed any more.
-  if (Platform.OS !== 'web' && /\/(story-send|story-keep|story-drafts)\//.test(story.main.uri || '')) require('expo-file-system/legacy').deleteAsync(story.main.uri, { idempotent: true }).catch(() => {});
+  if (Platform.OS !== 'web') for (const f of [story.main, story.poster, story.drawing]) if (/\/(story-send|story-keep|story-drafts)\//.test(f?.uri || '')) require('expo-file-system/legacy').deleteAsync(f!.uri, { idempotent: true }).catch(() => {});
 };
 
 // Posting, like Instagram: no messages. It goes up in the background (tried twice); if it still can't,
@@ -228,7 +240,25 @@ const running = new Set<number>();
 // goes up; then the server's copy takes its place.
 const pending = new Map<NewStory, Story>();
 const waitingOf = (owner: number) => waiting.filter((n) => n.owner === owner);
-const next = (owner: number) => waitingOf(owner)[0] as NewStory | undefined;
+// One that couldn't go doesn't hold up the ones after it.
+const next = (owner: number) => waitingOf(owner).find((n) => !n.failed) as NewStory | undefined;
+const trips = new Map<NewStory, Trip>(); const gone = new WeakSet<NewStory>();
+/** What a story shown from the phone became on the server. */
+const landed = new Map<number, number>();
+const settlePosting = (owner: number) => setPosting(owner, running.has(owner) ? 'up' : waitingOf(owner).some((n) => n.failed) ? 'failed' : null);
+/** All of this account's that couldn't go are to be tried again. */
+const freshStart = (owner: number) => { for (const n of waitingOf(owner)) { n.failed = false; const s = pending.get(n); if (s) pending.set(n, { ...s, uploading: true, failed: false }); } };
+/** Taken off the phone altogether, whatever it was doing; and off the server if it got there. */
+function dropWaiting(n: NewStory) {
+  const owner = n.owner || 0;
+  gone.add(n); waiting = waiting.filter((x) => x !== n); pending.delete(n); keepWaiting(owner);
+  trips.get(n)?.stop('cancelled');
+  dropCopy(n); settlePosting(owner); refresh();
+  forgetPost(owner, n.key, n.token || null);
+}
+/** The ones that couldn't go up and are on no story of yours (sent only to people): what a tap on the ring asks about. */
+export const failedToSend = () => waitingOf(whoNow()).some((n) => n.failed && !pending.has(n));
+export const dropFailedToSend = () => { for (const n of waitingOf(whoNow())) if (n.failed && !pending.has(n)) dropWaiting(n); };
 let localId = -1;
 function withPending(list: StoryGroup[]): StoryGroup[] {
   const own = [...pending.entries()].filter(([n]) => n.owner === whoNow());
@@ -250,20 +280,24 @@ function asLocal(n: NewStory): Story {
 }
 
 export async function postStories(list: NewStory[], token: string | null, owner?: StoryOwner) {
-  const who = whoNow(); list = list.map((n) => ({ ...n, owner: who, token, by: owner || n.by }));
+  const who = whoNow(); list = list.map((n) => ({ ...n, key: n.key || newKey(), failed: false, owner: who, token, by: owner || n.by }));
   // Sent only to people (not on your story): nothing to show on the tray.
   for (const n of list) if (n.audience !== 'direct') pending.set(n, asLocal(n));
   refresh();
   // (Ones that couldn't go before are tried with it, as this account is signed in now.)
   for (const n of waitingOf(who)) n.token = token;
-  waiting = [...waiting, ...list]; keepWaiting(who);
-  if (running.has(who)) return;
-  running.add(who);
-  try { await sendWaiting(who); } finally { running.delete(who); }
+  freshStart(who);
+  waiting = [...waiting, ...list]; keepWaiting(who); refresh();
+  await sendWaiting(who);
 }
 async function sendWaiting(owner: number) {
+  if (running.has(owner)) return;
+  running.add(owner);
+  try { await sendEach(owner); } finally { running.delete(owner); settlePosting(owner); changed(); }
+}
+async function sendEach(owner: number) {
   for (let one = next(owner); one; one = next(owner)) {
-    const token = one.token || null;
+    const token = one.token || null; const go = trip(); trips.set(one, go);
     // A file still in Photos can't be sent from there: the app's own copy goes.
     try {
       const name = Date.now() + '-' + Math.random().toString(36).slice(2, 7);
@@ -274,16 +308,22 @@ async function sendWaiting(owner: number) {
     } catch (problem) { require('./errors').reportError(problem, { place: 'story copy' }); }
     let ok = false;
     for (let attempt = 0; attempt < 2 && !ok; attempt++) {
-      try { await postStory(one, token); ok = true; } catch (problem: any) {
+      if (gone.has(one)) break;
+      try { await postStory(one, token, go); ok = true; } catch (problem: any) {
+        // Deleted, or it didn't move for a minute.
+        if (go.why) break;
         // The server said no for a reason of its own (a limit): don't keep trying that one.
         if (problem?.message && problem.message !== 'story') break;
-        if (attempt === 0) await new Promise((r) => setTimeout(r, 2500));
+        if (attempt === 0) await go.race(new Promise((r) => setTimeout(r, 2500))).catch(() => {});
       }
     }
+    go.end(); trips.delete(one);
+    // Deleted on the way: on to the next.
+    if (gone.has(one)) { dropCopy(one); continue; }
     if (!ok) {
-      // Kept on your story, marked: a tap on it (or on your ring) sends it again.
-      for (const n of waitingOf(owner)) { const s = pending.get(n); if (s) pending.set(n, { ...s, uploading: false, failed: true }); }
-      setPosting(owner, 'failed'); refresh(); return;
+      // Kept on your story, marked: it's sent again, or deleted, from there. The ones after it go on.
+      one.failed = true; const s = pending.get(one); if (s) pending.set(one, { ...s, uploading: false, failed: true });
+      refresh(); continue;
     }
     const sent = one; waiting = waiting.filter((n) => n !== sent); keepWaiting(owner);
     pending.delete(sent);
@@ -302,7 +342,9 @@ function keepWaiting(owner: number) {
 const woke = new Set<number>();
 export async function wakeStories(token: string | null) {
   const who = whoNow();
-  if (!who || woke.has(who) || !token || Platform.OS === 'web') return; woke.add(who);
+  if (!who || woke.has(who) || !token) return; woke.add(who);
+  const off = await droppedKeys(who); sendDrops(who, token);
+  if (Platform.OS === 'web') return;
   try {
     const store = require('./storage').default; const key = WAITING + '.' + who;
     // Written down before each account had its own: for the account that made them; anyone else leaves them there.
@@ -312,7 +354,7 @@ export async function wakeStories(token: string | null) {
     if (!kept?.list?.length || running.has(who) || waitingOf(who).length || Date.now() - kept.at > 7 * 864e5) return;
     const FS = require('expo-file-system/legacy'); const there: NewStory[] = [];
     const { here } = require('./waveDraft');
-    for (const n of kept.list as NewStory[]) { for (const f of [n.main, n.poster, n.drawing]) if (f?.uri) f.uri = here(f.uri); if ((await FS.getInfoAsync(n.main.uri)).exists) there.push(n); }
+    for (const n of kept.list as NewStory[]) { if (n.key && off.includes(n.key)) continue; for (const f of [n.main, n.poster, n.drawing]) if (f?.uri) f.uri = here(f.uri); if ((await FS.getInfoAsync(n.main.uri)).exists) there.push(n); }
     // (Moved to another account while it was read: they wait for the next time.)
     if (whoNow() !== who) { woke.delete(who); return; }
     if (there.length) await postStories(there, token, kept.owner || undefined); else store.removeItem(key);
@@ -321,11 +363,8 @@ export async function wakeStories(token: string | null) {
 export function retryStories() {
   const owner = whoNow(); const mine = waitingOf(owner);
   if (!mine.length) { setPosting(owner, null); changed(); return; }
-  for (const n of mine) { const s = pending.get(n); if (s) pending.set(n, { ...s, uploading: true, failed: false }); }
-  refresh();
-  if (running.has(owner)) return;
-  running.add(owner);
-  sendWaiting(owner).finally(() => { running.delete(owner); });
+  freshStart(owner); refresh();
+  sendWaiting(owner);
 }
 /** Still going up right now (it plays over and over until it's there). */
 export const goingUp = (id: number) => groups.some((g) => g.mine && g.stories.some((x) => x.id === id && x.uploading));

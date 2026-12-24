@@ -1,6 +1,7 @@
 // Runs the app's own code (app/src/lib/*.ts) under Node with the phone's parts faked: its storage, its files and
 // the network. Each call gives a freshly opened app; give it the same `phone` to open the app again.
 import { registerHooks } from 'node:module';
+import { after } from 'node:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 
@@ -45,20 +46,24 @@ registerHooks({
 // (Files are tidied a minute later: nobody waits for that here.)
 const later = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...a) => { const t = later(f, ms, ...a); if (ms >= 5000) t.unref(); return t; };
 
+// (An app that's closed has no clocks.)
+const clocks = new Set(); const every = globalThis.setInterval; globalThis.setInterval = (...a) => { const t = every(...a); clocks.add(t); return t; };
+const shut = () => { clocks.forEach((t) => clearInterval(t)); clocks.clear(); }; after(shut);
+
 let opened = 0; let phone = null;
 globalThis.__phone = () => phone;
-export const newPhone = () => ({ os: 'ios', kv: new Map(), files: new Set(), sent: [], waves: new Map(), dropped: [], asked: [], uploads: () => 200, answer: async () => ({}), async api(path, o) { this.asked.push({ path, ...o }); return this.answer(path, o); } });
+export const newPhone = () => ({ os: 'ios', kv: new Map(), files: new Set(), sent: [], cancelled: [], waves: new Map(), dropped: [], asked: [], uploads: () => 200, answer: async () => ({}), async api(path, o) { this.asked.push({ path, ...o }); return this.answer(path, o); } });
 const FS = {
   documentDirectory: 'file:///app/', cacheDirectory: 'file:///cache/', FileSystemUploadType: { BINARY_CONTENT: 0 }, FileSystemSessionType: { BACKGROUND: 0 },
   makeDirectoryAsync: async () => {}, copyAsync: async ({ from, to }) => { if (!phone.files.has(from)) throw new Error('no file ' + from); phone.files.add(to); },
   deleteAsync: async (p) => { for (const f of [...phone.files]) if (f === p || (p.endsWith('/') && f.startsWith(p))) phone.files.delete(f); },
   readDirectoryAsync: async (p) => [...phone.files].filter((f) => f.startsWith(p)).map((f) => f.slice(p.length)),
   getInfoAsync: async (p) => ({ exists: phone.files.has(p), size: 100 }),
-  createUploadTask: (url, uri) => ({ uploadAsync: async () => { const status = await phone.uploads(url, uri); if (status < 300) phone.sent.push({ url, uri }); return { status }; } }),
+  createUploadTask: (url, uri, _o, told) => { let off = false; return { uploadAsync: async () => { const status = await phone.uploads(url, uri, (part) => told?.({ totalBytesSent: part * 100, totalBytesExpectedToSend: 100 })); if (off) return undefined; if (status < 300) phone.sent.push({ url, uri }); return { status }; }, cancelAsync: async () => { off = true; phone.cancelled.push(uri); } }; },
 };
 /** The app, just opened on this phone. lib('waveUpload') is that file of it; as(id) is the account in use. */
 export async function openApp(on = newPhone()) {
-  phone = on; const run = '?run=' + ++opened;
+  shut(); phone = on; const run = '?run=' + ++opened;
   const lib = (name) => import(LIB + name + '.ts' + run);
   const got = new Map();
   for (const n of ['storage', 'errors']) got.set('./' + n, await import('fake:lib/' + n + run).catch(() => null));
