@@ -7,7 +7,7 @@ type Account = ReturnType<typeof useAccount>;
 /** The artist whose Waves profile is this account's own (not one it only helps with). */
 export const myArtist = (me?: Listener | null) => (me?.artist && !(me.artist as any).team ? inWaves(me.artist) : null);
 export const myPath = (me: Listener) => { const a = me.artist; return '/api/app/w/profile/' + (a ? 'artist/' + Number(a.id) : 'person/' + Number(me.id)); };
-export type Mine = { author: { bio?: string }; links?: string[]; background?: string; backgroundVideo?: string; private?: boolean };
+export type Mine = { author: { bio?: string }; links?: string[]; background?: string; private?: boolean };
 export const mineNow = (account: Account) => (account.listener ? peek<Mine>(myPath(account.listener), account.token) || null : null);
 export function putMine(account: Account, change: (was: any) => any) {
   if (!account.listener) return;

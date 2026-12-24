@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './helpers.mjs';
 
-test('the background can be a photo, a short video or nothing, only from your own files; links are whole ones', async () => {
+test('the background can be a photo, a GIF or nothing, never a video, only from your own files; links are whole ones', async () => {
   const s = setup();
   try {
     const a = await s.person(1); const set = (body) => s.call('PATCH', '/api/app/w/settings', { token: a, body });
     const back = async () => { const { data } = await s.call('GET', '/api/app/w/profile/person/1', { token: a }); return [data.background, data.backgroundVideo]; };
-    assert.equal((await set({ background: 'waves/1/abc-cover.jpg', background_video: 'waves/1/abc.mp4', looks: ['waves/1/abcp1.jpg'] })).status, 200);
-    assert.match((await back())[0], /abc-cover\.jpg$/); assert.match((await back())[1], /abc\.mp4$/);
+    assert.equal((await set({ background: 'waves/1/abc-cover.jpg' })).status, 200); assert.match((await back())[0], /abc-cover\.jpg$/);
+    assert.equal((await set({ background: 'waves/1/abc-cover.jpg', background_video: 'waves/1/abc.mp4' })).status, 400);
+    assert.equal((await set({ background: 'waves/1/abc.mp4' })).status, 400);
     assert.equal((await set({ background: 'waves/2/abc.jpg' })).status, 400);
     assert.equal((await set({ background: 'waves/1/new-cover.jpg' })).status, 200); assert.equal((await back())[1], '');
     assert.equal((await set({ background: '' })).status, 200); assert.deepEqual(await back(), ['', '']);

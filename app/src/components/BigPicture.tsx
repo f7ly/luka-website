@@ -11,15 +11,10 @@ import { absolute } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { keepPicture } from '../lib/profilePhotos';
 import { SendRow } from './SendRow';
-import { useVideoPlayer, VideoView } from 'expo-video';
 import { toast, ToastHost } from './WaveSheets';
 import { Avatar, Icon, Press, T } from './ui';
 
-export type Big = { kind: 'face' | 'back'; uri: string; /** A background that moves. */ video?: string; name: string; /** Where the round one is on the page. */ from?: { x: number; y: number; size: number } };
-function Film({ uri }: { uri: string }) {
-  const player = useVideoPlayer(uri, (p) => { p.loop = true; p.muted = true; p.audioMixingMode = 'mixWithOthers'; p.play(); });
-  return <VideoView player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" nativeControls={false} />;
-}
+export type Big = { kind: 'face' | 'back'; uri: string; name: string; /** Where the round one is on the page. */ from?: { x: number; y: number; size: number } };
 export function BigPicture({ open, mine, link, onClose, onChange }: { open: Big | null; mine: boolean; link: string; onClose: () => void; onChange: () => void }) {
   const { t, colors, rtl } = useSettings();
   const { width, height } = useWindowDimensions();
@@ -58,7 +53,7 @@ export function BigPicture({ open, mine, link, onClose, onChange }: { open: Big 
   const line = (icon: any, label: string, press: () => void) => (
     <Press key={icon} onPress={press} style={{ flexDirection: dir, alignItems: 'center', gap: 14, height: 54, paddingHorizontal: 18 }}><Icon name={icon} size={21} color="#fff" /><T weight="medium" size={16} style={{ color: '#fff' }}>{label}</T></Press>
   );
-  const save = () => { keepPicture(absolute(open.video || open.uri)).then((ok) => { if (ok) toast(t('savedToPhotos')); }).catch(() => toast(t('somethingWrong'))); };
+  const save = () => { keepPicture(absolute(open.uri)).then((ok) => { if (ok) toast(t('savedToPhotos')); }).catch(() => toast(t('somethingWrong'))); };
   return (
     <Modal visible transparent animationType="none" onRequestClose={shut}>
       <GestureHandlerRootView style={{ flex: 1 }}>
@@ -68,7 +63,6 @@ export function BigPicture({ open, mine, link, onClose, onChange }: { open: Big 
             ? <Animated.View style={[{ position: 'absolute', top, left: (width - BIG) / 2, width: BIG, height: BIG, borderRadius: BIG / 2, overflow: 'hidden' }, face]}><Avatar name={open.name} uri={open.uri || undefined} size={BIG} /></Animated.View>
             : <Animated.View style={[{ position: 'absolute', top: rest, left: 0, width, height: tall, overflow: 'hidden' }, back]}>
                 <Image source={{ uri: absolute(open.uri) }} onLoad={(e) => { const p = e.source; if (p?.width && p?.height) setShape(p.height / p.width); }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
-                {open.video ? <Film uri={absolute(open.video)} /> : null}
               </Animated.View>}
         </GestureDetector>
         <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top: insets.top + 8, left: 0, right: 0, bottom: insets.bottom + 16, justifyContent: 'space-between' }, shade]}>
