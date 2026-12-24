@@ -2056,6 +2056,8 @@ const words = {
   createGroupChat: ['Create group chat', 'أنشئ قروب'],
   searchNameOrUser: ['Search by name or username', 'ابحث بالاسم أو اليوزر'],
   createShort: ['Create', 'إنشاء'],
+  personalTools: ['Personal tools', 'أدواتك'],
+  creatorTools: ['Creator tools', 'أدوات النشر'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 

@@ -2,6 +2,7 @@
 // Following / Followers / Likes in a row, the picture on the right (with + on your own), Add bio /
 // Follow and Message, the bio and links, then tabs: Waves, Private (yours), Reposts, Saved (yours)
 // and Liked (yours, or theirs when they show it).
+import { WaveMenu } from '../components/WaveMenu';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
@@ -69,6 +70,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
   const { width } = useWindowDimensions();
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const path = `/api/app/w/profile/${which}/${Number(id)}`;
+  const [tools, setTools] = useState(false);
   const [data, setRaw] = useState<Profile | null>(() => gone(peek<Profile>(path, account.token)) || sketch(which, Number(id), account.token));
   const [switcher, setSwitcher] = useState(false);
   // Something waits in another of your accounts: a red dot by your name.
@@ -289,13 +291,6 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
                   <Icon name="add" size={18} /><T weight="bold" size={14}>{t('addBio')}</T>
                 </Press>
               ) : null}
-              {/* Your story archive (only you see it). */}
-              <Press onPress={() => router.push('/story-archive')} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, height: 40, borderRadius: 20, backgroundColor: colors.raised }} accessibilityLabel={t('storyArchive')}>
-                <Icon name="time-outline" size={17} /><T weight="bold" size={14}>{t('archiveWord')}</T>
-              </Press>
-              <Press onPress={() => router.push('/wave-insights')} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, height: 40, borderRadius: 20, backgroundColor: colors.raised }}>
-                <Icon name="stats-chart-outline" size={16} /><T weight="bold" size={14}>{t('wavesInsights')}</T>
-              </Press>
             </>
           ) : data?.blocked ? (
             // Blocked: no follow or message; the one who blocked can unblock here.
@@ -395,6 +390,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
       <MenuSheet open={Boolean(menu)} onClose={() => setMenu(null)} title={menu?.title} items={menu?.items || []} />
       <PullSpinner y={pulled} hold={pull.hold} busy={pull.busy} refreshing={pull.refreshing} top={top + 42} light={Boolean(data?.background)} />
       {/* Top buttons over the background. */}
+      {data?.mine ? <WaveMenu open={tools} onClose={() => setTools(false)} /> : null}
       <View pointerEvents="box-none" style={{ position: 'absolute', top, left: 12, right: 12, flexDirection: dir, alignItems: 'center', gap: 6 }}>
         {me ? null : <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} size={36} label={t('back')} />}
         {data?.mine ? <GlassIcon icon="pencil" onPress={() => router.push('/wave-edit-profile')} size={36} label={t('editProfile')} /> : null}
@@ -404,7 +400,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
             <GlassIcon icon="footsteps-outline" onPress={() => router.push('/wave-viewers' as any)} size={36} label={t('profileViewersWord')} />
             {me ? null : <GlassIcon icon="notifications-outline" onPress={() => router.push('/wave-activity')} size={36} label={t('activity')} />}
             <GlassIcon icon="person-add-outline" onPress={() => router.push('/find-people' as any)} size={36} label={t('findPeople')} />
-            <GlassIcon icon="menu" onPress={() => router.push('/wave-settings')} size={36} label={t('privacyTitle')} />
+            <GlassIcon icon="menu" onPress={() => setTools(true)} size={36} label={t('moreOptions')} />
           </>
         ) : (
           <>
