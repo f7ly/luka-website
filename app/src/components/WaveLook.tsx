@@ -7,7 +7,8 @@ import { View } from 'react-native';
 import { dropPosted, isPosted, posted } from '../lib/justPosted';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-export type Edits = { filter?: string; speed?: number; trimStart?: number; trimEnd?: number; /** How photos move while they show. */ motion?: 'zoom' | 'out' | 'drift'; /** A voice recorded over it: `uri` while it's being made, `url` once posted. */ voice?: { uri?: string; url?: string; path?: string; from: number; seconds: number; volume: number } };
+export type VoiceEffect = 'deep' | 'giant' | 'high' | 'tiny';
+export type Edits = { filter?: string; speed?: number; trimStart?: number; trimEnd?: number; /** Photos turn on the beat: seconds each stays. */ pace?: number; /** How photos move while they show. */ motion?: 'zoom' | 'out' | 'drift'; /** A voice recorded over it: `uri` while it's being made, `url` once posted. */ voice?: { uri?: string; url?: string; path?: string; from: number; seconds: number; volume: number; effect?: VoiceEffect } };
 
 /** Fill the screen only when the picture is within a few percent of the screen's own shape. */
 export function fitFor(width: number, height: number, screenW: number, screenH: number): 'cover' | 'contain' {
@@ -30,7 +31,7 @@ export function WholePhoto({ uri, width, height, ratio }: { uri: string; width: 
   );
 }
 
-export const FILTERS: { key: string; en: string; ar: string; tint: string; /** Two colours from top to bottom, in place of one. */ blend?: [string, string] }[] = [
+export const FILTERS: { key: string; en: string; ar: string; tint: string; /** Two colours from top to bottom, in place of one. */ blend?: [string, string]; /** How it's laid on the picture (where the phone can't, it's a plain tint). */ mode?: 'soft-light' | 'multiply' | 'screen' }[] = [
   { key: '', en: 'Normal', ar: 'عادي', tint: 'transparent' },
   { key: 'warm', en: 'Warm', ar: 'دافي', tint: 'rgba(255,140,0,0.16)' },
   { key: 'cool', en: 'Cool', ar: 'بارد', tint: 'rgba(0,120,255,0.16)' },
@@ -44,6 +45,10 @@ export const FILTERS: { key: string; en: string; ar: string; tint: string; /** T
   { key: 'sunset', en: 'Sunset', ar: 'غروب', tint: 'transparent', blend: ['rgba(255,90,60,0.32)', 'rgba(120,40,160,0.24)'] },
   { key: 'dusk', en: 'Dusk', ar: 'مغرب', tint: 'transparent', blend: ['rgba(20,30,90,0.42)', 'rgba(255,130,80,0.16)'] },
   { key: 'film', en: 'Film', ar: 'فيلم', tint: 'transparent', blend: ['rgba(235,215,170,0.24)', 'rgba(20,40,40,0.34)'] },
+  { key: 'drama', en: 'Drama', ar: 'دراما', tint: 'rgba(60,50,75,0.38)', mode: 'multiply' },
+  { key: 'glow', en: 'Glow', ar: 'وهج', tint: 'rgba(255,185,135,0.24)', mode: 'screen' },
+  { key: 'retro', en: 'Retro', ar: 'ريترو', tint: 'rgba(255,150,60,0.34)', mode: 'soft-light' },
+  { key: 'ocean', en: 'Ocean', ar: 'بحري', tint: 'rgba(0,115,255,0.34)', mode: 'soft-light' },
 ];
 
 /** The colour filter laid over the picture. */
@@ -51,7 +56,7 @@ export function FilterTint({ filter }: { filter?: string }) {
   const f = FILTERS.find((x) => x.key === (filter || ''));
   if (!f || !f.key) return null;
   if (f.blend) return <LinearGradient pointerEvents="none" colors={f.blend} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />;
-  return <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: f.tint }} />;
+  return <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: f.tint, ...(f.mode ? { mixBlendMode: f.mode } : {}) } as any} />;
 }
 
 /** A photo that moves slowly while it shows (in, out, or across), and stands still when paused. */

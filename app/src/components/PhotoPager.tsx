@@ -24,12 +24,14 @@ type Props = {
   onIndex?: (index: number) => void;
   onTap?: (e: any) => void; onLong?: () => void;
   /** Each photo moves slowly while it shows. */ motion?: Edits['motion'];
+  /** On the beat: seconds each stays, cutting straight over. */ pace?: number;
   /** The first photo's height over its width. */ ratio?: number;
   /** Where the dots sit, from the bottom. */
   dotsBottom?: number;
 };
 
-export function PhotoPager({ photos, width, height, fit, playing, active = true, onIndex, onTap, onLong, dotsBottom = 10, motion, ratio }: Props) {
+export function PhotoPager({ photos, width, height, fit, playing, active = true, onIndex, onTap, onLong, dotsBottom = 10, motion, ratio, pace }: Props) {
+  const HOLD = (pace || PHOTO_SECONDS) * 1000;
   const count = photos.length;
   const ref = useAnimatedRef<Animated.ScrollView>();
   const offset = useSharedValue(0);
@@ -39,7 +41,7 @@ export function PhotoPager({ photos, width, height, fit, playing, active = true,
   const [index, setIndex] = useState(0);
   const at = useRef(0);
   const touching = useRef(false);
-  const left = useRef(PHOTO_SECONDS * 1000);
+  const left = useRef(HOLD);
   const since = useRef(0);
   const timer = useRef<any>(null);
 
@@ -57,7 +59,7 @@ export function PhotoPager({ photos, width, height, fit, playing, active = true,
     target.value = offset.value;
     live.value = i;
     show(i);
-    target.value = withTiming(i * width, i === 0 ? BACK_ROUND : SLIDE, (done) => { if (done) gliding.value = false; });
+    target.value = withTiming(i * width, pace ? { duration: 90, easing: Easing.out(Easing.quad) } : i === 0 ? BACK_ROUND : SLIDE, (done) => { if (done) gliding.value = false; });
   };
 
   const stop = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; left.current = Math.max(250, left.current - (Date.now() - since.current)); } };
@@ -66,7 +68,7 @@ export function PhotoPager({ photos, width, height, fit, playing, active = true,
     since.current = Date.now();
     timer.current = setTimeout(() => {
       timer.current = null;
-      left.current = PHOTO_SECONDS * 1000;
+      left.current = HOLD;
       glide((at.current + 1) % count);
       go();
     }, left.current);
@@ -78,7 +80,7 @@ export function PhotoPager({ photos, width, height, fit, playing, active = true,
   // Off screen: back to the first photo, its full time ready.
   useEffect(() => {
     if (active) return;
-    stop(); left.current = PHOTO_SECONDS * 1000;
+    stop(); left.current = HOLD;
     cancelAnimation(target); gliding.value = false;
     at.current = 0; live.value = 0; setIndex(0);
     scrollToStart();
@@ -93,7 +95,7 @@ export function PhotoPager({ photos, width, height, fit, playing, active = true,
     touching.current = false;
     const i = Math.max(0, Math.min(count - 1, Math.round(x / width)));
     live.value = i; show(i);
-    left.current = PHOTO_SECONDS * 1000;
+    left.current = HOLD;
     if (playing) go();
   };
   const settle = useRef<any>(null);
@@ -108,7 +110,7 @@ export function PhotoPager({ photos, width, height, fit, playing, active = true,
         onMomentumScrollEnd={(e) => { if (settle.current) clearTimeout(settle.current); if (touching.current) settled(e.nativeEvent.contentOffset.x); }}>
         {photos.map((u, i) => (
           <Pressable key={u + i} onPress={onTap} onLongPress={onLong} delayLongPress={450} style={{ width, height, overflow: 'hidden' }}>
-            <MovingPhoto motion={motion} on={playing && i === index} show={i === index} seconds={PHOTO_SECONDS}>{fit === 'contain' ? <WholePhoto uri={u} width={width} height={height} ratio={i ? undefined : ratio} /> : <Image source={{ uri: posted(u) }} style={{ width: '100%', height: '100%' }} contentFit={fit} cachePolicy="memory-disk" recyclingKey={u} />}</MovingPhoto>
+            <MovingPhoto motion={motion} on={playing && i === index} show={i === index} seconds={HOLD / 1000}>{fit === 'contain' ? <WholePhoto uri={u} width={width} height={height} ratio={i ? undefined : ratio} /> : <Image source={{ uri: posted(u) }} style={{ width: '100%', height: '100%' }} contentFit={fit} cachePolicy="memory-disk" recyclingKey={u} />}</MovingPhoto>
           </Pressable>
         ))}
       </Animated.ScrollView>

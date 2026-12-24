@@ -31,9 +31,9 @@ export default function WaveCreate() {
   return <Camera t={t} />;
 }
 
-function Camera({ t }: { t: (k: any) => string }) {
+function Camera({ t }: { t: (k: any, v?: any) => string }) {
   const { CameraView, useCameraPermissions, useMicrophonePermissions } = require('expo-camera');
-  const params = useLocalSearchParams<{ sound?: string; caption?: string; replyTo?: string; replyName?: string; replyText?: string; replyAvatar?: string }>();
+  const params = useLocalSearchParams<{ /** Whose wave it opens with, and which part. */ stitch?: string; sound?: string; caption?: string; replyTo?: string; replyName?: string; replyText?: string; replyAvatar?: string }>();
   const catalog = useCatalog();
   const { lang } = useSettings();
   const insets = useSafeAreaInsets();
@@ -104,7 +104,8 @@ function Camera({ t }: { t: (k: any) => string }) {
   useEffect(() => { pulse.value = recording && !held ? withRepeat(withTiming(0.8, { duration: 600, easing: Easing.inOut(Easing.quad) }), -1, true) : withTiming(1); }, [recording, held]); // eslint-disable-line react-hooks/exhaustive-deps
   const inner = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
 
-  const carry = () => ({ ...(sound ? { sound: String(sound.id) } : {}), ...(params.caption ? { caption: params.caption } : {}), ...(params.replyTo ? { replyTo: params.replyTo, replyName: params.replyName || '', replyText: params.replyText || '', replyAvatar: params.replyAvatar || '' } : {}) });
+  const stitch = (() => { try { return params.stitch ? JSON.parse(params.stitch) as { name: string; seconds: number } : null; } catch { return null; } })();
+  const carry = () => ({ ...(params.stitch ? { stitch: params.stitch } : {}), ...(sound ? { sound: String(sound.id) } : {}), ...(params.caption ? { caption: params.caption } : {}), ...(params.replyTo ? { replyTo: params.replyTo, replyName: params.replyName || '', replyText: params.replyText || '', replyAvatar: params.replyAvatar || '' } : {}) });
   const go = (media: Media[]) => { handOver(media, { ...(filter ? { filter } : {}), ...(speed !== 1 && media[0]?.type === 'video' ? { speed } : {}) }); router.push({ pathname: '/wave-post', params: carry() }); };
   // Back from the gallery with something picked: on to the editor.
   useFocusEffect(useCallback(() => { if (hasHandOver()) router.push({ pathname: '/wave-post', params: carry() }); }, [sound?.id])); // eslint-disable-line react-hooks/exhaustive-deps
@@ -168,7 +169,7 @@ function Camera({ t }: { t: (k: any) => string }) {
       {said ? <T weight="bold" size={11} style={{ color: '#facd00' }}>{said}</T> : null}
     </Press>
   );
-  const modes: [Mode, string][] = [['60', '60s'], ['15', '15s'], ['photo', t('photoMode')]];
+  const modes: [Mode, string][] = [['60', '60s'], ['15', '15s'], ...(stitch ? [] : [['photo', t('photoMode')] as [Mode, string]])];
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <GestureDetector gesture={gestures}>
@@ -208,6 +209,7 @@ function Camera({ t }: { t: (k: any) => string }) {
           {side('timer-outline', t('timer'), () => setTimer((x) => (x === 0 ? 3 : x === 3 ? 10 : 0)), Boolean(timer), timer ? timer + 's' : '')}
         </View>
       ) : null}
+      {stitch && !recording ? <View pointerEvents="none" style={{ position: 'absolute', top: insets.top + 60, left: 14, flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: 'rgba(0,0,0,0.5)' }}><Icon name="cut" size={14} color="#fff" /><T weight="bold" size={13} numberOfLines={1} style={{ color: '#fff', maxWidth: 200 }}>{t('stitchFrom', { name: stitch.name })}</T></View> : null}
       {count > 0 ? (
         <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}>
           <T weight="bold" size={110} style={{ color: '#fff' }}>{count}</T>
@@ -238,6 +240,7 @@ function Camera({ t }: { t: (k: any) => string }) {
                 <T weight="bold" size={13.5} style={{ color: mode === k ? '#000' : 'rgba(255,255,255,0.85)' }}>{label}</T>
               </Press>
             ))}
+            {stitch ? null : <Press onPress={() => router.push({ pathname: '/wave-text' as any, params: carry() })} style={{ paddingHorizontal: 10, height: 26, justifyContent: 'center' }}><T weight="bold" size={13.5} style={{ color: 'rgba(255,255,255,0.85)' }}>{t('textMode')}</T></Press>}
           </View>
         ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', width: '100%' }}>

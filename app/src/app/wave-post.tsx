@@ -63,7 +63,7 @@ async function asJpeg(a: { uri: string; width?: number; height?: number }): Prom
 }
 
 export default function WavePost() {
-  const params = useLocalSearchParams<{ sound?: string; caption?: string; pick?: string; replyTo?: string; replyName?: string; replyText?: string; replyAvatar?: string }>();
+  const params = useLocalSearchParams<{ stitch?: string; alt?: string; sound?: string; caption?: string; pick?: string; replyTo?: string; replyName?: string; replyText?: string; replyAvatar?: string }>();
   const { t, colors, font, rtl, lang } = useSettings();
   const account = useAccount();
   const catalog = useCatalog();
@@ -84,7 +84,7 @@ export default function WavePost() {
   const [start, setStart] = useState(d?.soundStart || 0);
   // Like TikTok: a sound is already on when the editor opens (a popular trdd right now, or one you
   // like); tap it to change it, or the × to post without one.
-  const autoSound = useRef(Boolean(d) || Boolean(params.sound));
+  const autoSound = useRef(Boolean(d) || Boolean(params.sound) || Boolean(params.stitch));
   useEffect(() => {
     if (autoSound.current || track) return;
     autoSound.current = true;
@@ -101,7 +101,9 @@ export default function WavePost() {
   const [caption, setCaption] = useState(d?.caption ?? String(params.caption || ''));
   const [location, setLocation] = useState(d?.location || '');
   const [visibility, setVisibility] = useState<'everyone' | 'followers' | 'friends' | 'me'>(d?.visibility || 'everyone');
-  const [comments, setComments] = useState(d?.allowComments ?? true); const [alt, setAlt] = useState(String((d as any)?.alt || ''));
+  const [comments, setComments] = useState(d?.allowComments ?? true); const [alt, setAlt] = useState(String((d as any)?.alt || params.alt || ''));
+  // It opens with a part of someone else's wave.
+  const [stitch] = useState<{ id: number; from: number; seconds: number; name: string } | null>(() => { if (d) return (d as any).stitch || null; try { return params.stitch ? JSON.parse(params.stitch) : null; } catch { return null; } });
   const [downloads, setDownloads] = useState(d?.allowDownload ?? true);
   const [ai, setAi] = useState(d?.ai ?? false);
   const [overlays, setOverlays] = useState<Overlay[]>(d?.overlays || []);
@@ -241,6 +243,8 @@ export default function WavePost() {
   const span = Math.max(0, trimTo - trimFrom);
   const setTiming = (from: number, to: number) => setOverlays((l) => l.map((v, j) => (j !== words ? v : from <= 0.05 && to >= span - 0.05 ? { ...v, from: undefined, to: undefined } : { ...v, from, to })));
   const photoPager = useRef<any>(null);
+  // On the beat: they turn by themselves here too.
+  useEffect(() => { if (!edits.pace || photos.length < 2 || !playingNow) return; const id = setInterval(() => setSlide((i) => { const n = (i + 1) % photos.length; photoPager.current?.scrollTo({ x: n * screen.width, animated: false }); return n; }), edits.pace * 1000); return () => clearInterval(id); }, [edits.pace, photos.length, playingNow]); // eslint-disable-line react-hooks/exhaustive-deps
   const goPhoto = (i: number) => { setSlide(i); photoPager.current?.scrollTo({ x: i * screen.width, animated: true }); };
   // A still from the video for its cover (grids and while loading).
   useEffect(() => {
@@ -251,7 +255,7 @@ export default function WavePost() {
 
   const draftNow = () => ({
     id: draftId, media, trackId: track?.id || null, soundStart: start, soundVolume: soundVol, videoVolume: videoVol,
-    alt, title, caption, location, visibility, allowComments: comments, allowDownload: downloads, ai, overlays, cover, edits, replyTo, poll, people: tagged, partners, savedAt: '',
+    alt, stitch, title, caption, location, visibility, allowComments: comments, allowDownload: downloads, ai, overlays, cover, edits, replyTo, poll, people: tagged, partners, savedAt: '',
   });
   const [leaving, setLeaving] = useState(false);
   // Written down as it changes; gone once it's posted, kept as a draft or thrown away (leaving the page).
@@ -359,7 +363,7 @@ export default function WavePost() {
         shareText: (title || caption || '').slice(0, 120),
         main: { uri: main.uri, type }, extra: extra.map((m) => ({ uri: m.uri, type: 'image/jpeg' })), poster,
         body: {
-          alt: alt.trim(), title: title.trim(), caption: caption.trim(), location: location.trim(), trackId: track?.id || null, soundStart: start,
+          ...(stitch && video ? { stitch } : {}), alt: alt.trim(), title: title.trim(), caption: caption.trim(), location: location.trim(), trackId: track?.id || null, soundStart: start,
           soundVolume: track ? soundVol : 0, videoVolume: videoVol, duration: length, width: main.width, height: main.height,
           allowComments: comments, allowDownload: downloads, ai, asArtist, visibility, overlays, edits, replyTo: replyTo?.id, poll, people: tagged.map((p) => p.id), partners: visibility === 'everyone' ? partners.map((p) => p.id) : [],
           ...(publishAt && publishAt.getTime() > Date.now() + 5 * 60e3 ? { publishAt: publishAt.toISOString() } : {}),
@@ -589,7 +593,7 @@ export default function WavePost() {
           // Several photos: swipe through them, like TikTok's editor.
           <ScrollView ref={photoPager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ position: 'absolute', top: 0, left: 0, width: screen.width, height: cardH }}
             onMomentumScrollEnd={(e) => setSlide(Math.round(e.nativeEvent.contentOffset.x / screen.width))}>
-            {photos.map((p, i) => <Pressable key={p.uri + i} onPress={() => (panel ? setPanel('') : setHeld((h) => !h))}><View style={{ width: screen.width, height: cardH, overflow: 'hidden' }}><MovingPhoto motion={edits.motion} on={playingNow && i === slide} show={i === slide} seconds={6}><Image source={{ uri: p.uri }} style={{ width: '100%', height: '100%' }} contentFit={fitFor(p.width, p.height, screen.width, cardH)} /></MovingPhoto></View></Pressable>)}
+            {photos.map((p, i) => <Pressable key={p.uri + i} onPress={() => (panel ? setPanel('') : setHeld((h) => !h))}><View style={{ width: screen.width, height: cardH, overflow: 'hidden' }}><MovingPhoto motion={edits.motion} on={playingNow && i === slide} show={i === slide} seconds={edits.pace || 6}><Image source={{ uri: p.uri }} style={{ width: '100%', height: '100%' }} contentFit={fitFor(p.width, p.height, screen.width, cardH)} /></MovingPhoto></View></Pressable>)}
           </ScrollView>
         ) : <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' }}><MovingPhoto key={edits.motion || ''} motion={edits.motion} on={playingNow} seconds={6}><Image source={{ uri: photos[0].uri }} transition={250} style={{ width: '100%', height: '100%' }} contentFit={fit} /></MovingPhoto></View>}
       <FilterSwipe filter={edits.filter} width={screen.width} off={photos.length > 1 || Boolean(panel) || talking || previewing} onTap={() => setHeld((h) => !h)} onPick={(k) => setEdits((e) => ({ ...e, filter: k || undefined }))} />
@@ -614,6 +618,7 @@ export default function WavePost() {
           <PollCard poll={poll} width={Math.min(260, screen.width * 0.66)} />
         </Placed>
       ) : null}
+      {stitch && video && !dragging && !panel ? <View pointerEvents="none" style={{ position: 'absolute', top: 66, left: 14, flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: 'rgba(0,0,0,0.5)' }}><Icon name="cut" size={14} color="#fff" /><T weight="bold" size={13} numberOfLines={1} style={{ color: '#fff', maxWidth: 220 }}>{t('stitchFrom', { name: stitch.name })}</T></View> : null}
       {replyTo && !dragging ? (
         <>
           <View pointerEvents="none"><ReplyCard reply={{ ...replyTo, waveId: 0 }} top={62} /></View>
@@ -663,15 +668,18 @@ export default function WavePost() {
                 <Press key={f.key || 'none'} onPress={() => setEdits((e) => ({ ...e, filter: f.key || undefined }))} style={{ alignItems: 'center', gap: 5 }}>
                   <View style={{ width: 58, height: 76, borderRadius: 8, overflow: 'hidden', borderWidth: 2, borderColor: (edits.filter || '') === f.key ? '#fe2c55' : 'transparent' }}>
                     {still ? <Image source={{ uri: still }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <View style={{ flex: 1, backgroundColor: '#333' }} />}
-                    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: f.tint }} />
+                    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: f.tint, ...(f.mode ? { mixBlendMode: f.mode } : {}) } as any} />
                   </View>
                   <T size={11} weight="bold" style={{ color: '#fff' }}>{rtl ? f.ar : f.en}</T>
                 </Press>
               ))}
             </ScrollView>
           ) : panel === 'motion' ? (
+            <View style={{ gap: 10 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
               {([['', 'motionStill'], ['zoom', 'motionIn'], ['out', 'motionOut'], ['drift', 'motionAcross']] as [any, any][]).map(([k, l]) => chip(t(l), (edits.motion || '') === k, () => setEdits((e) => ({ ...e, motion: k || undefined }))))}
+            </View>
+            {photos.length > 1 ? <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8 }}>{([[0, t('paceNormal')], [0.5, '0.5s'], [0.75, '0.75s'], [1, '1s'], [1.5, '1.5s'], [2.5, '2.5s']] as [number, string][]).map(([k, l]) => chip(l, (edits.pace || 0) === k, () => setEdits((e) => ({ ...e, pace: k || undefined }))))}</View> : null}
             </View>
           ) : panel === 'voice' ? (
             <VoicePanel length={Math.max(1, length)} at={video ? at / (edits.speed || 1) : 0} value={edits.voice} canPlace={Boolean(video)} onRecord={setTalking}

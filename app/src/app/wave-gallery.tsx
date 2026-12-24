@@ -27,7 +27,7 @@ function AlbumFace({ id }: { id: string }) {
 const MAX_PHOTOS = 35;
 
 export default function WaveGallery() {
-  const params = useLocalSearchParams<{ sound?: string; caption?: string; tab?: string; from?: string; replyTo?: string; replyName?: string; replyText?: string; replyAvatar?: string }>();
+  const params = useLocalSearchParams<{ stitch?: string; sound?: string; caption?: string; tab?: string; from?: string; replyTo?: string; replyName?: string; replyText?: string; replyAvatar?: string }>();
   // Opened from the camera it goes back to it (which carries on to the editor); from anywhere else
   // (drafts on your profile, or no camera allowed) it goes to the editor itself.
   const onward = () => { if (params.from === 'camera') { router.back(); return; } const { tab: _t, from: _f, ...rest } = params; router.replace({ pathname: '/wave-post', params: rest as any }); };
@@ -107,7 +107,8 @@ export default function WaveGallery() {
     setChosen([...photos, a]);
   };
 
-  const next = async (list: any[] = chosen) => {
+  // Straight on, all of them in one picture, or turning on the beat of the sound.
+  const next = async (list: any[] = chosen, how: '' | 'layout' | 'cut' = '') => {
     if (!list.length || busy) return;
     setBusy(true);
     try {
@@ -126,7 +127,8 @@ export default function WaveGallery() {
           media.push({ uri: out.uri, type: 'photo', width: out.width, height: out.height, duration: 0 });
         }
       }
-      handOver(media);
+      handOver(media, how === 'cut' ? { motion: 'zoom', pace: 1 } : null);
+      if (how === 'layout') { const { tab: _t, from: _f, ...rest } = params; router.push({ pathname: '/wave-layout' as any, params: rest as any }); setBusy(false); return; }
       onward();
     } catch (problem: any) { toast(problem?.message || t('somethingWrong')); }
     setBusy(false);
@@ -191,7 +193,7 @@ export default function WaveGallery() {
           )} />
       ) : (
         <FlatList showsVerticalScrollIndicator={false} data={assets} keyExtractor={(a) => a.id} numColumns={3} onEndReached={() => { if (more) load(false); }} onEndReachedThreshold={0.6} onScroll={scrolled} scrollEventThrottle={60} removeClippedSubviews
-          contentContainerStyle={{ paddingBottom: (multi && chosen.length ? 150 : 84) + insets.bottom }}
+          contentContainerStyle={{ paddingBottom: (multi && chosen.length ? (chosen.length > 1 ? 198 : 150) : 84) + insets.bottom }}
           ListEmptyComponent={more ? <ActivityIndicator style={{ marginTop: 60 }} /> : <T muted style={{ textAlign: 'center', marginTop: 60 }}>{t('nothingHere')}</T>}
           renderItem={({ item }) => {
             const n = chosen.findIndex((x) => x.id === item.id);
@@ -221,6 +223,11 @@ export default function WaveGallery() {
                 </Pressable>
               ))}
             </ScrollView>
+          ) : null}
+          {multi && chosen.length > 1 && chosen.every((a) => a.mediaType !== 'video') ? (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {([...(chosen.length <= 6 ? [['grid-outline', t('layoutWord'), 'layout']] : []), ['flash-outline', 'AutoCut', 'cut']] as [any, string, 'layout' | 'cut'][]).map(([icon, label, how]) => <Press key={how} onPress={() => next(chosen, how)} disabled={busy} style={{ flex: 1, height: 38, borderRadius: 19, flexDirection: 'row', gap: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.raised }}><Icon name={icon} size={16} /><T weight="bold" size={13.5}>{label}</T></Press>)}
+            </View>
           ) : null}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             {/* Like TikTok: Select multiple on the left, Next on the right. */}
