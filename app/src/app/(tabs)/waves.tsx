@@ -37,7 +37,7 @@ import { loadOffline, offlineWaves, useOffline } from '../../lib/offlineWaves';
 import { handWaves } from '../../lib/waves';
 
 // Asked once each time the app opens: the wave that was being made when it closed.
-let askedUnsaved = false;
+const askedUnsaved = new Set<number>();
 
 type Tab = FeedTab;
 // For You first, reading the way the app reads. Friends has its place on the bar below.
@@ -76,7 +76,8 @@ export default function WavesTab() {
   const [focused, setFocused] = useState(false);
   const [needSignIn, setNeedSignIn] = useState(false);
   const [unsaved, setUnsaved] = useState<Draft | null>(null);
-  useEffect(() => { if (askedUnsaved || !account.token) return; askedUnsaved = true; takeUnsaved().then(setUnsaved); wakeStories(account.token); wakeUpload(account.token); }, [account.token]);
+  const myId = account.listener?.id || 0; const myPage = account.listener?.artist?.id;
+  useEffect(() => { setUnsaved(null); if (!myId || askedUnsaved.has(myId) || !account.token) return; askedUnsaved.add(myId); takeUnsaved().then(setUnsaved); wakeStories(account.token); wakeUpload(account.token, Number(myPage) || null); }, [account.token, myId]); // eslint-disable-line react-hooks/exhaustive-deps
   const away = useOffline();
   useEffect(() => { loadOffline(account.token).catch(() => {}); }, [account.token]);
   const busy = useRef(false);

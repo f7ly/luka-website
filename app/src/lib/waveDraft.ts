@@ -4,6 +4,7 @@ import AsyncStorage from './storage';
 import type { Edits } from '../components/WaveLook';
 import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
+import { isMine, whoNow } from './who';
 
 /** The camera and in-app gallery need the parts added in 1.7.0; older builds use the system picker. */
 export const cameraReady = Platform.OS !== 'web' && Boolean(requireOptionalNativeModule('ExpoCamera')) && Boolean(requireOptionalNativeModule('ExpoMediaLibrary'));
@@ -11,6 +12,7 @@ export const cameraReady = Platform.OS !== 'web' && Boolean(requireOptionalNativ
 export type Media = { uri: string; type: 'video' | 'photo'; width: number; height: number; duration: number };
 export type Overlay = { text: string; x: number; y: number; color: string; style: 'plain' | 'box' | 'outline' | 'emoji'; size: number; /** How the words come on (waves). */ move?: 'fade' | 'rise' | 'pop' | 'type' | 'beat' | 'swing'; /** A text style (stories): modern, classic, signature… */ font?: string; align?: 'left' | 'center' | 'right'; /** Turned, in degrees (stories). */ rotate?: number; /** On a video wave: when it shows, in seconds from the start (all the way through when not set). */ from?: number; to?: number };
 export type Draft = {
+  /** The account that made it (none: kept before accounts had their own). */ owner?: number;
   id: string; media: Media[]; trackId: number | null; soundStart: number; soundVolume: number; videoVolume: number;
   title: string; caption: string; location: string; visibility: 'everyone' | 'followers' | 'friends' | 'me'; allowComments: boolean;
   allowDownload: boolean; ai: boolean; overlays: Overlay[]; cover: string | null; savedAt: string;
@@ -60,13 +62,15 @@ export const here = (uri: string) => {
   return at < 0 ? uri : require('expo-file-system/legacy').documentDirectory + uri.slice(at + 1);
 };
 const KEY = 'luka.waveDrafts';
-export async function listDrafts(): Promise<Draft[]> {
+/** This account's drafts. */
+export const listDrafts = async () => (await allDrafts()).filter(isMine);
+async function allDrafts(): Promise<Draft[]> {
   try {
     const list: Draft[] = JSON.parse((await AsyncStorage.getItem(KEY)) || '[]');
     return list.map((d) => ({ ...d, media: d.media.map((m) => ({ ...m, uri: here(m.uri) })), ...(d.edits?.voice?.uri ? { edits: { ...d.edits, voice: { ...d.edits.voice, uri: here(d.edits.voice.uri) } } } : {}) }));
   } catch { return []; }
 }
-export async function saveDraft(d: Draft) {
+export async function saveDraft(d: Draft, owner = whoNow()) {
   let media = d.media;
   try {
     const FS = require('expo-file-system/legacy');
@@ -84,17 +88,20 @@ export async function saveDraft(d: Draft) {
       if (v?.uri && /^file:/.test(v.uri) && !v.uri.startsWith(dir)) { const to = dir + d.id + '-voice.m4a'; await FS.deleteAsync(to, { idempotent: true }).catch(() => {}); await FS.copyAsync({ from: v.uri, to }); d = { ...d, edits: { ...d.edits, voice: { ...v, uri: to } } }; }
     }
   } catch { /* kept where they are */ }
-  const list = (await listDrafts()).filter((x) => x.id !== d.id);
-  await AsyncStorage.setItem(KEY, JSON.stringify([{ ...d, media, savedAt: new Date().toISOString() }, ...list].slice(0, 30)));
+  // Thirty for each account; another account's are never pushed out.
+  let n = 1; const list = (await allDrafts()).filter((x) => x.id !== d.id && ((x.owner && x.owner !== owner) || n++ < 30));
+  await AsyncStorage.setItem(KEY, JSON.stringify([{ ...d, media, owner, savedAt: new Date().toISOString() }, ...list]));
 }
 // The wave being made right now, written down as it changes: if the app closes by itself, it can be carried on.
-const UNSAVED = 'luka.waveUnsaved';
-export const noteUnsaved = (d: Draft | null) => (d ? AsyncStorage.setItem(UNSAVED, JSON.stringify({ ...d, savedAt: new Date().toISOString() })) : AsyncStorage.removeItem(UNSAVED)).catch(() => {});
+const UNSAVED = 'luka.waveUnsaved'; const unsavedKey = () => UNSAVED + (whoNow() ? '.' + whoNow() : '');
+export const noteUnsaved = (d: Draft | null) => (d ? AsyncStorage.setItem(unsavedKey(), JSON.stringify({ ...d, savedAt: new Date().toISOString() })) : AsyncStorage.removeItem(unsavedKey())).catch(() => {});
 /** The one left behind in the last day, if its files are still on the phone. */
 export async function takeUnsaved(): Promise<Draft | null> {
   try {
-    const d: Draft | null = JSON.parse((await AsyncStorage.getItem(UNSAVED)) || 'null');
-    await AsyncStorage.removeItem(UNSAVED);
+    // Its own, or one written down before each account had its own.
+    const key = (await AsyncStorage.getItem(unsavedKey())) ? unsavedKey() : UNSAVED;
+    const d: Draft | null = JSON.parse((await AsyncStorage.getItem(key)) || 'null');
+    await AsyncStorage.removeItem(key);
     if (!d?.media?.length || Date.now() - Date.parse(d.savedAt) > 864e5) return null;
     const FS = require('expo-file-system/legacy');
     for (const m of d.media) if (/^file:/.test(m.uri) && !(await FS.getInfoAsync(m.uri)).exists) return null;
@@ -102,7 +109,7 @@ export async function takeUnsaved(): Promise<Draft | null> {
   } catch { return null; }
 }
 export async function removeDraft(id: string) {
-  const list = await listDrafts();
+  const list = await allDrafts();
   const gone = list.find((x) => x.id === id);
   await AsyncStorage.setItem(KEY, JSON.stringify(list.filter((x) => x.id !== id)));
   try { const FS = require('expo-file-system/legacy'); if (gone?.edits?.voice?.uri?.includes('wave-drafts/')) await FS.deleteAsync(gone.edits.voice.uri, { idempotent: true }); for (const m of gone?.media || []) if (m.uri.includes('wave-drafts/')) await FS.deleteAsync(m.uri, { idempotent: true }); } catch { /* fine */ }

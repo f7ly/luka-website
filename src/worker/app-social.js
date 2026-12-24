@@ -2,7 +2,7 @@
 // a listener's insights and uploads (private songs too), and who they follow.
 import { endsAt, handleChatMore, starsOf, stillHere, timerOf, votesOn } from './chat-more.js';
 import { isRestricted } from './restricts.js';
-import { blockersOf, nobody } from './blocks.js';
+import { blockersOf, lockedOnes, nobody, sure } from './blocks.js';
 import { handleChatShared, stickerIn } from './chat-shared.js';
 import { TRACK_COLUMNS, studioArtistOf } from './app-extras.js';
 import { tellLive } from './live-notes.js';
@@ -77,6 +77,8 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   if (personX && method === 'GET') {
     const pid = Number(personX[1]);
     if ((await blockersOf(db, me, [pid])).size) return fail('Not found.', 404);
+    // A private account says nothing more about itself until it lets you follow it.
+    if ((await lockedOnes(db, me, [pid])).size) return reply({ bio: '', city: '', spotlight: [], likes: [], reposts: [], plays: {} });
     const [row, likes, reposts, page] = await Promise.all([
       db.select('app_listeners', 'select=bio,city,spotlight&id=eq.' + pid + '&limit=1').then((r) => r?.[0]).catch(() => null),
       db.select('app_likes', 'select=item_id&listener_id=eq.' + pid + '&order=created_at.desc&limit=50').catch(() => []),
@@ -352,7 +354,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   if (typingX && method === 'POST') {
     const other = Number(typingX[1]);
     if (other === me) return reply({ ok: true });
-    const blocks = (await db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))').catch(() => [])) || [];
+    const blocks = (await sure(() => db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))'))) || [];
     if (!blocks.length) tellLive(env, ctx, other, { t: 'typing', from: me });
     return reply({ ok: true });
   }
@@ -362,8 +364,8 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const [every, who, blocks, confs, iFollow, marked, runs, here] = await Promise.all([
       db.select('app_messages', 'select=id,from_id,body,track_id,read_at,created_at,story_id,story_note,reply_to,media,gone_at,edited_at,expires_at&or=(and(from_id.eq.' + me + ',to_id.eq.' + other + '),and(from_id.eq.' + other + ',to_id.eq.' + me + '))&order=created_at.desc&limit=' + Math.max(200, Math.min(1000, Number(url.searchParams.get('n')) || 200))).then((r) => r || []).catch(() => []),
       people([other]),
-      db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))').then((r) => r || []).catch(() => []),
-      db.select('app_wave_settings', 'select=account_id,read_status,safe_mode&account_id=in.(' + me + ',' + other + ')').then((r) => r || []).catch(() => []),
+      sure(() => db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))')).then((r) => r || []),
+      sure(() => db.select('app_wave_settings', 'select=account_id,read_status,safe_mode&account_id=in.(' + me + ',' + other + ')')).then((r) => r || []),
       db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + me + '&followee_id=eq.' + other + '&limit=1').then((r) => (r || []).length > 0).catch(() => false),
       db.select('app_message_marks', 'select=pinned_at,muted,unread&listener_id=eq.' + me + '&other_id=eq.' + other + '&limit=1').then((r) => (r || [])[0]).catch(() => null),
       streaksOf(db, me, [other]),
@@ -429,10 +431,10 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     if (Number(data.forward) && !media) return fail('This message is gone.', 404);
     if (!message && !track && !media) return fail('Write a message.');
     if (!(await switchOn(db, 'messages'))) return fail('Messages are paused for a little while. Try again soon.', 503);
-    const blocks = (await db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))').catch(() => [])) || [];
+    const blocks = (await sure(() => db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))'))) || [];
     if (blocks.length) return fail('You can\'t send messages to this account.', 403);
     // Their "who can message you" setting (Waves privacy).
-    const rule = ((await db.select('app_wave_settings', 'select=messages&account_id=eq.' + other + '&limit=1').catch(() => [])) || [])[0]?.messages || 'everyone';
+    const rule = ((await sure(() => db.select('app_wave_settings', 'select=messages&account_id=eq.' + other + '&limit=1'))) || [])[0]?.messages || 'everyone';
     if (rule === 'none') return fail('This account doesn\'t take messages.', 403);
     if (rule === 'followers') {
       const theyFollowMe = ((await db.select('app_people_follows', 'select=follower_id&follower_id=eq.' + other + '&followee_id=eq.' + me + '&limit=1').catch(() => [])) || []).length > 0;

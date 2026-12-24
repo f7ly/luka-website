@@ -1,6 +1,7 @@
 // The gate: a new wave is only its maker's until it has been checked (its file, its pictures and words
 // against the rules, its sound). Sound: it goes out to everyone. Against the rules: it's taken down by
 // itself, and its maker sees why and can only delete it.
+import { likeName, mentionsOf } from './names.js';
 import { ringWave } from './live-changes.js';
 import { noteStrike } from './judge.js';
 import { systemNote } from './system-notes.js';
@@ -14,7 +15,7 @@ export const verdict = (seen, fine) => (seen.hits.length ? seen.hits.join(',') :
 
 /** Moves a wave on from what's known about it; gives its state. */
 export async function settleWave(db, id, env = null) {
-  const w = ((await db.select('app_waves', 'select=id,kind,account_id,status,caption,visibility,people,reply_comment_id,created_at,content_checked_at,check_file,check_rules,poster_path&id=eq.' + Number(id) + '&limit=1')) || [])[0];
+  const w = ((await db.select('app_waves', 'select=id,kind,account_id,status,caption,visibility,people,reply_comment_id,created_at,gate_at,content_checked_at,check_file,check_rules,poster_path&id=eq.' + Number(id) + '&limit=1')) || [])[0];
   if (!w || !['checking', 'live', 'scheduled', 'processing'].includes(w.status)) return w?.status || null;
   const why = against(w.check_rules) ? w.check_rules : w.check_file === 'bad' ? 'file' : '';
   if (why) {
@@ -37,7 +38,7 @@ export async function settleWave(db, id, env = null) {
   }
   if (w.status !== 'checking') return w.status;
   const ready = passed(w.check_rules) && (w.kind === 'photo' || w.content_checked_at);
-  if (!ready && Date.now() - Date.parse(w.created_at) < LATE) return 'checking';
+  if (!ready && Date.now() - Date.parse(w.gate_at || w.created_at) < LATE) return 'checking';
   const out = await db.update('app_waves', 'id=eq.' + Number(w.id) + '&status=eq.checking', { status: 'live' });
   if (out?.length) { await tellPeople(db, w).catch(() => {}); if (env) await ringWave(env, db, w).catch(() => {}); }
   return 'live';
@@ -53,11 +54,11 @@ export async function settleWaiting(db, env = null) {
 /** Once it's out: people tagged or mentioned in it, and whoever's comment it answers, are told. */
 async function tellPeople(db, w) {
   const me = Number(w.account_id); const link = '/wave?id=' + Number(w.id);
-  const names = [...new Set([...String(w.caption || '').matchAll(/@([A-Za-z0-9._]{1,30})/g)].map((m) => m[1].toLowerCase()))].slice(0, 10);
+  const names = mentionsOf(w.caption);
   const [maker, blocks, named, answered] = await Promise.all([
     db.select('app_listeners', 'select=name&id=eq.' + me + '&limit=1').then((r) => r?.[0]?.name || 'Someone'),
     db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(blocker_id.eq.' + me + ',blocked_id.eq.' + me + ')').then((r) => new Set((r || []).map((b) => Number(Number(b.blocker_id) === me ? b.blocked_id : b.blocker_id)))),
-    names.length ? db.select('app_listeners', 'select=id&or=(' + names.map((n) => 'username.ilike.' + encodeURIComponent(n)).join(',') + ')').then((r) => (r || []).map((p) => Number(p.id))) : [],
+    names.length ? db.select('app_listeners', 'select=id&or=(' + names.map((n) => 'username.ilike.' + likeName(n)).join(',') + ')').then((r) => (r || []).map((p) => Number(p.id))) : [],
     w.reply_comment_id ? db.select('app_wave_comments', 'select=account_id&id=eq.' + Number(w.reply_comment_id) + '&limit=1').then((r) => Number(r?.[0]?.account_id) || 0) : 0,
   ]);
   const mentioned = named.filter((x) => x !== me && !blocks.has(x));

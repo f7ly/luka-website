@@ -42,8 +42,8 @@ function busyNow() {
   const here = AppState.currentState === 'active';
   if ((keyboard && here) || (MAKING.test(route.path) && (here || !KEPT.test(route.path)))) return true;
   for (const f of holds) { try { if (f()) return true; } catch { /* ignore */ } }
-  try { if (require('./stories').storyPostingNow() === 'up') return true; } catch { /* not loaded */ }
-  try { if (require('./waveUpload').uploading()) return true; } catch { /* not loaded */ }
+  try { if (require('./stories').anyStoryUp()) return true; } catch { /* not loaded */ }
+  try { if (require('./waveUpload').anyUploading()) return true; } catch { /* not loaded */ }
   return false;
 }
 

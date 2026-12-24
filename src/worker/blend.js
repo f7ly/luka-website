@@ -1,3 +1,5 @@
+import { sure } from './blocks.js';
+
 // A mix for two, like Spotify's Blend: one person asks, the other agrees, and it's made from what both play and
 // like. Before that nothing about either's listening is told; either can leave at any time.
 
@@ -28,7 +30,7 @@ export async function handleBlend({ path, method, db, me, viewer, reply, fail, p
   const [rows, who, blocks] = await Promise.all([
     db.select('app_blends', 'select=asker_id,other_id,accepted_at&or=(and(asker_id.eq.' + me + ',other_id.eq.' + other + '),and(asker_id.eq.' + other + ',other_id.eq.' + me + '))').then((r) => r || []).catch(() => []),
     people([other]),
-    db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))').then((r) => r || []).catch(() => []),
+    sure(() => db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))')).then((r) => r || []),
   ]);
   const person = who.get(other);
   if (!person || blocks.length) return fail('This account isn’t available.', 404);

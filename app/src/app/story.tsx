@@ -33,7 +33,7 @@ import { FloatingHearts } from '../components/FloatingHearts';
 import { ROW, StoryActivity } from '../components/StoryActivity';
 import { MenuSheet, RowScroll } from '../components/WaveSheets';
 import { noteSeconds, noteStep, sendSteps, stepsFor } from '../lib/storySteps';
-import { changeHighlight, changeStory, deleteHighlight, deleteStory, retryStories, sendStory, fetchAhead, highlightsOf, makeHighlight, type Highlight, handedStories, handStories, highlightSeen, keepUntil, oneStory, viewersKept, viewersOfStory, markSeen, storiesNow, type Story, type StoryGroup, useStories, goingUp } from '../lib/stories';
+import { changeHighlight, changeStory, deleteHighlight, archiveStory, deleteStory, retryStories, sendStory, fetchAhead, highlightsOf, makeHighlight, type Highlight, handedStories, handStories, highlightSeen, keepUntil, oneStory, viewersKept, viewersOfStory, markSeen, storiesNow, type Story, type StoryGroup, useStories, goingUp } from '../lib/stories';
 
 const QUICK = ['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯'];
 
@@ -393,13 +393,12 @@ export default function StoryScreen() {
     if (what === 'delete') {
       const ok = await new Promise<boolean>((done) => Alert.alert(t('deleteStoryQ'), undefined, [{ text: t('cancel'), style: 'cancel', onPress: () => done(false) }, { text: t('delete'), style: 'destructive', onPress: () => done(true) }]));
       if (!ok) return;
-      await deleteStory(story.id, account.token);
+      try { await deleteStory(story.id, account.token); } catch (e: any) { say(e?.message || t('somethingWrong')); return; }
       dropFromList();
       return;
     }
     if (what === 'archive') {
-      changeStory(story.id, { archive: true }, account.token).catch(() => {});
-      deleteStory(story.id, null).catch(() => {}); // off your story on the phone; the server keeps it in the archive
+      try { await archiveStory(story.id, account.token); } catch (e: any) { say(e?.message || t('somethingWrong')); return; }
       dropFromList(t('storyArchived'));
       return;
     }
@@ -526,7 +525,7 @@ export default function StoryScreen() {
     const done = () => setMenu(false);
     if (story.mine) {
       Alert.alert(t('yourStory'), undefined, [
-        { text: t('deleteStory'), style: 'destructive', onPress: async () => { await deleteStory(story.id, account.token); done(); if (group.stories.length <= 1) close(); else goNext(); } },
+        { text: t('deleteStory'), style: 'destructive', onPress: async () => { done(); try { await deleteStory(story.id, account.token); } catch (e: any) { say(e?.message || t('somethingWrong')); return; } dropFromList(); } },
         { text: t('storySettings'), onPress: () => { done(); close(); setTimeout(() => router.push({ pathname: '/wave-settings', params: { page: 'story' } }), 250); } },
         { text: t('cancel'), style: 'cancel', onPress: done },
       ]);
@@ -543,7 +542,7 @@ export default function StoryScreen() {
       { text: t('reportWave'), style: 'destructive', onPress: () => {
         Alert.alert(t('reportWhat'), undefined, [
           ...([['spam', t('reportSpam')], ['nudity', t('reportNudity')], ['abuse', t('reportAbuse')], ['violence', t('reportViolence')], ['other', t('reportOther')]] as const).map(([reason, label]) => ({
-            text: label, onPress: () => { done(); api(`/api/app/w/stories/${story.id}/report`, { method: 'POST', token: account.token, body: { reason } }).catch(() => {}); say(t('reportSent')); },
+            text: label, onPress: () => { done(); api(`/api/app/w/stories/${story.id}/report`, { method: 'POST', token: account.token, body: { reason } }).then(() => say(t('reportSent')), (e: any) => say(e?.message || t('somethingWrong'))); },
           })),
           { text: t('cancel'), style: 'cancel' as const, onPress: done },
         ]);

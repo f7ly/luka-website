@@ -9,7 +9,7 @@ import { closeAppeal } from './wave-appeals.js';
 import { systemNote } from './system-notes.js';
 import { contentIdApi } from './content-id.js';
 import { alikeTracks } from './vectors.js';
-import { blockersOf } from './blocks.js';
+import { blockersOf, lockedOnes, sure } from './blocks.js';
 import { FONTS, langOf, profileData, profileHtml, waveData, waveHtml } from './profile-page.js';
 import { ringChange } from './live-changes.js';
 import { changed, noteChange, tooSoon } from './name-rules.js';
@@ -230,7 +230,7 @@ async function readRollout(db) {
 const saveRollout = (db, value) => db.upsert('settings', [{ key: 'app_rollout', value: JSON.stringify(value) }], { onConflict: 'key', returning: false }).catch(() => {});
 
 // Following: a private account is asked first (like TikTok), and each new follower is told about once a day.
-const isPrivateAccount = async (db, id) => ((await db.select('app_wave_settings', 'select=private&account_id=eq.' + id + '&limit=1').catch(() => [])) || [])[0]?.private === true;
+const isPrivateAccount = async (db, id) => ((await sure(() => db.select('app_wave_settings', 'select=private&account_id=eq.' + id + '&limit=1'))) || [])[0]?.private === true;
 async function tellFollower(db, to, from, who, asks = false) {
   const said = ((who?.name || who?.username || 'Someone') + (asks ? ' 👤 asked to follow you' : ' 👤 started following you')).slice(0, 140);
   const link = asks ? '/wave-requests' : '/wave-profile?kind=person&id=' + from;
@@ -1130,7 +1130,7 @@ async function appApi(request, env, url, ctx) {
       const artistAccounts = new Set(runners.map((r) => Number(r.account_id)));
       // People blocked either way don't come up.
       const asker = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
-      const blockRows = asker ? ((await db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(blocker_id.eq.' + Number(asker.id) + ',blocked_id.eq.' + Number(asker.id) + ')').catch(() => [])) || []) : [];
+      const blockRows = asker ? ((await sure(() => db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(blocker_id.eq.' + Number(asker.id) + ',blocked_id.eq.' + Number(asker.id) + ')'))) || []) : [];
       const blocked = new Set(blockRows.map((b) => (Number(b.blocker_id) === Number(asker?.id) ? Number(b.blocked_id) : Number(b.blocker_id))));
       const rows = allRows.filter((r) => !artistAccounts.has(Number(r.id)) && !blocked.has(Number(r.id)));
       const handle = q.replace(/^@/, '');
@@ -1170,14 +1170,17 @@ async function appApi(request, env, url, ctx) {
         asks,
       ]);
       if (!person) return fail('Not found.', 404);
-      const [lists, real, mine, uploadsPage] = await Promise.all([
+      const [playlists, real, mine, uploads, locked] = await Promise.all([
         db.select('app_playlists', 'select=id,name,created_at&listener_id=eq.' + id + '&on_profile=eq.1&order=created_at.desc&limit=50').then((r) => r || []),
         // The same count the lists show: each once, nobody who's gone, never themselves.
         db.rpc('app_follow_counts', { p_account: id, p_artist: 0 }).then((x) => (Array.isArray(x) ? x[0] : x) || null).catch(() => null),
         viewer ? db.select('app_people_follows', 'select=follower_id&follower_id=eq.' + Number(viewer.id) + '&followee_id=eq.' + id + '&limit=1').then((r) => (r || []).length > 0).catch(() => false) : Promise.resolve(false),
         // Songs this listener uploaded (their hidden page, like SoundCloud).
         db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.1&limit=1').then((r) => r?.[0]).catch(() => null),
+        lockedOnes(db, Number(viewer?.id) || 0, [id]),
       ]);
+      // Private, and you don't follow them: the name, the picture and the numbers.
+      const lists = locked.size ? [] : playlists; const uploadsPage = locked.size ? null : uploads;
       const ids = lists.map((l) => l.id);
       const items = ids.length ? (await db.select('app_playlist_items', 'select=playlist_id,item_id,position&playlist_id=in.(' + ids.join(',') + ')&order=position.asc')) || [] : [];
       return reply({
@@ -1192,8 +1195,13 @@ async function appApi(request, env, url, ctx) {
       if (!q) return reply({ playlists: [] });
       const rows = (await db.select('app_playlists', 'select=id,name,listener_id,created_at&on_profile=eq.1&order=created_at.desc&limit=3000')) || [];
       const words = q.split(' ');
-      const hits = rows.map((r) => { const n = fold(r.name); const s = words.every((w) => n.includes(w)) ? (n.startsWith(q) ? 3 : 1) + (n === q ? 2 : 0) : 0; return { r, s }; })
-        .filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 10).map((x) => x.r);
+      const found = rows.map((r) => { const n = fold(r.name); const s = words.every((w) => n.includes(w)) ? (n.startsWith(q) ? 3 : 1) + (n === q ? 2 : 0) : 0; return { r, s }; })
+        .filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 200).map((x) => x.r);
+      // Not a private account's (unless you follow it), nor those of someone who blocked you.
+      const seeker = found.length && request.headers.get('authorization') ? Number((await listenerFrom(request, db).catch(() => null))?.id) || 0 : 0;
+      const makers = [...new Set(found.map((r) => Number(r.listener_id)))].filter((x) => x !== seeker);
+      const [shut, gone] = makers.length ? await Promise.all([lockedOnes(db, seeker, makers), blockersOf(db, seeker, makers)]) : [new Set(), new Set()];
+      const hits = found.filter((r) => !shut.has(Number(r.listener_id)) && !gone.has(Number(r.listener_id))).slice(0, 10);
       if (!hits.length) return reply({ playlists: [] });
       const owners = (await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + [...new Set(hits.map((h) => h.listener_id))].join(',') + ')')) || [];
       const items = (await db.select('app_playlist_items', 'select=playlist_id,item_id,position&playlist_id=in.(' + hits.map((h) => h.id).join(',') + ')&order=position.asc')) || [];
@@ -1206,6 +1214,8 @@ async function appApi(request, env, url, ctx) {
       const list = (await db.select('app_playlists', 'select=id,name,listener_id,on_profile,created_at&id=eq.' + id + '&limit=1'))?.[0];
       const viewer = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
       if (!list || (!Number(list.on_profile) && Number(viewer?.id) !== Number(list.listener_id))) return fail('Not found.', 404);
+      const maker = Number(list.listener_id); const asker = Number(viewer?.id) || 0;
+      if (maker !== asker) { const [shut, gone] = await Promise.all([lockedOnes(db, asker, [maker]), blockersOf(db, asker, [maker])]); if (shut.size || gone.size) return fail('Not found.', 404); }
       const [o, items] = await Promise.all([
         db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=eq.' + Number(list.listener_id) + '&limit=1').then((r) => r?.[0] || {}),
         db.select('app_playlist_items', 'select=item_id,position&playlist_id=eq.' + id + '&order=position.asc').then((r) => r || []),
@@ -1255,7 +1265,7 @@ async function appApi(request, env, url, ctx) {
         }).filter(Boolean);
       };
       const [runs, rules] = await Promise.all([db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.0').then((r) => (r || []).map((x) => Number(x.id))).catch(() => []),
-        db.select('app_wave_settings', 'select=private,show_following&account_id=eq.' + id + '&limit=1').then((r) => r?.[0]).catch(() => null)]);
+        sure(() => db.select('app_wave_settings', 'select=private,show_following&account_id=eq.' + id + '&limit=1')).then((r) => r?.[0])]);
       // A private account's lists show only to itself and the people it lets follow it (like TikTok).
       const isPrivate = rules?.private === true;
       if (isPrivate) {
@@ -1834,7 +1844,7 @@ async function appApi(request, env, url, ctx) {
       if (other === me) return fail('That is you.', 400);
       if (method === 'PUT') {
         // No following across a block (either way).
-        const blocked = ((await db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))&limit=1').catch(() => [])) || []).length > 0;
+        const blocked = ((await sure(() => db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))&limit=1'))) || []).length > 0;
         if (blocked) return fail('You can\'t follow this account.', 403);
         const had = ((await db.select('app_people_follows', 'select=follower_id&follower_id=eq.' + me + '&followee_id=eq.' + other + '&limit=1').catch(() => [])) || []).length > 0;
         // A private account answers first: it gets a request, and following starts when it's accepted.
@@ -1863,7 +1873,7 @@ async function appApi(request, env, url, ctx) {
       if (owner === me) return reply({ ok: true }); // your own page isn't followed
       const had = ((await db.select('app_follows', 'select=artist_id&listener_id=eq.' + me + '&artist_id=eq.' + Number(followMatch[1]) + '&limit=1').catch(() => [])) || []).length > 0;
       if (owner && owner !== me && !had) {
-        const blocked = ((await db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + owner + '),and(blocker_id.eq.' + owner + ',blocked_id.eq.' + me + '))&limit=1').catch(() => [])) || []).length > 0;
+        const blocked = ((await sure(() => db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + owner + '),and(blocker_id.eq.' + owner + ',blocked_id.eq.' + me + '))&limit=1'))) || []).length > 0;
         if (blocked) return fail('You can\'t follow this account.', 403);
         if (await isPrivateAccount(db, owner)) { await askToFollow(db, ctx, me, owner, Number(followMatch[1])); return reply({ ok: true, requested: true }); }
         const who = ((await db.select('app_listeners', 'select=name,username&id=eq.' + me + '&limit=1').catch(() => [])) || [])[0];
@@ -2127,6 +2137,8 @@ async function appApi(request, env, url, ctx) {
     return fail('Not found.', 404);
   } catch (error) {
     if (error?.locked) return fail(error.message, 403);
+    // Blocks or privacy couldn't be read: nothing is shown, and the phone asks again.
+    if (error?.unsure) return fail('Try again.', 503);
     console.error('App API failed:', error && error.stack ? error.stack : error);
     later(ctx, logError(db, { source: 'server', message: (error && error.message) || String(error), stack: error && error.stack, place: method + ' ' + placeOf(path) }));
     // Before the app tables exist, say so plainly instead of a vague failure.
@@ -2273,7 +2285,7 @@ export async function artistSharePage(env, url, id) {
 export async function personSharePage(env, url, id) {
   const db = createSupabase(env);
   const person = (await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=eq.' + Number(id) + '&limit=1'))?.[0];
-  const lists = person ? (await db.select('app_playlists', 'select=id,name&listener_id=eq.' + Number(id) + '&on_profile=eq.1&order=created_at.desc&limit=30')) || [] : [];
+  const lists = person && !(await lockedOnes(db, 0, [id])).size ? (await db.select('app_playlists', 'select=id,name&listener_id=eq.' + Number(id) + '&on_profile=eq.1&order=created_at.desc&limit=30')) || [] : [];
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const image = mediaUrl(env, url, person?.avatar_url);
   const deep = person ? 'luka://person?id=' + Number(person.id) : '';

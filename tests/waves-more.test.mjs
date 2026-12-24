@@ -28,7 +28,8 @@ run('a private account’s playlist shows nothing to strangers', async (s) => {
   const me = await s.person(10); const other = await s.person(11);
   s.wave(1, 10); s.db.seed('app_wave_settings', [{ account_id: 10, private: true }]);
   const id = (await s.call('POST', '/api/app/w/playlists', { token: me, body: { name: 'A', waves: [1] } })).data.playlist.id;
-  assert.equal((await s.call('GET', '/api/app/w/playlists/' + id, { token: other })).data.waves.length, 0);
+  const seen = await s.call('GET', '/api/app/w/playlists/' + id, { token: other });
+  assert.equal(seen.status, 404); assert.ok(!seen.data.waves && !seen.data.playlist, 'not even its name');
   assert.equal((await s.call('GET', '/api/app/w/playlists/of/person/10', { token: other })).data.playlists.length, 0);
 });
 

@@ -9,6 +9,7 @@ import { SendRow } from './SendRow';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
 import { dropWave } from '../lib/wavesDb';
+import { changeWave, deleteWave } from '../lib/waveChange';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, Linking, Modal, Platform, Pressable, Share, Switch, TextInput, View } from 'react-native';
@@ -69,6 +70,7 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
   const shade = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [0, 500], [1, 0], Extrapolation.CLAMP) }));
   if (!wave) return sorting ? <CollectionPicker wave={sorting} onClose={() => setSorting(null)} /> : null;
   const link = `${API_BASE}/wave?id=${wave.id}`;
+  const trouble = (e: any) => toast(e?.message || t('somethingWrong'));
   const need = (fn: () => void) => () => { if (!account.token) { close(); router.push('/account'); return; } fn(); };
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const counted = () => { patchWave(wave.id, { shares: wave.shares + 1 }); reportShare(wave.id, account.token); };
@@ -127,16 +129,21 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
     ...(wave.mine ? [
       ['trash-outline', t('deleteWave'), () => {
         Alert.alert(t('deleteWave'), t('deleteWaveConfirm'), [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => {
-          api(`/api/app/w/waves/${wave.id}`, { method: 'DELETE', token: account.token }).catch(() => {}); dropWave(wave.id); close(); onRemoved?.(wave.id);
+          deleteWave(wave.id, account.token).then(() => { close(); onRemoved?.(wave.id); }, trouble);
         } }]);
       }, '#fe2c55'],
     ] as [any, string, () => void, string][] : [
       ['flag-outline', t('reportWave'), need(() => setView('report')), '#fe2c55'],
     ] as [any, string, () => void, string][]),
   ];
-  const set = (body: any) => { api(`/api/app/w/waves/${wave.id}`, { method: 'PATCH', body, token: account.token }).catch(() => {}); };
-  const report = (reason: string) => {
-    api(`/api/app/w/waves/${wave.id}/report`, { method: 'POST', body: { reason }, token: account.token }).catch(() => {});
+  // Shown at once; put back, with the reason, if the server didn't take it.
+  const set = (change: Partial<Pick<Wave, 'visibility' | 'allowComments' | 'allowDownload'>>) => {
+    const was = { visibility: wave.visibility || 'everyone', allowComments: wave.allowComments, allowDownload: wave.allowDownload !== false };
+    setPv((x) => ({ ...x, ...change } as typeof x));
+    changeWave(wave, change, account.token).catch((e) => { const back = Object.fromEntries(Object.keys(change).map((k) => [k, (was as any)[k]])); setPv((x) => ({ ...x, ...back })); trouble(e); });
+  };
+  const report = async (reason: string) => {
+    try { await api(`/api/app/w/waves/${wave.id}/report`, { method: 'POST', body: { reason }, token: account.token }); } catch (e) { trouble(e); return; }
     close(); onRemoved?.(wave.id);
     // Someone else's rights: the owner can also send a full copyright request (handled faster).
     setTimeout(() => (reason === 'rights'
@@ -185,11 +192,11 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
             {header(t('privacySettings'))}
             <View style={{ borderRadius: 12, backgroundColor: colors.raised, paddingHorizontal: 16, paddingVertical: 6 }}>
               <T weight="bold" size={15} style={{ paddingTop: 10 }}>{t('whoCanWatchThis')}</T>
-              <VisibilityChoices value={pv.visibility} onPick={(v) => { setPv({ ...pv, visibility: v }); patchWave(wave.id, { visibility: v }); set({ visibility: v }); }} />
+              <VisibilityChoices value={pv.visibility} onPick={(v) => set({ visibility: v })} />
             </View>
             <View style={{ borderRadius: 12, backgroundColor: colors.raised, paddingHorizontal: 16 }}>
-              {([[t('allowComments'), '', pv.allowComments, (v: boolean) => { setPv((x) => ({ ...x, allowComments: v })); patchWave(wave.id, { allowComments: v }); set({ allowComments: v }); }],
-                [t('waveDownloads'), t('waveDownloadsHint'), pv.allowDownload, (v: boolean) => { setPv((x) => ({ ...x, allowDownload: v })); patchWave(wave.id, { allowDownload: v }); set({ allowDownload: v }); }]] as const).map(([label, hint, on, change]) => (
+              {([[t('allowComments'), '', pv.allowComments, (v: boolean) => set({ allowComments: v })],
+                [t('waveDownloads'), t('waveDownloadsHint'), pv.allowDownload, (v: boolean) => set({ allowDownload: v })]] as const).map(([label, hint, on, change]) => (
                 <View key={label} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 14 }}>
                   <View style={{ flex: 1, gap: 2 }}><T weight="medium" size={15}>{label}</T>{hint ? <T muted size={12}>{hint}</T> : null}</View>
                   <Switch value={on} onValueChange={change} />

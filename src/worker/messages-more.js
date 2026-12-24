@@ -1,3 +1,4 @@
+import { sure } from './blocks.js';
 import { pollIn } from './chat-more.js';
 import { actOn, markHere } from './message-actions.js';
 // More of messages: photos and voice notes, replies, reactions, taking a message back, pinned and muted chats.
@@ -63,7 +64,7 @@ export async function handleMessagesMore({ path, method, request, env, ctx, db, 
       if (method !== 'POST') return fail('Not found.', 404);
       const emoji = String((await body(request)).emoji || '').trim();
       if (!EMOJI.test(emoji) || emoji.length > 16) return fail('Pick an emoji.');
-      const blocks = (await db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))').catch(() => [])) || [];
+      const blocks = (await sure(() => db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))'))) || [];
       if (blocks.length) return fail('You can\'t send messages to this account.', 403);
       const had = ((await db.select('app_message_reactions', 'select=emoji&message_id=eq.' + id + '&account_id=eq.' + me + '&limit=1').catch(() => [])) || []).length > 0;
       await db.upsert('app_message_reactions', [{ message_id: id, account_id: me, emoji }], { onConflict: 'message_id,account_id', returning: false });

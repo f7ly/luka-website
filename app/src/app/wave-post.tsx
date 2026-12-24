@@ -41,7 +41,7 @@ import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { cameraReady, noteUnsaved, removeDraft, saveDraft, takeDraft, takeEdits, takeHandOver, type Media, type Overlay } from '../lib/waveDraft';
 import { startUpload, uploading } from '../lib/waveUpload';
-import { postStories } from '../lib/stories';
+import { postStories, storyAudience } from '../lib/stories';
 import { firstLayout } from '../components/StoryLayers';
 import { FilterSwipe } from '../components/FilterSwipe';
 import { goWaves } from '../lib/wavesNav';
@@ -314,6 +314,9 @@ export default function WavePost() {
   // "Your story": what's on the screen (its sound, words, filter and part) goes on your story for a day.
   const toStory = async () => {
     if (!media.length || posting) return;
+    // For the same people as the wave would be.
+    const audience = storyAudience(visibility);
+    if (!audience) { Alert.alert(t('storyOnlyMe'), t('storyOnlyMeHint')); return; }
     const lost = [edits.voice ? t('voiceOver') : '', video && edits.speed && edits.speed !== 1 ? t('speedWord') : ''].filter(Boolean);
     if (lost.length && !(await new Promise<boolean>((ok) => Alert.alert(t('storyWithout', { what: lost.join('، ') }), undefined, [{ text: t('cancel'), style: 'cancel', onPress: () => ok(false) }, { text: t('postStoryAnyway'), onPress: () => ok(true) }])))) return;
     setPosting(t('postingWave'));
@@ -328,7 +331,7 @@ export default function WavePost() {
           kind: m.type, duration: trim ? trim.to - trim.from : m.duration, trackId: track?.id || null, soundStart: track ? start : 0, caption: '', asArtist: page,
           // The words and the poll belong to the first photo, as on the wave.
           overlays: i ? [] : overlays.filter((o) => o.text.trim()), stickers: i || !poll ? [] : [{ type: 'poll' as const, question: poll.question, options: poll.options, x: poll.x, y: poll.y, scale: 1, rotate: 0 } as any],
-          audience: 'everyone' as const, videoMuted: m.type === 'video' && videoVol <= 0.01, allowReplies: true, filter: edits.filter || '',
+          audience, videoMuted: m.type === 'video' && videoVol <= 0.01, allowReplies: true, filter: edits.filter || '',
           layout: { ...firstLayout(m.width && m.height ? m.width / m.height : screen.width / screen.height, screen.width, screen.height), ...(trim ? { trim } : {}) },
         };
       });

@@ -113,7 +113,7 @@ export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCoun
   const shown = (data?.people || []).filter(passes[filter]).filter((p) => !word || p.name.toLowerCase().includes(word) || (p.username || '').toLowerCase().includes(word));
   const over = story ? Date.parse(story.at) + 24 * 36e5 - Date.now() : 0;
   const left = over > 36e5 ? t('hoursLeft', { n: Math.ceil(over / 36e5) }) : over > 0 ? t('minutesLeft', { n: Math.max(1, Math.ceil(over / 6e4)) }) : t('storyOver');
-  const audience = story?.onlySent ? t('seenOnlySent') : story?.closeFriends ? t('seenCloseFriends') : t('seenEveryone');
+  const audience = story?.onlySent ? t('seenOnlySent') : story?.closeFriends ? t('seenCloseFriends') : story?.forFollowers ? t('seenFollowers') : t('seenEveryone');
 
   const trouble = (
     <View style={{ alignItems: 'center', padding: 36, gap: 12 }}>

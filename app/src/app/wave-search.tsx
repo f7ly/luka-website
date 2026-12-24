@@ -50,8 +50,10 @@ export default function WaveSearch() {
   // Opened with words already chosen (the strip under a wave, a place).
   const { q: given } = useLocalSearchParams<{ q?: string }>();
   useEffect(() => { if (given) setTimeout(() => search(String(given).slice(0, 60)), 50); }, [given]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { AsyncStorage.getItem(HISTORY).then((v) => setHistory(JSON.parse(v || '[]'))).catch(() => {}); }, []);
-  const keep = (list: string[]) => { setHistory(list); AsyncStorage.setItem(HISTORY, JSON.stringify(list)).catch(() => {}); };
+  // Each account's own; the ones from before that show until you search or remove one.
+  const historyKey = HISTORY + (account.listener?.id ? '.' + account.listener.id : '');
+  useEffect(() => { let on = true; (async () => { const v = (await AsyncStorage.getItem(historyKey)) ?? (await AsyncStorage.getItem(HISTORY)); if (on) setHistory(JSON.parse(v || '[]')); })().catch(() => {}); return () => { on = false; }; }, [historyKey]);
+  const keep = (list: string[]) => { setHistory(list); AsyncStorage.setItem(historyKey, JSON.stringify(list)).catch(() => {}); };
   const remember = () => { const n = q.trim(); if (n) keep([n, ...history.filter((x) => x !== n)].slice(0, 12)); };
   const [tab, setTab] = useState<Tab>('top');
   const searched = useRef(new Map<string, Found>());
