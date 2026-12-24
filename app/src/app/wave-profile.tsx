@@ -48,7 +48,7 @@ import { PullSpinner, usePullToRefresh } from '../components/PullSpinner';
 import { StoryHighlights } from '../components/StoryHighlights';
 
 type Profile = {
-  author: WaveAuthor & { bio?: string; gone?: boolean }; mine: boolean; stats: { following: number; followers: number; likes: number };
+  author: WaveAuthor & { bio?: string; gone?: boolean }; mine: boolean; stats: { following: number; followers: number; likes: number; posts?: number };
   waves: Wave[]; privateWaves?: Wave[]; reposts?: Wave[]; saved?: Wave[]; liked: Wave[];
   showLiked?: boolean; locked?: boolean; private?: boolean; background?: string; links?: string[];
   /** Blocked either way; youBlocked when it was you (then you can unblock). */
@@ -318,7 +318,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
             <View style={{ flexDirection: dir, gap: 26, marginTop: rtl ? 0 : 3 }}>
               {stat(data?.stats.following || 0, t('followingTab'), a && a.id ? () => router.push({ pathname: '/people-list', params: { id: String(a.id), kind: 'following', waves: '1', name: a.name } }) : undefined)}
               {stat(data?.stats.followers || 0, t('followers'), a && a.id ? () => router.push({ pathname: '/people-list', params: { id: String(a.id), kind: 'followers', waves: '1', name: a.name } }) : undefined)}
-              {stat(data?.stats.likes || 0, t('likesWord'), () => toast(t('totalLikesOf', { name: a?.name || '', n: Math.max(0, data?.stats.likes || 0).toLocaleString('en-US') })))}
+              {stat(data?.stats.posts ?? data?.waves.length ?? 0, t('postsTab'), () => setTab('waves'))}
             </View>
           </View>
           <View ref={faceRef} collapsable={false}>

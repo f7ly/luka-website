@@ -795,13 +795,13 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const mine = Boolean(me && accountId === me);
     const powers = mine ? null : await rights;
     // Banned: found only by who may lift it, with the name and picture and nothing else.
-    if (powers?.ban === 'unban') return reply({ author: { ...author, bio: '', following: false }, mine: false, powers, banned: true, stats: { following: 0, followers: 0, likes: 0 }, waves: [], privateWaves: [], reposts: [], saved: [], liked: [], showLiked: false, locked: true, private: false, background: '', links: [] });
+    if (powers?.ban === 'unban') return reply({ author: { ...author, bio: '', following: false }, mine: false, powers, banned: true, stats: { following: 0, followers: 0, likes: 0, posts: 0 }, waves: [], privateWaves: [], reposts: [], saved: [], liked: [], showLiked: false, locked: true, private: false, background: '', links: [] });
     // Blocked either way: only the name and picture, and whether you can unblock (like TikTok).
     if (!mine && accountId && (await blockedWith()).has(accountId)) {
       const youBlocked = ((await db.select('app_message_blocks', 'select=blocker_id&blocker_id=eq.' + me + '&blocked_id=eq.' + accountId + '&limit=1').catch(() => [])) || []).length > 0;
       // They blocked you: there's nobody here (only you can undo a block of yours).
       const shut = (await blockersOf(db, me, [accountId])).size > 0 && !youBlocked;
-      return reply({ author: shut ? { ...nobody(accountId, author.username), following: false } : { ...author, bio: '', following: false }, mine: false, stats: { following: 0, followers: 0, likes: 0 }, waves: [], privateWaves: [], reposts: [], saved: [], liked: [], showLiked: false, locked: true, private: false, background: '', links: [], blocked: true, youBlocked });
+      return reply({ author: shut ? { ...nobody(accountId, author.username), following: false } : { ...author, bio: '', following: false }, mine: false, stats: { following: 0, followers: 0, likes: 0, posts: 0 }, waves: [], privateWaves: [], reposts: [], saved: [], liked: [], showLiked: false, locked: true, private: false, background: '', links: [], blocked: true, youBlocked });
     }
     const filter = artistId ? 'artist_id=eq.' + artistId : 'account_id=eq.' + accountId + '&artist_id=is.null';
     // Counted from what's really there (each follower once, nobody who's gone, never yourself), the same as the lists show.
@@ -882,10 +882,13 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       // Is there anything under Tagged for whoever is looking? Its tab shows only then.
       locked || !accountId ? false : db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&people=cs.{' + accountId + '}&order=created_at.desc&limit=90').then((x) => visible(x || [])).then((x) => x.length > 0).catch(() => false),
     ]);
+    // Posts: as many as whoever is looking finds under them. A locked page says the number only.
+    const posts = whole && !locked ? waves.filter((w) => !w.state).length
+      : ((await db.select('app_waves', 'select=id&' + filter + '&' + live + '&visibility=in.(' + (mine ? 'everyone,followers,friends' : 'everyone,followers') + ')&limit=10000').catch(() => [])) || []).length;
     return reply({
       // Private, and you don't follow them: only who it is, the picture and the numbers.
       author: { ...author, ...(locked ? { bio: '' } : {}), following: Boolean(iFollow) }, mine, requested, followsMe, ...(powers ? { powers } : {}),
-      stats: { following: Number(real?.following) || 0, followers: Number(real?.followers) || 0, likes: Math.max(likes, Number(real?.likes) || 0) },
+      stats: { following: Number(real?.following) || 0, followers: Number(real?.followers) || 0, likes: Math.max(likes, Number(real?.likes) || 0), posts },
       waves, privateWaves, reposts: again, saved, liked: likedWaves, tagged, showLiked, locked, next, private: Boolean(conf.private),
       background: conf.background_path && !locked ? publicFile(conf.background_path) : '', backgroundVideo: conf.background_path && conf.background_video && !locked ? publicFile(conf.background_video) : '', links: locked ? [] : conf.links || [],
     });
