@@ -2,6 +2,7 @@
 // when it's heavy), so nothing passes through here and the phone knows exactly how far it has got. An mp3 or
 // m4a in one piece plays as it is; anything else (wav, aiff, flac, a video's sound, a heavy file) is made into
 // an m4a by our workflow (scripts/song-file.py). `file_state`: uploading → processing → ready, or failed.
+import { checkStored, noteBadFile } from './file-check.js';
 import { systemNote } from './system-notes.js';
 
 const ONE = 48 * 1024 * 1024, PIECE = 40 * 1024 * 1024, MOST = 600 * 1024 * 1024;
@@ -22,7 +23,7 @@ const pieces = (t) => (Number(t.file_parts) > 1 ? Array.from({ length: Number(t.
 const drop = (env, paths, remover) => (paths.length ? remover(env).removeMany(paths).catch(() => {}) : null);
 
 /** The artist's side: where to send it, "it's all there", and how it's going. */
-export async function handleSongFile({ tid, aid, act, method, request, env, ctx, db, body, reply, fail, kick, remover, bump }) {
+export async function handleSongFile({ tid, aid, me = null, act, method, request, env, ctx, db, body, reply, fail, kick, remover, bump }) {
   const t = ((await db.select('app_tracks', 'select=id,media_url,published,file_state,file_note,raw_path,file_parts,file_at,publish_when_ready&id=eq.' + tid + '&artist_id=eq.' + aid + '&limit=1')) || [])[0];
   if (!t) return fail('Not found.', 404);
   if (!act && method === 'GET') return reply({ state: t.file_state || (t.media_url ? 'ready' : ''), note: t.file_note || '', published: Boolean(Number(t.published)) });
@@ -45,6 +46,13 @@ export async function handleSongFile({ tid, aid, act, method, request, env, ctx,
     if (t.file_state !== 'uploading' || !t.raw_path) return fail('Upload is not ready.', 409);
     const sizes = await Promise.all(pieces(t).map((p) => storage(env).size(p)));
     if (sizes.some((n) => !n)) return fail('Part of the file didn’t arrive. Try again.', 409);
+    // Looked at from the inside before it's ever played or worked on.
+    if ((await checkStored(env, pieces(t)[0], pieces(t).length === 1)).wrong) {
+      await Promise.resolve(drop(env, pieces(t), remover));
+      await db.update('app_tracks', 'id=eq.' + tid, { file_state: 'failed', file_note: 'broken', raw_path: null, file_parts: null }, { returning: false });
+      await noteBadFile(db, { account: me });
+      return fail('This file isn’t what it says it is, so it wasn’t used.', 415);
+    }
     const data = await body(request); const publish = data.publish === undefined ? Boolean(t.publish_when_ready) : Boolean(data.publish);
     if (pieces(t).length === 1 && AS_IS.has(t.raw_path.split('.').pop())) {
       await db.update('app_tracks', 'id=eq.' + tid, { media_url: '/media/' + t.raw_path, audio_error: '', audio_fast: false, file_state: 'ready', file_note: null, raw_path: null, file_parts: null, ...(publish ? { published: 1 } : {}) }, { returning: false });

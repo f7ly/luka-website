@@ -23,7 +23,7 @@ import { handleSongFile, songFilesApi } from './song-files.js';
 import { withMoves } from './chart.js';
 import { consumeRateLimit } from './rate-limit.js';
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
-import { handleAudioImport, needsSignIn, signInRefused, signInState, signInWorks } from './audio-import.js';
+import { handleAudioImport, needsSignIn, signInRefused, signInState, signInWorks, soundKind } from './audio-import.js';
 import { bannedOnes, handlePowerAdmin } from './powers.js';
 import { ringUpdate, ringingAlerts, shutLive } from './live-notes.js';
 import { readConfig, saveConfig, switchOn } from './app-config.js';
@@ -31,6 +31,7 @@ import { aiReply, supportAiOn } from './support-ai.js';
 import { handleExtras, studioArtistOf, extrasRound } from './app-extras.js';
 import { handleWaves } from './app-waves.js';
 import { handleSocial } from './app-social.js';
+import { gateFiles, noteBadFile, protectionReport } from './file-check.js';
 export { extrasRound };
 
 const SESSION_DAYS = 90;
@@ -400,6 +401,8 @@ async function appApi(request, env, url, ctx) {
     const extra = await handleExtras(request, env, url, ctx, { db, listenerFrom, mediaUrl, bump: bumpCatalog });
     if (extra) return extra;
     // Comments, reposts, messages, profile extras, insights and uploads (app-social.js).
+    const stopped = await gateFiles({ path, method, request, env, db, listenerFrom, fail });
+    if (stopped) return stopped;
     const waves = await handleWaves(request, env, url, ctx, { db, listenerFrom, mediaUrl, handleTaken: usernameTaken, bump: () => bumpCatalog(env) });
     if (waves) return waves;
     const social = await handleSocial(request, env, url, ctx, { db, listenerFrom, mediaUrl });
@@ -840,6 +843,8 @@ async function appApi(request, env, url, ctx) {
       if (track.media_url) return reply({ ok: true, media_url: track.media_url, kept: true });
       const bytes = await request.arrayBuffer();
       if (bytes.byteLength < 10000 || bytes.byteLength > 60 * 1024 * 1024) return fail('That file does not look right.');
+      // A song, and nothing else that came in its place.
+      if (!soundKind(new Uint8Array(bytes, 0, 16))) return fail('That file does not look right.');
       const key = 'audio/yt-' + track.youtube_id.replace(/[^\w-]/g, '') + '.m4a';
       await createSupabaseStorage(env).upload(key, bytes, { contentType: 'audio/mp4' });
       await db.update('app_tracks', 'id=eq.' + id, { media_url: '/media/' + key, audio_error: '', audio_fast: false }, { returning: false });
@@ -1645,7 +1650,7 @@ async function appApi(request, env, url, ctx) {
         const own = (await db.select('app_tracks', 'select=id,youtube_id,media_url,file_state&id=eq.' + tid + '&artist_id=eq.' + aid + '&limit=1'))?.[0];
         if (!own) return fail('Not found.', 404);
         // The sound file: straight to storage, with its progress on the phone (its own file).
-        if (studioMatch[3] === 'file') return (await handleSongFile({ tid, aid, act: studioMatch[4] || '', method, request, env, ctx, db, body, reply, fail, kick: kickWorkflow, remover: createSupabaseStorage, bump: bumpCatalog })) || fail('Not found.', 404);
+        if (studioMatch[3] === 'file') return (await handleSongFile({ tid, aid, me, act: studioMatch[4] || '', method, request, env, ctx, db, body, reply, fail, kick: kickWorkflow, remover: createSupabaseStorage, bump: bumpCatalog })) || fail('Not found.', 404);
         if (!studioMatch[3] && method === 'PATCH') {
           const data = await body(request);
           const patch = {};
@@ -2186,6 +2191,8 @@ async function appApi(request, env, url, ctx) {
     return fail('Not found.', 404);
   } catch (error) {
     if (error?.locked) return fail(error.message, 403);
+    // Something uploaded that isn't what it says it is.
+    if (error?.badFile) { later(ctx, (async () => noteBadFile(db, { account: (await listenerFrom(request, db))?.id, who: await whoIsAsking(request) }))()); return fail(error.message, 415); }
     // Blocks or privacy couldn't be read: nothing is shown, and the phone asks again.
     if (error?.unsure) return fail('Try again.', 503);
     console.error('App API failed:', error && error.stack ? error.stack : error);
@@ -2741,6 +2748,7 @@ export async function handleAppAdmin(request, env, url, role) {
         previous: previous ? { id: previous.id, at: previous.createdAt } : null,
         rolledBack: Boolean(current && rollout.rollback?.[runtime]?.of === current.id) });
     }
+    if (path === '/api/admin/app/protection' && request.method === 'GET') return json(await protectionReport(db));
     // Errors from phones and the server, newest first; "Fixed" clears one.
     if (path === '/api/admin/app/errors' && request.method === 'GET') {
       const rows = (await db.select('app_errors', 'select=id,source,message,stack,place,count,app_version,platform,first_at,last_at&order=last_at.desc&limit=100').catch(() => [])) || [];

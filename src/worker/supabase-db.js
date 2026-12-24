@@ -1,3 +1,4 @@
+import { wrongWithWhole } from './file-kinds.js';
 // Supabase REST data layer for the LuKa Cloudflare Worker.
 // Server-side only: SUPABASE_SERVICE_ROLE_KEY must remain a Worker Secret.
 import { tablesOf } from './memory.js';
@@ -212,6 +213,9 @@ export function createSupabaseStorage(env) {
   }
   return Object.freeze({
     async upload(key, body, { contentType = 'application/octet-stream', upsert = true } = {}) {
+      // Whatever sends it (the app, LuKa Studio, a link, YouTube): it has to be what it says it is.
+      const wrong = key.startsWith('diagnostics/') ? '' : await wrongWithWhole(key, body);
+      if (wrong) { const error = new Error('This file isn’t what it says it is, so it wasn’t used.'); error.badFile = wrong; throw error; }
       const response = await request('/object/' + STORAGE_BUCKET + '/' + storagePath(key), {
         method: 'POST', headers: { 'content-type': contentType, 'x-upsert': upsert ? 'true' : 'false', 'cache-control': 'max-age=31536000' }, body
       });

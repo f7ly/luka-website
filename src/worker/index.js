@@ -6,6 +6,7 @@ import { watchErrors } from './watch-errors.js';
 import { clearOldNotes } from './system-notes.js';
 import { settleWaiting, settleWave } from './wave-gate.js';
 import { noteSecurity, tries, watchSignIns, whoIsAsking } from './account-guard.js';
+import { noteBadFile, watchFiles } from './file-check.js';
 import { fileHeaders, guardPage } from './page-guard.js';
 import { lookAgain } from './judge.js';
 import { remindStreaks } from './app-social.js';
@@ -1190,7 +1191,7 @@ export default {
           const image = await detectImage(file);
           if (!image) return json({ error: 'الصيغة غير مدعومة. ارفع صورة JPG أو PNG أو WebP أو GIF.' }, 415);
           const key = `tickets/${crypto.randomUUID()}.${image.ext}`;
-          await createSupabaseStorage(env).upload(key, file.stream(), { contentType: image.type });
+          await createSupabaseStorage(env).upload(key, file, { contentType: image.type });
 
           return json({ ok: true, url: `/media/${key}` });
         } catch (err) {
@@ -1820,7 +1821,7 @@ export default {
             snd:'audio/basic', spx:'audio/ogg'
           };
           const contentType = mime || audioMimeByExt[ext] || 'application/octet-stream';
-          await createSupabaseStorage(env).upload(key, file.stream(), { contentType });
+          await createSupabaseStorage(env).upload(key, file, { contentType });
           await recordStudioActivity(env, 'uploaded', 'media', key, 'Uploaded: ' + cleanText(file.name, 120));
           return json({ ok: true, key, url: `/media/${key}`, name: cleanText(file.name, 180), size: file.size });
         }
@@ -1956,6 +1957,7 @@ export default {
       if (/^\/(assets\/admin|js|css)\//.test(path) || path.endsWith('.html') || path === '/') served.headers.set('cache-control', 'no-cache');
       return served;
     } catch (error) {
+      if (error?.badFile) { ctx?.waitUntil?.((async () => noteBadFile(createSupabase(env), { who: await whoIsAsking(request) }))().catch(() => {})); return json({ error: 'الملف مو مثل ما يقول عن نفسه، فما انرفع.' }, 415); }
       console.error('Worker request failed:', error && error.stack ? error.stack : error);
       return json({ error: 'حدث خطأ في الخادم. حاول مرة أخرى.' }, 500);
     }
@@ -1965,6 +1967,8 @@ export default {
   async scheduled(controller, env, ctx) {
     // Every 5 minutes: scheduled waves whose time has come go live. Nothing else runs that often.
     if (controller.cron === '*/5 * * * *') {
+      // Files that came or changed: looked at from the inside.
+      ctx.waitUntil(watchFiles(createSupabase(env), env).catch((e) => console.error('watch files: ' + (e?.message || e))));
       // Once an hour, here and not with the hourly work: one run may only make so many calls, and that one uses them up.
       const at = new Date(controller.scheduledTime || Date.now()).getUTCMinutes(); if (at >= 30 && at < 35) ctx.waitUntil(lookAgain(env, createSupabase(env), settleWave).catch((e) => console.error('look again: ' + (e?.message || e))));
       else ctx.waitUntil(closeFiles(createSupabase(env), env).catch((e) => console.error('close files: ' + (e?.message || e))));
