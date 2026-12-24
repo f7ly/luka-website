@@ -183,13 +183,13 @@ async function readOutbox(): Promise<Waiting[]> {
   if (d) { try { return d.getAllSync<Waiting>('SELECT id, method, path, body, token, tries FROM outbox ORDER BY id LIMIT 200'); } catch { return []; } }
   try { return JSON.parse((await AsyncStorage.getItem(OUTBOX)) || '[]'); } catch { return []; }
 }
-/** Things to this address still waiting on the phone to go up (e.g. messages written with no
+/** Things this account sent to this address, still waiting on the phone to go up (e.g. messages written with no
  *  connection), oldest first: shown on screen as on their way, even after the app was closed. */
-export function waitingFor(path: string): { id: number; body: any; at: number }[] {
+export function waitingFor(path: string, token: string | null): { id: number; body: any; at: number }[] {
   const d = sqliteReady ? database() : null;
-  if (!d) return [];
+  if (!d || !token) return [];
   try {
-    return d.getAllSync<{ id: number; body: string | null; at: number }>("SELECT id, body, at FROM outbox WHERE path = ? AND method = 'POST' ORDER BY id LIMIT 50", path)
+    return d.getAllSync<{ id: number; body: string | null; at: number }>("SELECT id, body, at FROM outbox WHERE path = ? AND token = ? AND method = 'POST' ORDER BY id LIMIT 50", path, token)
       .map((r) => { let body: any = null; try { body = r.body ? JSON.parse(r.body) : null; } catch { body = null; } return { id: Number(r.id), body, at: Number(r.at) }; });
   } catch { return []; }
 }

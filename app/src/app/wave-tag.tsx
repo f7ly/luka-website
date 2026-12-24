@@ -7,6 +7,8 @@ import { GlassIcon, Icon, Press, T } from '../components/ui';
 import { ChallengeBanner } from '../components/Challenge';
 import { toast, ToastHost } from '../components/WaveSheets';
 import { WaveTiles } from '../components/WaveGrid';
+import { LoadFailed } from '../components/LoadFailed';
+import { isDrop } from '../lib/net';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
@@ -23,8 +25,10 @@ export default function WaveTag() {
   const name = String(tag || '').replace(/^#/, '').toLowerCase();
   const path = `/api/app/w/tag/${encodeURIComponent(name)}`;
   const [data, setData] = useState<{ count: number; waves: Wave[] } | null>(peek(path, account.token) || null);
-  useEffect(() => { api<{ count: number; waves: Wave[] }>(path, { token: account.token }).then(setData).catch(() => setData({ count: 0, waves: [] })); }, [path, account.token]);
-  useFresh(() => { api<{ count: number; waves: Wave[] }>(path, { token: account.token }).then(setData).catch(() => setData({ count: 0, waves: [] })); });
+  const [failed, setFailed] = useState(false);
+  const load = () => { api<{ count: number; waves: Wave[] }>(path, { token: account.token }).then((r) => { setFailed(false); setData(r); }).catch((e) => { if (isDrop(e)) setFailed(true); else setData({ count: 0, waves: [] }); }); };
+  useEffect(load, [path, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  useFresh(load);
   const at = `/api/app/w/tags/${encodeURIComponent(name)}/follow`;
   const [follow, setFollow] = useState<{ following: boolean; followers: number } | null>(peek(at, account.token) || null);
   const [sort, setSort] = useState<'top' | 'new'>('top');
@@ -60,7 +64,7 @@ export default function WaveTag() {
             {(['top', 'new'] as const).map((k) => <Press key={k} onPress={() => setSort(k)} style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, backgroundColor: sort === k ? colors.text : colors.raised, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: sort === k ? colors.bg : colors.text }}>{t(k === 'top' ? 'sortPopular' : 'sortLatest')}</T></Press>)}
           </View>
         ) : null}
-        {data?.waves.length ? <WaveTiles waves={waves} list={sort === 'top' ? `tag:${name}` : ''} width={width} /> : data ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noWavesYet')}</T> : null}
+        {data?.waves.length ? <WaveTiles waves={waves} list={sort === 'top' ? `tag:${name}` : ''} width={width} /> : data ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noWavesYet')}</T> : failed ? <LoadFailed again={load} /> : null}
       </ScrollView>
       <View style={{ position: 'absolute', top: insets.top + 6, ...(rtl ? { right: 12 } : { left: 12 }) }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 16, alignItems: 'center' }}>

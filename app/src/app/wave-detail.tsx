@@ -15,11 +15,12 @@ import { postedAt, WavePhoto, WaveVideo } from '../components/WaveFeed';
 import { FilterTint } from '../components/WaveLook';
 import { WaveOverlays } from '../components/WaveOverlays';
 import { Avatar, Icon, Press, T, VerifiedBadge } from '../components/ui';
+import { toast, ToastHost } from '../components/WaveSheets';
 import { useAccount } from '../lib/account';
 import { API_BASE } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
-import { oneWave, patchWave, reportShare, short, stashedWave, subscribeWaves, toggle, wavesVersion, withChanges, type Wave } from '../lib/waves';
+import { oneWave, patchWave, reportShare, short, stashedWave, subscribeWaves, setMark, wavesVersion, withChanges, type Wave } from '../lib/waves';
 
 export default function WaveDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -47,8 +48,9 @@ export default function WaveDetail() {
   const mediaH = Math.min(height * 0.62, width * ratio);
   const track = wave.trackId ? catalog.byId(wave.trackId) : undefined;
   const need = (fn: () => void) => () => { if (!account.token) { router.push('/account'); return; } fn(); };
-  const like = need(() => { const on = !wave.liked; patchWave(wave.id, { liked: on, likes: Math.max(0, wave.likes + (on ? 1 : -1)) }); toggle(wave.id, 'like', on, account.token); });
-  const save = need(() => { const on = !wave.saved; patchWave(wave.id, { saved: on, saves: Math.max(0, wave.saves + (on ? 1 : -1)) }); toggle(wave.id, 'save', on, account.token); });
+  const mark = (what: 'like' | 'save', on: boolean) => { setMark(wave, what, on, account.token).catch((e) => toast(e?.message || t('somethingWrong'))); };
+  const like = need(() => mark('like', !wave.liked));
+  const save = need(() => mark('save', !wave.saved));
   const share = () => setMore(wave);
   // Save to the phone's photos (when the author allows downloads).
   const download = async () => {

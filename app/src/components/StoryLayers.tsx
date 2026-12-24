@@ -64,21 +64,15 @@ export function placedBox(l: StoryLayout | null | undefined, w: number, h: numbe
   };
 }
 
-/** What's behind the picture: a blurred, darkened copy of it, or a colour / gradient. */
-export function StoryBackdrop({ layout, still }: { layout?: StoryLayout | null; still?: string | null }) {
+/** What's behind the picture: a plain dark one, or the colour / gradient picked. */
+export function StoryBackdrop({ layout }: { layout?: StoryLayout | null; still?: string | null }) {
   const back = layout?.back;
   const fill = { position: 'absolute' as const, top: 0, left: 0, right: 0, bottom: 0 };
   if (back?.type === 'color') {
     const c = back.colors.length > 1 ? back.colors : [back.colors[0], back.colors[0]];
     return <LinearGradient colors={c as any} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={fill} />;
   }
-  if (!still) return <View style={[fill, { backgroundColor: '#111' }]} />;
-  return (
-    <View style={fill}>
-      <Image source={{ uri: still }} style={fill} contentFit="cover" blurRadius={45} cachePolicy="memory-disk" />
-      <View style={[fill, { backgroundColor: 'rgba(0,0,0,0.18)' }]} />
-    </View>
-  );
+  return <View style={[fill, { backgroundColor: '#111' }]} />;
 }
 
 export function storyFrame(width: number, height: number, insets: EdgeInsets) {

@@ -203,7 +203,8 @@ export function createFake() {
 // Tables keyed by something other than an id column.
 const NO_ID = new Set(['app_repost_reply_likes', 'app_paused', 'app_milestones', 'app_notes', 'app_chat_timers', 'app_message_votes', 'app_message_stars', 'app_restricts', 'app_wave_appeals', 'app_signups', 'app_message_hidden', 'app_group_hidden', 'app_presence', 'app_chart_days', 'app_story_steps', 'app_highlight_seen', 'app_repost_likes', 'app_repost_prompts', 'app_story_reshares', 'app_wave_partners', 'app_group_reactions', 'app_group_members', 'app_story_chain_items', 'app_sessions', 'app_wave_likes', 'app_wave_saves', 'app_wave_reposts', 'app_wave_not_interested', 'app_people_follows', 'app_follows', 'app_message_blocks', 'app_wave_settings', 'app_wave_comment_likes', 'app_wave_comment_dislikes', 'app_close_friends', 'app_likes', 'app_sound_saves', 'app_follow_requests', 'app_wave_collection_items', 'app_wave_playlist_items', 'app_wave_votes', 'app_tag_follows', 'app_wave_less', 'app_wave_searches', 'app_message_reactions', 'app_message_marks', 'app_blends']);
 // Unique keys that make a plain insert fail on a repeat (like the real tables).
-const UNIQUE = { app_errors: ['fingerprint'] };
+const UNIQUE = {
+  app_wave_reports: ['wave_id', 'reporter_id'], app_story_reports: ['story_id', 'reporter_id'], app_comment_reports: ['comment_id', 'reporter_id'], app_errors: ['fingerprint'] };
 
 const setting = (db, id) => db.rowsOf('app_wave_settings').find((s) => Number(s.account_id) === Number(id)) || {};
 const blockedOf = (db, me) => new Set([...db.rowsOf('app_paused').map((p) => Number(p.account_id)).filter((x) => x !== Number(me)), ...db.rowsOf('app_message_blocks').flatMap((b) => (Number(b.blocker_id) === Number(me) ? [Number(b.blocked_id)] : Number(b.blocked_id) === Number(me) ? [Number(b.blocker_id)] : []))]);

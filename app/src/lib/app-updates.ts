@@ -121,6 +121,22 @@ function watchPage() {
   return () => { clearTimeout(first); clearInterval(every); clearInterval(quiet); document.removeEventListener('visibilitychange', seen); };
 }
 
+/** A piece of the page that's no longer there (a new version came out while this one was open): the page is opened again,
+ *  once for each piece in a while, so it can never go round and round. True when it is. */
+export function reopenFor(error: any): boolean {
+  if (Platform.OS !== 'web') return false;
+  const said = String(error?.message || error || '');
+  if (error?.name !== 'AsyncRequireError' && !/^Loading module .+ failed|Failed to load split bundle|dynamically imported module|Importing a module script failed|Requiring unknown module/i.test(said)) return false;
+  if (navigator.onLine === false) return false;
+  try {
+    const key = 'luka.reopened'; const last = Number(sessionStorage.getItem(key)) || 0;
+    if (Date.now() - last < 60e3) return false;
+    sessionStorage.setItem(key, String(Date.now()));
+  } catch { return false; }
+  location.reload();
+  return true;
+}
+
 export function watchForUpdates() {
   if (Platform.OS === 'web') return __DEV__ ? () => {} : watchPage();
   fetchIfNew();

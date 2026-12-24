@@ -7,13 +7,16 @@ import { Platform } from 'react-native';
 import AsyncStorage from './storage';
 import { api } from './api';
 import { put, type File } from './waveUpload';
+import { isMine, onWho, whoNow } from './who';
 
-export type SongJob = { id: number; title: string; uri: string; name: string; ext: string; type: string; size: number; publish: boolean; state: 'up' | 'processing' | 'ready' | 'failed'; part: number; note?: string; /** Bytes a second, lately. */ speed?: number };
+export type SongJob = { /** The account sending it (none: kept before accounts had their own). */ owner?: number; id: number; title: string; uri: string; name: string; ext: string; type: string; size: number; publish: boolean; state: 'up' | 'processing' | 'ready' | 'failed'; part: number; note?: string; /** Bytes a second, lately. */ speed?: number };
 const KEY = 'luka.songUploads';
 let jobs: Record<number, SongJob> = {};
 const watchers = new Set<() => void>();
 const running = new Set<number>();
-let token: string | null = null;
+// Each one is sent, and finished, by the account it belongs to, whichever is in use meanwhile.
+const tokens = new Map<number, string | null>();
+const tokenOf = (id: number) => tokens.get(jobs[id]?.owner || 0) || null;
 const keep = () => AsyncStorage.setItem(KEY, JSON.stringify(Object.values(jobs).filter((j) => j.state !== 'ready'))).catch(() => {});
 const set = (id: number, patch: Partial<SongJob> | null, save = true) => {
   jobs = { ...jobs };
@@ -21,7 +24,13 @@ const set = (id: number, patch: Partial<SongJob> | null, save = true) => {
   watchers.forEach((f) => f());
   if (save) keep();
 };
-export const useSongJobs = () => useSyncExternalStore((f) => { watchers.add(f); return () => { watchers.delete(f); }; }, () => jobs, () => jobs);
+let seen: { of: Record<number, SongJob>; who: number; list: Record<number, SongJob> } | null = null;
+const mineNow = () => {
+  if (!seen || seen.of !== jobs || seen.who !== whoNow()) seen = { of: jobs, who: whoNow(), list: Object.fromEntries(Object.entries(jobs).filter(([, j]) => isMine(j))) };
+  return seen.list;
+};
+/** This account's. */
+export const useSongJobs = () => useSyncExternalStore((f) => { watchers.add(f); const off = onWho(f); return () => { watchers.delete(f); off(); }; }, mineNow, mineNow);
 const finished = new Set<() => void>();
 /** Told when one is ready (the studio reads its list again). */
 export const onSongReady = (f: () => void) => { finished.add(f); return () => { finished.delete(f); }; };
@@ -64,6 +73,7 @@ async function tries<R>(go: () => Promise<R>) { for (let n = 0; ; n++) { try { r
 
 async function run(id: number) {
   if (running.has(id)) return; running.add(id);
+  const token = tokenOf(id);
   try {
     let j = jobs[id];
     if (j.state !== 'processing') {
@@ -93,13 +103,13 @@ async function run(id: number) {
   } finally { running.delete(id); }
 }
 
-export function sendSong(as: string | null, j: Omit<SongJob, 'state' | 'part'>) { token = as; set(j.id, { ...j, state: 'up', part: 0 }); return run(j.id); }
-export function retrySong(as: string | null, id: number) { token = as; if (jobs[id]) run(id); }
-export function dropSong(as: string | null, id: number) { const j = jobs[id]; if (!j) return; forget(j); set(id, null); api(`/api/app/artist/studio/tracks/${id}/file`, { method: 'DELETE', token: as }).catch(() => {}); }
+export function sendSong(as: string | null, j: Omit<SongJob, 'state' | 'part'>) { tokens.set(whoNow(), as); set(j.id, { ...j, owner: whoNow(), state: 'up', part: 0 }); return run(j.id); }
+export function retrySong(as: string | null, id: number) { const j = jobs[id]; if (!j || !isMine(j)) return; tokens.set(whoNow(), as); if (!j.owner) set(id, { owner: whoNow() }); run(id); }
+export function dropSong(as: string | null, id: number) { const j = jobs[id]; if (!j || !isMine(j)) return; forget(j); set(id, null); api(`/api/app/artist/studio/tracks/${id}/file`, { method: 'DELETE', token: as }).catch(() => {}); }
 let read = false;
 /** What was on its way when the app closed: one being made ready is followed again, one cut short waits to be carried on. */
 export async function wakeSongs(as: string | null) {
-  token = as; if (read || !as) return; read = true;
-  try { for (const j of JSON.parse((await AsyncStorage.getItem(KEY)) || '[]') as SongJob[]) if (!jobs[j.id]) set(j.id, j.state === 'processing' ? j : { ...j, state: 'failed', note: 'cut' }, false); } catch { /* nothing kept */ }
-  Object.values(jobs).forEach((j) => { if (j.state === 'processing') run(j.id); });
+  if (!as) return; const who = whoNow(); tokens.set(who, as);
+  if (!read) { read = true; try { for (const j of JSON.parse((await AsyncStorage.getItem(KEY)) || '[]') as SongJob[]) if (!jobs[j.id]) set(j.id, j.state === 'processing' ? j : { ...j, state: 'failed', note: 'cut' }, false); } catch { /* nothing kept */ } }
+  Object.values(jobs).forEach((j) => { if (j.state !== 'processing' || !isMine(j) || whoNow() !== who) return; if (!j.owner) set(j.id, { owner: who }); run(j.id); });
 }

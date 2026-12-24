@@ -15,7 +15,7 @@ export const verdict = (seen, fine) => (seen.hits.length ? seen.hits.join(',') :
 
 /** Moves a wave on from what's known about it; gives its state. */
 export async function settleWave(db, id, env = null) {
-  const w = ((await db.select('app_waves', 'select=id,kind,account_id,status,caption,visibility,people,reply_comment_id,created_at,gate_at,content_checked_at,check_file,check_rules,poster_path&id=eq.' + Number(id) + '&limit=1')) || [])[0];
+  const w = ((await db.select('app_waves', 'select=id,kind,account_id,status,caption,visibility,people,reply_comment_id,created_at,gate_at,content_checked_at,check_file,check_rules,poster_path,tell_out&id=eq.' + Number(id) + '&limit=1')) || [])[0];
   if (!w || !['checking', 'live', 'scheduled', 'processing'].includes(w.status)) return w?.status || null;
   const why = against(w.check_rules) ? w.check_rules : w.check_file === 'bad' ? 'file' : '';
   if (why) {
@@ -40,6 +40,8 @@ export async function settleWave(db, id, env = null) {
   const ready = passed(w.check_rules) && (w.kind === 'photo' || w.content_checked_at);
   if (!ready && Date.now() - Date.parse(w.gate_at || w.created_at) < LATE) return 'checking';
   const out = await db.update('app_waves', 'id=eq.' + Number(w.id) + '&status=eq.checking', { status: 'live' });
+  // One that was scheduled: its maker hears it's posted now that it is.
+  if (out?.length && w.tell_out) await systemNote(db, w.account_id, 'wavePosted', { waveId: Number(w.id) }, { link: '/wave?id=' + Number(w.id), cover: w.poster_path || null });
   if (out?.length) { await tellPeople(db, w).catch(() => {}); if (env) await ringWave(env, db, w).catch(() => {}); }
   return 'live';
 }
@@ -58,7 +60,11 @@ async function tellPeople(db, w) {
   const [maker, blocks, named, answered] = await Promise.all([
     db.select('app_listeners', 'select=name&id=eq.' + me + '&limit=1').then((r) => r?.[0]?.name || 'Someone'),
     db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(blocker_id.eq.' + me + ',blocked_id.eq.' + me + ')').then((r) => new Set((r || []).map((b) => Number(Number(b.blocker_id) === me ? b.blocked_id : b.blocker_id)))),
-    names.length ? db.select('app_listeners', 'select=id&or=(' + names.map((n) => 'username.ilike.' + likeName(n)).join(',') + ')').then((r) => (r || []).map((p) => Number(p.id))) : [],
+    // Only you can see it: nobody is told. An artist is called by their page's name: whoever runs it is told.
+    names.length && w.visibility !== 'me' ? Promise.all([
+      db.select('app_listeners', 'select=id&or=(' + names.map((n) => 'username.ilike.' + likeName(n)).join(',') + ')').then((r) => (r || []).map((p) => Number(p.id))),
+      db.select('app_artists', 'select=account_id&listener_page=eq.0&account_id=not.is.null&or=(' + names.flatMap((n) => ['username.ilike.' + likeName(n), 'wave_username.ilike.' + likeName(n)]).join(',') + ')').then((r) => (r || []).map((a) => Number(a.account_id))),
+    ]).then((all) => [...new Set(all.flat())]) : [],
     w.reply_comment_id ? db.select('app_wave_comments', 'select=account_id&id=eq.' + Number(w.reply_comment_id) + '&limit=1').then((r) => Number(r?.[0]?.account_id) || 0) : 0,
   ]);
   const mentioned = named.filter((x) => x !== me && !blocks.has(x));

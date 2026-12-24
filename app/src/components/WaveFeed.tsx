@@ -316,8 +316,8 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
   const follow = async () => {
     if (!account.token) { signIn(); return; }
     patchWave(wave.id, { author: { ...wave.author, following: true } });
-    if (wave.author.artistId) { if (!account.isFollowing(wave.author.artistId)) await account.toggleFollow(wave.author.artistId).catch(() => {}); }
-    else await followPerson(wave.author.id, true, account.token).catch(() => {});
+    if (wave.author.artistId) { if (!account.isFollowing(wave.author.artistId)) if ((await account.toggleFollow(wave.author.artistId)) === null) { patchWave(wave.id, { author: { ...wave.author, following: false } }); setJustFollowed(false); toast(t('somethingWrong')); } }
+    else await followPerson(wave.author.id, true, account.token).catch((e: any) => { patchWave(wave.id, { author: { ...wave.author, following: false } }); setJustFollowed(false); toast(e?.message || t('somethingWrong')); });
   };
   const openAuthor = () => router.push({ pathname: '/wave-profile', params: wave.author.artistId ? { kind: 'artist', id: String(wave.author.artistId) } : { kind: 'person', id: String(wave.author.id) } });
   const watchStory = async () => {
@@ -326,7 +326,9 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
     handStories(list); storiesWatched.add(wave.author.artistId ? 'a' + wave.author.artistId : 'p' + wave.author.id);
     router.push({ pathname: '/story', params: { key: list[0].key, from: 'profile' } });
   };
-  const drop = () => { api(`/api/app/w/waves/${wave.id}`, { method: 'DELETE', token: account.token }).catch(() => {}); dropWave(wave.id); if (opened && router.canGoBack()) router.back(); };
+  const drop = async () => {
+    try { await api(`/api/app/w/waves/${wave.id}`, { method: 'DELETE', token: account.token }); } catch (e: any) { if (![404, 410].includes(e?.status)) { toast(e?.message || t('somethingWrong')); return; } }
+    dropWave(wave.id); if (opened && router.canGoBack()) router.back(); };
   const more = () => onMore(wave);
   // Still being checked (nothing says so; only sending it to people waits): asked until it's through.
   useEffect(() => {

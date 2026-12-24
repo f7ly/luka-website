@@ -8,6 +8,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pop } from '../components/Moving';
 import { RowScroll, toast } from '../components/WaveSheets';
 import { Avatar, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
+import { LoadFailed } from '../components/LoadFailed';
+import { isDrop } from '../lib/net';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { arrive } from '../lib/motion';
@@ -26,14 +28,15 @@ export default function CommentsInbox() {
   const [filter, setFilter] = useState<'open' | 'all' | 'asks'>('open');
   const [to, setTo] = useState<C | null>(null);
   const [draft, setDraft] = useState(''); const [busy, setBusy] = useState(false); const [again, setAgain] = useState(false);
-  const load = () => api<{ comments: C[] }>(PATH, { token: account.token }).then((r) => setList(r.comments)).catch(() => setList((l) => l || []));
+  const [failed, setFailed] = useState(false);
+  const load = () => api<{ comments: C[] }>(PATH, { token: account.token }).then((r) => { setFailed(false); setList(r.comments); }).catch(() => setFailed(true));
   useFresh(load, { mine: false });
   useEffect(() => { load(); }, [account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   // A question: ends with a question mark, or starts like one.
   const asks = (c: C) => /[?؟]/.test(c.body) || /^(وش|ايش|كيف|متى|وين|كم|ليش|هل|من وين|what|how|when|where|why|who)\b/i.test(plain(c.body)) || /^(وش|ايش|كيف|متى|وين|كم|ليش|هل) /.test(plain(c.body));
   const shown = (list || []).filter((c) => filter === 'all' || (filter === 'open' ? !c.answered : asks(c) && !c.answered));
-  const like = (c: C) => { const on = !c.liked; setList((l) => (l || []).map((x) => (x.id === c.id ? { ...x, liked: on, likes: Math.max(0, x.likes + (on ? 1 : -1)) } : x))); api(`/api/app/w/comments/${c.id}/like`, { method: on ? 'POST' : 'DELETE', token: account.token }).catch(() => {}); };
+  const like = (c: C) => { const on = !c.liked; setList((l) => (l || []).map((x) => (x.id === c.id ? { ...x, liked: on, likes: Math.max(0, x.likes + (on ? 1 : -1)) } : x))); api(`/api/app/w/comments/${c.id}/like`, { method: on ? 'POST' : 'DELETE', token: account.token }).catch((e: any) => { setList((l) => (l || []).map((x) => (x.id === c.id && x.liked === on ? { ...x, liked: c.liked, likes: c.likes } : x))); toast(isDrop(e) ? t('loadFailed') : e?.message || t('somethingWrong')); }); };
   const send = async () => {
     const body = draft.trim(); if (!body || !to || busy) return;
     setBusy(true);
@@ -52,7 +55,7 @@ export default function CommentsInbox() {
       <RowScroll style={{ flexGrow: 0, marginVertical: 10 }} contentContainerStyle={{ paddingHorizontal: 12, gap: 8, flexDirection: dir }}>
         {([['open', 'notAnswered'], ['asks', 'questionsWord'], ['all', 'allActivity']] as [typeof filter, any][]).map(([k, l]) => <Press key={k} onPress={() => setFilter(k)} style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, backgroundColor: filter === k ? colors.text : colors.raised, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: filter === k ? colors.bg : colors.text }}>{t(l)}</T></Press>)}
       </RowScroll>
-      {!list ? <ActivityIndicator color={colors.muted} style={{ marginTop: 40 }} /> : (
+      {!list && failed ? <LoadFailed again={load} /> : !list ? <ActivityIndicator color={colors.muted} style={{ marginTop: 40 }} /> : (
         <FlatList showsVerticalScrollIndicator={false} data={shown} keyExtractor={(c) => String(c.id)} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" refreshing={again} onRefresh={() => { setAgain(true); load().finally(() => setAgain(false)); }} contentContainerStyle={{ paddingBottom: insets.bottom + 30 }}
           ListEmptyComponent={<T muted style={{ textAlign: 'center', marginTop: 50, paddingHorizontal: 30 }}>{t(filter === 'all' ? 'noCommentsYet' : 'allAnswered')}</T>}
           renderItem={({ item: c, index }) => (

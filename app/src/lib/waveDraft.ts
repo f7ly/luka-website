@@ -22,7 +22,10 @@ export type Draft = {
   people?: { id: number; artistId?: number; name: string; username: string; avatar: string }[];
   /** The comment this wave answers. */
   replyTo?: { id: number; name: string; avatar: string; text: string } | null;
+  /** When it goes up, who it's posted as, and where its link is sent. */ publishAt?: string | null; asArtist?: boolean; shareTo?: 'whatsapp' | 'telegram' | null;
 };
+/** Drafts each account may keep. */
+export const MOST_DRAFTS = 30;
 
 let pending: Media[] | null = null;
 let pendingDraft: Draft | null = null;
@@ -67,10 +70,14 @@ export const listDrafts = async () => (await allDrafts()).filter(isMine);
 async function allDrafts(): Promise<Draft[]> {
   try {
     const list: Draft[] = JSON.parse((await AsyncStorage.getItem(KEY)) || '[]');
-    return list.map((d) => ({ ...d, media: d.media.map((m) => ({ ...m, uri: here(m.uri) })), ...(d.edits?.voice?.uri ? { edits: { ...d.edits, voice: { ...d.edits.voice, uri: here(d.edits.voice.uri) } } } : {}) }));
+    return list.map((d) => ({ ...d, media: d.media.map((m) => ({ ...m, uri: here(m.uri) })), ...(d.cover ? { cover: here(d.cover) } : {}), ...(d.edits?.voice?.uri ? { edits: { ...d.edits, voice: { ...d.edits.voice, uri: here(d.edits.voice.uri) } } } : {}) }));
   } catch { return []; }
 }
-export async function saveDraft(d: Draft, owner = whoNow()) {
+export async function saveDraft(d: Draft, owner = whoNow(), force = true) {
+  // Thirty for each account. None is ever thrown away for a new one: saving says it's full (a post that couldn't go up
+  // is kept all the same).
+  const list = (await allDrafts()).filter((x) => x.id !== d.id);
+  if (!force && list.filter((x) => !x.owner || x.owner === owner).length >= MOST_DRAFTS) throw new Error('draftsFull');
   let media = d.media;
   try {
     const FS = require('expo-file-system/legacy');
@@ -84,12 +91,12 @@ export async function saveDraft(d: Draft, owner = whoNow()) {
         await FS.copyAsync({ from: m.uri, to });
         return { ...m, uri: to };
       }));
+      // The cover picked for it.
+      if (d.cover && /^file:/.test(d.cover) && !d.cover.startsWith(dir)) { const to = dir + d.id + '-cover.jpg'; await FS.deleteAsync(to, { idempotent: true }).catch(() => {}); await FS.copyAsync({ from: d.cover.split('#')[0], to }); d = { ...d, cover: to }; }
       const v = d.edits?.voice;
       if (v?.uri && /^file:/.test(v.uri) && !v.uri.startsWith(dir)) { const to = dir + d.id + '-voice.m4a'; await FS.deleteAsync(to, { idempotent: true }).catch(() => {}); await FS.copyAsync({ from: v.uri, to }); d = { ...d, edits: { ...d.edits, voice: { ...v, uri: to } } }; }
     }
   } catch { /* kept where they are */ }
-  // Thirty for each account; another account's are never pushed out.
-  let n = 1; const list = (await allDrafts()).filter((x) => x.id !== d.id && ((x.owner && x.owner !== owner) || n++ < 30));
   await AsyncStorage.setItem(KEY, JSON.stringify([{ ...d, media, owner, savedAt: new Date().toISOString() }, ...list]));
 }
 // The wave being made right now, written down as it changes: if the app closes by itself, it can be carried on.
@@ -112,5 +119,5 @@ export async function removeDraft(id: string) {
   const list = await allDrafts();
   const gone = list.find((x) => x.id === id);
   await AsyncStorage.setItem(KEY, JSON.stringify(list.filter((x) => x.id !== id)));
-  try { const FS = require('expo-file-system/legacy'); if (gone?.edits?.voice?.uri?.includes('wave-drafts/')) await FS.deleteAsync(gone.edits.voice.uri, { idempotent: true }); for (const m of gone?.media || []) if (m.uri.includes('wave-drafts/')) await FS.deleteAsync(m.uri, { idempotent: true }); } catch { /* fine */ }
+  try { const FS = require('expo-file-system/legacy'); if (gone?.cover?.includes('wave-drafts/')) await FS.deleteAsync(gone.cover, { idempotent: true }); if (gone?.edits?.voice?.uri?.includes('wave-drafts/')) await FS.deleteAsync(gone.edits.voice.uri, { idempotent: true }); for (const m of gone?.media || []) if (m.uri.includes('wave-drafts/')) await FS.deleteAsync(m.uri, { idempotent: true }); } catch { /* fine */ }
 }

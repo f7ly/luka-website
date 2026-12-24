@@ -113,7 +113,7 @@ export default function WavePost() {
   const [partners, setPartners] = useState<Tagged[]>(d?.partners || []);
   const [cover, setCover] = useState<string | null>(d?.cover || null);
   const artist = account.listener?.artist ? inWaves(account.listener.artist) : null;
-  const [asArtist, setAsArtist] = useState(Boolean(account.asArtist && artist));
+  const [asArtist, setAsArtist] = useState(Boolean((d?.asArtist ?? account.asArtist) && artist));
   const [picker, setPicker] = useState(false);
   const [step, setStep] = useState<'edit' | 'details'>('edit');
   // Looked at as it will be, from the post page.
@@ -123,7 +123,7 @@ export default function WavePost() {
   const [posting, setPosting] = useState('');
   const [sheet, setSheet] = useState<'' | 'location' | 'visibility' | 'more' | 'when' | 'people' | 'partners'>('');
   // Post later: the time it goes up (null = now).
-  const [publishAt, setPublishAt] = useState<Date | null>(null);
+  const [publishAt, setPublishAt] = useState<Date | null>(() => (d?.publishAt && Date.parse(d.publishAt) > Date.now() + 5 * 60e3 ? new Date(d.publishAt) : null));
   const [editing, setEditing] = useState<{ index: number; o: Overlay } | null>(null);
   const [recentPlaces, setRecentPlaces] = useState<string[]>([]);
   const thumbRef = useRef<any>(null);
@@ -134,7 +134,7 @@ export default function WavePost() {
   const [cropping, setCropping] = useState(false);
   // Paused by a tap on the picture (TikTok: tap to pause, tap again to play).
   const [held, setHeld] = useState(false);
-  const [shareTo, setShareTo] = useState<'whatsapp' | 'telegram' | null>(null);
+  const [shareTo, setShareTo] = useState<'whatsapp' | 'telegram' | null>(d?.shareTo || null);
   const [panel, setPanel] = useState<'' | 'volume' | 'filters' | 'speed' | 'trim' | 'stickers' | 'sound' | 'timing' | 'voice' | 'motion'>('');
   // Words whose menu is open, words having their time set, and where the video is.
   const [wordsMenu, setWordsMenu] = useState<number | null>(null);
@@ -256,15 +256,16 @@ export default function WavePost() {
   const draftNow = () => ({
     id: draftId, media, trackId: track?.id || null, soundStart: start, soundVolume: soundVol, videoVolume: videoVol,
     alt, stitch, title, caption, location, visibility, allowComments: comments, allowDownload: downloads, ai, overlays, cover, edits, replyTo, poll, people: tagged, partners, savedAt: '',
+    publishAt: publishAt?.toISOString() || null, asArtist, shareTo,
   });
   const [leaving, setLeaving] = useState(false);
   // Written down as it changes; gone once it's posted, kept as a draft or thrown away (leaving the page).
   const now = useRef(draftNow); now.current = draftNow;
-  useEffect(() => { if (!media.length) return; const id = setTimeout(() => noteUnsaved(now.current()), 1200); return () => clearTimeout(id); }, [media, track?.id, start, title, caption, location, visibility, overlays, cover, edits, poll, tagged, partners]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!media.length) return; const id = setTimeout(() => noteUnsaved(now.current()), 1200); return () => clearTimeout(id); }, [media, track?.id, start, title, caption, location, visibility, overlays, cover, edits, poll, tagged, partners, publishAt, asArtist, shareTo]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { setTimeout(() => noteUnsaved(null), 50); }, []);
   const keepDraft = async () => {
     try { player.pause(); sound.pause(); } catch { /* gone */ }
-    await saveDraft(draftNow());
+    try { await saveDraft(draftNow(), undefined, false); } catch (e: any) { Alert.alert(t(e?.message === 'draftsFull' ? 'draftsFull' : 'somethingWrong')); return; }
     router.back();
   };
   const leave = () => {

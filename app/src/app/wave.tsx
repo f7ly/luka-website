@@ -7,6 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, Press, T } from '../components/ui';
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useResting, WaveRest } from '../components/WaveRest';
+import { LoadFailed } from '../components/LoadFailed';
+import { isDrop } from '../lib/net';
 import { WaveFeed } from '../components/WaveFeed';
 import { useAccount } from '../lib/account';
 import { api, ApiError, peek } from '../lib/api';
@@ -34,13 +36,14 @@ export default function WaveScreen() {
   const known = kind === 'hand' ? handedWaves(key || '') || undefined : path ? peek<{ waves: Wave[] }>(path, account.token)?.waves : id && !list ? ((w) => (w ? [w] : undefined))(waveById(account.token, Number(id))) : undefined;
   const [waves, setWaves] = useState<Wave[] | null>(known || null);
   const [gone, setGone] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [focused, setFocused] = useState(true);
   useFocusEffect(useCallback(() => {
     setFocused(true);
     return () => setFocused(false);
   }, []));
   useEffect(() => { if (focused && player.playing) player.hush(); }, [focused, player.playing]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
+  const read = () => {
     // Handed over by the grid it was opened from: already here.
     if (kind === 'hand' && known) return;
     const go = kind === 'saved' ? savedWaves(account.token)
@@ -48,9 +51,13 @@ export default function WaveScreen() {
       : kind === 'tag' ? api<{ waves: Wave[] }>(`/api/app/w/tag/${encodeURIComponent(key || '')}`, { token: account.token })
       : (kind === 'person' || kind === 'artist' || kind === 'sound') && key ? listOf(kind, Number(key), account.token)
       : id ? oneWave(Number(id), account.token).then((r) => ({ waves: [r.wave] }))
-      : Promise.reject(new Error('nothing'));
-    go.then((r) => setWaves(r.waves)).catch((problem) => { setGone(true); if (problem instanceof ApiError && [403, 404, 410].includes(problem.status) && id && !list) { dropWave(Number(id)); setWaves(null); } });
-  }, [id, list, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
+      : Promise.reject(new ApiError('nothing', 404));
+    go.then((r) => { setFailed(false); setWaves(r.waves); }).catch((problem) => {
+      // The network is not the wave being gone.
+      if (isDrop(problem)) { setFailed(true); return; }
+      setFailed(false); setGone(true); if (problem instanceof ApiError && [403, 404, 410].includes(problem.status) && id && !list) { dropWave(Number(id)); setWaves(null); } });
+  };
+  useEffect(read, [id, list, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const start = Math.max(0, (waves || []).findIndex((w) => w.id === Number(id)));
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
@@ -60,9 +67,10 @@ export default function WaveScreen() {
           onRemoved={(x) => { const rest = (waves || []).filter((w) => w.id !== x); if (!rest.length) { if (router.canGoBack()) router.back(); else router.replace('/'); } else setWaves(rest); }}
           empty={<T weight="bold" style={{ color: '#fff' }}>{t('waveGone')}</T>} />
       ) : (
-        <WaveFeed waves={[]} height={height} focused={false} loading={!gone} empty={<T weight="bold" style={{ color: '#fff' }}>{t('waveGone')}
-      <WaveRest active={focused && Boolean(waves)} /></T>} />
+        <WaveFeed waves={[]} height={height} focused={false} loading={!gone && !failed} empty={failed ? <View /> : <T weight="bold" style={{ color: '#fff' }}>{t('waveGone')}</T>} />
       )}
+      {failed && !waves ? <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'center' }}><LoadFailed light again={read} /></View> : null}
+      <WaveRest active={focused && Boolean(waves)} />
       {/* Back, and a search from here. */}
       {viewing.clear ? null : <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top: insets.top + 4, left: 0, right: 0, height: 36, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 12 }, bar]}>
         <Press onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12} accessibilityLabel={t('back')} style={{ width: 36, height: 36, justifyContent: 'center' }}><Icon name="chevron-back" size={25} color="#fff" flip /></Press>

@@ -96,8 +96,7 @@ export async function storyLooked(db, { id, account, poster, seen }) {
 
 /** Hourly: what went out without being looked at (the models had no answer then) is looked at now. */
 export async function lookAgain(env, db, settle) {
-  const since = encodeURIComponent(new Date(Date.now() - 3 * 864e5).toISOString());
-  const rows = (await db.select('app_waves', 'select=id,kind,account_id,video_path,media,caption,title&status=eq.live&and=(or(check_rules.is.null,check_rules.eq.cover),or(created_at.gt.' + since + ',gate_at.gt.' + since + '))&order=id.desc&limit=5').catch(() => [])) || [];
+  const rows = (await db.select('app_waves', 'select=id,kind,account_id,video_path,media,caption,title&status=eq.live&or=(check_rules.is.null,check_rules.eq.cover)&order=id.desc&limit=5').catch(() => [])) || [];
   const base = String(env.SUPABASE_URL || '').replace(/\/+$/, '') + '/storage/v1/object/public/luka-media/';
   for (const w of rows) {
     // A video's pictures come from the workflow: it's put back in its line.

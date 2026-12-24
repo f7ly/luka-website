@@ -15,7 +15,7 @@ import { api, peek } from '../../lib/api';
 import { useCatalog, type Artist, type Track } from '../../lib/catalog';
 import { MOODS, moodEmoji } from '../../lib/extras';
 import { usePlayer } from '../../lib/player';
-import AsyncStorage from '../../lib/storage';
+import { readMine } from '../../lib/mine';
 import { useSettings } from '../../lib/settings';
 import { useFresh } from '../../lib/fresh';
 
@@ -38,7 +38,7 @@ export default function Search() {
   const climbing = useMemo(() => top.map((x, i) => ({ ...x, up: x.was ? x.was - i - 1 : 0 })).filter((x) => x.up > 0).sort((a, b) => b.up - a.up).map((x) => ({ up: x.up, track: catalog.byId(x.id) })).filter((x): x is { up: number; track: Track } => Boolean(x.track)).slice(0, 10), [top, catalog.tracks]); // eslint-disable-line react-hooks/exhaustive-deps
   // What you looked for last, one tap away.
   const [looked, setLooked] = useState<Looked[]>([]);
-  useFocusEffect(useCallback(() => { AsyncStorage.getItem('luka.recentSearches').then((v) => { try { setLooked(v ? JSON.parse(v).slice(0, 12) : []); } catch { /* ignore */ } }).catch(() => {}); }, []));
+  useFocusEffect(useCallback(() => { readMine<Looked>('luka.recentSearches').then((l) => setLooked(l.slice(0, 12))); }, []));
   const recent = useMemo(() => looked.map((r) => (r.type === 'track' ? { track: catalog.byId(r.id) } : { artist: catalog.artists.find((a) => a.id === r.id) }) as { track?: Track; artist?: Artist }).filter((x) => x.track || x.artist), [looked, catalog.tracks, catalog.artists]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Browse: only what actually has something in it, then one tile per artist in their cover's colour.

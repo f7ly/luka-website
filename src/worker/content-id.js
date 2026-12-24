@@ -3,7 +3,7 @@
 
 import { hearWords } from './wave-words.js';
 import { systemNote } from './system-notes.js';
-import { judge, logLook } from './judge.js';
+import { judge, logLook, storyLooked } from './judge.js';
 import { settleWave, verdict } from './wave-gate.js';
 
 const KINDS = {
@@ -90,7 +90,7 @@ export async function contentIdApi(path, method, request, url, { db, env, body, 
       if (fresh) Object.assign(change, { matched_track_id: wanted, match_offset: Number(it.offset) || 0, match_score: Number(it.score) || 0 });
       // Pictures from inside the video, against the rules.
       const frames = it.kind ? (Array.isArray(it.frames) ? it.frames : []).filter((f) => typeof f === 'string' && f.length < 400000 && /^[A-Za-z0-9+/=]+$/.test(f)).slice(0, 12) : [];
-      if (frames.length && (!row.check_rules || row.check_rules === 'cover' || row.check_rules.startsWith('maybe:'))) {
+      if (it.kind === 'wave' && frames.length && (!row.check_rules || row.check_rules === 'cover' || row.check_rules.startsWith('maybe:'))) {
         const seen = await judge(env, frames.map((f) => 'data:image/jpeg;base64,' + f), row.caption, db, row.account_id);
         if (seen.done) change.check_rules = verdict(seen, 'ok');
         if (change.check_rules === 'ok') change.check_rules = String((await db.select('app_waves', 'select=check_rules&id=eq.' + id + '&limit=1').catch(() => []))?.[0]?.check_rules || '').startsWith('maybe:') ? undefined : 'ok';

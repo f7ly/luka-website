@@ -37,7 +37,7 @@ test('what was being made when the app closed comes back to its own account', as
 test('a wave that failed is not offered to the other account, and is still there for its own', async () => {
   const p = phoneWith('a.mp4', 'b.mp4'); const app = await openApp(p); const U = await app.lib('waveUpload'); const D = await app.lib('waveDraft');
   p.answer = async () => { throw Object.assign(new Error('down'), { status: 500 }); };
-  app.as(1); U.startUpload(input('a', 1)); await until(() => U.useUpload()?.state === 'failed', 'failed');
+  U.pace.stuck = 40; app.as(1); U.startUpload(input('a', 1)); await until(() => U.useUpload()?.state === 'failed', 'failed');
   app.as(2); assert.equal(U.useUpload(), null);
   assert.deepEqual(await D.listDrafts(), [], 'kept in the drafts of the one who made it');
   server(p); U.retryUpload(); await new Promise((r) => setTimeout(r, 30));
@@ -61,7 +61,7 @@ test('a failed wave kept before this update goes to the account that made it', a
 });
 test('trying again says it is the same wave', async () => {
   const p = phoneWith('a.mp4', 'b.mp4'); server(p, { lose: 1 }); const app = await openApp(p); const U = await app.lib('waveUpload');
-  app.as(1); U.startUpload(input('a', 1)); await until(() => U.useUpload()?.state === 'failed', 'failed');
+  U.pace.stuck = 40; app.as(1); U.startUpload(input('a', 1)); await until(() => U.useUpload()?.state === 'failed', 'failed');
   U.retryUpload(); await until(() => U.useUpload()?.state === 'done', 'up'); U.dismissUpload();
   U.startUpload(input('b', 1)); await until(() => U.useUpload()?.state === 'done', 'b up');
   const keys = p.asked.filter((x) => x.path === '/api/app/w/waves').map((x) => x.body.key);

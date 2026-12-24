@@ -4,12 +4,15 @@ import { registerHooks } from 'node:module';
 import { after } from 'node:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
+import { DatabaseSync } from 'node:sqlite';
 
 const LIB = new URL('../app/src/lib/', import.meta.url).href;
 const FAKE = {
-  'react-native': 'const S = globalThis.__phone; export const Platform = { get OS() { return S().os; } }; export const Linking = { openURL: async () => {} }; export const Share = { share: async () => {} };',
+  'react-native': 'const S = globalThis.__phone; export const Platform = { get OS() { return S().os; } }; export const Linking = { openURL: async () => {} }; export const AppState = { addEventListener: (_n, f) => { S().woke = f; return { remove() {} }; } }; export const Share = { share: async () => {} };',
   react: 'export const useSyncExternalStore = (sub, get) => get();',
   expo: 'export const requireOptionalNativeModule = () => null;',
+  'expo-constants': 'export default { expoConfig: { version: "1" } };',
+  'expo-localization': 'export const getLocales = () => [{ languageCode: "en" }];',
   'expo-image': 'export const Image = { prefetch: async () => {} };',
 };
 const LIBS = {
@@ -17,9 +20,11 @@ const LIBS = {
   api: 'const S = globalThis.__phone; export const API_BASE = "https://x"; export const peek = () => null; export const api = (path, o = {}) => S().api(path, o);',
   errors: 'export const reportError = () => {};',
   waves: 'const S = globalThis.__phone; export const patchWave = (id, p) => { S().waves.set(id, { ...(S().waves.get(id) || {}), ...p }); };',
-  wavesDb: 'const S = globalThis.__phone; export const dropWave = (id) => { S().dropped.push(id); };',
+  wavesDb: 'const S = globalThis.__phone; export const forgetWaves = () => {}; export const keepWaves = () => {}; export const dropWave = (id) => { S().dropped.push(id); };',
   mediaCache: 'export const adoptMedia = async () => {}; export const keepAhead = () => {};',
-  db: 'export const database = () => null; export const quietly = () => {};',
+  db: 'const S = globalThis.__phone; export const sqliteReady = true; export const database = () => S().db; export const quietly = (f) => { if (!S().db) return false; try { f(S().db); return true; } catch { return false; } };',
+  secure: 'export const getItemAsync = async () => null; export const setItemAsync = async () => {};',
+  messagesDb: 'export const forgetLines = () => {};', metrics: 'export const timeRequest = () => () => {};',
 };
 registerHooks({
   resolve(spec, context, next) {
@@ -44,22 +49,41 @@ registerHooks({
 });
 
 // (Files are tidied a minute later: nobody waits for that here.)
-const later = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...a) => { const t = later(f, ms, ...a); if (ms >= 5000) t.unref(); return t; };
+const timers = new Set(); const later = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...a) => { const t = later(f, ms, ...a); if (ms >= 5000) t.unref(); timers.add(t); return t; };
 
 // (An app that's closed has no clocks.)
 const clocks = new Set(); const every = globalThis.setInterval; globalThis.setInterval = (...a) => { const t = every(...a); clocks.add(t); return t; };
-const shut = () => { clocks.forEach((t) => clearInterval(t)); clocks.clear(); }; after(shut);
+const shut = () => { clocks.forEach((t) => clearInterval(t)); clocks.clear(); timers.forEach((t) => clearTimeout(t)); timers.clear(); }; after(shut);
 
+/** The phone's own database, as the app talks to it. */
+export const newDb = () => { const d = new DatabaseSync(':memory:'); return { execSync: (q) => d.exec(q), getAllSync: (q, ...a) => d.prepare(q).all(...a), runSync: (q, ...a) => d.prepare(q).run(...a), withTransactionSync: (f) => { d.exec('BEGIN'); try { f(); d.exec('COMMIT'); } catch (e) { d.exec('ROLLBACK'); throw e; } } }; };
 let opened = 0; let phone = null;
 globalThis.__phone = () => phone;
-export const newPhone = () => ({ os: 'ios', kv: new Map(), files: new Set(), sent: [], cancelled: [], waves: new Map(), dropped: [], asked: [], uploads: () => 200, answer: async () => ({}), async api(path, o) { this.asked.push({ path, ...o }); return this.answer(path, o); } });
+export const newPhone = () => ({ db: null, os: 'ios', kv: new Map(), files: new Set(), sent: [], cancelled: [], sizes: {}, waves: new Map(), dropped: [], asked: [], uploads: () => 200, answer: async () => ({}), async api(path, o) { this.asked.push({ path, ...o }); return this.answer(path, o); } });
+const MB = 1024 * 1024; const sizeOf = (p) => phone.sizes[p.split('/').pop().replace(/^.*(big)/, '$1')] ?? phone.sizes[p] ?? 100;
+class File {
+  constructor(...at) { this.uri = at.join('/').replace('cache//', 'cache/'); }
+  open() { const file = this; return { offset: 0, async readBytes(n) { const from = this.offset; this.offset += n; return { from, length: Math.max(0, Math.min(n, sizeOf(file.uri) - from)) }; }, close() {} }; }
+  create() {} write(b) { phone.sizes[this.uri] = b.length; phone.files.add(this.uri); } delete() { phone.files.delete(this.uri); }
+}
+/** The storage taking a file in pieces, as it really does: it knows how much of each it has. */
+export const storage = (p) => { const ups = new Map(); let n = 0; p.moved = [];
+  globalThis.fetch = async (url, o = {}) => { if (p.offline) throw new TypeError('fetch failed: The network connection was lost.');
+    const said = (status, h = {}) => ({ status, headers: { get: (k) => h[k] ?? null } });
+    if (o.method === 'POST' && url.endsWith('/upload/resumable/sign')) { if (o.headers['x-signature'] !== 'KEY') return said(403); const to = 'https://up/storage/v1/upload/resumable/sign/' + ++n; ups.set(to, { size: Number(o.headers['upload-length']), has: 0 }); return said(201, { location: to }); }
+    if (o.method === 'HEAD') return ups.has(url) ? said(200, { 'upload-offset': String(ups.get(url).has) }) : said(404);
+    return said(405); };
+  p.uploads = async (url, uri, told, o) => { if (p.offline || p.drop?.(p.moved.length)) throw new Error('The network connection was lost.');
+    const u = ups.get(url); const len = sizeOf(uri); p.moved.push(len); told(1); if (!u) return 200;
+    if (Number(o.headers['upload-offset']) !== u.has) return 409; u.has += len; return 204; };
+  return ups; };
 const FS = {
-  documentDirectory: 'file:///app/', cacheDirectory: 'file:///cache/', FileSystemUploadType: { BINARY_CONTENT: 0 }, FileSystemSessionType: { BACKGROUND: 0 },
+  documentDirectory: 'file:///app/', File, Paths: { cache: 'file:///cache/' }, cacheDirectory: 'file:///cache/', FileSystemUploadType: { BINARY_CONTENT: 0 }, FileSystemSessionType: { BACKGROUND: 0 },
   makeDirectoryAsync: async () => {}, copyAsync: async ({ from, to }) => { if (!phone.files.has(from)) throw new Error('no file ' + from); phone.files.add(to); },
   deleteAsync: async (p) => { for (const f of [...phone.files]) if (f === p || (p.endsWith('/') && f.startsWith(p))) phone.files.delete(f); },
   readDirectoryAsync: async (p) => [...phone.files].filter((f) => f.startsWith(p)).map((f) => f.slice(p.length)),
-  getInfoAsync: async (p) => ({ exists: phone.files.has(p), size: 100 }),
-  createUploadTask: (url, uri, _o, told) => { let off = false; return { uploadAsync: async () => { const status = await phone.uploads(url, uri, (part) => told?.({ totalBytesSent: part * 100, totalBytesExpectedToSend: 100 })); if (off) return undefined; if (status < 300) phone.sent.push({ url, uri }); return { status }; }, cancelAsync: async () => { off = true; phone.cancelled.push(uri); } }; },
+  getInfoAsync: async (p) => ({ exists: phone.files.has(p), size: sizeOf(p) }),
+  createUploadTask: (url, uri, o, told) => { let off = false; return { uploadAsync: async () => { const status = await phone.uploads(url, uri, (part) => told?.({ totalBytesSent: part * 100, totalBytesExpectedToSend: 100 }), o); if (off) return undefined; if (status < 300) phone.sent.push({ url, uri }); return { status }; }, cancelAsync: async () => { off = true; phone.cancelled.push(uri); } }; },
 };
 /** The app, just opened on this phone. lib('waveUpload') is that file of it; as(id) is the account in use. */
 export async function openApp(on = newPhone()) {

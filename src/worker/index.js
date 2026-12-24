@@ -2,8 +2,8 @@ import { badge } from './badge.js';
 import { watchMilestones } from './milestones.js';
 import { chatClock } from './chat-more.js';
 import { undoable } from './powers.js';
-import { ownersOf } from './labels.js';
-import { clearOldNotes, systemNote } from './system-notes.js';
+import { watchErrors } from './watch-errors.js';
+import { clearOldNotes } from './system-notes.js';
 import { settleWaiting, settleWave } from './wave-gate.js';
 import { watchSignIns } from './account-guard.js';
 import { lookAgain } from './judge.js';
@@ -743,20 +743,6 @@ async function withListeners(supabase, tickets) {
   return tickets.map((tk) => (tk.listener_id && byId.has(Number(tk.listener_id)) ? { ...tk, listener: byId.get(Number(tk.listener_id)) } : tk));
 }
 
-// New errors in the last hour (kinds not seen before, or crashes and server failures happening a lot)
-// reach the owner's phone as an alert, so they're fixed before people complain.
-async function watchErrors(env) {
-  const db = createSupabase(env);
-  const hour = new Date(Date.now() - 3600e3).toISOString();
-  const rows = (await db.select('app_errors', 'select=source,message,count,first_at&last_at=gt.' + hour + '&limit=200').catch(() => [])) || [];
-  const fresh = rows.filter((r) => r.first_at > hour);
-  const loud = rows.filter((r) => (r.source === 'app-crash' || r.source === 'server') && Number(r.count) >= 5);
-  if (!fresh.length && !loud.length) return;
-  const top = (fresh[0] || loud[0]).message.slice(0, 90);
-  const body = (fresh.length ? '⚠️ ' + fresh.length + ' new error kinds in the last hour. ' : '⚠️ Errors keep happening. ') + top + ' — LuKa Studio › System health';
-  for (const owner of await ownersOf(db)) await systemNote(db, owner, 'text', { title: 'LuKa errors', body: body.slice(0, 180) });
-}
-
 export default {
   async fetch(request, env, ctx) {
     const answer = await this.answer(request, env, ctx);
@@ -809,7 +795,7 @@ export default {
           if (page.status === 404 && !isFile) return await appHome(url, env);
           if (!isFile && page.ok && request.method === 'GET') return await appWebPage(env, url, page);
           const shown = new Response(page.body, page);
-          shown.headers.set('cache-control', isFile && /\/_expo\//.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache');
+          shown.headers.set('cache-control', isFile && page.ok && /\/_expo\//.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache');
           return shown;
         }
         if (!path.startsWith('/media/')) return new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain' } });

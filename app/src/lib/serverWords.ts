@@ -106,9 +106,36 @@ const AR: Record<string, string> = {
   'Your birthday is already set. Contact support to change it.': 'تاريخ ميلادك محدد. كلّم الدعم إذا تبي تغيّره.',
   'Your current password is wrong.': 'كلمة السر الحالية غلط.',
   'You’re not in this group.': 'أنت مو في هالقروب.',
+  'Apple sign-in could not be confirmed.': 'ما قدرنا نتأكد من الدخول عن طريق Apple.',
+  'Bad shape.': 'الشكل مو مضبوط.', 'JPEG only.': 'JPEG بس.', 'Invalid token.': 'صار خطأ. جرّب مرة ثانية.', 'Missing device.': 'صار خطأ. جرّب مرة ثانية.', 'Try again.': 'جرّب مرة ثانية.',
+  'Challenges are for artists.': 'التحديات للفنانين بس.',
+  'Check the links.': 'تأكد من الروابط.',
+  'Couldn’t translate this right now.': 'ما قدرنا نترجمها الحين.', 'Nothing to translate.': 'ما فيه شي يتترجم.', 'That’s a lot of translations today. Try again tomorrow.': 'ترجمات كثيرة اليوم. جرّب بكرة.',
+  'Not a link.': 'هذا مو رابط.',
+  'Only whoever runs the group can do this.': 'هذا لمشرفين القروب بس.',
+  'Only you can see who saw your story.': 'ما يشوف مين شاف ستوريك إلا أنت.',
+  'Part of the file didn’t arrive. Try again.': 'جزء من الملف ما وصل. جرّب مرة ثانية.', 'That file is empty.': 'الملف فاضي.', 'The file is too big (600 MB at most).': 'الملف كبير (600 MB بالكثير).',
+  'Pick a message.': 'اختر رسالة.', 'Pick a time within the next 90 days.': 'اختر وقت خلال 90 يوم.', 'Pick one of the reactions.': 'اختر واحد من التفاعلات.', 'Pick one of these.': 'اختر واحد من هذي.', 'Pick what to see less of.': 'اختر وش تبي تشوفه أقل.',
+  'Send a GIF or a short video.': 'أرسل GIF أو فيديو قصير.', 'Send the photo or video first.': 'أرسل الصورة أو الفيديو أول.', 'Send the video first.': 'أرسل الفيديو أول.',
+  'Some words here break the community rules.': 'فيه كلام هنا يخالف قوانين المجتمع.',
+  'Songs from YouTube can be hidden, not deleted.': 'أغاني يوتيوب تنخفي، ما تنحذف.',
+  'That answer isn’t there.': 'هالإجابة مو موجودة.', 'That isn’t a hashtag.': 'هذا مو هاشتاق.',
+  'That’s a lot of notes today. Try again tomorrow.': 'نوتات كثيرة اليوم. جرّب بكرة.',
+  'The app is not set up on the server yet.': 'الخدمة مو جاهزة الحين. جرّب بعدين.',
+  'The Canvas is too big (25 MB at most).': 'الـ Canvas كبير (25 MB بالكثير).',
+  'The group is full.': 'القروب ممتلي.', 'This group is full.': 'القروب ممتلي.', 'They’re already here.': 'موجودين من قبل.', 'This invite has expired.': 'الدعوة انتهت.',
+  'This hashtag already has a challenge.': 'هالهاشتاق عليه تحدي من قبل.', 'You have five challenges running. End one first.': 'عندك 5 تحديات شغالة. أنهِ واحد أول.',
+  'This photo was already opened.': 'هالصورة انفتحت من قبل.', 'This playlist is gone.': 'القائمة انحذفت.', 'This reply is gone.': 'الرد انحذف.',
+  'This video is too long to post.': 'الفيديو أطول من المسموح.',
+  'This wave can’t be stitched.': 'هالموجة ما ينسوى عليها ستيتش.', 'This wave isn’t taken down.': 'هالموجة ما انشالت.', 'You already appealed this one.': 'اعترضت على هذي من قبل.',
+  'Write a few words.': 'اكتب كم كلمة.',
+  'You follow a lot of hashtags. Unfollow one first.': 'تتابع هاشتاقات كثيرة. ألغِ واحد أول.', 'You have a lot of playlists. Remove one first.': 'عندك قوائم كثيرة. احذف وحدة أول.', 'Your list is full. Remove something first.': 'قائمتك ممتلية. احذف شي أول.',
   'This name or picture breaks the community rules.': 'هذا يخالف قوانين المجتمع. اختر غيره.',
 };
 // "You can change your name again after 2026-12-30."
 const again = (said: string) => { const m = /^You can change your (name|username) again after (\S+)\.$/.exec(said); return m ? `تقدر تغير ${m[1] === 'name' ? 'الاسم' : 'اليوزر'} بعد ${m[2]}.` : ''; };
+// The server writes ’ in some and ' in others: the same words either way.
+const straight = (x: string) => x.replace(/’/g, "'");
+const BY = new Map(Object.entries(AR).map(([k, v]) => [straight(k), v]));
 /** The server's words, in the language the app is showing. */
-export const inWords = (said: string) => (shownLang() === 'ar' ? AR[said] || again(said) || (/^Request failed/.test(said) ? 'صار خطأ. جرّب مرة ثانية.' : said) : said);
+export const inWords = (said: string) => (shownLang() === 'ar' ? BY.get(straight(said)) || again(said) || (/^Request failed/.test(said) ? 'صار خطأ. جرّب مرة ثانية.' : said) : said);
