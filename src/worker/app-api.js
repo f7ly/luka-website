@@ -19,7 +19,7 @@ import { withMoves } from './chart.js';
 import { consumeRateLimit } from './rate-limit.js';
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { handleAudioImport, needsSignIn, signInRefused, signInState, signInWorks } from './audio-import.js';
-import { ringingAlerts } from './live-notes.js';
+import { ringUpdate, ringingAlerts } from './live-notes.js';
 import { readConfig, saveConfig, switchOn } from './app-config.js';
 import { aiReply, supportAiOn } from './support-ai.js';
 import { handleExtras, studioArtistOf, extrasRound } from './app-extras.js';
@@ -1030,7 +1030,8 @@ async function appApi(request, env, url, ctx) {
         if (!state || state.id !== manifest.id) {
           state = { id: manifest.id, percent: Number.isFinite(rollout.start) ? rollout.start : 100, since: new Date().toISOString() };
           rollout.runtimes = { ...(rollout.runtimes || {}), [runtime]: state };
-          later(ctx, saveRollout(db, rollout));
+          // The first phone to find it: every open app is told, so none waits for its own check.
+          later(ctx, saveRollout(db, rollout).then(() => ringUpdate(db, env)));
         }
         if (previous && state.percent < 100) {
           const client = request.headers.get('eas-client-id') || request.headers.get('expo-client-id') || '';

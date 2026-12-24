@@ -12,6 +12,13 @@ export function tellLive(env, ctx, accountId, note) {
   return job;
 }
 
+/** New code for the app is out: every account's open phones fetch it now. */
+export async function ringUpdate(db, env, tell = tellLive) {
+  if (!env?.LIVE && tell === tellLive) return;
+  const people = (await db.select('app_listeners', 'select=id&order=id.desc&limit=500').catch(() => [])) || [];
+  await Promise.all(people.map((p) => tell(env, null, p.id, { t: 'update' })));
+}
+
 /** The database, but every new alert also rings the person's Live room (their phones check at once). */
 export function ringingAlerts(db, env, ctx) {
   if (!env?.LIVE) return db;

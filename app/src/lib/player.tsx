@@ -10,7 +10,7 @@ const PLAY_ON = 'luka.update.playOn';
 import { createAudioPlayer, createAudioPlaylist, setAudioModeAsync, type AudioPlayer, type AudioPlaylist, type AudioPlaylistStatus } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, useSyncExternalStore } from 'react';
-import { AppState, Linking } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 import { useAccount } from './account';
 import { keepSong, localSong, setSongCacheSaver, songSaverOn } from './songCache';
 import { api } from './api';
@@ -647,7 +647,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (statusRef.current) await AsyncStorage.setItem(PLAY_ON, String(Date.now()));
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
   // A song playing with the app in the background (screen locked, another app open) isn't cut for new code.
-  useEffect(() => holdUpdatesWhile(() => statusRef.current && AppState.currentState !== 'active'), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // A browser doesn't let it play on by itself after the page is read again, so there it always waits.
+  useEffect(() => holdUpdatesWhile(() => statusRef.current && (Platform.OS === 'web' || AppState.currentState !== 'active')), []); // eslint-disable-line react-hooks/exhaustive-deps
   // The catalog may arrive just after the account: the song comes back then.
   useEffect(() => { if (!restored.current && owner.current !== undefined && allTracks.length && !queueRef.current.length) restore(owner.current); }, [allTracks.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const saveSpotNow = useRef(saveSpot);
