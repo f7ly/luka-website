@@ -59,6 +59,7 @@ run('friends feed: only people who follow each other', async (s) => {
   const me = await s.person(10); await s.person(11); await s.person(12);
   s.wave(1, 11); s.wave(2, 12);
   s.db.seed('app_people_follows', [{ follower_id: 10, followee_id: 11 }, { follower_id: 11, followee_id: 10 }, { follower_id: 10, followee_id: 12 }]);
+  s.db.rpcs.set('app_friend_ids', () => [{ id: 11 }]);
   assert.deepEqual((await s.call('GET', '/api/app/w/feed?tab=friends', { token: me })).data.waves.map((w) => w.id), [1]);
   assert.deepEqual((await s.call('GET', '/api/app/w/feed?tab=following', { token: me })).data.waves.map((w) => w.id).sort(), [1, 2]);
 });

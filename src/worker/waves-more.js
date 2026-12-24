@@ -235,7 +235,7 @@ export async function handleWavesMore(h) {
   // ---------- The top of the day, the week or the month: waves and who made them ----------
   if (path === '/api/app/w/top' && method === 'GET') {
     const days = [1, 7, 30].includes(Number(url.searchParams.get('days'))) ? Number(url.searchParams.get('days')) : 7;
-    const rows = await visible((await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&created_at=gte.' + new Date(Date.now() - days * 864e5).toISOString() + '&order=views.desc&limit=300').catch(() => [])) || []);
+    const rows = await visible((await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&explore=is.true' + '&created_at=gte.' + new Date(Date.now() - days * 864e5).toISOString() + '&order=views.desc&limit=300').catch(() => [])) || []);
     const points = (w) => (Number(w.views) || 0) + (Number(w.completes) || 0) * 0.5 + (Number(w.likes) || 0) * 4 + (Number(w.comments) || 0) * 5 + (Number(w.saves) || 0) * 6 + (Number(w.shares) || 0) * 7;
     const best = rows.map((w) => [points(w), w]).sort((a, b) => b[0] - a[0]);
     const makers = new Map();
@@ -275,7 +275,7 @@ export async function handleWavesMore(h) {
     const c = ((await db.select('app_tag_challenges', 'select=*&tag=eq.' + encodeURIComponent(tag) + '&order=created_at.desc&limit=1').catch(() => [])) || [])[0];
     if (!c) return reply({ challenge: null });
     // Taking part: waves with the hashtag (and its sound, when it has one) posted while it ran. By what people did, not only views.
-    const rows = await visible((await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&tags=cs.' + encodeURIComponent('{"' + tag + '"}') + '&created_at=gte.' + encodeURIComponent(c.starts_at) + '&created_at=lte.' + encodeURIComponent(c.ends_at) + '&limit=500').catch(() => [])) || []);
+    const rows = await visible((await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&explore=is.true' + '&tags=cs.' + encodeURIComponent('{"' + tag + '"}') + '&created_at=gte.' + encodeURIComponent(c.starts_at) + '&created_at=lte.' + encodeURIComponent(c.ends_at) + '&limit=500').catch(() => [])) || []);
     const best = new Map();
     for (const w of rows) {
       if (Number(w.account_id) === Number(c.account_id) || (c.track_id && Number(w.track_id) !== Number(c.track_id))) continue;
@@ -311,7 +311,7 @@ export async function handleWavesMore(h) {
 
   // ---------- What to search for: hashtags and sounds rising this week, and people many watch ----------
   if (path === '/api/app/w/trending' && method === 'GET') {
-    const rows = await visible((await db.select('app_waves', 'select=id,account_id,artist_id,visibility,status,tags,location,views,likes,created_at&' + live + '&created_at=gte.' + new Date(Date.now() - 14 * 864e5).toISOString() + '&order=views.desc&limit=400').catch(() => [])) || []);
+    const rows = await visible((await db.select('app_waves', 'select=id,account_id,artist_id,visibility,status,tags,location,views,likes,created_at&' + live + '&explore=is.true' + '&created_at=gte.' + new Date(Date.now() - 14 * 864e5).toISOString() + '&order=views.desc&limit=400').catch(() => [])) || []);
     const now = Date.now(); const say = new Map(); const by = new Map();
     for (const w of rows) {
       const heat = (Math.log1p(Number(w.views) || 0) + Math.log1p(Number(w.likes) || 0) * 2 + 1) * Math.pow(0.5, (now - Date.parse(w.created_at)) / 864e5 / 4);

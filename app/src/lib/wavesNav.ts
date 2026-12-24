@@ -10,6 +10,12 @@ export const useWavesTab = () => useSyncExternalStore((w) => { watchers.add(w); 
 export const tapWaves = (tab: FeedTab) => taps.forEach((f) => f(tab));
 export const onWavesTap = (f: (tab: FeedTab) => void) => { taps.add(f); return () => { taps.delete(f); }; };
 
+/** Friends' faces for the bar: whoever posted or has a story up. */
+export type FriendFace = { id: number; name: string; avatar?: string };
+let friendFaces: FriendFace[] = [];
+export const setFriendFaces = (next: FriendFace[]) => { if (next.map((p) => p.id + (p.avatar || '')).join() === friendFaces.map((p) => p.id + (p.avatar || '')).join()) return; friendFaces = next; watchers.forEach((w) => w()); };
+export const useFriendFaces = () => useSyncExternalStore((w) => { watchers.add(w); return () => { watchers.delete(w); }; }, () => friendFaces, () => friendFaces);
+
 /** Which page the bar is on: the feed (with Friends), your Inbox or your profile. All of them stand
  *  behind the one bar and stay as you left them; none is a page that slides in over the others. */
 export type WavesPlace = 'feed' | 'inbox' | 'profile';

@@ -53,7 +53,8 @@ export function createFake() {
     const dot = expr.indexOf('.');
     const op = expr.slice(0, dot); const raw = decodeURIComponent(expr.slice(dot + 1));
     const deep = decodeURIComponent(col).split('->>');
-    const v = deep.length > 1 ? row[deep[0]]?.[deep[1]] : row[col];
+    // The database keeps app_waves.explore itself: for everyone, from an account that isn't private.
+    const v = col === 'explore' ? row.status === 'live' && (row.visibility || 'everyone') === 'everyone' && !rowsOf('app_wave_settings').some((x) => Number(x.account_id) === Number(row.account_id) && x.private) : deep.length > 1 ? row[deep[0]]?.[deep[1]] : row[col];
     let ok;
     switch (op) {
       case 'eq': ok = same(v, value(raw)); break;
