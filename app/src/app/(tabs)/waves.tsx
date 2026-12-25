@@ -19,7 +19,7 @@ import { api, warm, warmNow } from '../../lib/api';
 import { settle } from '../../lib/motion';
 import { usePlayer } from '../../lib/player';
 import { OverPicture } from '../../lib/onPicture';
-import { useSeeking } from '../../lib/seeking';
+import { useLastPhoto, useSeeking } from '../../lib/seeking';
 import { useSettings } from '../../lib/settings';
 import { feed, feedAt, feedKept, fillFeeds, loadBadge, onFeedKept, tabIsFresh, takeFeed, pickRegion, useCity, useRegion, useViewing, type FeedTab, type Wave } from '../../lib/waves';
 import { SuggestedPeople } from '../../components/SuggestedPeople';
@@ -229,16 +229,18 @@ export default function WavesTab() {
   const seeking = useSeeking();
   const edge = tab === ORDER[0];
   const across = useRef<any>(undefined);
-  const sideways = Gesture.Pan().withRef(across).activeOffsetX([-22, 22]).failOffsetY([-14, 14]).maxPointers(1)
-    // Not over the progress line at the bottom, nor over photos you can swipe through.
+  // Many photos: the swipe is theirs until the last one, and from there only onwards.
+  const lastPhoto = useLastPhoto(); const album = !inColumns(tab) && nowWave?.kind === 'photo' && (nowWave.photos?.length || 0) > 1;
+  const sideways = Gesture.Pan().withRef(across).activeOffsetX(album ? [-22, 9999] : [-22, 22]).failOffsetX(album ? 12 : [-9999, 9999]).failOffsetY([-14, 14]).maxPointers(1)
+    // Not over the progress line at the bottom.
     .hitSlop({ bottom: -(wavesBarTop(insets.bottom) + 24) })
-    .enabled(!seeking && tab !== 'friends' && !coming && !sideOpen && (inColumns(tab) || !clear) && !(!inColumns(tab) && nowWave?.kind === 'photo' && (nowWave.photos?.length || 0) > 1))
+    .enabled(!seeking && tab !== 'friends' && !coming && !sideOpen && (inColumns(tab) || !clear) && (!album || lastPhoto))
     // From where the finger was when it began to count, so the page doesn't start with a jump.
     .onStart((e) => { began.value = e.translationX; })
-    .onUpdate((e) => { const x = e.translationX - began.value; slide.value = place0.value * width - (edge && x > 0 ? x * 0.2 : x); })
+    .onUpdate((e) => { const x = album ? Math.min(0, e.translationX - began.value) : e.translationX - began.value; slide.value = place0.value * width - (edge && x > 0 ? x * 0.2 : x); })
     .onEnd((e) => {
       const x = e.translationX - began.value;
-      const far = Math.abs(x) > width * 0.28 || (Math.abs(e.velocityX) > 700 && e.velocityX * x > 0);
+      const far = !(album && x > 0) && (Math.abs(x) > width * 0.28 || (Math.abs(e.velocityX) > 700 && e.velocityX * x > 0));
       if (!far || (edge && x > 0)) { slide.value = withTiming(place0.value * width, { duration: 220, easing: Easing.out(Easing.cubic) }); return; }
       runOnJS(swiped)(x < 0);
     });

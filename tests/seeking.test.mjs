@@ -13,3 +13,6 @@ test('a fast drag asks the video a few times only, ending where the finger is', 
   await wait(60); assert.ok(got.length < 15, 'calls: ' + got.length); assert.equal(got.at(-1), 30);
   c.call(31); c.call(32); c.stop(); await wait(60); assert.notEqual(got.at(-1), 32, 'lifted: nothing late lands after');
 });
+test('many photos: the last one is told once, and taken back when it turns', async () => {
+  const S = await lib('seeking'); assert.equal(S.useLastPhoto(), false); S.setLastPhoto(true); assert.equal(S.useLastPhoto(), true); S.setLastPhoto(false); assert.equal(S.useLastPhoto(), false);
+});

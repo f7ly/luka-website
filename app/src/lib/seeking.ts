@@ -7,6 +7,12 @@ export const seekingNow = () => held;
 export const useSeeking = () => useSyncExternalStore((w) => { watchers.add(w); return () => { watchers.delete(w); }; }, seekingNow, seekingNow);
 /** The feed's own scroll, which waits for the line. */
 export const FeedScroll = createContext<any>(null);
+/** The page's swipe sideways, for what moves sideways by itself in a wave (its photos). */
+export const FeedAcross = createContext<any>(null);
+// Of a wave with many photos, the last one is showing: only then does a swipe go on to the next tab, or the maker.
+let last = false; const lastWatchers = new Set<() => void>();
+export const setLastPhoto = (on: boolean) => { if (last === on) return; last = on; lastWatchers.forEach((w) => w()); };
+export const useLastPhoto = () => useSyncExternalStore((w) => { lastWatchers.add(w); return () => { lastWatchers.delete(w); }; }, () => last, () => last);
 /** Calls at most once every `ms`, the last one never lost. `now` takes away what's waiting. */
 export function calmly<A>(ms: number, call: (a: A) => void) {
   let last = 0; let timer: ReturnType<typeof setTimeout> | null = null; let next: A;
