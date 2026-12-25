@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 const LIB = new URL('../app/src/lib/', import.meta.url).href;
 const FAKE = {
   'react-native': 'const S = globalThis.__phone; export const Platform = { get OS() { return S().os; } }; export const Linking = { openURL: async () => {} }; export const AppState = { addEventListener: (_n, f) => { S().woke = f; return { remove() {} }; } }; export const Share = { share: async () => {} };',
-  react: 'export const useSyncExternalStore = (sub, get) => get(); export const createContext = () => null; export const useEffect = () => {};',
+  react: 'export const useSyncExternalStore = (sub, get) => get(); export const createContext = () => null; export const useContext = () => null; export const useEffect = () => {};',
   expo: 'export const requireOptionalNativeModule = () => null;',
   'expo-constants': 'export default { expoConfig: { version: "1" } };',
   'expo-localization': 'export const getLocales = () => [{ languageCode: "en" }];',

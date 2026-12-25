@@ -1,6 +1,6 @@
 // Who belongs with whom: one small list for the whole app, kept on the phone and read again as it comes to the front. The
 // marks, the pictures and the numbers all look here, so a main account's new picture shows everywhere by itself.
-import { useEffect, useSyncExternalStore } from 'react';
+import { createContext, useContext, useEffect, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { api } from './api';
 import Storage, { readNow } from './storage';
@@ -33,8 +33,10 @@ const useTurn = () => useSyncExternalStore(watch, () => turn, () => turn);
 export const useMain = (who: Whose, page?: boolean) => { useTurn(); return mainOf(who, page); };
 export const useAffiliates = (account: number) => { useTurn(); return theirs.get(account) || NONE; };
 const NONE: Tied[] = [];
+/** Every picture inside is a circle, whoever it is (the Inbox and Activity). */
+export const AllRound = createContext(false);
 /** The app's own account's picture and a main account's are rounded squares; everyone else's is a circle. */
-export const useSquare = (uri?: string) => useSyncExternalStore(watch, () => Boolean(uri) && square.has(pictureKey(uri)), () => false);
+export const useSquare = (uri?: string) => { const round = useContext(AllRound); return useSyncExternalStore(watch, () => Boolean(uri) && square.has(pictureKey(uri)), () => false) && !round; };
 /** How round a square one's corners are, for its size. */
 export const cornerOf = (size: number) => Math.round(size * 0.24);
 
