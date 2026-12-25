@@ -163,7 +163,7 @@ export function StickerSheet({ visible, onClose, onPick, onEmoji, onMusic, plain
       <View style={{ height: 38, borderRadius: 10, backgroundColor: colors.dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10 }}>
         <Icon name="search" size={17} color={colors.muted} />
         <TextInput value={q} onChangeText={setQ} placeholder={t('searchEmoji')} placeholderTextColor={colors.muted} autoCorrect={false} autoCapitalize="none"
-          style={{ flex: 1, color: colors.text, fontFamily: font.regular, fontSize: 15, textAlign: rtl ? 'right' : 'left' }} />
+          style={{ flex: 1, color: colors.text, ...font.regular, fontSize: 15, textAlign: rtl ? 'right' : 'left' }} />
         {q ? <Press onPress={() => setQ('')} hitSlop={8} accessibilityLabel={t('closeWord')}><Icon name="close-circle" size={17} color={colors.muted} /></Press> : null}
       </View>
       {!term ? (
@@ -282,10 +282,10 @@ export function StickerForm({ kind, start, k, face, onDone, onCancel }: {
   const f = (n: number) => n * k;
   const pillInput = (prefix: string, color: string, placeholder: string, icon?: 'location' | 'link') => (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#fff', borderRadius: f(10), paddingHorizontal: f(12), paddingVertical: f(6), minWidth: 140 }}>
-      {icon ? <Icon name={icon} size={f(20)} color={color} /> : <T style={{ fontFamily: font.bold, fontSize: f(21), color }}>{prefix}</T>}
+      {icon ? <Icon name={icon} size={f(20)} color={color} /> : <T style={{ ...font.bold, fontSize: f(21), color }}>{prefix}</T>}
       <TextInput autoFocus value={word} onChangeText={(v) => { setWord(v); setPicked(null); }} placeholder={placeholder} placeholderTextColor="#c7c7c7" autoCapitalize="none" autoCorrect={false}
         keyboardType={icon === 'link' ? 'url' : 'default'} returnKeyType="done" onSubmitEditing={done}
-        style={{ fontFamily: font.bold, fontSize: f(21), color, minWidth: 80, maxWidth: 260, paddingVertical: 2, textTransform: icon === 'link' ? 'none' : 'uppercase' } as any} />
+        style={{ ...font.bold, fontSize: f(21), color, minWidth: 80, maxWidth: 260, paddingVertical: 2, textTransform: icon === 'link' ? 'none' : 'uppercase' } as any} />
     </View>
   );
   const card = { width: f(270), borderRadius: f(18), backgroundColor: '#fff', padding: f(12), gap: f(8) };
@@ -299,12 +299,12 @@ export function StickerForm({ kind, start, k, face, onDone, onCancel }: {
         {kind === 'poll' ? (
           <View style={card}>
             <TextInput autoFocus value={question} onChangeText={setQuestion} placeholder={t('askAQuestion')} placeholderTextColor="#b9b9b9" maxLength={120} multiline
-              style={{ fontFamily: font.bold, fontSize: f(18), color: '#111', textAlign: 'center', paddingVertical: 4 }} />
+              style={{ ...font.bold, fontSize: f(18), color: '#111', textAlign: 'center', paddingVertical: 4 }} />
             {options.map((o, i) => (
               <View key={i} style={{ height: f(44), borderRadius: f(12), backgroundColor: '#f1f1f1', flexDirection: 'row', alignItems: 'center', paddingHorizontal: f(12) }}>
                 <TextInput value={o} onChangeText={(v) => setOptions(options.map((x, j) => (j === i ? v : x)))} maxLength={40}
                   placeholder={i === 0 ? t('yesWord') : i === 1 ? t('noWord') : t('optionN', { n: i + 1 })} placeholderTextColor="#9b9b9b"
-                  style={{ flex: 1, fontFamily: font.bold, fontSize: f(16), color: '#111', textAlign: 'center' }} />
+                  style={{ flex: 1, ...font.bold, fontSize: f(16), color: '#111', textAlign: 'center' }} />
                 {i > 1 ? <Press onPress={() => setOptions(options.filter((_, j) => j !== i))} hitSlop={8} accessibilityLabel={t('remove')}><Icon name="close-circle" size={18} color="#9b9b9b" /></Press> : null}
               </View>
             ))}
@@ -316,12 +316,12 @@ export function StickerForm({ kind, start, k, face, onDone, onCancel }: {
           </View>
         ) : kind === 'quiz' ? (
           <View style={{ ...card, padding: 0, overflow: 'hidden' }}>
-            <LinearGradient colors={['#5b51d8', '#833ab4']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ padding: f(13) }}><TextInput autoFocus value={question} onChangeText={setQuestion} placeholder={t('askAQuestion')} placeholderTextColor="rgba(255,255,255,0.65)" maxLength={120} multiline style={{ fontFamily: font.bold, fontSize: f(18), color: '#fff', textAlign: 'center' }} /></LinearGradient>
+            <LinearGradient colors={['#5b51d8', '#833ab4']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ padding: f(13) }}><TextInput autoFocus value={question} onChangeText={setQuestion} placeholder={t('askAQuestion')} placeholderTextColor="rgba(255,255,255,0.65)" maxLength={120} multiline style={{ ...font.bold, fontSize: f(18), color: '#fff', textAlign: 'center' }} /></LinearGradient>
             <View style={{ padding: f(11), gap: f(8) }}>
               {options.map((o, i) => (
                 <View key={i} style={{ height: f(44), borderRadius: f(22), borderWidth: 1.5, borderColor: right === i ? '#1fbf4f' : '#dcdce2', flexDirection: 'row', alignItems: 'center', gap: f(8), paddingHorizontal: f(8) }}>
                   <Press onPress={() => setRight(i)} hitSlop={6} accessibilityLabel={t('rightAnswer')} style={{ width: f(28), height: f(28), borderRadius: f(14), backgroundColor: right === i ? '#1fbf4f' : '#f0eef9', alignItems: 'center', justifyContent: 'center' }}>{right === i ? <Icon name="checkmark" size={f(17)} color="#fff" /> : <T weight="bold" size={f(12)} style={{ color: '#5b51d8' }}>{'ABCD'[i]}</T>}</Press>
-                  <TextInput value={o} onChangeText={(v) => setOptions(options.map((x, j) => (j === i ? v : x)))} maxLength={40} placeholder={t('optionN', { n: i + 1 })} placeholderTextColor="#9b9b9b" style={{ flex: 1, minWidth: 0, fontFamily: font.bold, fontSize: f(15), color: '#111' }} />
+                  <TextInput value={o} onChangeText={(v) => setOptions(options.map((x, j) => (j === i ? v : x)))} maxLength={40} placeholder={t('optionN', { n: i + 1 })} placeholderTextColor="#9b9b9b" style={{ flex: 1, minWidth: 0, ...font.bold, fontSize: f(15), color: '#111' }} />
                   {i > 1 ? <Press onPress={() => { setOptions(options.filter((_, j) => j !== i)); if (right >= i) setRight(Math.max(0, right - 1)); }} hitSlop={8} accessibilityLabel={t('remove')}><Icon name="close-circle" size={18} color="#9b9b9b" /></Press> : null}
                 </View>
               ))}
@@ -332,7 +332,7 @@ export function StickerForm({ kind, start, k, face, onDone, onCancel }: {
         ) : kind === 'slider' ? (
           <>
             <View style={{ ...card, alignItems: 'center' }}>
-              <TextInput autoFocus value={question} onChangeText={setQuestion} placeholder={t('askAQuestion')} placeholderTextColor="#b9b9b9" maxLength={120} multiline style={{ fontFamily: font.bold, fontSize: f(18), color: '#111', textAlign: 'center', alignSelf: 'stretch' }} />
+              <TextInput autoFocus value={question} onChangeText={setQuestion} placeholder={t('askAQuestion')} placeholderTextColor="#b9b9b9" maxLength={120} multiline style={{ ...font.bold, fontSize: f(18), color: '#111', textAlign: 'center', alignSelf: 'stretch' }} />
               <View style={{ alignSelf: 'stretch', height: f(46), justifyContent: 'center' }}><View style={{ height: f(9), borderRadius: 5, backgroundColor: '#ececf0' }} /><T style={{ position: 'absolute', left: f(20), fontSize: f(28), lineHeight: f(36) }}>{emoji}</T></View>
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, paddingHorizontal: 20 }}>{['😍', '🔥', '😂', '😮', '😡', '💔', '👏', '🥶', '😴', '🎧', '🚗', '🤍'].map((e) => <Press key={e} onPress={() => setEmoji(e)} scaleTo={0.85} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: emoji === e ? 'rgba(255,255,255,0.3)' : 'transparent', alignItems: 'center', justifyContent: 'center' }}><T style={{ fontSize: 28, lineHeight: 36 }}>{e}</T></Press>)}</View>
@@ -341,7 +341,7 @@ export function StickerForm({ kind, start, k, face, onDone, onCancel }: {
           <View style={{ width: '100%', alignItems: 'center', gap: 16 }}>
             <LinearGradient colors={[...STORY_GRADIENT]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: f(260), borderRadius: f(18), padding: f(14) }}>
               <TextInput autoFocus value={title} onChangeText={setTitle} placeholder={t('countdownName')} placeholderTextColor="rgba(255,255,255,0.7)" maxLength={60}
-                style={{ fontFamily: font.bold, fontSize: f(17), color: '#fff', textAlign: 'center' }} />
+                style={{ ...font.bold, fontSize: f(17), color: '#fff', textAlign: 'center' }} />
             </LinearGradient>
             <View style={{ width: '100%', paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.bg, paddingVertical: 10 }}>
               <WhenPicker value={when} onPick={setWhen} />
@@ -349,14 +349,14 @@ export function StickerForm({ kind, start, k, face, onDone, onCancel }: {
           </View>
         ) : kind === 'add' ? (
           <View style={{ width: f(230), borderRadius: f(18), backgroundColor: '#fff', padding: f(14), paddingTop: f(24), alignItems: 'center', gap: f(10) }}>
-            <TextInput autoFocus value={prompt} onChangeText={setPrompt} placeholder={t('addYoursHint')} placeholderTextColor="#b9b9b9" maxLength={80} multiline style={{ fontFamily: font.bold, fontSize: f(18), color: '#111', textAlign: 'center', alignSelf: 'stretch' }} />
+            <TextInput autoFocus value={prompt} onChangeText={setPrompt} placeholder={t('addYoursHint')} placeholderTextColor="#b9b9b9" maxLength={80} multiline style={{ ...font.bold, fontSize: f(18), color: '#111', textAlign: 'center', alignSelf: 'stretch' }} />
             <View style={{ alignSelf: 'stretch', borderRadius: f(10), backgroundColor: '#efefef', paddingVertical: f(9), alignItems: 'center' }}><T weight="bold" size={f(14)} style={{ color: '#111' }}>{t('addYours')}</T></View>
           </View>
         ) : kind === 'question' ? (
           <View style={{ width: f(260), alignItems: 'center' }}>
             <View style={{ width: '100%', borderRadius: f(18), backgroundColor: '#fff', overflow: 'hidden' }}>
               <LinearGradient colors={[...STORY_GRADIENT]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ paddingTop: f(30), paddingBottom: f(14), paddingHorizontal: f(16) }}>
-                <TextInput autoFocus value={prompt} onChangeText={setPrompt} selectTextOnFocus maxLength={120} multiline style={{ fontFamily: font.bold, fontSize: f(18), color: '#fff', textAlign: 'center' }} />
+                <TextInput autoFocus value={prompt} onChangeText={setPrompt} selectTextOnFocus maxLength={120} multiline style={{ ...font.bold, fontSize: f(18), color: '#fff', textAlign: 'center' }} />
               </LinearGradient>
               <View style={{ margin: f(10), borderRadius: f(10), backgroundColor: '#efefef', paddingVertical: f(11), alignItems: 'center' }}>
                 <T size={f(14)} style={{ color: '#8e8e8e' }}>{t('viewersRespondHere')}</T>
@@ -380,7 +380,7 @@ export function StickerForm({ kind, start, k, face, onDone, onCancel }: {
           <>
             {pillInput('', '#2f6fde', 'https://', 'link')}
             <TextInput value={label} onChangeText={setLabel} placeholder={t('linkLabelHint')} placeholderTextColor="rgba(255,255,255,0.6)" maxLength={40}
-              style={{ color: '#fff', fontFamily: font.regular, fontSize: 15, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.4)', minWidth: 220, textAlign: 'center', paddingVertical: 6 }} />
+              style={{ color: '#fff', ...font.regular, fontSize: 15, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.4)', minWidth: 220, textAlign: 'center', paddingVertical: 6 }} />
           </>
         ) : kind === 'hashtag' ? pillInput('#', '#f2762e', t('hashtagWord'))
           : pillInput('', '#8a3ab9', t('placeWord'), 'location')}

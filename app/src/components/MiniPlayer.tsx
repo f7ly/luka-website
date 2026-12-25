@@ -56,15 +56,15 @@ function Bar({ track }: { track: Track }) {
     });
   const words = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, Math.abs(x.value) / 150), transform: [{ translateX: x.value }] }));
   return (
-    <Animated.View entering={SlideInDown.duration(320).easing(Easing.out(Easing.cubic))} exiting={FadeOutDown.duration(200)} style={{ paddingHorizontal: 8, marginBottom: 4 }}>
+    <Animated.View entering={SlideInDown.duration(320).easing(Easing.out(Easing.cubic))} exiting={FadeOutDown.duration(200)} style={{ paddingHorizontal: 22, marginBottom: 8 }}>
       <GestureDetector gesture={swipe}>
         <View collapsable={false}>
-          <Press onPress={() => router.push('/player')} scaleTo={0.98} style={{ borderRadius: 8, overflow: 'hidden', backgroundColor: '#2a2b2f' }}>
+          <Press onPress={() => router.push('/player')} scaleTo={0.98} style={{ borderRadius: 20, overflow: 'hidden', backgroundColor: '#2a2b2f' }}>
             {track.cover ? <Image source={{ uri: smallCover(track.cover) }} style={StyleSheet.absoluteFill} blurRadius={40} contentFit="cover" transition={400} /> : null}
             <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(20,20,22,0.55)' }]} />
             <View style={[row, { gap: 10, padding: 8, paddingBottom: 9 }]}>
               <Animated.View style={[row, { flex: 1, gap: 10 }, words]}>
-                <Swap k={track.id} from={0}><Cover uri={track.cover} ratio={track.coverRatio} size={40} radius={4} /></Swap>
+                <Swap k={track.id} from={0}><Cover uri={track.cover} ratio={track.coverRatio} size={40} radius={12} /></Swap>
                 <Swap k={track.id} style={{ flex: 1 }}>
                   <T weight="bold" size={13} numberOfLines={1} style={{ color: '#fff' }}>{track.title}</T>
                   <T size={12} numberOfLines={1} style={{ color: 'rgba(255,255,255,0.7)' }}>{artist.name}</T>

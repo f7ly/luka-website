@@ -35,7 +35,7 @@ export default function FindPeople() {
         <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
         <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 12, borderRadius: 10, backgroundColor: colors.raised }}>
           <Icon name="search" size={17} color={colors.muted} />
-          <TextInput value={q} onChangeText={setQ} placeholder={t('findFriends')} placeholderTextColor={colors.muted} autoCapitalize="none" autoCorrect={false} style={{ flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlign: rtl ? 'right' : 'left', outlineStyle: 'none' } as any} />
+          <TextInput value={q} onChangeText={setQ} placeholder={t('findFriends')} placeholderTextColor={colors.muted} autoCapitalize="none" autoCorrect={false} style={{ flex: 1, color: colors.text, ...font.medium, fontSize: 15, textAlign: rtl ? 'right' : 'left', outlineStyle: 'none' } as any} />
           {q ? <Press onPress={() => setQ('')} hitSlop={8}><Icon name="close-circle" size={17} color={colors.muted} /></Press> : null}
         </View>
       </View>
@@ -43,7 +43,7 @@ export default function FindPeople() {
         ListHeaderComponent={found ? null : (
           <View>
             {me ? <Press onPress={invite} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10 }}>
-              <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center' }}><Icon name="qr-code-outline" size={22} color="#fff" /></View>
+              <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}><Icon name="qr-code-outline" size={22} color={colors.solidText} /></View>
               <T weight="bold" size={15} style={{ flex: 1 }}>{t('shareProfile')}</T><Icon name="chevron-forward" flip size={17} color={colors.muted} />
             </Press> : null}
             <Press onPress={() => { const u = me?.artist ? inWaves(me.artist).username : me?.username; Share.share({ message: t('inviteWords') + '\nhttps://app.lukahere.com' + (u ? '/@' + u : '') }).catch(() => {}); }} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10 }}>

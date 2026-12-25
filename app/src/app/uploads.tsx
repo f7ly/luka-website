@@ -45,7 +45,7 @@ export default function Uploads() {
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}>
           <GlassIcon icon="chevron-back" flip onPress={() => router.back()} />
           <TextInput value={q} onChangeText={setQ} placeholder={t('searchTracks', { n: rows?.length || 0 })} placeholderTextColor={colors.faint}
-            style={{ flex: 1, height: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 14, writingDirection: 'auto' } as any} />
+            style={{ flex: 1, height: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 14, writingDirection: 'auto' } as any} />
         </View>
         <T weight="bold" size={28}>{t('yourUploads')}</T>
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 16 }}>

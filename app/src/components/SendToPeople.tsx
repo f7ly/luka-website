@@ -58,7 +58,7 @@ export function SendToPeople({ chosen, onToggle, dark, limit = 40, action }: { c
       <View style={{ flexDirection: dir, alignItems: 'center', gap: 8, height: 38, marginHorizontal: 16, paddingHorizontal: 12, borderRadius: 10, backgroundColor: dark ? 'rgba(255,255,255,0.12)' : colors.raised }}>
         <Icon name="search" size={16} color={faint} />
         <TextInput value={q} onChangeText={setQ} placeholder={t('searchPeople')} placeholderTextColor={faint} autoCorrect={false} autoCapitalize="none"
-          style={{ flex: 1, color: ink, fontFamily: font.regular, fontSize: 15, textAlign: rtl ? 'right' : 'left' }} />
+          style={{ flex: 1, color: ink, ...font.regular, fontSize: 15, textAlign: rtl ? 'right' : 'left' }} />
       </View>
       {list.map((p) => {
         const on = chosen.includes(p.id);

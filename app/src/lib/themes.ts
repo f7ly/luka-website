@@ -89,10 +89,19 @@ export function paletteOf(worn: string): Palette | null {
     line: clear(s.text, 0.12), glass: clear(s.dark ? s.raised : s.surface, 0.62), glassEdge: s.dark ? clear(s.text, 0.16) : 'rgba(255,255,255,0.9)',
     accent: brand, accentText: '#ffffff', danger: readable(brand, grounds),
     brand, brandInk: readable(brand, grounds), brandOver: readable(brand, ['#000000', '#1c1c1e']), brandSoft: clear(brand, 0.16), brandText: '#ffffff', over: brand, overText: '#ffffff',
-    red: readable(brand, grounds), blue: brand, blueInk: readable(brand, grounds), mine: brand, mineText: '#ffffff', solid: brand, solidText: '#ffffff', solidInk: readable(brand, grounds), on: brand,
+    red: readable(brand, grounds), blue: brand, blueInk: readable(brand, grounds), mine: brand, mineText: '#ffffff', solid: brand, solidText: '#ffffff', solidInk: readable(brand, grounds), on: brand, onDot: '#ffffff', off: mix(s.raised, s.text, 0.16),
+    sheet: s.surface, card: s.raised, inSheet: mix(s.raised, s.text, 0.06), band: s.surface,
     page: s.art ? 'transparent' : s.bg, art: drawing, artColor: s.art || '',
   };
   made.set(worn, p); return p;
+}
+
+/** The same colours for what's inside a sheet: its cards and buttons stand out from the sheet, not from the page. */
+const sheets = new Map<Palette, Palette>();
+export function ofSheet(c: Palette): Palette {
+  let p = sheets.get(c);
+  if (!p) sheets.set(c, p = { ...c, bg: c.sheet, page: c.sheet, surface: c.card, raised: c.inSheet });
+  return p;
 }
 
 /** The player keeps the app's own black or white; only its buttons wear the theme. */
@@ -102,7 +111,7 @@ export function still(c: Palette): Palette {
   let p = stills.get(c);
   if (!p) {
     const base = c.dark ? dark : light; const grounds = [base.bg, base.surface, base.raised];
-    stills.set(c, p = { ...base, theme: '', accent: c.accent, accentText: c.accentText, brand: c.brand, brandInk: readable(c.brand, grounds), brandOver: c.brandOver, brandSoft: c.brandSoft, brandText: c.brandText, over: c.over, overText: c.overText, red: readable(c.brand, grounds), danger: readable(c.brand, grounds), blue: c.blue, blueInk: readable(c.brand, grounds), mine: c.mine, mineText: c.mineText, solid: c.solid, solidText: c.solidText, solidInk: readable(c.brand, grounds), on: c.on });
+    stills.set(c, p = { ...base, theme: '', accent: c.accent, accentText: c.accentText, brand: c.brand, brandInk: readable(c.brand, grounds), brandOver: c.brandOver, brandSoft: c.brandSoft, brandText: c.brandText, over: c.over, overText: c.overText, red: readable(c.brand, grounds), danger: readable(c.brand, grounds), blue: c.blue, blueInk: readable(c.brand, grounds), mine: c.mine, mineText: c.mineText, solid: c.solid, solidText: c.solidText, solidInk: readable(c.brand, grounds), on: c.on, onDot: c.onDot });
   }
   return p;
 }

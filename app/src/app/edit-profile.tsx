@@ -105,7 +105,7 @@ export default function EditProfile() {
       <View style={[row, { justifyContent: 'space-between', alignItems: 'center', paddingTop: Platform.OS === 'ios' ? 14 : insets.top + 8, paddingHorizontal: 16, paddingBottom: 10 }]}>
         <GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} />
         <T weight="bold" size={16}>{t('editProfile')}</T>
-        <GlassText label={t('save')} onPress={save} busy={busy} color={colors.accent === '#ffffff' || colors.accent === '#fff' ? colors.text : colors.accent} />
+        <GlassText label={t('save')} onPress={save} busy={busy} />
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={{ paddingBottom: insets.bottom + 260 }}>
@@ -125,7 +125,7 @@ export default function EditProfile() {
           autoCorrect={false}
           returnKeyType="done"
           onSubmitEditing={save}
-          style={{ fontFamily: font.bold, fontSize: 22, color: colors.text, borderBottomWidth: 1, borderBottomColor: colors.line, paddingVertical: 10, writingDirection: 'auto' as any }}
+          style={{ ...font.bold, fontSize: 22, color: colors.text, borderBottomWidth: 1, borderBottomColor: colors.line, paddingVertical: 10, writingDirection: 'auto' as any }}
         />
         {/* @username: how people find you in search. */}
         <T muted size={13} style={{ marginTop: 18 }}>{t('usernameLabel')}</T>
@@ -139,7 +139,7 @@ export default function EditProfile() {
             autoCorrect={false}
             returnKeyType="done"
             onSubmitEditing={save}
-            style={{ flex: 1, fontFamily: font.medium, fontSize: 18, color: colors.text, paddingVertical: 10, paddingHorizontal: 4, textAlign: 'left' }}
+            style={{ flex: 1, ...font.medium, fontSize: 18, color: colors.text, paddingVertical: 10, paddingHorizontal: 4, textAlign: 'left' }}
           />
           {check === 'checking' ? <ActivityIndicator size="small" color={colors.muted} /> : null}
         </View>
@@ -148,10 +148,10 @@ export default function EditProfile() {
         {check === 'invalid' ? <T size={13} muted>{t('usernameRules')}</T> : null}
         <T muted size={13} style={{ marginTop: 18 }}>{t('cityLabel')}</T>
         <TextInput value={city ?? ''} onChangeText={setCity} placeholder={t('cityPlaceholder')} placeholderTextColor={colors.faint} maxLength={60}
-          style={{ fontFamily: font.medium, fontSize: 17, color: colors.text, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line, writingDirection: 'auto' } as any} />
+          style={{ ...font.medium, fontSize: 17, color: colors.text, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line, writingDirection: 'auto' } as any} />
         <T muted size={13} style={{ marginTop: 18 }}>{t('bio')}</T>
         <TextInput value={bio ?? ''} onChangeText={setBio} placeholder={t('bioPlaceholder')} placeholderTextColor={colors.faint} maxLength={300} multiline
-          style={{ fontFamily: font.medium, fontSize: 16, color: colors.text, paddingVertical: 10, minHeight: 70, borderBottomWidth: 1, borderBottomColor: colors.line, textAlignVertical: 'top', writingDirection: 'auto' } as any} />
+          style={{ ...font.medium, fontSize: 16, color: colors.text, paddingVertical: 10, minHeight: 70, borderBottomWidth: 1, borderBottomColor: colors.line, textAlignVertical: 'top', writingDirection: 'auto' } as any} />
       </View>
       </ScrollView>
     </KeyboardAvoidingView>

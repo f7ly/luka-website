@@ -19,7 +19,7 @@ export function Prompter({ top, width, running, onClose }: { top: number; width:
     id = requestAnimationFrame(go); return () => cancelAnimationFrame(id);
   }, [running, writing, pace]);
   const keep = () => { setWriting(false); y.current = 0; Storage.setItem(KEY, words).catch(() => {}); if (!words.trim()) onClose(); };
-  const look = { color: '#fff', fontFamily: font.bold, fontSize: 21, lineHeight: 33 };
+  const look = { color: '#fff', ...font.bold, fontSize: 21, lineHeight: 33 };
   return (
     <Animated.View entering={FadeIn.duration(160)} style={{ position: 'absolute', top, left: 16, width, height: 230, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.55)', overflow: 'hidden' }}>
       {running ? null : (

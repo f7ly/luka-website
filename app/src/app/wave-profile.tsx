@@ -391,7 +391,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
             {a?.id && !a.gone && !data?.blocked && !data?.locked && account.token ? <View pointerEvents="box-none" style={{ position: 'absolute', top: -10, left: -10, right: -10, alignItems: 'center' }}><ProfileNote account={a.id} name={a.name} mine={Boolean(data?.mine)} /></View> : null}
             {data?.mine ? (
               <Press onPress={() => startWave(router.push)} style={{ position: 'absolute', right: 0, bottom: 4, width: 32, height: 32, borderRadius: 16, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center' }}>
-                <Icon name="add" size={18} color="#fff" />
+                <Icon name="w-plus-b" size={20} color={colors.solidText} />
               </Press>
             ) : null}
           </View>

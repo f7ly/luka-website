@@ -16,7 +16,7 @@ export function ChatBar({ box, value, onChange, ready, editing, onSend, onCamera
     <View style={{ flexDirection: dir, alignItems: 'flex-end', borderRadius: 24, backgroundColor: colors.raised, paddingHorizontal: 5 }}>
       <Press onPress={onCamera} scaleTo={0.9} accessibilityLabel={t('cameraWord')} style={{ width: 38, height: 38, marginVertical: 5, borderRadius: 19, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}><Icon name={cameraReady ? 'camera' : 'images'} size={21} color={colors.solidText} /></Press>
       <TextInput ref={box} value={value} onChangeText={onChange} placeholder={t('writeMessage')} placeholderTextColor={colors.faint} multiline {...(Platform.OS === 'web' ? { rows: 1 } : {})} maxLength={1000}
-        style={{ flex: 1, minHeight: 48, maxHeight: 124, paddingHorizontal: 10, paddingTop: 14, paddingBottom: 13, color: colors.text, fontFamily: font.medium, fontSize: 15, writingDirection: 'auto' } as any} />
+        style={{ flex: 1, minHeight: 48, maxHeight: 124, paddingHorizontal: 10, paddingTop: 14, paddingBottom: 13, color: colors.text, ...font.medium, fontSize: 15, writingDirection: 'auto' } as any} />
       {ready ? <Press onPress={onSend} hitSlop={8} accessibilityLabel={t('sendWord')} style={{ width: 42, height: 48, alignItems: 'center', justifyContent: 'center' }}><Icon name={editing ? 'checkmark-circle' : 'arrow-up-circle'} size={38} /></Press>
         : <>{tool('mic-outline', t('voiceNoteWord'), onTalk)}{tool('image-outline', t('photosWord'), onPhotos)}{tool('happy-outline', t('stickersWord'), onStickers)}{tool('add-circle-outline', t('more'), onMore)}</>}
     </View>

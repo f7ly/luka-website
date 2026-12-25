@@ -96,7 +96,7 @@ function ChallengeMaker({ tag, open, onClose, onMade }: { tag: string; open: boo
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const field = (value: string, set: (v: string) => void, hint: string, max: number, tall = false) => (
     <TextInput value={value} onChangeText={set} maxLength={max} multiline={tall} placeholder={hint} placeholderTextColor={colors.faint}
-      style={{ minHeight: tall ? 84 : 46, borderRadius: 10, backgroundColor: colors.raised, paddingHorizontal: 14, paddingVertical: 12, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlignVertical: 'top', textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+      style={{ minHeight: tall ? 84 : 46, borderRadius: 10, backgroundColor: colors.raised, paddingHorizontal: 14, paddingVertical: 12, color: colors.text, ...font.medium, fontSize: 15, textAlignVertical: 'top', textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
   );
   const song = track ? catalog.byId(track) : undefined;
   const save = async () => {

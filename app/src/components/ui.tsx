@@ -11,26 +11,29 @@ import { usePagePull } from '../lib/pageScroll';
 import { lift, useOverPicture } from '../lib/onPicture';
 import { cornerOf, useMain, useSquare, type Tied, type Whose } from '../lib/affiliates';
 import { useSettings } from '../lib/settings';
-import { spring } from '../lib/theme';
+import { spring, type Weight } from '../lib/theme';
 import { clear } from '../lib/themes';
+
+const ARABIC = /[\u0600-\u06ff]/;
+/** Large words stand closer together (never Arabic ones: their letters are joined). Inter, in a browser, is wider than the phone's own at every size. */
+const closer = (size: number, words: ReactNode) => { const by = size >= 22 ? -0.022 : Platform.OS === 'web' ? -0.015 : 0; return by && !(Array.isArray(words) ? words : [words]).some((w) => typeof w === 'string' && ARABIC.test(w)) ? { letterSpacing: size * by } : null; };
 import { Icon, type IconName } from './icons';
 import { absolute as absoluteUrl } from '../lib/api';
 
-type Weight = 'regular' | 'medium' | 'bold';
 
 /** Text in the right font for the language, aligned to the start of the reading direction. */
 export function T({ weight = 'regular', muted, faint, size = 15, style, ...props }: TextProps & { weight?: Weight; muted?: boolean; faint?: boolean; size?: number }) {
   const { colors, font, rtl, bigger } = useSettings();
   // Larger text (Settings): what a screen sized itself grows too, with its lines.
-  const own = bigger === 1 ? null : StyleSheet.flatten(style as StyleProp<TextStyle>);
-  const over = useOverPicture(); const up = over ? lift(true, StyleSheet.flatten(style as StyleProp<TextStyle>)?.color) : null;
+  const given = style ? StyleSheet.flatten(style as StyleProp<TextStyle>) : null; const own = bigger === 1 ? null : given;
+  const over = useOverPicture(); const up = over ? lift(true, given?.color) : null;
   const grown = own && (own.fontSize || own.lineHeight) ? { ...(own.fontSize ? { fontSize: own.fontSize * bigger } : {}), ...(own.lineHeight ? { lineHeight: own.lineHeight * bigger } : {}) } : null;
   return (
     <Text
       maxFontSizeMultiplier={1.5}
       {...props}
       style={[{
-        fontFamily: font[weight],
+        ...(given?.fontFamily ? null : font[weight]), ...closer((Number(given?.fontSize) || size) * bigger, props.children),
         fontSize: size * bigger,
         color: muted ? colors.muted : faint ? colors.faint : colors.text,
         textAlign: rtl ? 'right' : 'left',
@@ -111,25 +114,24 @@ export function Glass({ children, style, radius = 22, intensity = 40, tint, inte
   );
 }
 
-/** Apple's Liquid Glass round button (back, close…), the same everywhere in the app. */
-export function GlassIcon({ icon, onPress, size = 44, iconSize, flip, color, label, disabled }: { icon: IconName; onPress?: () => void; size?: number; iconSize?: number; flip?: boolean; color?: string; label?: string; disabled?: boolean }) {
+/** What a button is made of where it stands on a picture or a video. */
+export const ON_PICTURE = 'rgba(18,19,22,0.72)';
+/** The round button (back, close, search…), the same everywhere in the app. `over`: on a picture; white icons are taken to be on one. */
+export function GlassIcon({ icon, onPress, size = 42, iconSize, flip, color, label, disabled, over }: { icon: IconName; onPress?: () => void; size?: number; iconSize?: number; flip?: boolean; color?: string; label?: string; disabled?: boolean; over?: boolean }) {
+  const { colors } = useSettings(); const picture = over ?? /^#fff(fff)?$/i.test(color || '');
   return (
-    <Press onPress={onPress} hitSlop={8} scaleTo={0.9} disabled={disabled} accessibilityLabel={label}>
-      <Glass radius={size / 2} interactive style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name={icon} size={iconSize || Math.round(size * 0.5)} flip={flip} color={color} />
-      </Glass>
+    <Press onPress={onPress} hitSlop={8} scaleTo={0.9} disabled={disabled} accessibilityLabel={label} style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: picture ? ON_PICTURE : colors.raised }}>
+      <Icon name={icon} size={iconSize || Math.round(size * 0.52)} flip={flip} color={picture ? color || '#fff' : color} />
     </Press>
   );
 }
 
-/** Apple's Liquid Glass capsule with a word in it (Save, Done…). */
-export function GlassText({ label, onPress, color, busy, disabled }: { label: string; onPress?: () => void; color?: string; busy?: boolean; disabled?: boolean }) {
+/** A word in a capsule at the top of a page (Save, Done…): the page's main action. */
+export function GlassText({ label, onPress, busy, disabled }: { label: string; onPress?: () => void; busy?: boolean; disabled?: boolean }) {
   const { colors } = useSettings();
   return (
-    <Press onPress={onPress} hitSlop={8} scaleTo={0.92} disabled={disabled || busy}>
-      <Glass radius={22} interactive style={{ height: 44, minWidth: 74, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' }}>
-        {busy ? <ActivityIndicator color={colors.text} /> : <T weight="bold" size={16} style={{ color: color || colors.text, opacity: disabled ? 0.45 : 1 }}>{label}</T>}
-      </Glass>
+    <Press onPress={onPress} hitSlop={8} scaleTo={0.92} disabled={disabled || busy} style={{ height: 42, minWidth: 74, paddingHorizontal: 20, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.solid, opacity: disabled ? 0.45 : 1 }}>
+      {busy ? <ActivityIndicator color={colors.solidText} /> : <T weight="bold" size={15.5} style={{ color: colors.solidText }}>{label}</T>}
     </Press>
   );
 }
@@ -170,7 +172,7 @@ export function Cover({ uri: original, size, radius = 6, style, natural = false,
   if (!uri) {
     return (
       <View style={[{ width: size, height: size, borderRadius: radius, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }, style]}>
-        <Text style={{ fontFamily: font.bold, color: colors.faint, fontSize: 13 }}>LuKa</Text>
+        <Text style={{ ...font.bold, color: colors.faint, fontSize: 13 }}>LuKa</Text>
       </View>
     );
   }
@@ -209,7 +211,7 @@ export function Avatar({ name, uri, size }: { name: string; uri?: string; size: 
     <View style={{ width: size, height: size, borderRadius: square ? cornerOf(size) : size / 2, overflow: 'hidden', backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
       {src
         ? <Image source={{ uri: src }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} cachePolicy="memory-disk" />
-        : <Text style={{ fontFamily: font.bold, fontSize: size * 0.42, color: colors.accentText }}>{(name || '?').slice(0, 1).toUpperCase()}</Text>}
+        : <Text style={{ ...font.bold, fontSize: size * 0.42, color: colors.accentText }}>{(name || '?').slice(0, 1).toUpperCase()}</Text>}
     </View>
   );
 }

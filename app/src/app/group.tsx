@@ -10,7 +10,8 @@ import { requestRecordingPermissionsAsync, RecordingPresets, setAudioModeAsync, 
 import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, Switch, TextInput, View, Share } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, TextInput, View, Share } from 'react-native';
+import { Switch } from '../components/Switch';
 import Animated, { FadeIn, ZoomIn, ZoomOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ForwardSheet, SongPicker, WaveLink } from '../components/ChatParts';
@@ -294,7 +295,7 @@ function Info({ open, onClose, page, me, path, token, reload }: { open: boolean;
           <View style={{ alignItems: 'center', gap: 14 }}>
             <GroupFace faces={g.people.filter((p) => p.id !== me)} size={92} />
             <TextInput value={name} onChangeText={setName} onSubmitEditing={saveName} maxLength={40} placeholder={t('groupName')} placeholderTextColor={colors.faint} returnKeyType="done"
-              style={{ alignSelf: 'stretch', height: 46, borderRadius: 14, backgroundColor: colors.raised, color: colors.text, fontFamily: font.bold, fontSize: 16, textAlign: 'center', outlineStyle: 'none' } as any} />
+              style={{ alignSelf: 'stretch', height: 46, borderRadius: 14, backgroundColor: colors.raised, color: colors.text, ...font.bold, fontSize: 16, textAlign: 'center', outlineStyle: 'none' } as any} />
           </View>
           <View style={{ borderRadius: 14, backgroundColor: colors.raised, overflow: 'hidden' }}>
             {([['images-outline', 'sharedHere', ''], ['search', 'searchThisChat', '1']] as const).map(([icon, label, find]) => <Press key={icon} onPress={() => { saveName(); onClose(); setTimeout(() => router.push({ pathname: '/chat-info', params: { group: String(g.id), ...(find ? { find } : {}) } }), 300); }} style={line}><Icon name={icon} size={20} /><T weight="medium" size={15} style={{ flex: 1, textAlign: rtl ? 'right' : 'left' }}>{t(label)}</T><Icon name="chevron-forward" size={17} color={colors.muted} flip /></Press>)}

@@ -473,11 +473,9 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
       {/* The buttons down the side: who made it, like, comments, save, send on, and the sound's disc. */}
       <View style={{ position: 'absolute', [side]: 3, width: 56, bottom: bottom + 14, alignItems: 'center' }}>
         <View style={{ alignItems: 'center', marginBottom: 25 }}>
-          {/* A story of theirs is up: a coloured ring (grey once watched); a tap watches it, holding goes to the profile. */}
+          {/* A story of theirs is up: a white ring (faint once watched); a tap watches it, holding goes to the profile. */}
           <Press onPress={wave.author.story ? watchStory : openAuthor} onLongPress={openAuthor} scaleTo={0.92} accessibilityLabel={wave.author.name} style={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center' }}>
-            {square && wave.author.story ? <LinearGradient pointerEvents="none" colors={storyState(wave) === 'new' ? ['#2f8dff', '#59c8e0', '#86f0b8'] : ['rgba(255,255,255,0.5)', 'rgba(255,255,255,0.5)']} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={{ position: 'absolute', width: 50, height: 50, borderRadius: 14 }} />
-              : wave.author.story && storyState(wave) === 'new' ? <Image pointerEvents="none" source={require('../../assets/story-ring.png')} style={{ position: 'absolute', width: 56, height: 56 }} />
-              : wave.author.story ? <View pointerEvents="none" style={{ position: 'absolute', width: 54, height: 54, borderRadius: 27, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.5)' }} /> : null}
+            {wave.author.story ? <View pointerEvents="none" style={{ position: 'absolute', width: 54, height: 54, borderRadius: square ? cornerOf(44) + 5 : 27, borderWidth: storyState(wave) === 'new' ? 2.5 : 1.5, borderColor: storyState(wave) === 'new' ? '#fff' : 'rgba(255,255,255,0.5)' }} /> : null}
             <View style={{ width: 44, height: 44, borderRadius: square ? cornerOf(44) : 22, overflow: 'hidden', borderWidth: wave.author.story ? 0 : 0.5, borderColor: 'rgba(255,255,255,0.45)' }}>
               <Avatar name={wave.author.name} uri={wave.author.avatar || undefined} size={44} />
             </View>

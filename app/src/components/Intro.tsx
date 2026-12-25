@@ -72,7 +72,7 @@ export function Intro({ onLeave }: { onLeave: () => void }) {
             <MovingLogo size={190} back={back} seconds={LOGO} onReady={() => setDiscReady(true)} />
           </Animated.View>
           <Text style={[styles.tagline, { color: ink(0.48) }]}>
-            <Text style={{ color: strong, fontFamily: fonts.latin.bold }}>Music</Text>
+            <Text style={{ color: strong, ...fonts.bold }}>Music</Text>
             <Text> is Life</Text>
             <Text style={{ color: ink(0.32) }}> ...</Text>
           </Text>
@@ -82,9 +82,9 @@ export function Intro({ onLeave }: { onLeave: () => void }) {
           <Image source={require('../../assets/intro-portrait.png')} style={styles.portrait} contentFit="cover" />
           <Text style={[styles.question, { color: ink(0.5) }]}>Made By who?</Text>
           <Text style={[styles.name, { color: strong }]}>
-            <Text style={{ fontFamily: fonts.latin.bold }}>LuKa</Text>
+            <Text style={{ ...fonts.bold }}>LuKa</Text>
             <Text> | </Text>
-            <Text style={{ fontFamily: fonts.arabic.medium, fontSize: 30 }}>لوكـا</Text>
+            <Text style={{ ...fonts.medium, fontSize: 30 }}>لوكـا</Text>
           </Text>
         </Animated.View>
       </Pressable>
@@ -95,8 +95,8 @@ export function Intro({ onLeave }: { onLeave: () => void }) {
 const styles = StyleSheet.create({
   ring: { position: 'absolute', top: '12%', bottom: '12%', left: '7%', right: '7%', borderRadius: 1000, borderWidth: 1 },
   center: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 18 },
-  tagline: { fontFamily: fonts.latin.regular, fontSize: 40, letterSpacing: -2.4, textAlign: 'center' },
+  tagline: { ...fonts.regular, fontSize: 40, letterSpacing: -2.4, textAlign: 'center' },
   portrait: { width: 126, height: 126, borderRadius: 63, borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)', backgroundColor: '#030303', marginBottom: 4 },
-  question: { fontFamily: fonts.latin.regular, fontSize: 26, letterSpacing: -1.1 },
-  name: { fontFamily: fonts.latin.regular, fontSize: 36, letterSpacing: -1.8, writingDirection: 'ltr' },
+  question: { ...fonts.regular, fontSize: 26, letterSpacing: -1.1 },
+  name: { ...fonts.regular, fontSize: 36, letterSpacing: -1.8, writingDirection: 'ltr' },
 });

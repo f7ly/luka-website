@@ -46,7 +46,7 @@ export default function Playlists() {
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}>
           <GlassIcon icon="chevron-back" flip onPress={() => router.back()} />
           <TextInput value={q} onChangeText={setQ} placeholder={t('searchPlaylists', { n: account.playlists.length })} placeholderTextColor={colors.faint}
-            style={{ flex: 1, height: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 14, writingDirection: 'auto' } as any} />
+            style={{ flex: 1, height: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 14, writingDirection: 'auto' } as any} />
         </View>
         <T weight="bold" size={28}>{t('playlists')}</T>
         <View style={{ flexDirection: dir, gap: 10 }}>
@@ -57,7 +57,7 @@ export default function Playlists() {
           <View style={{ gap: 8 }}>
             <T muted size={13}>{t('importHint')}</T>
             <TextInput value={link} onChangeText={setLink} placeholder="https://open.spotify.com/playlist/…" placeholderTextColor={colors.faint} autoCapitalize="none" autoCorrect={false}
-              style={{ height: 44, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 14, textAlign: 'left', writingDirection: 'ltr' } as any} />
+              style={{ height: 44, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 14, textAlign: 'left', writingDirection: 'ltr' } as any} />
             <Press onPress={runImport} disabled={busy || !link.trim()} style={{ height: 44, borderRadius: 22, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center', opacity: link.trim() ? 1 : 0.4 }}>
               {busy ? <ActivityIndicator color={colors.solidText} /> : <T weight="bold" size={15} style={{ color: colors.solidText }}>{t('import')}</T>}
             </Press>

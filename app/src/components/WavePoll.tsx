@@ -68,10 +68,10 @@ export function PollMaker({ start, onDone, onRemove }: { start: PollDraft | null
   const [question, setQuestion] = useState(start?.question || '');
   const [options, setOptions] = useState<string[]>(start?.options || ['', '']);
   const ready = options.filter((o) => o.trim()).length >= 2;
-  const field = { height: 46, borderRadius: 10, backgroundColor: colors.raised, paddingHorizontal: 14, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any;
+  const field = { height: 46, borderRadius: 10, backgroundColor: colors.raised, paddingHorizontal: 14, color: colors.text, ...font.medium, fontSize: 15, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any;
   return (
     <View style={{ gap: 10 }}>
-      <TextInput value={question} onChangeText={setQuestion} maxLength={80} placeholder={t('pollQuestion')} placeholderTextColor={colors.faint} style={{ ...field, fontFamily: font.bold }} />
+      <TextInput value={question} onChangeText={setQuestion} maxLength={80} placeholder={t('pollQuestion')} placeholderTextColor={colors.faint} style={{ ...field, ...font.bold }} />
       {options.map((o, i) => (
         <View key={i} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 8 }}>
           <TextInput value={o} onChangeText={(v) => setOptions((l) => l.map((x, j) => (j === i ? v : x)))} maxLength={30} placeholder={t('pollOption', { n: i + 1 })} placeholderTextColor={colors.faint} style={{ ...field, flex: 1, minWidth: 0 }} />

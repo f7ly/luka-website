@@ -40,7 +40,7 @@ export default function Password() {
     <View style={{ gap: 6 }}>
       <T weight="bold" size={14}>{label}</T>
       <TextInput value={value} onChangeText={onChange} secureTextEntry autoCapitalize="none" autoCorrect={false}
-        style={{ fontFamily: font.regular, fontSize: 16, color: colors.text, backgroundColor: colors.raised, borderRadius: 8, paddingHorizontal: 14, height: 50 }} />
+        style={{ ...font.regular, fontSize: 16, color: colors.text, backgroundColor: colors.raised, borderRadius: 8, paddingHorizontal: 14, height: 50 }} />
       {hint ? <T muted size={12}>{hint}</T> : null}
     </View>
   );

@@ -71,7 +71,7 @@ export default function ForArtists() {
 
   const field = (value: string, onChange: (v: string) => void, extra: object = {}) => (
     <TextInput value={value} onChangeText={onChange} placeholderTextColor={colors.faint} autoCapitalize="none" autoCorrect={false}
-      style={{ height: 50, borderRadius: 4, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.faint, color: colors.text, fontFamily: font.medium, fontSize: 16, textAlign: rtl ? 'right' : 'left' }} {...extra} />
+      style={{ height: 50, borderRadius: 4, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.faint, color: colors.text, ...font.medium, fontSize: 16, textAlign: rtl ? 'right' : 'left' }} {...extra} />
   );
   const mainButton = (label: string, onPress: () => void, enabled = true) => (
     <Press onPress={onPress} disabled={busy || !enabled} scaleTo={0.96}
@@ -98,7 +98,7 @@ export default function ForArtists() {
               <T weight="bold" size={15}>{t('inviteCode')}</T>
               <TextInput value={code} onChangeText={(v) => setCode(v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12))}
                 autoCapitalize="characters" autoCorrect={false} autoFocus returnKeyType="go" onSubmitEditing={check}
-                style={{ height: 58, borderRadius: 4, borderWidth: 1, borderColor: colors.faint, color: colors.text, fontFamily: font.bold, fontSize: 24, letterSpacing: 4, textAlign: 'center', direction: 'ltr' } as any} />
+                style={{ height: 58, borderRadius: 4, borderWidth: 1, borderColor: colors.faint, color: colors.text, ...font.bold, fontSize: 24, letterSpacing: 4, textAlign: 'center', direction: 'ltr' } as any} />
             </View>
             {error ? <T size={14} style={{ color: colors.danger, textAlign: 'center' }}>{error}</T> : null}
             {mainButton(t('continue'), check, code.length >= 6)}

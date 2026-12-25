@@ -90,7 +90,7 @@ export default function NewMessage() {
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 9, height: 38, marginTop: 6, marginHorizontal: 16, paddingHorizontal: 11, borderRadius: 8, backgroundColor: colors.raised }}>
           <Icon name="search" size={19} color={colors.muted} />
           <TextInput value={q} onChangeText={setQ} placeholder={t('searchNameOrUser')} placeholderTextColor={colors.muted} autoCapitalize="none" autoCorrect={false}
-            style={{ flex: 1, color: colors.text, fontFamily: font.regular, fontSize: 15.5, paddingVertical: 0, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+            style={{ flex: 1, color: colors.text, ...font.regular, fontSize: 15.5, paddingVertical: 0, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
           {q ? <Press onPress={() => setQ('')} hitSlop={10} accessibilityLabel={t('removeWord')}><Icon name="close-circle" size={18} color={colors.muted} /></Press> : null}
         </View>
         {picked.length ? (
@@ -105,7 +105,7 @@ export default function NewMessage() {
         ) : null}
         {can && !into ? (
           <TextInput value={name} onChangeText={setName} maxLength={40} placeholder={t('groupNameOptional')} placeholderTextColor={colors.muted}
-            style={{ height: 40, marginTop: 14, marginHorizontal: 16, borderRadius: 8, paddingHorizontal: 12, backgroundColor: colors.raised, color: colors.text, fontFamily: font.regular, fontSize: 15.5, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+            style={{ height: 40, marginTop: 14, marginHorizontal: 16, borderRadius: 8, paddingHorizontal: 12, backgroundColor: colors.raised, color: colors.text, ...font.regular, fontSize: 15.5, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
         ) : null}
         <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 24, paddingBottom: 20 }}>
           {people.length ? <T weight="medium" size={15.5} style={{ marginBottom: 6 }}>{t(q.trim() ? 'othersOnLuka' : 'suggestedWord')}</T> : null}
@@ -137,7 +137,7 @@ export default function NewMessage() {
         <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 12, borderRadius: 20, backgroundColor: colors.raised }}>
           <Icon name="search" size={17} color={colors.muted} />
           <TextInput value={q} onChangeText={setQ} autoFocus placeholder={t('searchFriends')} placeholderTextColor={colors.faint} autoCapitalize="none" autoCorrect={false}
-            style={{ flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 15, writingDirection: 'auto' } as any} />
+            style={{ flex: 1, color: colors.text, ...font.medium, fontSize: 15, writingDirection: 'auto' } as any} />
           {q ? <Press onPress={() => setQ('')} hitSlop={8}><Icon name="close-circle" size={17} color={colors.muted} /></Press> : null}
         </View>
         <Press onPress={() => router.back()} hitSlop={8}><T weight="bold" size={15}>{t('cancel')}</T></Press>

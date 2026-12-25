@@ -9,7 +9,7 @@ export function AltField({ value, onChange }: { value: string; onChange: (v: str
     <View style={{ gap: 7, paddingVertical: 8 }}>
       <T weight="medium" size={15}>{t('altWord')}</T>
       <TextInput value={value} onChangeText={onChange} maxLength={500} multiline placeholder={t('altHint')} placeholderTextColor={colors.faint}
-        style={{ minHeight: 66, borderRadius: 12, padding: 12, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 14.5, textAlign: rtl ? 'right' : 'left', textAlignVertical: 'top', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+        style={{ minHeight: 66, borderRadius: 12, padding: 12, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 14.5, textAlign: rtl ? 'right' : 'left', textAlignVertical: 'top', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
     </View>
   );
 }

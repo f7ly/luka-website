@@ -5,9 +5,12 @@ import { Tour } from '../components/Tour';
 import '../lib/web-alert';
 import { installErrorReporting, reportError, setPlace } from '../lib/errors';
 import { markLaunched, openingOver } from '../lib/metrics';
-import { Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold, useFonts as useCairo } from '@expo-google-fonts/cairo';
+import { Cairo_700Bold } from '@expo-google-fonts/cairo/700Bold';
 import { TikTokSans_600SemiBold } from '@expo-google-fonts/tiktok-sans/600SemiBold';
-import { SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold, useFonts as useGrotesk } from '@expo-google-fonts/space-grotesk';
+import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk/700Bold';
+import { useFonts } from 'expo-font';
+import { ICON_FONTS } from '../components/icons';
+import { WEB_FONTS } from '../lib/webFonts';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, useGlobalSearchParams, usePathname, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
@@ -271,12 +274,11 @@ if (back?.waves) {
 
 export default function RootLayout() {
   const [opened, setOpened] = useState(false);
-  const [grotesk, groteskError] = useGrotesk({ SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold });
-  const [cairo, cairoError] = useCairo({ Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold });
-  // For words on waves; nothing waits for it.
-  useGrotesk({ TikTokSans_600SemiBold });
-  // If a font cannot load, carry on with the system font instead of a blank screen.
-  const fonts = (grotesk || groteskError) && (cairo || cairoError);
+  const [ready, failed] = useFonts({ ...ICON_FONTS, ...WEB_FONTS });
+  // For words on waves and stories; nothing waits for them.
+  useFonts({ TikTokSans_600SemiBold, SpaceGrotesk_700Bold, Cairo_700Bold });
+  // If a font cannot load, carry on without it instead of a blank screen.
+  const fonts = ready || failed;
   return (
     <View style={{ flex: 1, backgroundColor: fonts || startsDark() ? '#000' : light.bg }}>
     {!fonts ? null : <GestureHandlerRootView style={{ flex: 1 }}>

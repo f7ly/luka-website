@@ -13,7 +13,8 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, Switch, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, TextInput, useWindowDimensions, View } from 'react-native';
+import { Switch } from '../components/Switch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CaptionHelp } from '../components/CaptionHelp';
 import { CoverPicker } from '../components/CoverPicker';
@@ -528,9 +529,9 @@ export default function WavePost() {
           <View style={{ flexDirection: dir, gap: 12 }}>
             <View style={{ flex: 1 }}>
               <TextInput value={title} onChangeText={setTitle} placeholder={t('waveTitle')} placeholderTextColor={colors.faint} maxLength={90}
-                style={{ color: colors.text, fontFamily: font.bold, fontSize: 16.5, height: 46, paddingVertical: 0, borderBottomWidth: 0.5, borderBottomColor: colors.line, writingDirection: 'auto' } as any} />
+                style={{ color: colors.text, ...font.bold, fontSize: 16.5, height: 46, paddingVertical: 0, borderBottomWidth: 0.5, borderBottomColor: colors.line, writingDirection: 'auto' } as any} />
               <TextInput ref={captionRef} value={caption} onChangeText={setCaption} placeholder={t('waveDescription')} placeholderTextColor={colors.faint} multiline maxLength={2200}
-                style={{ minHeight: writing ? 280 : 118, paddingTop: 12, color: colors.text, fontFamily: font.medium, fontSize: 15.5, lineHeight: 22, textAlignVertical: 'top', writingDirection: 'auto' } as any} />
+                style={{ minHeight: writing ? 280 : 118, paddingTop: 12, color: colors.text, ...font.medium, fontSize: 15.5, lineHeight: 22, textAlignVertical: 'top', writingDirection: 'auto' } as any} />
             </View>
             {isPhoto ? null : (
               <View style={{ width: 96, height: 128, borderRadius: 8, overflow: 'hidden', backgroundColor: '#111' }}>

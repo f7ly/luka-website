@@ -38,7 +38,7 @@ export default function WaveText() {
       <View style={{ flex: 1, maxHeight: 462, marginTop: 18, marginHorizontal: 24, marginBottom: Math.max(insets.bottom, 12), borderRadius: 16, backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } }}>
         <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 34, paddingBottom: 40 }}>
           <TextInput autoFocus multiline value={words} onChangeText={(v) => setWords(v.slice(0, MOST))} maxLength={MOST} placeholder={t('textImageHint')} placeholderTextColor="#b5b5ba" selectionColor="#111" accessibilityLabel={t('writeHere')}
-            style={{ color: '#111', fontFamily: font.medium, fontSize: 18.5, lineHeight: 28, maxHeight: '100%', textAlign: rtl ? 'right' : 'left', paddingVertical: 0, ...(Platform.OS === 'web' ? { outlineStyle: 'none', height: 28 * Math.max(3, Math.ceil(words.length / 26)) } : {}) } as any} />
+            style={{ color: '#111', ...font.medium, fontSize: 18.5, lineHeight: 28, maxHeight: '100%', textAlign: rtl ? 'right' : 'left', paddingVertical: 0, ...(Platform.OS === 'web' ? { outlineStyle: 'none', height: 28 * Math.max(3, Math.ceil(words.length / 26)) } : {}) } as any} />
         </View>
         <Press onPress={() => { Keyboard.dismiss(); setWriting(false); }} disabled={!n} scaleTo={0.96} accessibilityLabel={t('next')} style={{ position: 'absolute', right: 19, bottom: 17, width: 116, height: 40, borderRadius: 20, backgroundColor: colors.over, opacity: n ? 1 : 0.4, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: colors.overText }}>{t('next')}</T></Press>
       </View>
@@ -57,7 +57,7 @@ export default function WaveText() {
             <LinearGradient colors={[a, b]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1, justifyContent: 'center', paddingHorizontal: width * 0.09 }}>
               {busy ? <T maxFontSizeMultiplier={1} weight={heavy ? 'bold' : 'medium'} size={size} style={{ color: ink, textAlign: align, lineHeight: size * 1.42 }}>{words.trim()}</T>
                 : <TextInput multiline scrollEnabled={false} value={words} onChangeText={(v) => setWords(v.slice(0, MOST))} maxLength={MOST} placeholder={t('writeHere')} placeholderTextColor={ink + '88'} selectionColor={ink} allowFontScaling={false} accessibilityLabel={t('writeHere')}
-                  style={{ color: ink, fontFamily: heavy ? font.bold : font.medium, fontSize: size, lineHeight: size * 1.42, textAlign: align, paddingVertical: 0, ...(Platform.OS === 'web' ? { outlineStyle: 'none', height: Math.max(size * 1.5, Math.ceil(words.length / 16) * size * 1.42) } : {}) } as any} />}
+                  style={{ color: ink, ...(heavy ? font.bold : font.medium), fontSize: size, lineHeight: size * 1.42, textAlign: align, paddingVertical: 0, ...(Platform.OS === 'web' ? { outlineStyle: 'none', height: Math.max(size * 1.5, Math.ceil(words.length / 16) * size * 1.42) } : {}) } as any} />}
             </LinearGradient>
           </View>
         </View>

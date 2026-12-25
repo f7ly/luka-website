@@ -548,7 +548,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
             ) : (
               <View style={{ flex: 1, height: 36, borderRadius: 8, backgroundColor: colors.raised, flexDirection: dir, alignItems: 'center', gap: 8, paddingHorizontal: 10 }}>
                 <Icon name="search" size={15} color={colors.muted} />
-                <TextInput autoFocus value={finding} onChangeText={setFinding} placeholder={t('searchComments')} placeholderTextColor={colors.faint} style={{ flex: 1, minWidth: 0, color: colors.text, fontFamily: font.medium, fontSize: 14, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+                <TextInput autoFocus value={finding} onChangeText={setFinding} placeholder={t('searchComments')} placeholderTextColor={colors.faint} style={{ flex: 1, minWidth: 0, color: colors.text, ...font.medium, fontSize: 14, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
                 <Press onPress={() => { setFinding(null); Keyboard.dismiss(); }} hitSlop={10}><Icon name="close-circle" size={17} color={colors.muted} /></Press>
               </View>
             )}
@@ -638,7 +638,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
               : <Avatar name={account.listener?.name || ''} uri={account.listener?.avatar || undefined} size={32} />}
             <View style={{ flex: 1, justifyContent: 'center' }}>
             <TextInput ref={input} onFocus={() => { setPanel(false); setWriting(true); }} onBlur={() => setWriting(false)} value={draft} onChangeText={setDraft} placeholder={replyTo ? t('addReply') : t('addComment')} placeholderTextColor={colors.faint} maxLength={500} onSubmitEditing={send} returnKeyType="send" blurOnSubmit={false}
-              style={{ height: 40, paddingHorizontal: 14, [rtl ? 'paddingLeft' : 'paddingRight']: small ? 122 : 14, borderRadius: 20, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 14, writingDirection: 'auto', textAlign: rtl ? 'right' : 'left', outlineStyle: 'none' } as any} />
+              style={{ height: 40, paddingHorizontal: 14, [rtl ? 'paddingLeft' : 'paddingRight']: small ? 122 : 14, borderRadius: 20, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 14, writingDirection: 'auto', textAlign: rtl ? 'right' : 'left', outlineStyle: 'none' } as any} />
             {small ? <View style={{ position: 'absolute', [rtl ? 'left' : 'right']: 12, flexDirection: dir, gap: 14 } as any}>{tools.slice(0, 3)}</View> : null}
             </View>
             {busy ? <ActivityIndicator color={colors.muted} /> : draft.trim() || attach ? <Press onPress={send} hitSlop={8}><Icon name="arrow-up-circle" size={34} color={colors.brandInk} /></Press> : null}

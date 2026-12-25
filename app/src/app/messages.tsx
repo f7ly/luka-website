@@ -144,7 +144,7 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
         {waves && !searching ? null : <View style={{ flexDirection: dir, alignItems: 'center', gap: 8, height: 42, paddingHorizontal: 14, borderRadius: 21, backgroundColor: colors.raised }}>
           <Icon name="search" size={17} color={colors.muted} />
           <TextInput autoFocus={Boolean(waves)} value={q} onChangeText={setQ} placeholder={t('searchMessages')} placeholderTextColor={colors.faint}
-            style={{ flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 15, writingDirection: 'auto', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+            style={{ flex: 1, color: colors.text, ...font.medium, fontSize: 15, writingDirection: 'auto', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
           {q ? <Press onPress={() => setQ('')} hitSlop={10} accessibilityLabel={t('removeWord')}><Icon name="close-circle" size={18} color={colors.muted} /></Press> : null}
         </View>}
         {menu ? (

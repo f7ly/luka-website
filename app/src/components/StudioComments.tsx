@@ -55,7 +55,7 @@ export function StudioComments({ few, onAll }: { /** Only the newest few (on the
             {c.reply ? <View style={{ borderRadius: 12, backgroundColor: colors.raised, padding: 10, gap: 2, marginTop: 2 }}><T muted size={11} style={side}>{t('yourAnswer')}</T><T size={14} style={[side, { writingDirection: 'auto' as any }]}>{c.reply}</T></View> : null}
             {writing === c.id ? (
               <View style={{ flexDirection: dir, gap: 8, alignItems: 'flex-end' }}>
-                <TextInput value={words} onChangeText={setWords} autoFocus multiline maxLength={500} placeholder={t('replyToComment', { name: c.person?.name || '' })} placeholderTextColor={colors.muted} style={[{ flex: 1, minHeight: 40, maxHeight: 120, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 14 }, side]} />
+                <TextInput value={words} onChangeText={setWords} autoFocus multiline maxLength={500} placeholder={t('replyToComment', { name: c.person?.name || '' })} placeholderTextColor={colors.muted} style={[{ flex: 1, minHeight: 40, maxHeight: 120, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 14 }, side]} />
                 {busy ? <ActivityIndicator color={colors.muted} style={{ marginBottom: 10 }} /> : <Press onPress={() => answer(c)} disabled={!words.trim() && !c.reply} hitSlop={8} accessibilityLabel={t('send')} style={{ marginBottom: 5 }}><Icon name="arrow-up-circle" size={31} color={words.trim() || c.reply ? colors.text : colors.faint} /></Press>}
               </View>
             ) : null}

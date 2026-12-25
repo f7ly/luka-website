@@ -3,12 +3,14 @@ import { Image } from 'expo-image';
 import { says } from '../lib/searchIndex';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
+import { Panel } from './Panel';
+import { MainButton } from './kit';
 import { loadInbox, type Msg } from '../lib/social';
 import { oneWave, type Wave } from '../lib/waves';
 import { SendToPeople } from './SendToPeople';
@@ -35,7 +37,7 @@ export function SongPicker({ open, onClose, onPick }: { open: boolean; onClose: 
           <Press onPress={onClose} hitSlop={8}><T weight="bold" size={15}>{t('cancel')}</T></Press>
         </View>
         <TextInput value={q} onChangeText={setQ} autoFocus placeholder={t('searchSongs')} placeholderTextColor={colors.faint}
-          style={{ height: 42, paddingHorizontal: 14, borderRadius: 21, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 15, writingDirection: 'auto' } as any} />
+          style={{ height: 42, paddingHorizontal: 14, borderRadius: 21, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 15, writingDirection: 'auto' } as any} />
         <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 4, paddingBottom: insets.bottom + 40 }}>
           {found.map((x) => (
             <Press key={x.id} onPress={() => onPick(x.id)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
@@ -79,7 +81,7 @@ export function WaveLink({ id }: { id: number }) {
 export function ForwardSheet({ message, group, onClose }: { message: Msg | null; /** It comes from a group. */ group?: boolean; onClose: () => void }) {
   const { t, colors, rtl } = useSettings();
   const { token } = useAccount();
-  const insets = useSafeAreaInsets();
+  const { height: tall } = useWindowDimensions();
   const [to, setTo] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (message) { setTo([]); setBusy(false); } }, [message?.id]);
@@ -93,21 +95,13 @@ export function ForwardSheet({ message, group, onClose }: { message: Msg | null;
     toast(bad.length ? (bad.length === to.length ? bad[0].reason?.message || t('somethingWrong') : t('sentToSome', { n: to.length - bad.length })) : t('sentWord'));
   };
   return (
-    <Modal visible={Boolean(message)} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1 }} onPress={onClose} />
-      <View style={{ height: '72%', borderTopLeftRadius: 18, borderTopRightRadius: 18, backgroundColor: colors.bg, paddingTop: 14, paddingBottom: insets.bottom + 10, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 18 }}>
-        <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 8 }}>
-          <Press onPress={onClose} hitSlop={10} accessibilityLabel={t('closeWord')} style={{ width: 60, alignItems: rtl ? 'flex-end' : 'flex-start' }}><Icon name="close" size={24} /></Press>
-          <T weight="bold" size={16} style={{ flex: 1, textAlign: 'center' }}>{t('forwardTo')}</T>
-          <View style={{ width: 60 }} />
-        </View>
+    <Panel open={Boolean(message)} onClose={onClose} head={<T weight="bold" size={18} style={{ textAlign: 'center', paddingTop: 13, paddingBottom: 10 }}>{t('forwardTo')}</T>}>
+      <View style={{ height: Math.round(tall * 0.6), flexShrink: 1 }}>
         <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 20 }}>
           <SendToPeople chosen={to} onToggle={(p) => setTo((l) => (l.includes(p.id) ? l.filter((x) => x !== p.id) : l.length < 10 ? [...l, p.id] : l))} />
         </ScrollView>
-        <Press onPress={send} disabled={!to.length || busy} style={{ marginHorizontal: 16, height: 48, borderRadius: 24, backgroundColor: to.length ? colors.solid : colors.raised, alignItems: 'center', justifyContent: 'center' }}>
-          {busy ? <ActivityIndicator color={colors.solidText} /> : <T weight="bold" size={15} style={{ color: to.length ? colors.solidText : colors.muted }}>{t('sendWord')}{to.length > 1 ? ` (${to.length})` : ''}</T>}
-        </Press>
+        <View style={{ paddingHorizontal: 16, paddingTop: 8 }}><MainButton label={t('sendWord') + (to.length > 1 ? ` (${to.length})` : '')} onPress={send} busy={busy} disabled={!to.length} /></View>
       </View>
-    </Modal>
+    </Panel>
   );
 }

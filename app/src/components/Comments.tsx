@@ -74,7 +74,7 @@ export function Comments({ trackId }: { trackId: number }) {
             ? <Avatar name={account.listener.artist.name} uri={account.listener.artist.avatar || undefined} size={30} />
             : <Avatar name={account.listener?.name || '?'} uri={account.listener?.avatar} size={30} />}
           <TextInput value={draft} onChangeText={setDraft} placeholder={t('commentAt', { time: clock(position) })} placeholderTextColor={colors.faint} maxLength={500} returnKeyType="send" onSubmitEditing={send}
-            style={{ flex: 1, height: 38, paddingHorizontal: 12, borderRadius: 19, backgroundColor: colors.bg, color: colors.text, fontFamily: font.medium, fontSize: 14, writingDirection: 'auto' as any }} />
+            style={{ flex: 1, height: 38, paddingHorizontal: 12, borderRadius: 19, backgroundColor: colors.bg, color: colors.text, ...font.medium, fontSize: 14, writingDirection: 'auto' as any }} />
           {draft.trim() ? <Press onPress={send} hitSlop={8}><Icon name="arrow-up-circle" size={30} /></Press> : null}
         </View>
         {shown.map((c) => (

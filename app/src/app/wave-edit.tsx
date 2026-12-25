@@ -7,7 +7,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useVideoPlayer } from 'expo-video';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Switch, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { Switch } from '../components/Switch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CaptionHelp } from '../components/CaptionHelp';
 import { TagPeople, type Tagged } from '../components/TagPeople';
@@ -93,9 +94,9 @@ export default function WaveEdit() {
         <View style={{ flexDirection: dir, gap: 12 }}>
           <View style={{ flex: 1 }}>
             <TextInput value={title} onChangeText={setTitle} placeholder={t('waveTitle')} placeholderTextColor={colors.faint} maxLength={90}
-              style={{ color: colors.text, fontFamily: font.bold, fontSize: 18, paddingVertical: 6, writingDirection: 'auto', outlineStyle: 'none' } as any} />
+              style={{ color: colors.text, ...font.bold, fontSize: 18, paddingVertical: 6, writingDirection: 'auto', outlineStyle: 'none' } as any} />
             <TextInput ref={captionRef} value={caption} onChangeText={setCaption} placeholder={t('waveDescription')} placeholderTextColor={colors.faint} multiline maxLength={2200}
-              style={{ minHeight: 96, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlignVertical: 'top', writingDirection: 'auto', outlineStyle: 'none' } as any} />
+              style={{ minHeight: 96, color: colors.text, ...font.medium, fontSize: 15, textAlignVertical: 'top', writingDirection: 'auto', outlineStyle: 'none' } as any} />
           </View>
           <Press onPress={() => (wave.kind === 'photo' ? pickCover() : setCovering(true))} style={{ width: 96, height: 128, borderRadius: 8, overflow: 'hidden', backgroundColor: '#111' }}>
             {coverUri ? <Image source={{ uri: coverUri }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}

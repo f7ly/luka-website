@@ -70,19 +70,19 @@ export default function WaveAbout() {
                   <Icon name="link-outline" size={18} color={colors.muted} />
                   <TextInput value={l} autoFocus={!l && i === list.length - 1} onChangeText={(v) => { setWrong(''); setList((x) => x.map((y, k) => (k === i ? v.replace(/\s/g, '') : y))); }} placeholder="example.com" placeholderTextColor={colors.faint}
                     autoCapitalize="none" autoCorrect={false} keyboardType="url" textContentType="URL" maxLength={200} returnKeyType="done" selectionColor={colors.brandInk} accessibilityLabel={t('linkWord')}
-                    style={{ flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 16, paddingVertical: 0, textAlign: 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+                    style={{ flex: 1, color: colors.text, ...font.medium, fontSize: 16, paddingVertical: 0, textAlign: 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
                   {l || list.length > 1 ? <Press onPress={() => { setWrong(''); setList((x) => { const next = x.filter((_, k) => k !== i); return next.length ? next : ['']; }); }} hitSlop={10} accessibilityLabel={t('removeWord')}><Icon name="close-circle" size={20} color={colors.muted} /></Press> : null}
                 </View>
               );
             })}
             {list.length < LINKS && list.every((l) => l.trim()) ? (
-              <Press onPress={() => setList((x) => [...x, ''])} style={{ flexDirection: dir, alignItems: 'center', gap: 8, height: 46, paddingHorizontal: 4 }}><Icon name="add-circle" size={22} color={colors.blueInk} /><T weight="bold" size={15.5} style={{ color: '#20b8f0' }}>{t('addLink')}</T></Press>
+              <Press onPress={() => setList((x) => [...x, ''])} style={{ flexDirection: dir, alignItems: 'center', gap: 8, height: 46, paddingHorizontal: 4 }}><Icon name="add-circle" size={22} color={colors.blueInk} /><T weight="bold" size={15.5} style={{ color: colors.blueInk }}>{t('addLink')}</T></Press>
             ) : null}
           </View>
         ) : (
           <>
             <TextInput autoFocus multiline value={bio} onChangeText={setBio} maxLength={300} placeholder={t('bioPlaceholder')} placeholderTextColor={colors.faint} selectionColor={colors.brandInk} accessibilityLabel={t('bioLabel')}
-              style={{ minHeight: 116, padding: 14, ...box, ...(long ? { borderColor: colors.red } : {}), color: colors.text, fontFamily: font.medium, fontSize: 16.5, lineHeight: 23, textAlignVertical: 'top', textAlign: bio ? undefined : start, writingDirection: 'auto', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+              style={{ minHeight: 116, padding: 14, ...box, ...(long ? { borderColor: colors.red } : {}), color: colors.text, ...font.medium, fontSize: 16.5, lineHeight: 23, textAlignVertical: 'top', textAlign: bio ? undefined : start, writingDirection: 'auto', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
             <T muted size={13} style={{ marginTop: 9, textAlign: rtl ? 'left' : 'right', ...(long ? { color: colors.red } : {}) }}>{bio.length}/{MAX}</T>
           </>
         )}

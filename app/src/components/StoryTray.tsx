@@ -20,8 +20,8 @@ import { CLOSE_GREEN } from './StoryLayers';
 import { Avatar, Icon, Press, T } from './ui';
 
 // The ring in the app's own colours: black and white (white on dark, black on light), with a soft sheen.
-export const STORY_RING = ['#ffffff', '#8e8e8e', '#ffffff'] as const;
-const RING_LIGHT = ['#000000', '#7a7a7a', '#000000'] as const;
+export const STORY_RING = ['#ffffff', '#ffffff'] as const;
+const RING_LIGHT = ['#000000', '#000000'] as const;
 
 /** A face with the story ring around it (coloured: something new; green: new for close friends; grey: all seen). */
 export function StoryRing({ uri, name, size, fresh, close, children, spinning }: { uri?: string; name: string; size: number; fresh: boolean; close?: boolean; children?: React.ReactNode; /** Going up: the ring turns, like Instagram's. */ spinning?: boolean }) {

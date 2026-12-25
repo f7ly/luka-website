@@ -1,5 +1,4 @@
-// Bottom tabs like Spotify's: a dark fade with Home, Search, Your Library and Create,
-// and the playing song's bar sitting just above.
+// The tabs of the music: Home, Search, Your Library and Waves, and the playing song's bar just above.
 import { useUnread } from '../lib/social';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { router } from 'expo-router';
@@ -12,19 +11,19 @@ import { useAccount } from '../lib/account';
 import { useFit } from '../lib/screenFit';
 import { useSettings } from '../lib/settings';
 import type { IconName } from './icons';
-import { TabIcon } from './Moving';
+import { barTop, BottomBar, type BarItem } from './BottomBar';
 import { MiniPlayer } from './MiniPlayer';
 import { WavesBar } from './WavesBar';
 import { sideAt, UNDER } from '../lib/wavesNav';
-import { Glass, Icon, liquid, Press, T } from './ui';
+import { Icon, Press, T } from './ui';
 import { clear } from '../lib/themes';
 
 const ICONS: Record<string, [IconName, IconName]> = {
-  index: ['home', 'home-outline'],
-  search: ['search', 'search-outline'],
-  library: ['library', 'library-outline'],
-  create: ['add', 'add'],
-  waves: ['pulse', 'pulse-outline'],
+  index: ['w-home', 'w-home-on'],
+  search: ['w-search', 'w-search-b'],
+  library: ['library-outline', 'library'],
+  create: ['w-plus', 'w-plus'],
+  waves: ['pulse-outline', 'pulse'],
 };
 
 // LuKa Waves: on the phones and the web.
@@ -41,9 +40,6 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
   const artistMode = account.asArtist && Boolean(account.listener?.artist);
   const unread = useUnread(); const fit = useFit();
   const onWaves = state.routes[state.index]?.name === 'waves';
-  // Over the Waves videos the tabs are white on black, like TikTok.
-  const on1 = onWaves ? '#fff' : colors.text;
-  const off1 = onWaves ? 'rgba(255,255,255,0.6)' : colors.muted;
 
   // Like Spotify: Create opens a sheet above the tabs, then the "name your playlist" screen.
   const [sheet, setSheet] = useState(false);
@@ -66,18 +62,11 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
   if (onWaves) return <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', left: 0, right: 0, bottom: 0 }, cut]}><Animated.View pointerEvents="box-none" style={aside}><WavesBar inset={insets.bottom} /></Animated.View></Animated.View>;
   return (
     <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }} pointerEvents="box-none">
-      {onWaves ? null : <LinearGradient
-        // Like Spotify: content fades out above the song bar and nothing shows through behind the tabs.
-        colors={[clear(colors.bg, 0), clear(colors.bg, colors.dark ? 0.85 : 0.9), colors.bg, colors.bg]}
-        locations={[0, 0.28, 0.52, 1]}
-        style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: -36 }}
-        pointerEvents="none"
-      />}
       <Modal visible={sheetShown} transparent animationType="none" onRequestClose={() => setSheet(false)}>
         <Animated.View style={[{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' }, sheetDim]}>
           <Pressable style={{ flex: 1 }} onPress={() => setSheet(false)} />
         </Animated.View>
-        <Animated.View style={[sheetUp, { position: 'absolute', left: 10, right: 10, bottom: insets.bottom + 64, borderRadius: 16, backgroundColor: colors.raised, padding: 8 }]}>
+        <Animated.View style={[sheetUp, { position: 'absolute', left: 10, right: 10, bottom: barTop(insets.bottom) + 10, borderRadius: 26, backgroundColor: colors.sheet, padding: 8 }]}>
           <Press onPress={() => { setSheet(false); router.push('/new-playlist'); }} scaleTo={0.98} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 14, padding: 12 }}>
             <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
               <Icon name="musical-notes-outline" size={24} color={colors.text} />
@@ -92,81 +81,18 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
           <Icon name="close" size={24} color={colors.text} />
         </Press>
       </Modal>
-      {onWaves ? null : <MiniPlayer />}
-      {/* iOS 26: the tabs sit on Apple's Liquid Glass, floating above the content. */}
-      {liquid ? (
-        <Glass radius={32} interactive style={{ marginHorizontal: 16, marginBottom: Math.max(insets.bottom - 12, 8) }}>
-          <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', paddingVertical: 6 }}>
-        {state.routes.map((route, i) => {
-          const focused = state.index === i;
-          // Settings › Content and display can hide the Create button, like Spotify.
-          if (route.name === 'create' && (!flags.createButton || wavesOn)) return null;
-          if (route.name === 'waves' && !wavesOn) return null;
-          const [on, off] = ICONS[route.name] ?? ['ellipse', 'ellipse-outline'];
-          const label = String(descriptors[route.key].options.title ?? route.name);
-          return (
-            <Press haptic
-              key={route.key}
-              style={{ flex: 1, alignItems: 'center', gap: 3, paddingVertical: 4 }}
-              scaleTo={0.86}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: focused }}
-              onPress={() => (route.name === 'create' ? create() : !focused && navigateToTab(route.key))}
-            >
-              <View>
-                <TabIcon on={focused} name={on} off={off} size={route.name === 'create' ? 28 : 25} color={focused ? on1 : off1} />
-                {/* Messages live in Waves › Inbox: a dot when one is unread. */}
-                {route.name === 'waves' && unread && !focused ? <View pointerEvents="none" style={{ position: 'absolute', top: -1, right: -4, width: 9, height: 9, borderRadius: 5, backgroundColor: colors.brand }} /> : null}
-              </View>
-              <T size={10} weight={focused ? 'bold' : 'regular'} style={{ textAlign: 'center', color: focused ? on1 : off1 }}>{label}</T>
-            </Press>
-          );
-        })}
-        {/* Signed in as an artist: Studio sits with the tabs (browse and listen as usual, manage from here). */}
-        {artistMode ? (
-          <Press haptic style={{ flex: 1, alignItems: 'center', gap: 3, paddingVertical: 4 }} scaleTo={0.86} accessibilityRole="button" onPress={() => router.push('/studio')}>
-            <Icon name="stats-chart-outline" size={24} color={off1} />
-            <T size={10} weight="regular" style={{ textAlign: 'center', color: off1 }}>{t('studioTab')}</T>
-          </Press>
-        ) : null}
-          </View>
-        </Glass>
-      ) : (
-      <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', paddingTop: 6, paddingBottom: Math.max(insets.bottom - 6, 8), backgroundColor: onWaves ? '#000' : 'transparent' }}>
-        {state.routes.map((route, i) => {
-          const focused = state.index === i;
-          // Settings › Content and display can hide the Create button, like Spotify.
-          if (route.name === 'create' && (!flags.createButton || wavesOn)) return null;
-          if (route.name === 'waves' && !wavesOn) return null;
-          const [on, off] = ICONS[route.name] ?? ['ellipse', 'ellipse-outline'];
-          const label = String(descriptors[route.key].options.title ?? route.name);
-          return (
-            <Press haptic
-              key={route.key}
-              style={{ flex: 1, alignItems: 'center', gap: 3, paddingVertical: 4 }}
-              scaleTo={0.86}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: focused }}
-              onPress={() => (route.name === 'create' ? create() : !focused && navigateToTab(route.key))}
-            >
-              <View>
-                <TabIcon on={focused} name={on} off={off} size={route.name === 'create' ? 28 : 25} color={focused ? on1 : off1} />
-                {/* Messages live in Waves › Inbox: a dot when one is unread. */}
-                {route.name === 'waves' && unread && !focused ? <View pointerEvents="none" style={{ position: 'absolute', top: -1, right: -4, width: 9, height: 9, borderRadius: 5, backgroundColor: colors.brand }} /> : null}
-              </View>
-              <T size={10} weight={focused ? 'bold' : 'regular'} style={{ textAlign: 'center', color: focused ? on1 : off1 }}>{label}</T>
-            </Press>
-          );
-        })}
-        {/* Signed in as an artist: Studio sits with the tabs (browse and listen as usual, manage from here). */}
-        {artistMode ? (
-          <Press haptic style={{ flex: 1, alignItems: 'center', gap: 3, paddingVertical: 4 }} scaleTo={0.86} accessibilityRole="button" onPress={() => router.push('/studio')}>
-            <Icon name="stats-chart-outline" size={24} color={off1} />
-            <T size={10} weight="regular" style={{ textAlign: 'center', color: off1 }}>{t('studioTab')}</T>
-          </Press>
-        ) : null}
-      </View>
-      )}
+      <LinearGradient pointerEvents="none" colors={[clear(colors.bg, 0), clear(colors.bg, 0.9), colors.bg]} locations={[0, 0.45, 1]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: -30 }} />
+      <MiniPlayer />
+      <BottomBar inset={insets.bottom} items={[
+        // Settings › Content and display can hide the Create button, like Spotify.
+        ...state.routes.filter((r) => !(r.name === 'create' && (!flags.createButton || wavesOn)) && !(r.name === 'waves' && !wavesOn)).map((route) => {
+          const focused = state.routes[state.index]?.key === route.key; const [icon, iconOn] = ICONS[route.name] ?? ['w-circle', 'w-dot-on'];
+          // Messages live in Waves › Inbox: a dot when one is unread.
+          return { key: route.key, icon, iconOn, label: String(descriptors[route.key].options.title ?? route.name), on: focused, dot: route.name === 'waves' && Boolean(unread), onPress: () => (route.name === 'create' ? create() : !focused && navigateToTab(route.key)) } as BarItem;
+        }),
+        // Signed in as an artist: Studio sits with the tabs (browse and listen as usual, manage from here).
+        ...(artistMode ? [{ key: 'studio', icon: 'w-bars', iconOn: 'w-bars', label: t('studioTab'), on: false, onPress: () => router.push('/studio') } as BarItem] : []),
+      ]} />
     </View>
   );
 }

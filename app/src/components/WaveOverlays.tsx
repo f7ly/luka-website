@@ -6,6 +6,7 @@ import { Platform, useWindowDimensions, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { pop, settle } from '../lib/motion';
 import { useSettings } from '../lib/settings';
+import { wordsFont } from '../lib/theme';
 import type { Overlay } from '../lib/waveDraft';
 import { Placed } from './StoryLayers';
 import { T } from './ui';
@@ -56,13 +57,13 @@ export const wordLook = (o: Overlay, fallback: string) => ({
 });
 /** `max`: the widest a line gets; what's behind the words then stands outside it, so the lines never break elsewhere. */
 export function OverlayText({ o, max, input }: { o: Overlay; max?: number; /** Written in place (stories). */ input?: (style: any) => React.ReactNode }) {
-  const { font } = useSettings();
+  const { rtl } = useSettings();
   const style = FONT_STYLES.find((x) => x.key === o.font);
   const box = o.style === 'box'; const soft = o.style === 'soft'; const glow = Boolean(style?.glow) && !box; const lean = Boolean(style?.lean) && (Platform.OS !== 'ios' || ARABIC.test(o.text));
   if (o.style === 'emoji') return input ? <>{input({ fontSize: o.size, lineHeight: Math.round(o.size * 1.2), textAlign: 'center' })}</> : <T style={{ fontSize: o.size, lineHeight: Math.round(o.size * 1.2), textAlign: 'center' }}>{o.text}</T>;
   const line = o.style === 'outline' && !glow && !input; const ink = dark(o.color) ? '#fff' : '#000'; const thick = o.size * 0.075;
   const text = {
-    ...wordLook(o, font.bold), ...(max ? { maxWidth: max } : {}),
+    ...wordLook(o, wordsFont(rtl)), ...(max ? { maxWidth: max } : {}),
     ...(o.style === 'lift' || style?.lean ? { paddingRight: o.size * 0.12, paddingBottom: o.size * 0.06 } : {}),
     color: box ? (dark(o.color) ? '#fff' : '#000') : glow ? '#fff' : o.color,
     // A hard shadow, down to the right.

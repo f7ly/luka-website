@@ -1,6 +1,7 @@
 // A theme up close: a sheet in its own colours with your chats wearing it, and the button that puts it on the app.
 import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Switch, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Switch } from './Switch';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -114,7 +115,7 @@ export function ThemeSheet({ id, name, onClose, onWear }: { /** Which one; null:
               {shows && !making ? (
                 <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 4 }}>
                   <T weight="medium" size={14.5} style={{ flex: 1 }}>{t('themeFriends')}</T>
-                  <Switch value={shows[0]} onValueChange={shows[1]} accessibilityLabel={t('themeFriends')} trackColor={{ true: colors.on, false: colors.raised }} thumbColor="#fff" />
+                  <Switch value={shows[0]} onValueChange={shows[1]} accessibilityLabel={t('themeFriends')} />
                 </View>
               ) : null}
               <Press haptic onPress={() => leave(shown.id)} scaleTo={0.97} style={{ height: 54, borderRadius: 27, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}>

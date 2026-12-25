@@ -6,7 +6,8 @@ import * as Updates from 'expo-updates';
 import { clearVideoCacheAsync, getCurrentVideoCacheSize } from 'expo-video';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Alert, Linking, Platform, ScrollView, Share, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { Alert, Linking, Platform, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
+import { Switch } from '../components/Switch';
 import { lockAvailable, useAppLockSetting } from '../components/AppLock';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { IconName } from '../components/icons';
@@ -82,7 +83,7 @@ export default function SettingsScreen() {
   );
 
   const toggle = (on: boolean, onChange: (v: boolean) => void) => (
-    <Switch value={on} onValueChange={onChange} trackColor={{ true: colors.on, false: colors.raised }} thumbColor="#fff" />
+    <Switch value={on} onValueChange={onChange} />
   );
 
   const parts: { key: Part; icon: IconName; label: string; hint: string; needsAccount?: boolean }[] = [
@@ -353,7 +354,7 @@ export default function SettingsScreen() {
             <View style={[row, { gap: 8, height: 42, borderRadius: 13, backgroundColor: colors.surface, paddingHorizontal: 12, marginBottom: 14 }]}>
               <Icon name="search" size={18} color={colors.muted} />
               <TextInput value={query} onChangeText={setQuery} placeholder={t('searchSettings')} placeholderTextColor={colors.muted} returnKeyType="search" clearButtonMode="while-editing"
-                style={{ flex: 1, color: colors.text, fontSize: 16, fontFamily: settings.font.regular, textAlign: settings.rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+                style={{ flex: 1, color: colors.text, fontSize: 16, ...settings.font.regular, textAlign: settings.rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
             </View>
 
             {q ? (

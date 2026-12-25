@@ -37,7 +37,7 @@ export default function WaveAppeal() {
           ) : (
             <>
               <T size={14.5} style={[side, { lineHeight: 22 }]}>{t('appealSaid')}</T>
-              <TextInput value={words} onChangeText={setWords} multiline maxLength={500} placeholder={t('appealHint')} placeholderTextColor={colors.faint} style={{ minHeight: 120, borderRadius: 14, padding: 14, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 15.5, textAlignVertical: 'top', ...side, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+              <TextInput value={words} onChangeText={setWords} multiline maxLength={500} placeholder={t('appealHint')} placeholderTextColor={colors.faint} style={{ minHeight: 120, borderRadius: 14, padding: 14, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 15.5, textAlignVertical: 'top', ...side, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
               <Press onPress={send} disabled={busy} scaleTo={0.97} style={{ height: 50, borderRadius: 25, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color={colors.brandText} /> : <T weight="bold" size={16} style={{ color: colors.brandText }}>{t('appealSend')}</T>}</Press>
             </>
           )}

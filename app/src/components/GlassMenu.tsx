@@ -1,10 +1,10 @@
-// Apple's glass menu, growing out of a word at the top of the page like Instagram's.
+// A menu growing out of a word at the top of the page like Instagram's.
 import { Fragment, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSettings } from '../lib/settings';
 import type { IconName } from './icons';
-import { Glass, Icon, Press, T } from './ui';
+import { Icon, Press, T } from './ui';
 
 export type GlassItem = { icon: IconName; label: string; on?: boolean; danger?: boolean; /** A line over it: another kind of thing starts here. */ line?: boolean; onPress: () => void };
 
@@ -28,16 +28,16 @@ export function GlassMenu({ open, onClose, top, from, items, wide: WIDE = 208, s
     <View pointerEvents={open ? 'auto' : 'none'} style={[StyleSheet.absoluteFill, { zIndex: 30 }]}>
       <Pressable onPress={onClose} accessibilityLabel={t('closeWord')} style={StyleSheet.absoluteFill} />
       <Animated.View style={[{ position: 'absolute', top, left, width: WIDE }, look]}>
-        <Glass scheme={own ? undefined : scheme} radius={24} intensity={60} style={{ paddingVertical: 6 }}>
+        <View style={{ paddingVertical: 6, borderRadius: 26, overflow: 'hidden', backgroundColor: own || page ? colors.sheet : scheme === 'dark' ? '#17181c' : '#ffffff', boxShadow: '0px 10px 30px rgba(0,0,0,0.28)' }}>
           <ScrollView style={{ maxHeight: tall - 12 }} scrollEnabled={whole > tall} bounces={false} showsVerticalScrollIndicator={false}>{items.map((x) => (<Fragment key={x.label}>
             {x.line ? <View style={{ height: 1, marginVertical: 6, marginHorizontal: 18, backgroundColor: own ? colors.line : scheme === 'dark' ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.1)' }} /> : null}
             <Press scaleTo={0.97} accessibilityState={{ selected: x.on }} onPress={() => { onClose(); x.onPress(); }} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 13, paddingHorizontal: 18, height: 48 }}>
               <Icon name={x.icon} size={22} color={x.danger ? red : ink} />
-              <T size={16} numberOfLines={1} style={{ flex: 1, color: x.danger ? red : ink }}>{x.label}</T>
+              <T weight="medium" size={16.5} numberOfLines={1} style={{ flex: 1, color: x.danger ? red : ink }}>{x.label}</T>
               {x.on ? <Icon name="checkmark" size={18} color={ink} /> : null}
             </Press>
           </Fragment>))}</ScrollView>
-        </Glass>
+        </View>
       </Animated.View>
     </View>
   );

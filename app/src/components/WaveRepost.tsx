@@ -85,7 +85,7 @@ export function NoteCard({ wave, me, onClose }: { wave: Wave; me: { name: string
           <View style={{ flexDirection: dir, gap: 10 }}>
             <Avatar name={me.name} uri={me.avatar || undefined} size={40} />
             <TextInput ref={input} autoFocus value={text} onChangeText={setText} maxLength={80} multiline placeholder={t('saySomethingDots')} placeholderTextColor="rgba(255,255,255,0.45)" selectionColor={colors.brandOver}
-              style={{ flex: 1, color: '#fff', fontSize: 16, fontFamily: font.regular, paddingTop: 9, paddingBottom: 0, maxHeight: 92, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+              style={{ flex: 1, color: '#fff', fontSize: 16, ...font.regular, paddingTop: 9, paddingBottom: 0, maxHeight: 92, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
           </View>
           {faces ? <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 }}>{EMOJI.map((e) => <Press key={e} onPress={() => put(e)} hitSlop={4} accessibilityLabel={e}><T size={24} style={{ lineHeight: 30 }}>{e}</T></Press>)}</View> : null}
           <View style={{ flexDirection: dir, justifyContent: 'flex-end', alignItems: 'center', gap: 18, marginTop: 10 }}>
@@ -234,7 +234,7 @@ export function Reposts({ wave, me, onClose }: { wave: Wave; me: { name: string;
                 <Avatar name={me.name} uri={me.avatar || undefined} size={34} />
                 <View style={{ flex: 1, minHeight: 40, borderRadius: 20, backgroundColor: '#38383b', flexDirection: dir, alignItems: 'center', paddingHorizontal: 14, gap: 13 }}>
                   <TextInput ref={input} autoFocus={own} value={text} onChangeText={setText} maxLength={to ? 300 : 80} onFocus={() => setWriting(true)} onBlur={() => { setWriting(false); if (!text.trim()) setTo(null); }} onSubmitEditing={send} returnKeyType="send" placeholder={to ? t('replyingToName', { name: to.person.name }) : t('addToRepost')} placeholderTextColor={soft} selectionColor={colors.brandOver} accessibilityLabel={to ? t('reply') : t('addToRepost')}
-                    style={{ flex: 1, minWidth: 0, color: '#fff', fontSize: 14.5, fontFamily: font.medium, textAlign: align, paddingVertical: 0, height: 40, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+                    style={{ flex: 1, minWidth: 0, color: '#fff', fontSize: 14.5, ...font.medium, textAlign: align, paddingVertical: 0, height: 40, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
                   {writing ? null : [at, <Press key="face" onPress={() => input.current?.focus()} hitSlop={8} accessibilityLabel="Emoji"><Icon name="happy-outline" size={21} color="#fff" /></Press>]}
                 </View>
                 {!writing && can ? <Press onPress={send} scaleTo={0.95} style={{ height: 36, borderRadius: 18, paddingHorizontal: 16, justifyContent: 'center', backgroundColor: colors.over }}><T weight="bold" size={14} style={{ color: colors.overText }}>{wave.reposted || to ? t('send') : t('repostWave')}</T></Press> : null}

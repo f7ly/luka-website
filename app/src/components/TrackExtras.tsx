@@ -36,7 +36,7 @@ export function TrackExtras({ id }: { id: number }) {
   if (!info) return null;
 
   const card = { borderRadius: 16, backgroundColor: colors.raised, padding: 16, gap: 10 };
-  const box = { minHeight: 110, padding: 12, borderRadius: 12, backgroundColor: colors.bg, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlignVertical: 'top', writingDirection: 'auto' } as any;
+  const box = { minHeight: 110, padding: 12, borderRadius: 12, backgroundColor: colors.bg, color: colors.text, ...font.medium, fontSize: 15, textAlignVertical: 'top', writingDirection: 'auto' } as any;
   const earlyDays = info.earlyUntil ? Math.max(0, Math.ceil((new Date(info.earlyUntil).getTime() - Date.now()) / 864e5)) : 0;
   const total = info.drops.reduce((n, v) => n + v, 0);
   const top = Math.max(1, ...info.drops);
