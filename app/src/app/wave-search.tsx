@@ -165,7 +165,7 @@ export default function WaveSearch() {
         <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 12, borderRadius: 8, backgroundColor: colors.raised }}>
           <Icon name="search" size={17} color={colors.muted} />
           <TextInput ref={box} value={q} onChangeText={setQ} onSubmitEditing={() => { if (q.trim()) search(q); }} autoFocus={!given} placeholder={t('searchWaves')} placeholderTextColor={colors.faint} autoCapitalize="none" returnKeyType="search"
-            style={{ flex: 1, minWidth: 0, color: colors.text, fontFamily: font.medium, fontSize: 15, writingDirection: 'auto', outlineStyle: 'none' } as any} />
+            style={{ flex: 1, minWidth: 0, color: colors.text, ...font.medium, fontSize: 15, writingDirection: 'auto', outlineStyle: 'none' } as any} />
           {q ? <Press onPress={() => { setQ(''); box.current?.focus(); }} hitSlop={8}><Icon name="close-circle" size={17} color={colors.muted} /></Press> : null}
         </View>
         {went && q.trim() ? <GlassIcon icon="options-outline" onPress={() => setChoosing(true)} label={t('filterWord')} /> : null}

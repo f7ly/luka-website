@@ -80,7 +80,7 @@ export function StudioContent({ tracks, reload, add, first }: { tracks: StudioTr
       <View style={{ flexDirection: dir, gap: 10 }}>
         <View style={{ flex: 1, height: 42, borderRadius: 21, backgroundColor: colors.raised, flexDirection: dir, alignItems: 'center', paddingHorizontal: 14, gap: 8 }}>
           <Icon name="search" size={17} color={colors.muted} />
-          <TextInput value={q} onChangeText={setQ} placeholder={t('findSong', { n: tracks.length })} placeholderTextColor={colors.muted} style={[{ flex: 1, height: 42, color: colors.text, fontFamily: font.medium, fontSize: 15 }, side]} />
+          <TextInput value={q} onChangeText={setQ} placeholder={t('findSong', { n: tracks.length })} placeholderTextColor={colors.muted} style={[{ flex: 1, height: 42, color: colors.text, ...font.medium, fontSize: 15 }, side]} />
           {q ? <Press onPress={() => setQ('')} hitSlop={10}><Icon name="close-circle" size={18} color={colors.muted} /></Press> : null}
         </View>
         <Press onPress={() => setMenu('order')} accessibilityLabel={t('sortBy')} style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name="swap-vertical" size={20} /></Press>

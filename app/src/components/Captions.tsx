@@ -70,7 +70,7 @@ export function CaptionsPanel({ top, files, start, at, total, playing, onPlay, o
             {lines.map((l, i) => { const on = lineAt(lines, at) === l; return (
               <View key={l.f + '-' + i} style={{ flexDirection: dir, alignItems: 'center', gap: 11, borderBottomWidth: 0.5, borderColor: 'rgba(255,255,255,0.09)' }}>
                 <Pressable onPress={() => onSeek(l.f)} hitSlop={6}><T size={12.5} style={{ width: 38, textAlign: 'center', color: on ? '#fff' : '#8e8e92' }}>{clock(l.f)}</T></Pressable>
-                <TextInput value={l.w} onFocus={() => onSeek(l.f)} onChangeText={(w) => setLines((all) => all.map((x, k) => (k === i ? { ...x, w } : x)))} maxLength={120} style={[{ flex: 1, height: 50, color: '#fff', fontFamily: on ? font.bold : font.medium, fontSize: 15.5, textAlign: rtl ? 'right' : 'left' }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]} />
+                <TextInput value={l.w} onFocus={() => onSeek(l.f)} onChangeText={(w) => setLines((all) => all.map((x, k) => (k === i ? { ...x, w } : x)))} maxLength={120} style={[{ flex: 1, height: 50, color: '#fff', ...(on ? font.bold : font.medium), fontSize: 15.5, textAlign: rtl ? 'right' : 'left' }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]} />
                 <Press onPress={() => setLines((all) => all.filter((_, k) => k !== i))} hitSlop={10} accessibilityLabel={t('delete')}><Icon name="close" size={19} color="#8e8e92" /></Press>
               </View>
             ); })}

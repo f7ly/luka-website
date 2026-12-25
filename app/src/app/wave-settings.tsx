@@ -5,7 +5,8 @@ import Constants from 'expo-constants';
 import { Image } from 'expo-image';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, Share, Switch, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, Share, TextInput, View } from 'react-native';
+import { Switch } from '../components/Switch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { SwitchAccount } from '../components/SwitchAccount';
@@ -149,7 +150,7 @@ export default function WaveSettings() {
   const searchBox = (value: string, onChange: (q: string) => void, hint: string) => (
     <View style={{ marginHorizontal: 12, marginTop: 14, height: 40, borderRadius: 10, backgroundColor: colors.surface, flexDirection: dir, alignItems: 'center', gap: 8, paddingHorizontal: 12 }}>
       <Icon name="search" size={17} color={colors.muted} />
-      <TextInput value={value} onChangeText={onChange} placeholder={hint} placeholderTextColor={colors.muted} autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" style={{ flex: 1, color: colors.text, fontFamily: font.regular, fontSize: 15, textAlign: rtl ? 'right' : 'left', outlineStyle: 'none' } as any} />
+      <TextInput value={value} onChangeText={onChange} placeholder={hint} placeholderTextColor={colors.muted} autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" style={{ flex: 1, color: colors.text, ...font.regular, fontSize: 15, textAlign: rtl ? 'right' : 'left', outlineStyle: 'none' } as any} />
     </View>
   );
   const empty = (text: string) => <T muted style={{ textAlign: 'center', marginTop: 60, paddingHorizontal: 30 }}>{text}</T>;
@@ -223,7 +224,7 @@ export default function WaveSettings() {
               <T muted size={13}>{page === 'keywords' ? t('filterWordsHint') : t('feedWordsHint')}</T>
               <View style={{ flexDirection: dir, gap: 8 }}>
                 <TextInput value={word} onChangeText={setWord} placeholder={t('addWord')} placeholderTextColor={colors.faint} maxLength={30} onSubmitEditing={addWord}
-                  style={{ flex: 1, height: 40, paddingHorizontal: 12, borderRadius: 8, backgroundColor: colors.bg, color: colors.text, fontFamily: font.medium, fontSize: 14, outlineStyle: 'none' } as any} />
+                  style={{ flex: 1, height: 40, paddingHorizontal: 12, borderRadius: 8, backgroundColor: colors.bg, color: colors.text, ...font.medium, fontSize: 14, outlineStyle: 'none' } as any} />
                 <Press onPress={addWord} style={{ paddingHorizontal: 14, height: 40, borderRadius: 8, backgroundColor: colors.solid, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: colors.solidText }}>{t('add')}</T></Press>
               </View>
               <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 6 }}>

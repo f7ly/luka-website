@@ -62,7 +62,7 @@ export function PlaylistMaker({ open, waves, start, onClose, onSave }: { open: b
           <Press onPress={save} disabled={!ok} hitSlop={10} style={{ width: 70 }}>{busy ? <ActivityIndicator color={colors.muted} /> : <T weight="bold" size={15} style={{ color: ok ? colors.brandInk : colors.faint, textAlign: rtl ? 'left' : 'right' }}>{t('save')}</T>}</Press>
         </View>
         <TextInput value={name} onChangeText={setName} maxLength={40} placeholder={t('playlistNameWaves')} placeholderTextColor={colors.faint}
-          style={{ marginHorizontal: 16, height: 48, borderRadius: 10, backgroundColor: colors.raised, paddingHorizontal: 14, color: colors.text, fontFamily: font.bold, fontSize: 16, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+          style={{ marginHorizontal: 16, height: 48, borderRadius: 10, backgroundColor: colors.raised, paddingHorizontal: 14, color: colors.text, ...font.bold, fontSize: 16, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
         <T muted size={13} style={{ paddingHorizontal: 16, paddingVertical: 12, textAlign: rtl ? 'right' : 'left' }}>{t('pickInOrder')}</T>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ flexDirection: dir, flexWrap: 'wrap', gap: 2, paddingBottom: insets.bottom + 30 }}>
           {waves.map((x) => {

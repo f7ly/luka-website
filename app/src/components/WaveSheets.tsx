@@ -3,30 +3,21 @@ import { useAccount } from '../lib/account';
 import { afterGone } from '../lib/afterGone';
 import { api } from '../lib/api';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useSettings } from '../lib/settings';
-import { Glass, Icon, liquid, Press, T } from './ui';
+import { InSheet, useSettings } from '../lib/settings';
+import { Handle, Panel, SHADE, SHEET_ROUND } from './Panel';
+import { Icon, Press, T } from './ui';
 
 type Vis = 'everyone' | 'followers' | 'friends' | 'me';
 
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
-  const { colors } = useSettings();
-  const insets = useSafeAreaInsets();
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={{ backgroundColor: colors.bg, borderTopLeftRadius: 14, borderTopRightRadius: 14, paddingHorizontal: 18, paddingTop: 10, paddingBottom: insets.bottom + 14 }}>
-          <View style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.faint, marginBottom: 10 }} />
-          <T weight="bold" size={16} style={{ textAlign: 'center', marginBottom: 8 }}>{title}</T>
-          {children}
-        </View>
-      </KeyboardAvoidingView>
-      {open ? <ToastHost /> : null}
-    </Modal>
+    <Panel open={open} onClose={onClose} over={open ? <ToastHost /> : null} head={<T weight="bold" size={18} numberOfLines={2} style={{ textAlign: 'center', paddingTop: 13, paddingBottom: 10, paddingHorizontal: 24 }}>{title}</T>}>
+      <View style={{ flexShrink: 1, paddingHorizontal: 18 }}>{children}</View>
+    </Panel>
   );
 }
 
@@ -40,7 +31,7 @@ export function LocationPicker({ value, recent, onPick }: { value: string; recen
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, height: 42, borderRadius: 8, backgroundColor: colors.surface }}>
         <Icon name="search" size={16} color={colors.faint} />
         <TextInput autoFocus value={q} onChangeText={setQ} placeholder={t('searchLocation')} placeholderTextColor={colors.faint} returnKeyType="done" onSubmitEditing={() => onPick(q.trim())}
-          style={{ flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 15 } as any} />
+          style={{ flex: 1, color: colors.text, ...font.medium, fontSize: 15 } as any} />
       </View>
       {q.trim() ? (
         <Press onPress={() => onPick(q.trim())} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 }}>
@@ -84,10 +75,8 @@ export function VisibilityChoices({ value, onPick }: { value: Vis; onPick: (v: V
   );
 }
 
-/** Apple's own grey over glass: the same on light and dark. */
-const FILL = 'rgba(120,120,128,0.32)';
 export type MenuItem = { icon?: any; label: string; onPress: () => void; danger?: boolean; hint?: string; on?: boolean };
-/** A menu from the bottom on Apple's Liquid Glass, floating off the edges like the sheets of iOS 26: slides up, follows
+/** A menu from the bottom: slides up, follows
  *  the finger down, and closes with a tap outside. `inside` when it's already over another sheet. */
 export function MenuSheet({ open, onClose, title, items, inside, header, radio }: { /** One of these is chosen: a circle at the end of each. */ radio?: boolean; open: boolean; onClose: () => void; title?: string; items: MenuItem[]; inside?: boolean; /** Something over the rows. */ header?: React.ReactNode }) {
   const { colors, rtl, t } = useSettings();
@@ -113,25 +102,24 @@ export function MenuSheet({ open, onClose, title, items, inside, header, radio }
   if (!shown && (inside || Platform.OS !== 'ios')) return null;
   const body = (
     <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 60 }}>
-      <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: liquid ? 'rgba(0,0,0,0.2)' : 'rgba(0,0,0,0.35)' }, shade]}><Pressable style={{ flex: 1 }} onPress={close} /></Animated.View>
+      <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: SHADE }, shade]}><Pressable style={{ flex: 1 }} onPress={close} accessibilityRole="button" accessibilityLabel={t('closeWord')} /></Animated.View>
       <GestureDetector gesture={drag}>
         <Animated.View onLayout={(e) => { height.value = e.nativeEvent.layout.height; }} style={[{ position: 'absolute', left: 8, right: 8, bottom: Platform.OS === 'android' ? insets.bottom + 8 : 8 }, sheet]}>
-          <Glass radius={36} intensity={90} style={{ paddingTop: 7, paddingBottom: 16, ...(Platform.OS === 'android' ? { backgroundColor: colors.bg } : {}) }}>
-          <View style={{ alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: FILL, marginBottom: 6 }} />
+          <View style={{ borderRadius: SHEET_ROUND, overflow: 'hidden', backgroundColor: colors.sheet, paddingBottom: 16 }}><InSheet>
+          <Handle /><View style={{ height: 8 }} />
           {title ? <T muted size={13} numberOfLines={2} style={{ textAlign: 'center', paddingHorizontal: 24, paddingVertical: 8 }}>{title}</T> : null}
           {header}
           {kept.current.map((x) => (
-            <Press key={x.label} scaleTo={0.98} onPress={() => { next.then(x.onPress); onClose(); }} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, minHeight: 52, paddingVertical: 8 }}>
-              {x.icon ? <Icon name={x.icon} size={22} color={x.danger ? colors.red : colors.text} /> : null}
+            <Press key={x.label} scaleTo={0.98} onPress={() => { next.then(x.onPress); onClose(); }} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 16, paddingHorizontal: 20, minHeight: 54, paddingVertical: 8 }}>
+              {x.icon ? <Icon name={x.icon} size={25} color={x.danger ? colors.red : colors.text} /> : null}
               <View style={{ flex: 1, gap: 1 }}>
-                <T weight="medium" size={16} style={{ color: x.danger ? colors.red : colors.text }}>{x.label}</T>
-                {x.hint ? <T muted size={12}>{x.hint}</T> : null}
+                <T weight="medium" size={17} style={{ color: x.danger ? colors.red : colors.text }}>{x.label}</T>
+                {x.hint ? <T muted size={13}>{x.hint}</T> : null}
               </View>
               {radio ? <Icon name={x.on ? 'radio-button-on' : 'radio-button-off'} size={24} color={x.on ? colors.text : colors.muted} /> : x.on ? <Icon name="checkmark" size={20} color={colors.solidInk} /> : null}
             </Press>
           ))}
-          <Press onPress={close} style={{ marginTop: 8, marginHorizontal: 16, height: 50, borderRadius: 25, backgroundColor: FILL, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={16}>{t('cancel')}</T></Press>
-          </Glass>
+          </InSheet></View>
         </Animated.View>
       </GestureDetector>
     </View>

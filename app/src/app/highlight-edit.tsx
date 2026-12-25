@@ -72,7 +72,7 @@ export default function HighlightEdit() {
         {chosen.length ? <T weight="bold" size={14}>{t('changeCover')}</T> : null}
       </Press>
       <TextInput value={title} onChangeText={setTitle} maxLength={30} placeholder={t('highlightName')} placeholderTextColor={colors.faint} returnKeyType="done"
-        style={{ alignSelf: 'stretch', marginHorizontal: 40, height: 46, borderRadius: 12, backgroundColor: colors.raised, textAlign: 'center', color: colors.text, fontFamily: font.medium, fontSize: 16, paddingVertical: 0 }} />
+        style={{ alignSelf: 'stretch', marginHorizontal: 40, height: 46, borderRadius: 12, backgroundColor: colors.raised, textAlign: 'center', color: colors.text, ...font.medium, fontSize: 16, paddingVertical: 0 }} />
       <T muted size={13}>{covering ? t('pickCover') : t('pickStories')}</T>
     </View>
   );

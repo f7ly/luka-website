@@ -2,7 +2,8 @@
 // over the picture, which goes on playing above them, and follow the finger down to close.
 import { Image } from 'expo-image';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Switch } from './Switch';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -184,7 +185,7 @@ export function PostSettings({ open, onClose, visibility, onVisibility, toggles 
       <Icon name={icon} size={19} color="#fff" /><View style={{ flex: 1, gap: 4 }}><W size={16} style={side}>{label}</W>{hint ? <W size={12.5} color={DIM} lines={3} style={[side, { lineHeight: 17 }]}>{hint}</W> : null}</View>{end}
     </Pressable>
   );
-  const flip = (x: typeof toggles[number]) => line(x.icon, x.label, x.hint, <Switch value={x.on} onValueChange={x.set} trackColor={{ true: '#20b8c8', false: '#48484a' }} />, () => x.set(!x.on));
+  const flip = (x: typeof toggles[number]) => line(x.icon, x.label, x.hint, <Switch value={x.on} onValueChange={x.set} />, () => x.set(!x.on));
   return (
     <EditorSheet open={open} onClose={onClose} tall={H * 0.65} grows shade head={<View style={{ height: 52, justifyContent: 'center' }}>
       <W size={17.5} style={{ textAlign: 'center' }}>{t('settings')}</W>

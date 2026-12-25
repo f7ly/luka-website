@@ -249,7 +249,7 @@ export default function Find() {
             onChangeText={setQuery}
             placeholder={t('searchPrompt')}
             placeholderTextColor={colors.muted}
-            style={{ flex: 1, fontFamily: font.medium, fontSize: 15, color: colors.text, textAlign: rtl ? 'right' : 'left' }}
+            style={{ flex: 1, ...font.medium, fontSize: 15, color: colors.text, textAlign: rtl ? 'right' : 'left' }}
             returnKeyType="search"
             onSubmitEditing={() => setChosen(query)}
             autoCorrect={false}

@@ -1,5 +1,5 @@
 // A sheet that follows the finger, like Spotify's song menu: it opens as a floating card on the lower
-// half, a drag up opens it to the full screen (solid, the whole list scrolls), a drag down or a tap
+// half, a drag up opens it to the full screen (the whole list scrolls), a drag down or a tap
 // outside closes it. The dark behind it fades in on its own; only the card slides.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Modal, Platform, Pressable, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
@@ -7,9 +7,8 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 import * as Haptics from 'expo-haptics';
 import Animated, { Easing, interpolate, runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming, Extrapolation } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useSettings } from '../lib/settings';
-import { Glass } from './ui';
-import { ground } from '../lib/themes';
+import { InSheet, useSettings } from '../lib/settings';
+import { Handle, SHADE, SHEET_GAP, SHEET_ROUND } from './Panel';
 
 const SNAP = { damping: 26, stiffness: 260, mass: 0.9 };
 
@@ -25,9 +24,9 @@ export function DragSheet({ visible, onClose, onGone, header, children }: { visi
   const top = useSharedValue(H);
 
   const FULL = insets.top + 6;
-  const GAP = 10;
+  const GAP = SHEET_GAP;
   // Half: the lower part of the screen, or just the list's own height when it is short.
-  const natural = contentHeight ? H - GAP - insets.bottom - contentHeight - headerHeight - 26 : H * 0.42;
+  const natural = contentHeight ? H - GAP - insets.bottom - 12 - contentHeight - headerHeight - 16 : H * 0.42;
   const HALF = Math.max(H * 0.42, natural, FULL + 40);
   const canGrow = HALF - FULL > 60;
   const geometry = useRef({ HALF, FULL, H });
@@ -97,12 +96,11 @@ export function DragSheet({ visible, onClose, onGone, header, children }: { visi
     });
 
   const sheet = useAnimatedStyle(() => {
-    // 0 at half, 1 at full: the card loses its side gaps and turns solid.
+    // 0 at half, 1 at full: the card loses its side gaps.
     const p = interpolate(top.value, [HALF, FULL], [0, 1], Extrapolation.CLAMP);
     const side = GAP * (1 - p);
-    return { top: top.value, left: side, right: side, bottom: (GAP + insets.bottom * 0.4) * (1 - p) };
+    return { top: top.value, left: side, right: side, bottom: GAP * (1 - p) };
   });
-  const solid = useAnimatedStyle(() => ({ opacity: interpolate(top.value, [HALF, FULL], [0, 1], Extrapolation.CLAMP) }));
   const shade = useAnimatedStyle(() => ({ opacity: interpolate(top.value, [H, HALF], [0, 1], Extrapolation.CLAMP) }));
 
   const onList = useAnimatedScrollHandler((e) => { scrollY.value = e.contentOffset.y; });
@@ -111,14 +109,13 @@ export function DragSheet({ visible, onClose, onGone, header, children }: { visi
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <GestureHandlerRootView style={{ flex: 1 }}>
-      <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)' }, shade]}>
+      <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: SHADE }, shade]}>
         <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityRole="button" />
       </Animated.View>
       <GestureDetector gesture={drag}>
       <Animated.View style={[{ position: 'absolute' }, sheet]}>
-        <Glass radius={30} intensity={70} style={{ flex: 1, overflow: 'hidden' }}>
-          <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: ground(colors, '#2a2a2c', '#f2f2f4', 'surface') }, solid]} />
-          <View style={{ alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: colors.faint, marginTop: 9 }} />
+        <View style={{ flex: 1, borderRadius: SHEET_ROUND, overflow: 'hidden', backgroundColor: colors.sheet }}><InSheet>
+          <Handle />
           <View onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (Math.abs(h - headerHeight) > 2) setHeaderHeight(h); }}>{header}</View>
           <GestureDetector gesture={listGesture}>
             <Animated.ScrollView showsVerticalScrollIndicator={false}
@@ -131,7 +128,7 @@ export function DragSheet({ visible, onClose, onGone, header, children }: { visi
               <View onLayout={measure}>{children}</View>
             </Animated.ScrollView>
           </GestureDetector>
-        </Glass>
+        </InSheet></View>
       </Animated.View>
       </GestureDetector>
       </GestureHandlerRootView>

@@ -71,7 +71,7 @@ export default function WaveName() {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18, height: 50, borderRadius: 10, paddingHorizontal: 14, backgroundColor: colors.raised, borderWidth: 1, borderColor: problem ? colors.red : 'transparent' }}>
         <TextInput autoFocus={!waiting} editable={!waiting} value={text} onChangeText={(v) => setText(handle ? cleanUsername(v, max) : v.slice(0, max))} autoCapitalize={handle ? 'none' : 'sentences'} autoCorrect={false} spellCheck={false} returnKeyType="done" onSubmitEditing={save}
           accessibilityLabel={handle ? t('usernameLabel') : t('name')} selectionColor={colors.brandInk}
-          style={{ flex: 1, color: waiting ? colors.muted : colors.text, fontFamily: font.medium, fontSize: 16.5, paddingVertical: 0, textAlign: handle ? 'left' : start, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+          style={{ flex: 1, color: waiting ? colors.muted : colors.text, ...font.medium, fontSize: 16.5, paddingVertical: 0, textAlign: handle ? 'left' : start, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
         {state === 'checking' ? <ActivityIndicator size="small" color={colors.muted} /> : state === 'free' ? <Icon name="checkmark" size={20} color="#20c55e" /> : null}
         {text && !waiting ? <Press onPress={() => setText('')} hitSlop={10} accessibilityLabel={t('clear')}><Icon name="close-circle" size={20} color={colors.muted} /></Press> : null}
       </View>

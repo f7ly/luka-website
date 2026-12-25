@@ -4,7 +4,8 @@ import { TimerSheet, timerWord } from '../components/ChatMore';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, ScrollView, Switch, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
+import { Switch } from '../components/Switch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChatSong } from '../components/ChatSong';
 import { WaveLink } from '../components/ChatParts';
@@ -57,7 +58,7 @@ export default function ChatInfo() {
   const line = (icon: any, label: string, end: { on?: boolean; go: () => void }, red = false) => (
     <Press key={label} onPress={end.go} scaleTo={0.99} disabled={end.on !== undefined} style={{ flexDirection: dir, alignItems: 'center', gap: 16, minHeight: 58, paddingHorizontal: 18 }}>
       <Icon name={icon} size={23} color={red ? colors.red : colors.text} /><T weight="medium" size={16.5} style={[{ flex: 1, color: red ? colors.red : colors.text }, side]}>{label}</T>
-      {end.on === undefined ? <Icon name="chevron-forward" flip size={18} color={colors.muted} /> : <Switch value={end.on} onValueChange={end.go} trackColor={{ true: colors.blue }} accessibilityLabel={label} />}
+      {end.on === undefined ? <Icon name="chevron-forward" flip size={18} color={colors.muted} /> : <Switch value={end.on} onValueChange={end.go} accessibilityLabel={label} />}
     </Press>
   );
   const open = (m: Item) => { if (router.canGoBack()) router.back(); setTimeout(() => router.replace((group ? `/group?id=${group}&at=${m.id}` : `/chat?id=${id}&at=${m.id}`) as any), 30); };
@@ -72,7 +73,7 @@ export default function ChatInfo() {
         {finding ? (
           <View style={{ flex: 1, height: 44, borderRadius: 22, backgroundColor: colors.raised, flexDirection: dir, alignItems: 'center', gap: 8, paddingHorizontal: 14 }}>
             <Icon name="search" size={17} color={colors.muted} />
-            <TextInput autoFocus value={q} onChangeText={setQ} placeholder={t('searchThisChat')} placeholderTextColor={colors.muted} style={[{ flex: 1, height: 44, color: colors.text, fontFamily: font.medium, fontSize: 15 }, side]} />
+            <TextInput autoFocus value={q} onChangeText={setQ} placeholder={t('searchThisChat')} placeholderTextColor={colors.muted} style={[{ flex: 1, height: 44, color: colors.text, ...font.medium, fontSize: 15 }, side]} />
             {q ? <Press onPress={() => setQ('')} hitSlop={10}><Icon name="close-circle" size={18} color={colors.muted} /></Press> : null}
           </View>
         ) : null}

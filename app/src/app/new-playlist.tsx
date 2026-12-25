@@ -45,7 +45,7 @@ export default function NewPlaylist() {
               maxLength={60}
               returnKeyType="done"
               onSubmitEditing={create}
-              style={{ fontFamily: font.bold, fontSize: 30, color: colors.text, textAlign: 'center', borderBottomWidth: 1, borderBottomColor: colors.muted, paddingVertical: 8 }}
+              style={{ ...font.bold, fontSize: 30, color: colors.text, textAlign: 'center', borderBottomWidth: 1, borderBottomColor: colors.muted, paddingVertical: 8 }}
             />
           </Animated.View>
           <Press onPress={create} disabled={busy} scaleTo={0.95} style={{ paddingHorizontal: 30, height: 48, borderRadius: 24, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', minWidth: 120 }}>

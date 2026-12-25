@@ -2,7 +2,8 @@
 // whether everyone sees it on the video.
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Switch, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { Switch } from '../components/Switch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { toast, ToastHost } from '../components/WaveSheets';
 import { GlassIcon, GlassText, Icon, Press, T } from '../components/ui';
@@ -43,7 +44,7 @@ export default function WaveWords() {
             {lines.map((l, i) => (
               <View key={l.f + '-' + i} style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}>
                 <T muted size={12} style={{ width: 36, textAlign: 'center' }}>{clock(l.f)}</T>
-                <TextInput value={l.w} onChangeText={(w) => { setLines(lines.map((x, k) => (k === i ? { ...x, w } : x))); setDirty(true); }} maxLength={120} style={[{ flex: 1, minHeight: 44, borderRadius: 12, paddingHorizontal: 12, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 15 }, side]} />
+                <TextInput value={l.w} onChangeText={(w) => { setLines(lines.map((x, k) => (k === i ? { ...x, w } : x))); setDirty(true); }} maxLength={120} style={[{ flex: 1, minHeight: 44, borderRadius: 12, paddingHorizontal: 12, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 15 }, side]} />
                 <Press onPress={() => { setLines(lines.filter((_, k) => k !== i)); setDirty(true); }} hitSlop={8} accessibilityLabel={t('delete')}><Icon name="close-circle" size={20} color={colors.muted} /></Press>
               </View>
             ))}

@@ -1,7 +1,8 @@
 // Who viewed your profile, like TikTok's Profile views: what it means and Turn on; then the people, with a nudge for each,
 // and the switch behind the gear.
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, ScrollView, Switch, View } from 'react-native';
+import { ActivityIndicator, Image, ScrollView, View } from 'react-native';
+import { Switch } from '../components/Switch';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -94,7 +95,7 @@ export default function WaveViewers() {
       <Sheet open={gear} onClose={() => setGear(false)} title={t('viewersWord')}>
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingTop: 12 }}>
           <T weight="medium" size={16} style={{ flex: 1, textAlign: start }}>{t('viewerHistory')}</T>
-          <Switch value={!data?.off} disabled={busy} trackColor={{ true: colors.blue }} onValueChange={(on) => { if (!on) setGear(false); turn(on); }} />
+          <Switch value={!data?.off} disabled={busy} onValueChange={(on) => { if (!on) setGear(false); turn(on); }} />
         </View>
         <T muted size={13.5} style={{ lineHeight: 20, marginTop: 8, marginBottom: 26, textAlign: start }}>{t('viewerHistoryHint')}</T>
       </Sheet>

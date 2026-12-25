@@ -156,7 +156,7 @@ export function ArtistBottom({ artistId, extras }: { artistId: number; extras: R
         {asking ? (
           <View style={{ gap: 8 }}>
             <TextInput value={question} onChangeText={setQuestion} placeholder={t('askPlaceholder')} placeholderTextColor={colors.faint} multiline maxLength={300} autoFocus
-              style={{ minHeight: 70, padding: 12, borderRadius: 12, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlignVertical: 'top', writingDirection: 'auto' as any }} />
+              style={{ minHeight: 70, padding: 12, borderRadius: 12, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 15, textAlignVertical: 'top', writingDirection: 'auto' as any }} />
             <Press onPress={send} disabled={sending || question.trim().length < 3} scaleTo={0.95} style={{ alignSelf: 'flex-end', paddingHorizontal: 20, height: 36, borderRadius: 18, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center', opacity: question.trim().length < 3 ? 0.4 : 1 }}>
               <T weight="bold" size={14} style={{ color: colors.solidText }}>{t('send')}</T>
             </Press>

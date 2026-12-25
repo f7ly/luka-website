@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCatalog } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
+import { barTop } from './BottomBar';
 import { MiniPlayer } from './MiniPlayer';
 
 import { PageScroll, usePagePull } from '../lib/pageScroll';
@@ -38,7 +39,7 @@ export function Page({ children, inTabs = true, top = true, header, bar, pullCol
   // A bar pinned to the top in frosted glass; the page slides under it and it firms up once scrolled.
   const [barHeight, setBarHeight] = useState(0);
   const [scrolled, setScrolled] = useState(false);
-  const bottom = (inTabs ? 64 + Math.max(insets.bottom, 10) : insets.bottom + 16) + (current ? 70 : 0);
+  const bottom = (inTabs ? barTop(insets.bottom) + 16 : insets.bottom + 16) + (current ? 70 : 0);
   const y = useSharedValue(0);
   const hasBar = Boolean(bar);
   const endRef = useRef(onNearEnd);

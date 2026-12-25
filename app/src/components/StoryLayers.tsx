@@ -91,7 +91,7 @@ export function StickerLook({ s, k, face, onVote, onAsk, onOpen, editing }: {
   const { t, font } = useSettings();
   const catalog = useCatalog();
   const f = (n: number) => Math.round(n * k * 10) / 10;
-  const word = (size: number, color: string, extra: object = {}) => ({ fontFamily: font.bold, fontSize: f(size), color, ...extra });
+  const word = (size: number, color: string, extra: object = {}) => ({ ...font.bold, fontSize: f(size), color, ...extra });
   const pill = { backgroundColor: '#fff', borderRadius: f(10), paddingHorizontal: f(12), paddingVertical: f(7), flexDirection: 'row' as const, alignItems: 'center' as const, gap: f(5), shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: f(8), shadowOffset: { width: 0, height: f(2) } };
   if (s.type === 'mention') {
     return <Press disabled={!onOpen} onPress={onOpen} scaleTo={0.96} style={pill}><T allowFontScaling={false} style={word(21, '#c2399b')}>@{s.username.toUpperCase()}</T></Press>;
@@ -128,7 +128,7 @@ export function StickerLook({ s, k, face, onVote, onAsk, onOpen, editing }: {
             <Icon name={s.type === 'story' ? 'at' : 'play'} size={f(13)} color="#fff" />
           </View>
         </View>
-        {s.by ? <T allowFontScaling={false} numberOfLines={1} style={{ fontFamily: font.bold, fontSize: f(13), color: '#fff', padding: f(8) }}>@{s.by}</T> : null}
+        {s.by ? <T allowFontScaling={false} numberOfLines={1} style={{ ...font.bold, fontSize: f(13), color: '#fff', padding: f(8) }}>@{s.by}</T> : null}
       </Press>
     );
   }
@@ -141,7 +141,7 @@ export function StickerLook({ s, k, face, onVote, onAsk, onOpen, editing }: {
         {tr.cover ? <Image source={{ uri: tr.cover }} style={{ width: f(48), height: f(48), borderRadius: f(8) }} contentFit="cover" /> : <View style={{ width: f(48), height: f(48), borderRadius: f(8), backgroundColor: '#eee', alignItems: 'center', justifyContent: 'center' }}><Icon name="musical-notes" size={f(22)} color="#555" /></View>}
         <View style={{ flexShrink: 1, paddingRight: f(6) }}>
           <T allowFontScaling={false} numberOfLines={1} style={word(16, '#111')}>{tr.title}</T>
-          <T allowFontScaling={false} numberOfLines={1} style={{ fontFamily: font.regular, fontSize: f(13), color: '#6b6b6b' }}>{catalog.artistOf(tr).name}</T>
+          <T allowFontScaling={false} numberOfLines={1} style={{ ...font.regular, fontSize: f(13), color: '#6b6b6b' }}>{catalog.artistOf(tr).name}</T>
         </View>
         <Icon name="musical-notes" size={f(16)} color="#111" />
       </Press>
@@ -167,7 +167,7 @@ export function StickerLook({ s, k, face, onVote, onAsk, onOpen, editing }: {
             <T allowFontScaling={false} style={word(18, '#fff', { textAlign: 'center' })}>{s.prompt || t('askMeQuestion')}</T>
           </LinearGradient>
           <Press disabled={!onAsk} onPress={onAsk} scaleTo={0.98} style={{ margin: f(10), borderRadius: f(10), backgroundColor: '#efefef', paddingVertical: f(11), alignItems: 'center' }}>
-            <T allowFontScaling={false} style={{ fontFamily: font.regular, fontSize: f(14), color: '#8e8e8e' }}>{editing ? t('viewersRespondHere') : t('typeSomething')}</T>
+            <T allowFontScaling={false} style={{ ...font.regular, fontSize: f(14), color: '#8e8e8e' }}>{editing ? t('viewersRespondHere') : t('typeSomething')}</T>
           </Press>
         </View>
         {face ? <View style={{ position: 'absolute', top: -f(20), borderRadius: f(24), borderWidth: f(3), borderColor: '#fff', backgroundColor: '#fff' }}><Avatar name={face.name} uri={face.avatar || undefined} size={f(38)} /></View> : null}
@@ -197,7 +197,7 @@ export function StickerLook({ s, k, face, onVote, onAsk, onOpen, editing }: {
           </Press>
         );
       })}
-      {shown && total ? <T allowFontScaling={false} style={{ fontFamily: font.regular, fontSize: f(12), color: '#8e8e8e', textAlign: 'center' }}>{t('votesCount', { n: total })}</T> : null}
+      {shown && total ? <T allowFontScaling={false} style={{ ...font.regular, fontSize: f(12), color: '#8e8e8e', textAlign: 'center' }}>{t('votesCount', { n: total })}</T> : null}
     </View>
   );
 }
@@ -214,15 +214,15 @@ function QuizLook({ s, k, onVote, editing }: { s: Extract<StorySticker, { type: 
   const move = useAnimatedStyle(() => ({ transform: [{ translateX: shake.value }, { scale: grow.value }] as const }));
   return (
     <Animated.View style={[{ width: f(270), borderRadius: f(18), overflow: 'hidden', backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: f(10) }, move]}>
-      <LinearGradient colors={['#5b51d8', '#833ab4']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ padding: f(13) }}><T allowFontScaling={false} style={{ fontFamily: font.bold, fontSize: f(18), color: '#fff', textAlign: 'center' }}>{s.question}</T></LinearGradient>
+      <LinearGradient colors={['#5b51d8', '#833ab4']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ padding: f(13) }}><T allowFontScaling={false} style={{ ...font.bold, fontSize: f(18), color: '#fff', textAlign: 'center' }}>{s.question}</T></LinearGradient>
       <View style={{ padding: f(11), gap: f(8) }}>
         {s.options.map((o, i) => {
           const good = open && s.answer === i; const bad = open && s.voted === i && !good;
           return (
             <Press key={i} disabled={!onVote || open || s.voted != null} onPress={() => onVote?.(i)} scaleTo={0.97} style={{ minHeight: f(42), borderRadius: f(21), borderWidth: f(1.5), borderColor: good ? '#1fbf4f' : bad ? '#111' : '#dcdce2', backgroundColor: good ? '#1fbf4f' : bad ? '#111' : '#fff', flexDirection: 'row', alignItems: 'center', gap: f(10), paddingHorizontal: f(10) }}>
-              <View style={{ width: f(24), height: f(24), borderRadius: f(12), backgroundColor: good || bad ? 'rgba(255,255,255,0.3)' : '#f0eef9', alignItems: 'center', justifyContent: 'center' }}>{good || bad ? <Icon name={good ? 'checkmark' : 'close'} size={f(15)} color="#fff" /> : <T allowFontScaling={false} style={{ fontFamily: font.bold, fontSize: f(12), color: '#5b51d8' }}>{'ABCD'[i]}</T>}</View>
-              <T allowFontScaling={false} numberOfLines={1} style={{ fontFamily: font.bold, fontSize: f(15), color: good || bad ? '#fff' : '#111', flex: 1 }}>{o}</T>
-              {open && s.results ? <T allowFontScaling={false} style={{ fontFamily: font.bold, fontSize: f(12), color: good || bad ? '#fff' : '#8e8e8e' }}>{s.results[i] || 0}</T> : null}
+              <View style={{ width: f(24), height: f(24), borderRadius: f(12), backgroundColor: good || bad ? 'rgba(255,255,255,0.3)' : '#f0eef9', alignItems: 'center', justifyContent: 'center' }}>{good || bad ? <Icon name={good ? 'checkmark' : 'close'} size={f(15)} color="#fff" /> : <T allowFontScaling={false} style={{ ...font.bold, fontSize: f(12), color: '#5b51d8' }}>{'ABCD'[i]}</T>}</View>
+              <T allowFontScaling={false} numberOfLines={1} style={{ ...font.bold, fontSize: f(15), color: good || bad ? '#fff' : '#111', flex: 1 }}>{o}</T>
+              {open && s.results ? <T allowFontScaling={false} style={{ ...font.bold, fontSize: f(12), color: good || bad ? '#fff' : '#8e8e8e' }}>{s.results[i] || 0}</T> : null}
             </Press>
           );
         })}
@@ -250,7 +250,7 @@ function SliderLook({ s, k, onVote }: { s: Extract<StorySticker, { type: 'slider
   const fill = useAnimatedStyle(() => ({ width: E / 2 + x.value * (W - E) }));
   return (
     <View style={{ width: f(250), borderRadius: f(18), backgroundColor: '#fff', padding: f(16), gap: f(12), alignItems: 'center', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: f(10) }}>
-      {s.question ? <T allowFontScaling={false} style={{ fontFamily: font.bold, fontSize: f(18), color: '#111', textAlign: 'center' }}>{s.question}</T> : null}
+      {s.question ? <T allowFontScaling={false} style={{ ...font.bold, fontSize: f(18), color: '#111', textAlign: 'center' }}>{s.question}</T> : null}
       <GestureDetector gesture={drag}>
         <View collapsable={false} style={{ width: W, height: f(46), justifyContent: 'center', direction: 'ltr' } as any}>
           <View style={{ height: f(9), borderRadius: f(5), backgroundColor: '#ececf0', overflow: 'hidden' }}><Animated.View style={[{ height: f(9) }, fill]}><LinearGradient colors={[...STORY_GRADIENT]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ flex: 1 }} /></Animated.View></View>
@@ -258,7 +258,7 @@ function SliderLook({ s, k, onVote }: { s: Extract<StorySticker, { type: 'slider
           <Animated.View style={[{ position: 'absolute', left: 0, width: E, height: E, alignItems: 'center', justifyContent: 'center' }, face]}><T allowFontScaling={false} style={{ fontSize: f(28), lineHeight: f(34) }}>{s.emoji}</T></Animated.View>
         </View>
       </GestureDetector>
-      {s.count ? <T allowFontScaling={false} style={{ fontFamily: font.regular, fontSize: f(12), color: '#8e8e8e' }}>{t('sliderAverage', { a: s.average ?? 0, n: s.count })}</T> : null}
+      {s.count ? <T allowFontScaling={false} style={{ ...font.regular, fontSize: f(12), color: '#8e8e8e' }}>{t('sliderAverage', { a: s.average ?? 0, n: s.count })}</T> : null}
     </View>
   );
 }
@@ -273,19 +273,19 @@ function CountdownLook({ s, k }: { s: { title: string; at: string }; k: number }
   const parts = [[Math.floor(left / 864e5), t('daysShort')], [Math.floor((left % 864e5) / 36e5), t('hoursShort')], [Math.floor((left % 36e5) / 6e4), t('minutesShort')]] as const;
   return (
     <LinearGradient colors={[...STORY_GRADIENT]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: f(260), borderRadius: f(18), padding: f(14), gap: f(10), alignItems: 'center' }}>
-      <T allowFontScaling={false} numberOfLines={2} style={{ fontFamily: font.bold, fontSize: f(17), color: '#fff', textAlign: 'center' }}>{s.title || t('countdownWord')}</T>
+      <T allowFontScaling={false} numberOfLines={2} style={{ ...font.bold, fontSize: f(17), color: '#fff', textAlign: 'center' }}>{s.title || t('countdownWord')}</T>
       {left > 0 ? (
         <View style={{ flexDirection: 'row', gap: f(8) }}>
           {parts.map(([n, label]) => (
             <View key={label} style={{ alignItems: 'center', gap: f(2) }}>
               <View style={{ minWidth: f(54), paddingVertical: f(6), borderRadius: f(10), backgroundColor: 'rgba(255,255,255,0.95)', alignItems: 'center' }}>
-                <T allowFontScaling={false} style={{ fontFamily: font.bold, fontSize: f(24), color: '#111' }}>{String(n).padStart(2, '0')}</T>
+                <T allowFontScaling={false} style={{ ...font.bold, fontSize: f(24), color: '#111' }}>{String(n).padStart(2, '0')}</T>
               </View>
-              <T allowFontScaling={false} style={{ fontFamily: font.regular, fontSize: f(11), color: '#fff' }}>{label}</T>
+              <T allowFontScaling={false} style={{ ...font.regular, fontSize: f(11), color: '#fff' }}>{label}</T>
             </View>
           ))}
         </View>
-      ) : <T allowFontScaling={false} style={{ fontFamily: font.bold, fontSize: f(15), color: '#fff' }}>{t('countdownDone')}</T>}
+      ) : <T allowFontScaling={false} style={{ ...font.bold, fontSize: f(15), color: '#fff' }}>{t('countdownDone')}</T>}
     </LinearGradient>
   );
 }

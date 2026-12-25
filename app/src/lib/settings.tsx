@@ -6,7 +6,7 @@ import { setShownLang, deviceLang, translate, type Lang, type WordKey } from './
 import { followPhone, type Look } from './phoneLook';
 import { dark, fonts, light, type Palette } from './theme';
 import { smoothly } from './themeFade';
-import { isTheme, paletteOf, still } from './themes';
+import { isTheme, ofSheet, paletteOf, still } from './themes';
 
 type Appearance = 'system' | 'dark' | 'light';
 const plainLook = (id: string): id is Appearance => id === 'system' || id === 'dark' || id === 'light';
@@ -21,7 +21,7 @@ type Settings = {
   /** Text a step larger, for the whole app: 1 is as designed. */
   bigger: number; setBigger: (n: number) => void;
   colors: Palette;
-  font: typeof fonts.latin;
+  font: typeof fonts;
   t: (key: WordKey, vars?: Record<string, string | number>) => string;
   setLang: (lang: Lang) => void;
   ready: boolean;
@@ -134,7 +134,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       rtl: lang === 'ar',
       theme, phone,
       colors: paletteOf(theme) || (isDark ? dark : light),
-      font: lang === 'ar' ? fonts.arabic : fonts.latin,
+      font: fonts,
       t: (key, vars) => translate(lang, key, vars),
       setLang,
       setTheme,
@@ -165,4 +165,10 @@ export function useSettings() {
   const value = useContext(SettingsContext);
   if (!value) throw new Error('useSettings outside SettingsProvider');
   return value;
+}
+
+/** What's inside a sheet from the bottom: the same app, with the sheet as its ground. */
+export function InSheet({ children }: { children: ReactNode }) {
+  const s = useSettings(); const value = useMemo(() => ({ ...s, colors: ofSheet(s.colors) }), [s]);
+  return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }

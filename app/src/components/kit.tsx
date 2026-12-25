@@ -1,0 +1,71 @@
+// The parts every page is made of: the filters, the row of a menu, the wide line between two groups, the main button, the search.
+import { type ReactNode } from 'react';
+import { ActivityIndicator, Platform, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
+import { useSettings } from '../lib/settings';
+import type { IconName } from './icons';
+import { Switch } from './Switch';
+import { Icon, Press, T } from './ui';
+import { RowScroll } from './WaveSheets';
+
+export type Pill<K> = { key: K; label: string; /** What's waiting there. */ count?: number };
+/** Filters: the one you're on is the opposite of the page. */
+export function Pills<K extends string | number>({ items, value, onPick, pad = 14, small, style }: { items: Pill<K>[]; value: K | null; onPick: (k: K) => void; /** Before the first and after the last. */ pad?: number; small?: boolean; style?: StyleProp<ViewStyle> }) {
+  const { colors, rtl } = useSettings(); const tall = small ? 36 : 38;
+  return (
+    <RowScroll style={style} contentContainerStyle={{ gap: 8, paddingHorizontal: pad, flexDirection: rtl ? 'row-reverse' : 'row', flexGrow: 1 }}>
+      {items.map(({ key, label, count }) => {
+        const on = key === value;
+        return (
+          <Press key={String(key)} onPress={() => onPick(key)} scaleTo={0.95} accessibilityRole="tab" accessibilityLabel={count ? `${label}, ${count}` : label} accessibilityState={{ selected: on }} style={{ height: tall, borderRadius: tall / 2, paddingLeft: count && rtl ? 9 : small ? 14 : 16, paddingRight: count && !rtl ? 9 : small ? 14 : 16, gap: 7, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', backgroundColor: on ? colors.solid : colors.raised }}>
+            <T weight="semi" size={small ? 14.5 : 15} style={{ color: on ? colors.solidText : colors.text }}>{label}</T>
+            {count ? <Count n={count} on={on} /> : null}
+          </Press>
+        );
+      })}
+    </RowScroll>
+  );
+}
+
+/** How many are new. `on`: it stands on the page's opposite. */
+export function Count({ n, on, size = 22 }: { n: number; on?: boolean; size?: number }) {
+  const { colors } = useSettings();
+  return <View style={{ minWidth: size, height: size, borderRadius: size / 2, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.solidText : colors.solid }}><T weight="bold" size={size * 0.57} maxFontSizeMultiplier={1.1} style={{ color: on ? colors.solid : colors.solidText, textAlign: 'center' }}>{n > 99 ? '99+' : n}</T></View>;
+}
+
+/** A row of a menu: the icon, the words, what it's set to, and an arrow (or a switch). */
+export function MenuRow({ icon, label, value, hint, end, on, onSwitch, onPress, danger, disabled, tall = 58, pad = 20, arrow = true }: { icon?: IconName; label: string; value?: string; hint?: string; /** In place of what it's set to. */ end?: ReactNode; on?: boolean; onSwitch?: (on: boolean) => void; onPress?: () => void; danger?: boolean; disabled?: boolean; tall?: number; pad?: number; arrow?: boolean }) {
+  const { colors, rtl } = useSettings(); const ink = danger ? colors.red : colors.text; const side = { textAlign: rtl ? 'right' as const : 'left' as const };
+  return (
+    <Press onPress={onSwitch ? () => onSwitch(!on) : onPress} disabled={disabled || !(onSwitch || onPress)} scaleTo={0.985} accessibilityRole={onSwitch ? 'switch' : 'button'} accessibilityState={onSwitch ? { checked: Boolean(on), disabled } : { disabled }} accessibilityLabel={value ? `${label}, ${value}` : label} style={{ minHeight: tall, paddingHorizontal: pad, paddingVertical: 8, gap: 18, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', opacity: disabled ? 0.45 : 1 }}>
+      {icon ? <Icon name={icon} size={27} color={ink} /> : null}
+      <View style={{ flex: 1, minWidth: 0, gap: 1 }}><T weight="medium" size={17.5} numberOfLines={2} style={{ color: ink, letterSpacing: Platform.OS === 'web' && !rtl ? -0.35 : undefined, ...side }}>{label}</T>{hint ? <T muted size={13.5} style={side}>{hint}</T> : null}</View>
+      {end ?? (value ? <T muted size={15} numberOfLines={1} style={{ flexShrink: 1, maxWidth: '48%', textAlign: rtl ? 'left' : 'right' }}>{value}</T> : null)}
+      {onSwitch ? <View pointerEvents="none"><Switch value={Boolean(on)} /></View> : onPress && arrow && !danger ? <Icon name="w-next-b" flip size={17} color={colors.muted} /> : null}
+    </Press>
+  );
+}
+
+/** Between two groups of a menu: from edge to edge. */
+export function Band() { const { colors } = useSettings(); return <View style={{ height: 7, marginVertical: 7, backgroundColor: colors.band }} />; }
+
+/** The main button of a page. `quiet`: the second one beside it. */
+export function MainButton({ label, icon, onPress, busy, disabled, quiet, style }: { label: string; icon?: IconName; onPress: () => void; busy?: boolean; disabled?: boolean; quiet?: boolean; style?: StyleProp<ViewStyle> }) {
+  const { colors, rtl } = useSettings(); const ink = quiet ? colors.text : colors.solidText;
+  return (
+    <Press haptic onPress={onPress} disabled={disabled || busy} scaleTo={0.97} accessibilityLabel={label} style={[{ height: 58, borderRadius: 29, paddingHorizontal: 22, gap: 9, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: quiet ? colors.raised : colors.solid, opacity: disabled ? 0.4 : 1 }, style]}>
+      {busy ? <ActivityIndicator color={ink} /> : <>{icon ? <Icon name={icon} size={23} color={ink} /> : null}<T weight="bold" size={16.5} numberOfLines={1} style={{ color: ink }}>{label}</T></>}
+    </Press>
+  );
+}
+
+/** The search. */
+export function SearchBox({ value, onChange, placeholder, style, end, ...rest }: { value: string; onChange: (q: string) => void; placeholder: string; style?: StyleProp<ViewStyle>; /** At its far side while it's empty. */ end?: ReactNode } & Omit<TextInputProps, 'style' | 'value' | 'onChange' | 'placeholder'>) {
+  const { colors, rtl, font } = useSettings();
+  return (
+    <View style={[{ height: 46, borderRadius: 23, paddingHorizontal: 15, gap: 10, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', backgroundColor: colors.raised }, style]}>
+      <Icon name="w-search" size={20} color={colors.muted} />
+      <TextInput {...rest} value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={colors.muted} autoCapitalize="none" autoCorrect={false} returnKeyType="search" style={{ flex: 1, minWidth: 0, height: 46, paddingVertical: 0, color: colors.text, ...font.regular, fontSize: 16, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+      {value ? <Press onPress={() => onChange('')} hitSlop={10} scaleTo={0.9}><Icon name="close-circle" size={20} color={colors.muted} /></Press> : end}
+    </View>
+  );
+}

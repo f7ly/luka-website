@@ -1,5 +1,6 @@
 // LuKa Studio › Analytics: any range against the one before it, a chart to slide a finger on, who's new and
 // who came back, the songs that moved, and the cities. And a song's own numbers on its page.
+import { Pills } from './kit';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -30,16 +31,7 @@ export function useReport(days: number) {
   return { data, bad };
 }
 export function Chips<K extends string | number>({ items, value, onPick }: { items: [K, string][]; value: K; onPick: (k: any) => void }) {
-  const { colors, rtl } = useSettings();
-  return (
-    <RowScroll contentContainerStyle={{ gap: 8, flexDirection: rtl ? 'row-reverse' : 'row', flexGrow: 1 }}>
-      {items.map(([k, label]) => (
-        <Press key={String(k)} onPress={() => onPick(k)} scaleTo={0.95} accessibilityState={{ selected: k === value }} style={{ paddingHorizontal: 15, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: k === value ? colors.solid : colors.raised }}>
-          <T weight="bold" size={13} style={{ color: k === value ? colors.solidText : colors.text }}>{label}</T>
-        </Press>
-      ))}
-    </RowScroll>
-  );
+  return <Pills small pad={0} items={items.map(([key, label]) => ({ key, label }))} value={value} onPick={onPick} />;
 }
 
 export function StudioNumbers({ songs, metric, onMetric }: { songs: Song[]; metric: Metric; onMetric: (m: Metric) => void }) {

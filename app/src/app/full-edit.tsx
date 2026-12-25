@@ -1,6 +1,7 @@
 // Editing someone's account or something of theirs, for the app's own account: what's there now, and Save.
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, ScrollView, Switch, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, TextInput, View } from 'react-native';
+import { Switch } from '../components/Switch';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -65,7 +66,7 @@ export default function FullEdit() {
     catch (e) { setWrong(sayWhy(e, t)); }
   };
   const dir = rtl ? 'row-reverse' as const : 'row' as const; const start = rtl ? 'right' as const : 'left' as const;
-  const box = { borderRadius: 12, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 16, paddingHorizontal: 14, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any;
+  const box = { borderRadius: 12, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 16, paddingHorizontal: 14, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any;
   return (
     <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + 8 }}>
       <View style={{ flexDirection: dir, justifyContent: 'space-between', alignItems: 'center', height: 40, paddingHorizontal: 16 }}>
@@ -78,7 +79,7 @@ export default function FullEdit() {
           {keys.map((k) => {
             const [what, word] = FIELDS[k]; const label = <T muted size={13.5} style={{ textAlign: start }}>{t(word)}</T>;
             if (what === 'switch') return (
-              <View key={k} style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between', gap: 12 }}><T size={16} style={{ flex: 1, textAlign: start }}>{t(word)}</T><Switch value={Boolean(now[k])} onValueChange={(on) => setNow((x) => ({ ...x, [k]: on ? '1' : '' }))} accessibilityLabel={t(word)} trackColor={{ true: colors.on, false: colors.raised }} thumbColor="#fff" /></View>
+              <View key={k} style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between', gap: 12 }}><T size={16} style={{ flex: 1, textAlign: start }}>{t(word)}</T><Switch value={Boolean(now[k])} onValueChange={(on) => setNow((x) => ({ ...x, [k]: on ? '1' : '' }))} accessibilityLabel={t(word)} /></View>
             );
             if (PICTURES.includes(what)) {
               const uri = shots[k]?.uri || absolute(plain(was[k])); const round = what === 'round'; const wide = what === 'wide'; const side = round ? 112 : 160;

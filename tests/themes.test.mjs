@@ -40,8 +40,8 @@ test('the player keeps black or white, with the theme on its buttons', () => {
   assert.equal(T.still(dark), dark);
 });
 test('dark and light are black and white, their buttons too, and their colours are left alone', () => {
-  assert.deepEqual([dark.bg, dark.surface, dark.raised, dark.text, dark.accent, dark.accentText, dark.danger, dark.brand, dark.brandInk, dark.red], ['#000000', '#0d0e10', '#1a1c20', '#ffffff', '#ffffff', '#0b0b0c', '#ffffff', '#ffffff', '#ffffff', '#ffffff']);
-  assert.deepEqual([light.bg, light.surface, light.raised, light.text, light.accent, light.accentText, light.danger, light.brand, light.brandInk, light.red], ['#f6f6f7', '#ffffff', '#ececef', '#111111', '#111111', '#ffffff', '#111111', '#111111', '#111111', '#111111']);
+  assert.deepEqual([dark.bg, dark.surface, dark.raised, dark.text, dark.accent, dark.accentText, dark.danger, dark.brand, dark.brandInk, dark.red], ['#000000', '#17181c', '#1d1f24', '#ffffff', '#ffffff', '#000000', '#ffffff', '#ffffff', '#ffffff', '#ffffff']);
+  assert.deepEqual([light.bg, light.surface, light.raised, light.text, light.accent, light.accentText, light.danger, light.brand, light.brandInk, light.red], ['#ffffff', '#f5f6f8', '#eff0f3', '#000000', '#000000', '#ffffff', '#000000', '#000000', '#000000', '#000000']);
   assert.equal(T.ink(dark, '#30a14e'), '#30a14e'); assert.equal(T.ground(light, '#1', '#2'), '#2'); assert.equal(T.paletteOf('system'), null); assert.equal(T.paletteOf('gone'), null);
   // What's written on a button is never its own colour, on the pages and on what is always dark.
   assert.deepEqual([dark.brandText, dark.over, dark.overText, light.brandText, light.over, light.overText], ['#000000', '#ffffff', '#000000', '#ffffff', '#ffffff', '#000000']);

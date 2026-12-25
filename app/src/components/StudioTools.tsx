@@ -60,7 +60,7 @@ export function StudioTools({ tracks }: { tracks: Song[] | null }) {
   const fmt = (at: string) => new Date(at).toLocaleString(lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-US', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   const input = (key: keyof typeof form, placeholder: string, ltr = false) => (
     <TextInput value={form[key]} onChangeText={(v) => setForm({ ...form, [key]: v })} placeholder={placeholder} placeholderTextColor={colors.faint} autoCapitalize="none"
-      style={{ height: 44, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlign: ltr ? 'left' : undefined, writingDirection: ltr ? 'ltr' : 'auto' } as any} />
+      style={{ height: 44, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 15, textAlign: ltr ? 'left' : undefined, writingDirection: ltr ? 'ltr' : 'auto' } as any} />
   );
   const heading = (label: string, action?: React.ReactNode) => (
     <View style={{ flexDirection: dir, justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
@@ -158,7 +158,7 @@ export function StudioTools({ tracks }: { tracks: Song[] | null }) {
           {q.answer ? <T weight="bold" size={14} style={{ writingDirection: 'auto' as any }}>{q.answer}</T> : (
             <View style={{ flexDirection: dir, gap: 8, alignItems: 'center' }}>
               <TextInput value={answers[q.id] || ''} onChangeText={(v) => setAnswers({ ...answers, [q.id]: v })} placeholder={t('answer')} placeholderTextColor={colors.faint}
-                style={{ flex: 1, height: 38, paddingHorizontal: 10, borderRadius: 10, backgroundColor: colors.bg, color: colors.text, fontFamily: font.medium, fontSize: 14, writingDirection: 'auto' as any }} />
+                style={{ flex: 1, height: 38, paddingHorizontal: 10, borderRadius: 10, backgroundColor: colors.bg, color: colors.text, ...font.medium, fontSize: 14, writingDirection: 'auto' as any }} />
               <Press onPress={() => call(`/api/app/x/studio/questions/${q.id}`, 'PATCH', { answer: answers[q.id] })} disabled={!answers[q.id]?.trim()} hitSlop={6}><T weight="bold" size={14}>{t('send')}</T></Press>
               <Press onPress={() => call(`/api/app/x/studio/questions/${q.id}`, 'PATCH', { hidden: true })} hitSlop={6}><T muted size={13}>{t('hide')}</T></Press>
             </View>

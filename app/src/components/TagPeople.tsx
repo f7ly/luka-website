@@ -34,7 +34,7 @@ export function TagPeople({ value, onChange, onDone, most = MAX }: { /** How man
     <View style={{ gap: 10 }}>
       <View style={{ flexDirection: dir, alignItems: 'center', gap: 8, paddingHorizontal: 12, height: 42, borderRadius: 8, backgroundColor: colors.surface }}>
         <Icon name="search" size={16} color={colors.faint} />
-        <TextInput value={q} onChangeText={setQ} autoCapitalize="none" placeholder={t('searchPeopleToTag')} placeholderTextColor={colors.faint} style={{ flex: 1, minWidth: 0, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+        <TextInput value={q} onChangeText={setQ} autoCapitalize="none" placeholder={t('searchPeopleToTag')} placeholderTextColor={colors.faint} style={{ flex: 1, minWidth: 0, color: colors.text, ...font.medium, fontSize: 15, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
       </View>
       {value.length ? (
         <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 8 }}>

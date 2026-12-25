@@ -32,7 +32,7 @@ export function ReportSheet({ open, onClose, onSend }: { open: boolean; onClose:
           );
         })}
         <TextInput value={note} onChangeText={setNote} placeholder={t('reportNote')} placeholderTextColor={colors.faint} multiline maxLength={1000}
-          style={{ minHeight: 90, padding: 12, borderRadius: 12, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlignVertical: 'top', writingDirection: 'auto' } as any} />
+          style={{ minHeight: 90, padding: 12, borderRadius: 12, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 15, textAlignVertical: 'top', writingDirection: 'auto' } as any} />
         <Press onPress={() => picked.length && onSend(picked, note)} style={{ height: 46, borderRadius: 23, backgroundColor: colors.solid, opacity: picked.length ? 1 : 0.4, alignItems: 'center', justifyContent: 'center' }}>
           <T weight="bold" size={15} style={{ color: colors.solidText }}>{t('submitReport')}</T>
         </Press>

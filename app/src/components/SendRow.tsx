@@ -54,7 +54,7 @@ export function SendRow({ what, onSent, sheet, onClose, off }: { what: { body?: 
         <View style={{ height: 40, marginTop: -2, flexDirection: dir, alignItems: 'center', paddingHorizontal: 16, gap: 12 }}>
           <Press onPress={() => setQ((v) => (v === null ? '' : null))} hitSlop={12} disabled={off || !list.length} accessibilityLabel={t('searchPeople2')} style={{ width: 24, opacity: off || !list.length ? 0 : 1 }}><Icon name="search" size={22} /></Press>
           {q === null ? <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t(off ? 'shareTo' : 'sendTo')}</T>
-            : <TextInput autoFocus value={q} onChangeText={setQ} placeholder={t('searchPeople2')} placeholderTextColor={colors.faint} style={{ flex: 1, minWidth: 0, height: 36, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 0, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />}
+            : <TextInput autoFocus value={q} onChangeText={setQ} placeholder={t('searchPeople2')} placeholderTextColor={colors.faint} style={{ flex: 1, minWidth: 0, height: 36, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 0, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 15, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />}
           <Press onPress={onClose} hitSlop={12} accessibilityLabel={t('closeWord')} style={{ width: 24, alignItems: 'center' }}><Icon name="close" size={23} /></Press>
         </View>
         {off || !account.token || !list.length ? null : (

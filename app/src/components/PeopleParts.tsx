@@ -15,7 +15,7 @@ export function SearchPeople({ value, onChange, off }: { value: string; onChange
   return (
     <View pointerEvents={off ? 'none' : 'auto'} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginTop: 8, marginBottom: 6, height: 42, paddingHorizontal: 14, borderRadius: 21, backgroundColor: colors.raised, opacity: off ? 0.5 : 1 }}>
       <Icon name="search" size={17} color={colors.muted} />
-      <TextInput value={value} onChangeText={onChange} placeholder={t('searchPeopleHint')} placeholderTextColor={colors.muted} autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" style={{ flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlign: rtl ? 'right' : 'left', outlineStyle: 'none' } as any} />
+      <TextInput value={value} onChangeText={onChange} placeholder={t('searchPeopleHint')} placeholderTextColor={colors.muted} autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" style={{ flex: 1, color: colors.text, ...font.medium, fontSize: 15, textAlign: rtl ? 'right' : 'left', outlineStyle: 'none' } as any} />
     </View>
   );
 }

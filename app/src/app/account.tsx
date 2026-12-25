@@ -70,7 +70,7 @@ export default function LogIn() {
     : handleState === 'invalid' ? <T size={13} muted>{t('usernameRules')}</T> : null;
   const field = (value: string, onChange: (v: string) => void, extra: object = {}) => (
     <TextInput value={value} onChangeText={onChange} placeholderTextColor={colors.faint}
-      style={{ height: 50, borderRadius: 4, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.faint, color: colors.text, fontFamily: font.medium, fontSize: 16, textAlign: rtl ? 'right' : 'left' }} {...extra} />
+      style={{ height: 50, borderRadius: 4, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.faint, color: colors.text, ...font.medium, fontSize: 16, textAlign: rtl ? 'right' : 'left' }} {...extra} />
   );
   const mainButton = (label: string, onPress: () => void, enabled = true) => (
     <Press onPress={onPress} disabled={busy || !enabled} scaleTo={0.96}
@@ -113,7 +113,7 @@ export default function LogIn() {
           <Animated.View entering={FadeInRight.duration(250)} style={{ gap: 18, marginTop: 20 }}>
             <T weight="bold" size={24}>{t(backup ? 'backupType' : 'codeTitle')}</T>
             {backup === 'code' ? null : <T muted size={14}>{backup ? t('backupNeeded') : t('codeSent', { email: sentTo || login })}</T>}
-            {backup ? field(code, (v) => setCode(v.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g, '').slice(0, 12)), { keyboardType: 'number-pad', autoFocus: true, placeholder: '0000 0000 0000', style: { height: 54, borderRadius: 8, borderWidth: 1.5, borderColor: colors.faint, color: colors.text, fontFamily: font.medium, fontSize: 22, letterSpacing: 3, textAlign: 'center' } }) : <CodeBoxes value={code} onChange={setCode} digits={digits} onFull={(v) => checkCode(v)} busy={busy} wrong={wrong} />}
+            {backup ? field(code, (v) => setCode(v.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g, '').slice(0, 12)), { keyboardType: 'number-pad', autoFocus: true, placeholder: '0000 0000 0000', style: { height: 54, borderRadius: 8, borderWidth: 1.5, borderColor: colors.faint, color: colors.text, ...font.medium, fontSize: 22, letterSpacing: 3, textAlign: 'center' } }) : <CodeBoxes value={code} onChange={setCode} digits={digits} onFull={(v) => checkCode(v)} busy={busy} wrong={wrong} />}
             {error ? <T size={14} style={{ color: colors.danger, textAlign: 'center' }}>{error}</T> : null}
             {mainButton(t(creating || given ? 'signUpShort' : 'logIn'), () => checkCode(), code.length === (backup ? 12 : digits))}
             {ticket && !creating && !given && backup !== 'password' ? <Press onPress={() => { setError(''); setCode(''); setBackup(backup ? '' : 'code'); }} style={{ alignSelf: 'center', padding: 8 }}><T weight="bold" size={14}>{t(backup ? 'codeTitle' : 'backupUse')}</T></Press> : null}
@@ -131,7 +131,7 @@ export default function LogIn() {
                 <View style={{ flexDirection: 'row', alignItems: 'center', height: 50, borderRadius: 4, paddingHorizontal: 14, borderWidth: 1, borderColor: handleState === 'taken' ? colors.red : handleState === 'free' ? '#1ed760' : colors.faint, direction: 'ltr' }}>
                   <T muted size={16}>@</T>
                   <TextInput value={handle} onChangeText={(v) => setHandle(cleanUsername(v))} maxLength={10} autoCapitalize="none" autoCorrect={false} textContentType="username"
-                    style={{ flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 16, paddingHorizontal: 4, textAlign: 'left' }} />
+                    style={{ flex: 1, color: colors.text, ...font.medium, fontSize: 16, paddingHorizontal: 4, textAlign: 'left' }} />
                   {handleState === 'checking' ? <ActivityIndicator size="small" color={colors.faint} /> : null}
                 </View>
                 {usernameNote}

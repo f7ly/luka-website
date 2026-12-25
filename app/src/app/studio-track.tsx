@@ -5,7 +5,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, Switch, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { Switch } from '../components/Switch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassIcon, GlassText, Icon, Press, T } from '../components/ui';
 import { useAccount } from '../lib/account';
@@ -169,7 +170,7 @@ export default function StudioTrack() {
         <View style={{ gap: 8 }}>
           <T weight="bold" size={15}>{t('studioTitle')}</T>
           <TextInput value={title} onChangeText={setTitle} maxLength={200}
-            style={{ height: 50, borderRadius: 14, paddingHorizontal: 14, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 16, writingDirection: 'auto' as any, textAlign: rtl ? 'right' : 'left' }} />
+            style={{ height: 50, borderRadius: 14, paddingHorizontal: 14, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 16, writingDirection: 'auto' as any, textAlign: rtl ? 'right' : 'left' }} />
         </View>
 
         <View style={{ flexDirection: dir, gap: 6, padding: 3, borderRadius: 20, backgroundColor: colors.raised }}>

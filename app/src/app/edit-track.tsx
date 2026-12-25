@@ -1,7 +1,8 @@
 // Edit track (like SoundCloud): Track info, Advanced and Permissions for your own song.
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, Share, Switch, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, Share, TextInput, View } from 'react-native';
+import { Switch } from '../components/Switch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Cover, Icon, Press, T } from '../components/ui';
 import { useAccount } from '../lib/account';
@@ -57,13 +58,13 @@ export default function EditTrack() {
     <View style={{ gap: 6 }}>
       <T muted size={13}>{label}{opts.required ? ' *' : ''}</T>
       <TextInput value={value} onChangeText={onChange} placeholder={opts.placeholder} placeholderTextColor={colors.faint} multiline={opts.multiline}
-        style={{ minHeight: opts.multiline ? 90 : 46, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlignVertical: opts.multiline ? 'top' : 'center', writingDirection: 'auto' } as any} />
+        style={{ minHeight: opts.multiline ? 90 : 46, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 15, textAlignVertical: opts.multiline ? 'top' : 'center', writingDirection: 'auto' } as any} />
     </View>
   );
   const toggle = (label: string, hint: string, on: boolean, onChange: (v: boolean) => void) => (
     <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
       <View style={{ flex: 1, gap: 3 }}><T weight="bold" size={15}>{label}</T><T muted size={12}>{hint}</T></View>
-      <Switch value={on} onValueChange={onChange} trackColor={{ true: colors.on, false: colors.raised }} thumbColor="#fff" />
+      <Switch value={on} onValueChange={onChange} />
     </View>
   );
   const choice = (label: string, hint: string, on: boolean, onPress: () => void) => (

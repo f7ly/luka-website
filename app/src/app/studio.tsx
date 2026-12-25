@@ -7,7 +7,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, Switch, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { Switch } from '../components/Switch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, GlassIcon, GlassText, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
@@ -264,7 +265,7 @@ export default function StudioPage() {
         {/* Write a post: it shows on the artist page and in followers' Home, and alerts every follower. */}
         <View style={[card, { padding: 14, gap: 12 }]}>
           <TextInput value={draft} onChangeText={setDraft} multiline maxLength={1000} placeholder={t('postPlaceholder')} placeholderTextColor={colors.faint}
-            style={{ minHeight: 90, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlignVertical: 'top', writingDirection: 'auto' as any }} />
+            style={{ minHeight: 90, color: colors.text, ...font.medium, fontSize: 15, textAlignVertical: 'top', writingDirection: 'auto' as any }} />
           {draftImage ? (
             <View>
               <Image source={{ uri: draftImage.uri }} style={{ width: '100%', height: 180, borderRadius: 12 }} contentFit="cover" autoplay />
@@ -275,7 +276,7 @@ export default function StudioPage() {
             <View style={{ gap: 6 }}>
               {poll.map((o, i) => (
                 <TextInput key={i} value={o} onChangeText={(v) => setPoll(poll.map((x, j) => (j === i ? v : x)))} maxLength={60} placeholder={t('pollOption', { n: i + 1 })} placeholderTextColor={colors.faint}
-                  style={{ height: 40, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.line, color: colors.text, fontFamily: font.medium, fontSize: 14, writingDirection: 'auto' as any }} />
+                  style={{ height: 40, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.line, color: colors.text, ...font.medium, fontSize: 14, writingDirection: 'auto' as any }} />
               ))}
               {poll.length < 4 ? <Press onPress={() => setPoll([...poll, ''])} hitSlop={6}><T muted size={13}>+ {t('pollOption', { n: poll.length + 1 })}</T></Press> : null}
             </View>
@@ -334,7 +335,7 @@ export default function StudioPage() {
             <T muted size={16}>@</T>
             <TextInput value={handle} onChangeText={(v) => { setHandle(cleanUsername(v, 24)); setHandleDirty(true); }}
               autoCapitalize="none" autoCorrect={false} maxLength={24}
-              style={{ flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 16, paddingHorizontal: 4, textAlign: 'left' }} />
+              style={{ flex: 1, color: colors.text, ...font.medium, fontSize: 16, paddingHorizontal: 4, textAlign: 'left' }} />
           </View>
         </View>
 
@@ -344,7 +345,7 @@ export default function StudioPage() {
             {bioDirty ? <GlassText label={t('save')} onPress={() => patchStudio({ bio }, () => setBioDirty(false))} busy={saving} /> : null}
           </View>
           <TextInput value={bio} onChangeText={(v) => { setBio(v); setBioDirty(true); }} multiline maxLength={1500}
-            style={{ minHeight: 120, padding: 14, borderRadius: 14, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlignVertical: 'top', writingDirection: 'auto' as any }} />
+            style={{ minHeight: 120, padding: 14, borderRadius: 14, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 15, textAlignVertical: 'top', writingDirection: 'auto' as any }} />
         </View>
 
         <View style={[card, { flexDirection: dir, alignItems: 'center', gap: 14, padding: 16 }]}>

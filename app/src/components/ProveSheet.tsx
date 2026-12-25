@@ -1,10 +1,11 @@
 // "Confirm it's you": the password, or a code sent to the account's email. Changes to the account's security ask for it.
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Platform, TextInput, View } from 'react-native';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
+import { Panel } from './Panel';
+import { MainButton } from './kit';
 import { CodeBoxes } from './CodeBoxes';
 import { Press, T } from './ui';
 
@@ -15,7 +16,6 @@ export const SECURITY = '/api/app/me/security';
 export function ProveSheet({ open, title, note, action, danger, codeOnly, onClose, onProof }: { open: boolean; title: string; note?: string; /** The button's words. */ action: string; danger?: boolean; /** Only the email's code will do. */ codeOnly?: boolean; onClose: () => void; /** Throws when it's refused: said here, and tried again. */ onProof: (proof: Proof) => Promise<void> }) {
   const { t, colors, font, rtl } = useSettings();
   const account = useAccount();
-  const insets = useSafeAreaInsets();
   const [byCode, setByCode] = useState(false);
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
@@ -47,10 +47,8 @@ export function ProveSheet({ open, title, note, action, danger, codeOnly, onClos
   const ready = byCode ? !sent || code.length === sent.digits : password.length > 0;
   const button = byCode && !sent ? t('sendCode') : action;
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Pressable style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.45)' }} onPress={busy ? undefined : onClose} accessibilityLabel={t('cancel')} />
-        <View accessibilityViewIsModal style={{ backgroundColor: colors.bg, borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingHorizontal: 20, paddingTop: 20, paddingBottom: insets.bottom + 14, gap: 14 }}>
+    <Panel open={open} onClose={() => { if (!busy) onClose(); }}>
+        <View style={{ paddingHorizontal: 20, gap: 14 }}>
           <T weight="bold" size={20} style={{ textAlign: start }}>{title}</T>
           {note ? <T muted size={14} style={{ textAlign: start, lineHeight: 20 }}>{note}</T> : null}
           {byCode ? (sent ? <>
@@ -58,19 +56,16 @@ export function ProveSheet({ open, title, note, action, danger, codeOnly, onClos
             <CodeBoxes value={code} onChange={setCode} digits={sent.digits} onFull={(v) => { if (!danger) go({ code: v }); }} busy={busy} wrong={wrong} />
           </> : <T muted size={13.5} style={{ textAlign: start }}>{t('proveByCode')}</T>) : (
             <TextInput value={password} onChangeText={setPassword} secureTextEntry autoFocus autoCapitalize="none" autoCorrect={false} textContentType="password" placeholder={t('currentPassword')} placeholderTextColor={colors.muted} onSubmitEditing={() => { if (!danger && password) go({ password }); }}
-              style={{ height: 50, borderRadius: 10, paddingHorizontal: 14, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 16, textAlign: start, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+              style={{ height: 50, borderRadius: 25, paddingHorizontal: 18, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 16, textAlign: start, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
           )}
           {error ? <T size={14} style={{ color: colors.danger, textAlign: start }}>{error}</T> : null}
-          <Press onPress={() => (byCode ? (sent ? go({ code }) : send()) : go({ password }))} disabled={busy || !ready} style={{ height: 48, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.solid, opacity: ready ? 1 : 0.4 }}>
-            {busy ? <ActivityIndicator color={colors.solidText} /> : <T weight="bold" style={{ color: colors.solidText }}>{button}</T>}
-          </Press>
+          <MainButton label={button} onPress={() => (byCode ? (sent ? go({ code }) : send()) : go({ password }))} busy={busy} disabled={!ready} />
           <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', justifyContent: 'space-between' }}>
             <Press onPress={onClose} disabled={busy} hitSlop={8} style={{ paddingVertical: 6 }}><T weight="bold" size={14}>{t('cancel')}</T></Press>
             {byCode && sent ? <Press onPress={send} disabled={busy} hitSlop={8} style={{ paddingVertical: 6 }}><T weight="bold" size={14}>{t('resend')}</T></Press>
               : !byCode ? <Press onPress={() => { setByCode(true); send(); }} disabled={busy} hitSlop={8} style={{ paddingVertical: 6 }}><T weight="bold" size={14}>{t('codeInstead')}</T></Press> : null}
           </View>
         </View>
-      </KeyboardAvoidingView>
-    </Modal>
+    </Panel>
   );
 }
