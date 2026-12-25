@@ -20,7 +20,8 @@ import { CoverPicker } from '../components/CoverPicker';
 import { SoundPicker } from '../components/SoundPicker';
 import { SoundTrim } from '../components/SoundTrim';
 import { Placed, StoryBin } from '../components/StoryLayers';
-import { NEW_WORDS, StoryTextTool } from '../components/StoryMaker';
+import { NEW_WORDS } from '../components/StoryMaker';
+import { Chosen, WordsMenu, WordsTool } from '../components/WordsTool';
 import { Timeline, timelineStage } from '../components/Timeline';
 import { ClipFrame, useCuts } from '../components/ClipPlayer';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -145,7 +146,7 @@ export default function WavePost() {
   const [shareTo, setShareTo] = useState<'whatsapp' | 'telegram' | null>(d?.shareTo || null);
   const [panel, setPanel] = useState<'' | 'volume' | 'filters' | 'stickers' | 'sound' | 'timing'>('');
   // Words whose menu is open, words having their time set, and where the video is.
-  const [wordsMenu, setWordsMenu] = useState<number | null>(null);
+  const [wordsMenu, setWordsMenu] = useState<number | null>(null); const [wordsTall, setWordsTall] = useState(40);
   const [words, setWords] = useState<number | null>(null);
   const [at, setAt] = useState(0);
   const [covering, setCovering] = useState(false);
@@ -609,7 +610,7 @@ export default function WavePost() {
     </Press>
   );
   const EMOJI = ['😂', '🔥', '❤️', '😍', '😎', '🥹', '👏', '💯', '✨', '🎶', '🎧', '🚗', '🌙', '⭐', '😭', '🙏', '👀', '💔', '🤍', '🇸🇦'];
-  const bare = dragging || previewing || timeline;
+  const bare = dragging || previewing || timeline || Boolean(editing);
   const fit = fitFor(shape.width, shape.height, screen.width, cardH);
   const still = isPhoto ? photos[Math.min(slide, photos.length - 1)].uri : cover || (thumb?.uri ?? null);
   const filterRow = (
@@ -654,12 +655,12 @@ export default function WavePost() {
       {/* Words and emoji: drag, pinch and turn them; a tap changes the words, the bin takes them off. */}
       {overlays.map((o, i) => (editing?.index === i || (following && !dragging && !showsAt(o, at)) ? null : (
         <Placed key={i} x={o.x} y={o.y} w={screen.width} h={cardH} scale={o.size / 30} rotate={o.rotate}
-          move={{ top: cardTop, onDrag: setDragging, off: Boolean(panel) || previewing || timeline,
+          move={{ top: cardTop, guide: true, onDrag: (on) => { setDragging(on); if (on) setWordsMenu(null); }, off: Boolean(panel) || previewing || timeline,
             onOver: (on) => { setOver(on); if (on && Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); },
             onMove: (p) => setOverlays((l) => l.map((v, j) => (j === i ? { ...v, x: p.x, y: p.y, size: Math.round(p.scale * 30), rotate: p.rotate } : v))),
             onTap: () => { if (video) setWordsMenu(i); else if (o.style !== 'emoji') setEditing({ index: i, o }); },
             onDrop: () => setOverlays((l) => l.filter((_, j) => j !== i)) }}>
-          {o.move && !dragging ? <MovingWords o={o} /> : <OverlayText o={o} />}
+          <Chosen on={wordsMenu === i} onTall={setWordsTall}>{o.move && !dragging ? <MovingWords o={o} /> : <OverlayText o={o} />}</Chosen>
         </Placed>
       )))}
       {poll ? (
@@ -675,6 +676,10 @@ export default function WavePost() {
           <Pressable onPress={() => setReplyTo(null)} hitSlop={10} style={{ position: 'absolute', top: 54, left: 6, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={13} color="#fff" /></Pressable>
         </>
       ) : null}
+      {wordsMenu !== null && overlays[wordsMenu] && !dragging && !timeline && !panel && !editing ? <WordsMenu x={overlays[wordsMenu].x * screen.width} y={overlays[wordsMenu].y * cardH} tall={wordsTall} w={screen.width} h={cardH} onClose={() => setWordsMenu(null)} items={[
+        { icon: 'time-outline', label: t('textDuration'), onPress: () => { const i = wordsMenu; setHeld(false); setWords(i); setPanel('timing'); } },
+        ...(overlays[wordsMenu].style !== 'emoji' ? [{ icon: 'create-outline', label: t('editWord'), onPress: () => setEditing({ index: wordsMenu, o: overlays[wordsMenu] }) }] : []),
+      ]} /> : null}
       {dragging ? <StoryBin over={over} w={screen.width} h={cardH} /> : null}
       </Animated.View>
       {previewing ? <View style={{ position: 'absolute', top: insets.top + 6, left: 12, right: 12 }}><GlassIcon icon="chevron-back" flip onPress={() => { setPreviewing(false); setStep('details'); }} label={t('back')} /></View> : null}
@@ -759,11 +764,6 @@ export default function WavePost() {
           </View>
         </View>
       ) : null}
-      <MenuSheet open={wordsMenu !== null && Boolean(overlays[wordsMenu])} onClose={() => setWordsMenu(null)} items={wordsMenu === null || !overlays[wordsMenu] ? [] : [
-        ...(overlays[wordsMenu].style !== 'emoji' ? [{ icon: 'text-outline', label: t('editWords'), onPress: () => setEditing({ index: wordsMenu, o: overlays[wordsMenu] }) }] : []),
-        { icon: 'time-outline', label: t('textDuration'), on: Number(overlays[wordsMenu].to) > 0, onPress: () => { setHeld(false); setWords(wordsMenu); setPanel('timing'); } },
-        { icon: 'trash-outline', label: t('delete'), danger: true, onPress: () => setOverlays((l) => l.filter((_, k) => k !== wordsMenu)) },
-      ]} />
       <Sheet open={polling} onClose={() => setPolling(false)} title={t('pollWord')}>
         <PollMaker start={poll} onDone={(p) => { setPoll(p); setPolling(false); }} onRemove={() => { setPoll(null); setPolling(false); }} />
       </Sheet>
@@ -772,7 +772,7 @@ export default function WavePost() {
       ]} />
       <SoundPicker open={picker} onClose={() => setPicker(false)} selected={track?.id} quiet playing={!held} onToggle={() => setHeld((h) => !h)} onPick={(x) => { if (x.id !== track?.id) { setTrack(x); setStart(0); setHeld(false); } }} />
       {editing ? (
-        <StoryTextTool moves start={editing.o} k={1}
+        <WordsTool start={editing.o}
           onDone={(o) => {
             if (timeline && (o.text.trim() || editing.index >= 0)) record(t('text'));
             setOverlays((l) => (!o.text.trim() ? l.filter((_, j) => j !== editing.index) : editing.index < 0 ? [...l, o].slice(0, 10) : l.map((v, j) => (j === editing.index ? o : v))));

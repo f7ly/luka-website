@@ -296,7 +296,7 @@ function CountdownLook({ s, k }: { s: { title: string; at: string }; k: number }
  *  The new spot is handed back once, when the fingers let go (then it's drawn again at its size, sharp). */
 export function Placed({ x, y, w, h, scale = 1, rotate = 0, children, move }: {
   x: number; y: number; w: number; h: number; /** Its size, for pinching (1 = as made). */ scale?: number; rotate?: number; children: ReactNode;
-  move?: { top: number; onMove: (at: { x: number; y: number; scale: number; rotate: number }) => void; onTap?: () => void; onDrag?: (on: boolean) => void; onOver?: (over: boolean) => void; onDrop?: () => void; min?: number; max?: number; /** Hold still (a sheet is open over it). */ off?: boolean };
+  move?: { top: number; onMove: (at: { x: number; y: number; scale: number; rotate: number }) => void; onTap?: () => void; onDrag?: (on: boolean) => void; onOver?: (over: boolean) => void; onDrop?: () => void; /** Stops in the middle, with a line there. */ guide?: boolean; min?: number; max?: number; /** Hold still (a sheet is open over it). */ off?: boolean };
 }) {
   const [height, setHeight] = useState(0);
   if (!move) {
@@ -314,7 +314,7 @@ function Movable({ x, y, w, h, scale, rotate, move, children, height, setHeight 
   move: NonNullable<Parameters<typeof Placed>[0]['move']>;
 }) {
   const tx = useSharedValue(0), ty = useSharedValue(0), sc = useSharedValue(1), rot = useSharedValue(0);
-  const lift = useSharedValue(1), fade = useSharedValue(1), over = useSharedValue(0), held = useSharedValue(0), straight = useSharedValue(1);
+  const lift = useSharedValue(1), fade = useSharedValue(1), over = useSharedValue(0), held = useSharedValue(0), straight = useSharedValue(1), middle = useSharedValue(0);
   const latest = useRef(move); latest.current = move;
   // Once the new spot is drawn, the finger offsets go back to nothing (no jump).
   useLayoutEffect(() => { tx.value = 0; ty.value = 0; sc.value = 1; rot.value = 0; }, [x, y, scale, rotate]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -332,11 +332,12 @@ function Movable({ x, y, w, h, scale, rotate, move, children, height, setHeight 
   };
   const min = move.min ?? 0.4, max = move.max ?? 3, binX = w / 2, binY = move.top + h - 60;
 
+  const guide = Boolean(move.guide);
   const start = () => { 'worklet'; if (!held.value) { held.value = 1; lift.value = withSpring(1.06, { damping: 14, stiffness: 260 }); runOnJS(drag)(true); } };
   const end = () => {
     'worklet';
     if (!held.value) return;
-    held.value = 0;
+    held.value = 0; middle.value = 0;
     lift.value = withSpring(1, { damping: 14, stiffness: 260 });
     if (over.value) {
       over.value = 0;
@@ -348,7 +349,9 @@ function Movable({ x, y, w, h, scale, rotate, move, children, height, setHeight 
   const pan = Gesture.Pan().averageTouches(true).minDistance(3)
     .onStart(start)
     .onUpdate((e) => {
-      tx.value = e.translationX; ty.value = e.translationY;
+      const off = x * w + e.translationX - w / 2; const mid = guide && Math.abs(off) < 7 ? 1 : 0;
+      tx.value = mid ? w / 2 - x * w : e.translationX; ty.value = e.translationY;
+      if (mid !== middle.value) { middle.value = mid; if (mid) runOnJS(tick)(); }
       const near = Math.abs(e.absoluteX - binX) < 50 && Math.abs(e.absoluteY - binY) < 50 ? 1 : 0;
       if (near !== over.value) { over.value = near; runOnJS(setOver)(Boolean(near)); }
     })
@@ -376,7 +379,10 @@ function Movable({ x, y, w, h, scale, rotate, move, children, height, setHeight 
     opacity: fade.value,
     transform: [{ translateX: tx.value }, { translateY: ty.value }, { rotate: rotate + rot.value + 'deg' }, { scale: sc.value * lift.value * (over.value ? 0.6 : 1) }] as any,
   }));
+  const line = useAnimatedStyle(() => ({ opacity: middle.value }));
   return (
+    <>
+    {guide ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: w / 2 - 0.75, top: 0, width: 1.5, height: h, backgroundColor: '#25c4c9' }, line]} /> : null}
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, width: w, alignItems: 'center', opacity: height ? 1 : 0, transform: [{ translateX: (x - 0.5) * w }, { translateY: y * h - height / 2 }] }}>
       <GestureDetector gesture={gesture}>
         <Animated.View onLayout={(e) => setHeight(e.nativeEvent.layout.height)} hitSlop={14} style={[{ maxWidth: w * 0.92 }, look]}>
@@ -384,6 +390,7 @@ function Movable({ x, y, w, h, scale, rotate, move, children, height, setHeight 
         </Animated.View>
       </GestureDetector>
     </View>
+    </>
   );
 }
 

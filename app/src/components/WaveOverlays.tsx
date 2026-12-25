@@ -17,7 +17,7 @@ const dark = (hex: string) => {
 };
 
 // Text styles, like Instagram's: each one an iPhone font (other places use the app's own).
-export const FONT_STYLES: { key: string; word: WordKey; ios?: string; upper?: boolean }[] = [
+export const FONT_STYLES: { key: string; word: WordKey; ios?: string; upper?: boolean; /** For Arabic letters. */ ar?: string; /** Lit from behind. */ glow?: boolean; /** On waves only. */ wave?: boolean }[] = [
   { key: 'modern', word: 'wordsModern' },
   { key: 'classic', word: 'wordsClassic', ios: 'Didot-Bold' },
   { key: 'signature', word: 'wordsSignature', ios: 'SnellRoundhand-Bold' },
@@ -26,27 +26,38 @@ export const FONT_STYLES: { key: string; word: WordKey; ios?: string; upper?: bo
   { key: 'squeeze', word: 'wordsSqueeze', ios: 'AvenirNextCondensed-Heavy' },
   { key: 'deco', word: 'wordsDeco', ios: 'MarkerFelt-Wide' },
   { key: 'poster', word: 'wordsPoster', ios: 'Copperplate-Bold', upper: true },
+  { key: 'elegance', word: 'wordsElegance', ios: 'Didot', ar: 'DiwanMishafi', wave: true },
+  { key: 'neon', word: 'wordsNeon', glow: true, wave: true },
+  { key: 'retro', word: 'wordsRetro', ios: 'Georgia-BoldItalic', ar: 'Farah', wave: true },
+  { key: 'comic', word: 'wordsComic', ios: 'ChalkboardSE-Bold', ar: 'DamascusBold', wave: true },
 ];
-const fontOf = (key: string | undefined, fallback: string) => {
+/** The styles for words on a wave, in their order (a story has its own). */
+export const WAVE_FONTS = ['modern', 'elegance', 'neon', 'retro', 'comic', 'typewriter', 'signature', 'strong', 'squeeze', 'deco', 'poster'];
+const ARABIC = /[\u0600-\u06ff]/;
+const fontOf = (key: string | undefined, fallback: string, words = '') => {
   const f = FONT_STYLES.find((x) => x.key === key);
+  if (Platform.OS === 'ios' && f?.ar && ARABIC.test(words)) return f.ar;
   return Platform.OS === 'ios' && f?.ios ? f.ios : fallback;
 };
 
+const ROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]];
 export function OverlayText({ o, input }: { o: Overlay; input?: (style: any) => React.ReactNode }) {
   const { font } = useSettings();
-  const upper = FONT_STYLES.find((x) => x.key === o.font)?.upper;
-  const box = o.style === 'box';
+  const style = FONT_STYLES.find((x) => x.key === o.font); const upper = style?.upper;
+  const box = o.style === 'box'; const soft = o.style === 'soft'; const glow = Boolean(style?.glow) && !box;
   if (o.style === 'emoji') return input ? <>{input({ fontSize: o.size, lineHeight: Math.round(o.size * 1.2), textAlign: 'center' })}</> : <T style={{ fontSize: o.size, lineHeight: Math.round(o.size * 1.2), textAlign: 'center' }}>{o.text}</T>;
   const text = {
-    fontFamily: fontOf(o.font, font.bold), fontSize: o.size, lineHeight: Math.round(o.size * 1.25), textAlign: (o.align || 'center') as 'left' | 'center' | 'right',
+    fontFamily: fontOf(o.font, font.bold, o.text), fontSize: o.size, lineHeight: Math.round(o.size * 1.25), textAlign: (o.align || 'center') as 'left' | 'center' | 'right',
     ...(upper ? { textTransform: 'uppercase' as const } : {}),
-    color: box ? (dark(o.color) ? '#fff' : '#000') : o.color,
-    ...(o.style === 'outline'
-      ? { textShadowColor: dark(o.color) ? '#fff' : '#000', textShadowRadius: 2, textShadowOffset: { width: 1, height: 1 } }
-      : box ? {} : { textShadowColor: 'rgba(0,0,0,0.55)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } }),
+    color: box ? (dark(o.color) ? '#fff' : '#000') : glow ? '#fff' : o.color,
+    ...(glow ? { textShadowColor: o.color, textShadowRadius: Math.max(6, o.size * 0.4), textShadowOffset: { width: 0, height: 0 } } : o.style === 'outline'
+      ? { textShadowColor: dark(o.color) ? '#fff' : '#000', textShadowRadius: input ? 3 : 2, textShadowOffset: input ? { width: 0, height: 0 } : { width: 1, height: 1 } }
+      : box || soft ? {} : { textShadowColor: 'rgba(0,0,0,0.55)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } }),
   };
   return (
-    <View style={box ? { backgroundColor: o.color, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 } : undefined}>
+    <View style={box || soft ? { backgroundColor: soft ? o.color + '55' : o.color, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 } : undefined}>
+      {/* The line round the letters: the same words behind, a little to each side. */}
+      {o.style === 'outline' && !glow && !input ? ROUND.map(([x, y], i) => <T key={i} aria-hidden importantForAccessibility="no" accessibilityElementsHidden style={[text, { position: 'absolute', left: x * o.size * 0.065, right: -x * o.size * 0.065, top: y * o.size * 0.065, color: dark(o.color) ? '#fff' : '#000', textShadowRadius: 0, textShadowColor: 'transparent' }]}>{o.text}</T>) : null}
       {input ? input(text) : <T style={text}>{o.text}</T>}
     </View>
   );

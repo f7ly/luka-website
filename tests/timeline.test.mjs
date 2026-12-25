@@ -69,3 +69,8 @@ test('the speed bar goes there and back, and a crop keeps its shape inside the p
   for (const r of [1, 9 / 16, 16 / 9, 3 / 4, 4 / 3]) { const c = cropTo(r, shape, { x: 0.8, y: 0.8, w: 0.2, h: 0.2 }); assert.ok(Math.abs((c.w * 1080) / (c.h * 1920) - r) < 0.001); assert.ok(c.x >= 0 && c.y >= 0 && c.x + c.w <= 1.0001 && c.y + c.h <= 1.0001); }
   assert.deepEqual(cropTo(0, shape), { x: 0, y: 0, w: 1, h: 1 });
 });
+test('someone is named in the words by an @ at their end, and the name picked goes in its place', async () => {
+  const { mentioning, withMention } = await (await openApp(newPhone())).lib('wordMention');
+  assert.equal(mentioning('hello'), null); assert.equal(mentioning('hi @'), ''); assert.equal(mentioning('@lu'), 'lu'); assert.equal(mentioning('a@b'), null); assert.equal(mentioning('@lu there'), null); assert.equal(mentioning('مع @lu'), 'lu');
+  assert.equal(withMention('hi @lu', 'luka'), 'hi @luka '); assert.equal(withMention('@', 'g'), '@g ');
+});
