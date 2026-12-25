@@ -2054,6 +2054,7 @@ const words = {
   noWaveWords: ['Nothing is written for this wave. When you talk in a new wave, your words are written here by themselves.', 'ما فيه كلام مكتوب لهالموجة. إذا تكلمت في موجة جديدة، ينكتب كلامك هنا لحاله.'],
   storyOnlyMe: ['Not on your story', 'ما ينزل بقصتك'],
   storyOnlyMeHint: ['This wave is only for you. Pick who can see it first.', 'هالويف لك بس. اختر من يشوفه أول.'],
+  photosPastTen: ['Photos after the tenth', 'الصور اللي بعد العاشرة'],
   storyWithout: ['Your story goes up without: {what}', 'القصة بتنزل بدون: {what}'],
   postStoryAnyway: ['Post to your story', 'نزّلها في قصتك'],
   onItsWayStory: ['Going up on your story', 'تنزل الحين في قصتك'],

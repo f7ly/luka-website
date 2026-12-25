@@ -3,6 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
 import { api } from './api';
 import { sizeOf, UPLOAD_LIMIT } from './videoShrink';
+import { stillOf } from './videoStill';
 import { put } from './waveUpload';
 
 export type ChatVideo = { uri: string; poster: string; w: number; h: number; seconds: number; ext: 'mp4' | 'mov' };
@@ -12,11 +13,7 @@ export async function pickChatVideo(tooBig: string): Promise<ChatVideo | null> {
   const r = await IP.launchImageLibraryAsync({ mediaTypes: ['videos'], allowsEditing: true, videoMaxDuration: LONGEST, videoExportPreset: IP.VideoExportPreset?.H264_1280x720 });
   const v = r.canceled ? null : r.assets?.[0]; if (!v) return null;
   if (await sizeOf(v.uri) > UPLOAD_LIMIT) throw new Error(tooBig);
-  let poster = '';
-  if (Platform.OS !== 'web') try {
-    const { createVideoPlayer } = require('expo-video'); const { ImageManipulator, SaveFormat } = require('expo-image-manipulator'); const player = createVideoPlayer(v.uri);
-    try { const [x] = await player.generateThumbnailsAsync([0.1], { maxWidth: 720 }); if (x) poster = (await (await ImageManipulator.manipulate(x).renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.8 })).uri; } finally { player.release(); }
-  } catch { /* goes without one */ }
+  const poster = await stillOf(v.uri, 0.1);
   return { uri: v.uri, poster, w: v.width || 0, h: v.height || 0, seconds: Math.round((Number(v.duration) || 0) / (Platform.OS === 'web' ? 1 : 1000)), ext: /\.mov($|\?|#)/i.test(v.uri) ? 'mov' : 'mp4' };
 }
 /** Sends it up; what the message carries. */

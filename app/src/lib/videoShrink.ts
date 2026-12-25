@@ -62,9 +62,9 @@ export function shrinkVideo(t: T, why: 'long' | 'big' | 'sharp', maxSeconds: num
   ]);
 }
 
-/** A video longer than allowed (but light enough): straight into the phone's trimmer, no question first. */
-export function trimVideo(maxSeconds: number, done: (v: Picked) => void) {
-  convert(maxSeconds, true, false).then(async (v) => { if (v && (await sizeOf(v.uri)) <= UPLOAD_LIMIT) done(v); }).catch((problem) => require('./errors').reportError(problem, { place: 'video trim' }));
+/** A video longer than allowed: straight into the phone's trimmer, no question first (a heavy one goes up in pieces). */
+export function trimVideo(maxSeconds: number, done: (v: Picked) => void, failed: () => void) {
+  convert(maxSeconds, true, false).then((v) => { if (v) done(v); }).catch((problem) => { require('./errors').reportError(problem, { place: 'video trim' }); failed(); });
 }
 
 /** Too heavy to go up: no message, just a small buzz (the tile shows it's over the limit). */

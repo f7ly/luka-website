@@ -28,6 +28,7 @@ import { TagPeople, type Tagged } from '../components/TagPeople';
 import { ReplyCard } from '../components/WaveFeed';
 import { MenuSheet, toast } from '../components/WaveSheets';
 import { Avatar, Cover, GlassIcon, Icon, Press, T } from '../components/ui';
+import { openTrim, playedSeconds, retime, stillAt, voiceWithin } from '../lib/waveEdit';
 import { MovingWords, OverlayText, showsAt } from '../components/WaveOverlays';
 import { TextTiming } from '../components/TextTiming';
 import { FILTERS, FilterTint, fitFor, MovingPhoto, type Edits } from '../components/WaveLook';
@@ -41,7 +42,7 @@ import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { cameraReady, noteUnsaved, removeDraft, saveDraft, takeDraft, takeEdits, takeHandOver, type Media, type Overlay } from '../lib/waveDraft';
 import { startUpload, uploading } from '../lib/waveUpload';
-import { postStories, storyAudience } from '../lib/stories';
+import { ownFiles, postStories, storyAudience } from '../lib/stories';
 import { firstLayout } from '../components/StoryLayers';
 import { FilterSwipe } from '../components/FilterSwipe';
 import { goWaves } from '../lib/wavesNav';
@@ -154,7 +155,7 @@ export default function WavePost() {
   const isPhoto = !video && photos.length > 0;
   const trimFrom = video && edits.trimEnd ? edits.trimStart || 0 : 0;
   const trimTo = video && edits.trimEnd ? edits.trimEnd : video ? video.duration : 0;
-  const length = video ? (trimTo - trimFrom) / (edits.speed || 1) : slideLength(photos.length);
+  const length = video ? playedSeconds(video.duration, edits) : slideLength(photos.length);
 
   useEffect(() => { AsyncStorage.getItem(LOCATIONS).then((v) => setRecentPlaces(JSON.parse(v || '[]'))).catch(() => {}); }, []);
 
@@ -247,11 +248,13 @@ export default function WavePost() {
   // On the beat: they turn by themselves here too.
   useEffect(() => { if (!edits.pace || photos.length < 2 || !playingNow) return; const id = setInterval(() => setSlide((i) => { const n = (i + 1) % photos.length; photoPager.current?.scrollTo({ x: n * screen.width, animated: false }); return n; }), edits.pace * 1000); return () => clearInterval(id); }, [edits.pace, photos.length, playingNow]); // eslint-disable-line react-hooks/exhaustive-deps
   const goPhoto = (i: number) => { setSlide(i); photoPager.current?.scrollTo({ x: i * screen.width, animated: true }); };
-  // A still from the video for its cover (grids and while loading).
+  // A still from the part that plays, for its cover (grids and while loading).
   useEffect(() => {
     if (!video || Platform.OS === 'web') return;
-    (player as any).generateThumbnailsAsync?.([Math.min(0.5, video.duration / 2)]).then((list: any[]) => setThumb(list?.[0] || null)).catch(() => {});
-  }, [video?.uri]); // eslint-disable-line react-hooks/exhaustive-deps
+    let on = true;
+    (player as any).generateThumbnailsAsync?.([stillAt(trimFrom, trimTo)]).then((list: any[]) => { if (on) setThumb(list?.[0] || null); }).catch(() => {});
+    return () => { on = false; };
+  }, [video?.uri, trimFrom]); // eslint-disable-line react-hooks/exhaustive-deps
 
 
   const draftNow = () => ({
@@ -283,7 +286,7 @@ export default function WavePost() {
         const el = document.createElement('video');
         el.src = video!.uri; el.muted = true; el.playsInline = true; el.crossOrigin = 'anonymous';
         await new Promise<void>((done, fail) => { el.onloadeddata = () => done(); el.onerror = () => fail(new Error('x')); });
-        el.currentTime = Math.min(0.5, (el.duration || 1) / 2);
+        el.currentTime = stillAt(trimFrom, edits.trimEnd ? trimTo : el.duration || 1);
         await new Promise<void>((done) => { el.onseeked = () => done(); });
         const canvas = document.createElement('canvas');
         const scale = Math.min(1, 720 / Math.max(el.videoWidth, 1));
@@ -311,7 +314,7 @@ export default function WavePost() {
     if (rules.state === 'against') found.push({ key: 'against', stops: false, hits: rules.hits });
     setChecked({ busy: false, found });
   };
-  useEffect(() => { if (step !== 'details' || !media.length) return; const id = setTimeout(runCheck, 1500); return () => clearTimeout(id); }, [(step === 'details'), caption, title, media[0]?.uri, thumb]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (step !== 'details' || !media.length) return; const id = setTimeout(runCheck, 1500); return () => clearTimeout(id); }, [(step === 'details'), caption, title, media, length, overlays, poll, cover, thumb]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // "Your story": what's on the screen (its sound, words, filter and part) goes on your story for a day.
   const toStory = async () => {
@@ -319,7 +322,7 @@ export default function WavePost() {
     // For the same people as the wave would be.
     const audience = storyAudience(visibility);
     if (!audience) { Alert.alert(t('storyOnlyMe'), t('storyOnlyMeHint')); return; }
-    const lost = [edits.voice ? t('voiceOver') : '', video && edits.speed && edits.speed !== 1 ? t('speedWord') : ''].filter(Boolean);
+    const lost = [edits.voice ? t('voiceOver') : '', video && edits.speed && edits.speed !== 1 ? t('speedWord') : '', photos.length > 10 ? t('photosPastTen') : ''].filter(Boolean);
     if (lost.length && !(await new Promise<boolean>((ok) => Alert.alert(t('storyWithout', { what: lost.join('، ') }), undefined, [{ text: t('cancel'), style: 'cancel', onPress: () => ok(false) }, { text: t('postStoryAnyway'), onPress: () => ok(true) }])))) return;
     setPosting(t('postingWave'));
     try {
@@ -337,7 +340,8 @@ export default function WavePost() {
           layout: { ...firstLayout(m.width && m.height ? m.width / m.height : screen.width / screen.height, screen.width, screen.height), ...(trim ? { trim } : {}) },
         };
       });
-      postStories(list, account.token, l ? (page ? { id: l.id, artistId: Number(artist!.id), name: artist!.name, username: (artist as any).username || l.username || '', avatar: artist!.avatar || '', verified: true } : { id: l.id, name: l.name, username: l.username || '', avatar: l.avatar || '', verified: (l as any).verified || false }) : undefined);
+      // (The draft's files go with it: the story takes its own first.)
+      postStories(await ownFiles(list), account.token, l ? (page ? { id: l.id, artistId: Number(artist!.id), name: artist!.name, username: (artist as any).username || l.username || '', avatar: artist!.avatar || '', verified: true } : { id: l.id, name: l.name, username: l.username || '', avatar: l.avatar || '', verified: (l as any).verified || false }) : undefined);
       if (d) removeDraft(d.id).catch(() => {});
       noteUnsaved(null);
       if (router.canDismiss()) router.dismissAll();
@@ -347,11 +351,15 @@ export default function WavePost() {
 
   // Post: the cover is made here, then everything goes up in the background while you're back on
   // the feed (a card there shows how far it has got), like TikTok.
+  const postingNow = useRef(false);
   const post = async () => {
-    if (!media.length || posting) return;
+    if (!media.length || posting || postingNow.current) return;
     // One at a time, like TikTok: the one going up finishes first.
     if (uploading()) { Alert.alert(t('stillPosting')); return; }
-    const stop = checked.found.find((f) => f.stops);
+    // Its files and length as they are now, not as they were when last looked at.
+    postingNow.current = true;
+    const stop = (await checkFiles(media, length).catch(() => [] as Finding[])).find((f) => f.stops);
+    postingNow.current = false;
     if (stop) { Alert.alert(t('checkCantPost'), t(('found_' + stop.key) as any)); return; }
     if (checked.found.some((f) => f.key === 'against') && !(await new Promise<boolean>((ok) => Alert.alert(t('found_against'), t('againstHint'), [{ text: t('editWord'), style: 'cancel', onPress: () => ok(false) }, { text: t('postAnyway'), onPress: () => ok(true) }])))) return;
     try {
@@ -692,14 +700,14 @@ export default function WavePost() {
               onSeek={(s) => { try { if (video) { player.currentTime = trimFrom + s * (edits.speed || 1); setAt(s * (edits.speed || 1)); if (track?.audioUrl) sound.seekTo(start + s); } } catch { /* gone */ } }} />
           ) : panel === 'speed' ? (
             <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
-              {[0.5, 0.75, 1, 1.5, 2].map((x) => chip(x + 'x', (edits.speed || 1) === x, () => setEdits((e) => ({ ...e, speed: x === 1 ? undefined : x }))))}
+              {[0.5, 0.75, 1, 1.5, 2].map((x) => chip(x + 'x', (edits.speed || 1) === x, () => setEdits((e) => { const n = { ...e, speed: x === 1 ? undefined : x }; return { ...n, voice: voiceWithin(n.voice, playedSeconds(video?.duration || 0, n)) }; })))}
             </View>
           ) : panel === 'sound' && track ? (
             <SoundTrim key={track.id} duration={Number(sound.duration) || 0} length={length} start={start} seed={track.id} onChange={setStart} onDone={() => setPanel('')} />
           ) : panel === 'timing' && words !== null && overlays[words] ? (
             <TextTiming length={span} from={overlays[words].from || 0} to={Math.min(span, overlays[words].to || span)} at={at} onChange={setTiming}
               onSeek={(s) => { try { player.currentTime = trimFrom + Math.min(s, span - 0.1); } catch { /* gone */ } setAt(s); }}
-              onHold={(on) => { try { if (on) { player.pause(); sound.pause(); } else { player.play(); if (track?.audioUrl) { sound.seekTo(start + Math.max(0, player.currentTime - trimFrom)); sound.play(); } } } catch { /* gone */ } }} onDone={() => { setPanel(''); setWords(null); }} />
+              onHold={(on) => { try { if (on) { player.pause(); sound.pause(); } else { player.play(); if (track?.audioUrl) { sound.seekTo(start + Math.max(0, player.currentTime - trimFrom) / (edits.speed || 1)); sound.play(); } } } catch { /* gone */ } }} onDone={() => { setPanel(''); setWords(null); }} />
           ) : panel === 'stickers' ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, paddingHorizontal: 12 }}>
               {EMOJI.map((e) => (
@@ -732,9 +740,13 @@ export default function WavePost() {
         onSave={(i, out) => { setMedia((m) => m.map((x, j) => (j === i ? { ...x, uri: out.uri, width: out.width, height: out.height } : x))); setCropping(false); setTimeout(() => goPhoto(i), 50); }} />
       </>}
       {trimming && video ? (
-        <StoryTrim player={player} duration={video.duration} max={MAX_WAVE_SECONDS} start={{ from: trimFrom, to: trimTo || Math.min(MAX_WAVE_SECONDS, video.duration) }} top={screen.height - insets.bottom - 104}
+        <StoryTrim player={player} duration={video.duration} max={MAX_WAVE_SECONDS * (edits.speed || 1)} start={openTrim(trimFrom, trimTo, video.duration, MAX_WAVE_SECONDS * (edits.speed || 1))} top={screen.height - insets.bottom - 104}
           onBack={() => setPanel('')}
-          onDone={(x) => { setEdits((e) => (x.from < 0.1 && x.to > video.duration - 0.1 ? { ...e, trimStart: undefined, trimEnd: undefined } : { ...e, trimStart: Math.round(x.from * 10) / 10, trimEnd: Math.round(x.to * 10) / 10 })); setPanel(''); }} />
+          onDone={(x) => {
+            const all = x.from < 0.1 && x.to > video.duration - 0.1; const from = all ? 0 : Math.round(x.from * 10) / 10; const to = all ? video.duration : Math.round(x.to * 10) / 10;
+            if (from !== trimFrom || to !== trimTo) setOverlays((l) => retime(l, from - trimFrom, to - from));
+            setEdits((e) => { const n = { ...e, trimStart: all ? undefined : from, trimEnd: all ? undefined : to }; return { ...n, voice: voiceWithin(n.voice, playedSeconds(video.duration, n)) }; }); setPanel('');
+          }} />
       ) : null}
       <MenuSheet open={wordsMenu !== null && Boolean(overlays[wordsMenu])} onClose={() => setWordsMenu(null)} items={wordsMenu === null || !overlays[wordsMenu] ? [] : [
         ...(overlays[wordsMenu].style !== 'emoji' ? [{ icon: 'text-outline', label: t('editWords'), onPress: () => setEditing({ index: wordsMenu, o: overlays[wordsMenu] }) }] : []),

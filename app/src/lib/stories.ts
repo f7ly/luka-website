@@ -187,7 +187,7 @@ export const storyAudience = (visibility: 'everyone' | 'followers' | 'friends' |
 
 type NewStory = {
   main: File; ext: string; poster: File | null; kind: 'photo' | 'video'; duration: number; trackId: number | null; soundStart: number; caption: string; asArtist: boolean;
-  overlays: Overlay[]; stickers: StorySticker[]; audience: 'everyone' | 'followers' | 'friends' | 'direct'; /** The account posting it, and how it's shown. */ owner?: number; token?: string | null; by?: StoryOwner; /** This story's own number, the same however often it's tried: the server never puts it up twice. */ key?: string; /** Where its files go: the next try carries on there. */ slots?: { at: number; got: any } | null; /** How often it has carried on by itself. */ tried?: number; /** It couldn't go up: it waits for you to try again (or delete it). */ failed?: boolean; /** Also sent to these people in Messages. */ to?: number[]; videoMuted: boolean; allowReplies: boolean; filter: string; layout?: StoryLayout | null; drawing?: File | null;
+  overlays: Overlay[]; stickers: StorySticker[]; audience: 'everyone' | 'followers' | 'friends' | 'direct'; /** The account posting it, and how it's shown. */ owner?: number; token?: string | null; by?: StoryOwner; /** This story's own number, the same however often it's tried: the server never puts it up twice. */ key?: string; /** Where its files were before the app made its own copies. */ from?: string[]; /** Where its files go: the next try carries on there. */ slots?: { at: number; got: any } | null; /** How often it has carried on by itself. */ tried?: number; /** It couldn't go up: it waits for you to try again (or delete it). */ failed?: boolean; /** Also sent to these people in Messages. */ to?: number[]; videoMuted: boolean; allowReplies: boolean; filter: string; layout?: StoryLayout | null; drawing?: File | null;
 };
 /** Up in the background: the files to their signed addresses, then the story itself. */
 async function bytesOf(uri?: string, blob?: Blob | null) {
@@ -238,7 +238,7 @@ async function postStory(story: NewStory, token: string | null, go: Trip) {
 }
 const dropCopy = (story: NewStory) => {
   // The copy made for sending (from the photos) isn't needed any more.
-  if (Platform.OS !== 'web') for (const f of [story.main, story.poster, story.drawing]) if (/\/(story-send|story-keep|story-drafts)\//.test(f?.uri || '')) require('expo-file-system/legacy').deleteAsync(f!.uri, { idempotent: true }).catch(() => {});
+  if (Platform.OS !== 'web') for (const uri of new Set([story.main, story.poster, story.drawing].map((f) => f?.uri || '').concat(story.from || []))) if (/\/(story-send|story-keep|story-drafts)\//.test(uri)) require('expo-file-system/legacy').deleteAsync(uri, { idempotent: true }).catch(() => {});
 };
 
 // Posting, like Instagram: no messages. It goes up in the background (tried twice); if it still can't,
@@ -288,6 +288,15 @@ function asLocal(n: NewStory): Story {
   };
 }
 
+/** Copies of their own, made before anything they came from (a draft) is thrown away. */
+export async function ownFiles(list: NewStory[]): Promise<NewStory[]> {
+  const made: NewStory[] = [];
+  for (const n of list) {
+    const name = Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+    made.push({ ...n, main: await ownCopy(n.main, name, 'story-keep/'), poster: n.poster ? await ownCopy(n.poster, name + '-cover', 'story-keep/') : null });
+  }
+  return made;
+}
 export async function postStories(list: NewStory[], token: string | null, owner?: StoryOwner) {
   const who = whoNow(); list = list.map((n) => ({ ...n, key: n.key || newKey(), failed: false, owner: who, token, by: owner || n.by }));
   // Sent only to people (not on your story): nothing to show on the tray.
@@ -310,6 +319,7 @@ async function sendEach(owner: number) {
     // A file still in Photos can't be sent from there: the app's own copy goes.
     try {
       const name = Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+      if (!one.from) one.from = [one.main, one.poster, one.drawing].map((f) => f?.uri || '');
       one.main = await ownCopy(one.main, name, 'story-keep/');
       if (one.poster) one.poster = await ownCopy(one.poster, name + '-cover', 'story-keep/');
       if (one.drawing) one.drawing = await ownCopy(one.drawing, name + '-drawing', 'story-keep/');
