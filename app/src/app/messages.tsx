@@ -157,7 +157,7 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
             </View>
           </View>
         ) : null}
-        {waves && !searching && asks ? <View style={{ paddingBottom: 3 }}><PartTitle title={t('messages')} end={<Press onPress={() => router.push('/message-requests' as any)} hitSlop={12} accessibilityLabel={t('requestsWord') + ' ' + asks} style={{ flexDirection: dir, alignItems: 'center', gap: 8 }}><T weight="semi" size={fit.line + 1}>{t('requestsWord')}</T><Count n={asks} /></Press>} /></View> : null}
+        {waves && !searching ? <View style={{ paddingBottom: 3 }}><PartTitle title={t('messages')} end={<Press onPress={() => router.push('/message-requests' as any)} hitSlop={12} accessibilityLabel={t('requestsWord') + (asks ? ' ' + asks : '')} style={{ flexDirection: dir, alignItems: 'center', gap: 8 }}><T weight="semi" muted={!asks} size={fit.line + 1}>{t('requestsWord')}</T>{asks ? <Count n={asks} /> : null}</Press>} /></View> : null}
         {!waves && !needle ? (
           <View style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between', height: 40 }}>
             <T weight="bold" size={16}>{t('messages')}</T>

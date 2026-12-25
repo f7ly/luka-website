@@ -11,7 +11,7 @@ type Said = { links: { who: Tied; main: Tied }[]; official: Tied | null };
 export const pictureKey = (uri?: string) => (uri ? uri.replace(/^https?:\/\/[^/]+/, '').split('?')[0] : '');
 
 const KEPT = 'luka.affiliates';
-let mains = new Map<string, Tied>(); let theirs = new Map<number, Tied[]>(); let square = new Set<string>(); let raw = ''; let turn = 0;
+let mains = new Map<string, Tied>(); let theirs = new Map<number, Tied[]>(); let square = new Set<string>(); let app = ''; let raw = ''; let turn = 0;
 const watchers = new Set<() => void>(); const watch = (w: () => void) => { watchers.add(w); return () => { watchers.delete(w); }; };
 function take(said: Said) {
   const now = JSON.stringify(said); if (now === raw) return false; raw = now;
@@ -21,6 +21,7 @@ function take(said: Said) {
     theirs.set(main.id, [...(theirs.get(main.id) || []), who]);
   }
   for (const m of [said.official, ...said.links.map((l) => l.main)]) if (m?.avatar) square.add(pictureKey(m.avatar));
+  app = pictureKey(said.official?.avatar);
   turn++; watchers.forEach((w) => w()); return true;
 }
 try { const old = readNow(KEPT); if (old) take(JSON.parse(old)); } catch { /* read again below */ }
@@ -37,6 +38,8 @@ const NONE: Tied[] = [];
 export const AllRound = createContext(false);
 /** The app's own account's picture and a main account's are rounded squares; everyone else's is a circle. */
 export const useSquare = (uri?: string) => { const round = useContext(AllRound); return useSyncExternalStore(watch, () => Boolean(uri) && square.has(pictureKey(uri)), () => false) && !round; };
+/** The app's own picture inside a circle: its logo reaches the edges, so there it stands smaller, whole, with black around it. */
+export const useLogo = (uri?: string) => { const round = useContext(AllRound); return useSyncExternalStore(watch, () => Boolean(uri) && app !== '' && pictureKey(uri) === app, () => false) && round; };
 /** How round a square one's corners are, for its size. */
 export const cornerOf = (size: number) => Math.round(size * 0.24);
 
