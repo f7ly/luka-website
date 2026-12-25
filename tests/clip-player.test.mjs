@@ -2,18 +2,20 @@
 // it goes round by itself at the end of its file.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { build } from 'esbuild';
+import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 
+const APP = new URL('../app/src/', import.meta.url); const url = (code) => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
+const plain = (path, to, change = (s) => s) => { let code = stripTypeScriptTypes(change(readFileSync(new URL(path, APP), 'utf8'))); for (const [from, at] of Object.entries(to)) code = code.replaceAll("'" + from + "'", JSON.stringify(at)); return url(code); };
 const FAKE = {
-  react: 'export const useRef = (v) => ({ current: v }); export const useState = (v) => [v, () => {}]; export const useMemo = (f) => f(); export const useEffect = (f) => { globalThis.__effects.push(f); }; export default {};',
-  'react/jsx-runtime': 'export const jsx = () => null; export const jsxs = jsx; export const Fragment = null;',
-  'react-native': 'export const View = null;',
-  'react-native-reanimated': 'export const useSharedValue = (v) => ({ value: v }); export const withTiming = (v) => v; export const cancelAnimation = () => {}; export const useAnimatedStyle = () => ({}); export const Easing = { linear: 0 }; export default { View: null };',
+  react: url('export const useRef = (v) => ({ current: v }); export const useState = (v) => [v, () => {}]; export const useMemo = (f) => f(); export const useEffect = (f) => { globalThis.__effects.push(f); };'),
+  'react-native': url('export const View = null;'),
+  'react-native-reanimated': url('export const useSharedValue = (v) => ({ value: v }); export const withTiming = (v) => v; export const cancelAnimation = () => {}; export const useAnimatedStyle = () => ({}); export const Easing = { linear: 0 }; export default { View: null };'),
 };
-const out = await build({ entryPoints: [new URL('../app/src/components/ClipPlayer.tsx', import.meta.url).pathname], bundle: true, write: false, format: 'esm', jsx: 'automatic', logLevel: 'silent',
-  plugins: [{ name: 'fake', setup(b) { b.onResolve({ filter: /^react/ }, (a) => ({ path: a.path, namespace: 'fake' })); b.onLoad({ filter: /.*/, namespace: 'fake' }, (a) => ({ contents: FAKE[a.path], loader: 'js' })); } }] });
 globalThis.__effects = [];
-const { useCuts } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
+const clipsUrl = plain('lib/waveClips.ts', { './waveEdit': plain('lib/waveEdit.ts', {}) });
+// (Up to where it draws: only the playing is looked at here.)
+const { useCuts } = await import(plain('components/ClipPlayer.tsx', { ...FAKE, '../lib/waveClips': clipsUrl }, (s) => { const end = s.indexOf('const FULL ='); assert.ok(end > 0); return s.slice(0, end); }));
 
 /** Plays these clips of a file `long` seconds for `seconds`; the clock starts `off` ms into a look, as it falls on a phone. */
 function play(clips, long, seconds, off, then) {
