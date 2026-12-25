@@ -23,7 +23,7 @@ const COVER = 'luka.update.cover';
 const before = new Set<() => Promise<unknown> | unknown>();
 let route: { path: string; params: Record<string, string> } = { path: '/', params: {} };
 // Screens where you're in the middle of making something: the switch waits until you leave them.
-const MAKING = /^\/(story-create|wave-create|wave-post|wave-camera|wave-gallery|wave-edit-profile|edit-profile|studio|chat|ticket|new-message|support|account)/;
+const MAKING = /^\/(story-create|wave-create|wave-post|wave-camera|wave-gallery|wave-more|wave-edit-profile|edit-profile|studio|chat|ticket|new-message|support|account)/;
 // Chats keep what you were writing, so away from the app they don't hold it.
 const KEPT = /^\/chat/;
 

@@ -10,7 +10,8 @@ import Animated, { FadeIn, FadeOut, SlideInUp, SlideOutUp, useAnimatedStyle, use
 import { Icon, Press, T } from '../components/ui';
 import { MenuSheet, toast } from '../components/WaveSheets';
 import { useSettings } from '../lib/settings';
-import { carryOn, handOver, handOverDraft, listDrafts, removeDraft, type Draft, type Media } from '../lib/waveDraft';
+import { carryOn, giveMore, handOver, handOverDraft, listDrafts, removeDraft, type Draft, type Media } from '../lib/waveDraft';
+import { MOST_FILES } from '../lib/clipFiles';
 import { MAX_WAVE_SECONDS } from '../lib/waves';
 import { pageTurns } from '../lib/waveEdit';
 import { albumsNow, readAlbums, readPhotos, type PhoneAlbum as Album } from '../lib/phonePhotos';
@@ -36,9 +37,10 @@ const MAX_PHOTOS = 35;
 const long = (s: number) => { const n = Math.round(s || 0); return String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0'); };
 
 export default function WaveGallery() {
-  const params = useLocalSearchParams<{ stitch?: string; sound?: string; caption?: string; tab?: string; from?: string; replyTo?: string; replyName?: string; replyText?: string; replyAvatar?: string }>();
+  const params = useLocalSearchParams<{ /** For the video being edited: more of them (`add`), or one in another's place (`replace`). */ more?: string; stitch?: string; sound?: string; caption?: string; tab?: string; from?: string; replyTo?: string; replyName?: string; replyText?: string; replyAvatar?: string }>();
   // The editor comes in over it from the side, and back from there it's here as it was, what was chosen still chosen.
   const onward = (picked = false) => { const { tab: _t, from: _f, ...rest } = params; router.push({ pathname: '/wave-post', params: { ...rest, ...(picked ? { from: 'gallery' } : {}) } as any }); };
+  const adding = params.more === 'add' || params.more === 'replace';
   const ML = require('expo-media-library/legacy');
   const { t, colors, lang, rtl } = useSettings();
   const insets = useSafeAreaInsets();
@@ -115,14 +117,15 @@ export default function WaveGallery() {
   // Straight on, or all of them in one picture (photos only, up to six).
   const photosOnly = chosen.length > 0 && chosen.every((a) => a.mediaType !== 'video'); const canLay = photosOnly && chosen.length > 1 && chosen.length <= 6;
   const [lay, setLay] = useState(false); useEffect(() => { if (!canLay) setLay(false); }, [canLay]);
-  const [multi, setMulti] = useState(true);
+  const [multi, setMulti] = useState(params.more !== 'replace');
   // Any quality goes in (4K, 120 fps, a long one): the phone makes it 1080p (and trims it to a
   // minute) as it's picked once more, then it goes on to the editor.
   // Over 48MB: the tile goes dim with its size on it, no message. Longer than a minute: straight to the trimmer.
   const [heavy, setHeavy] = useState<Record<string, true>>({});
   const throughTrimmer = (_why: 'long') => trimVideo(MAX_WAVE_SECONDS, (v) => {
-    handOver([{ uri: v.uri, type: 'video', width: v.width, height: v.height, duration: v.duration }]);
-    onward();
+    const media: Media[] = [{ uri: v.uri, type: 'video', width: v.width, height: v.height, duration: v.duration }];
+    if (adding) { giveMore(media); router.back(); return; }
+    handOver(media); onward();
   }, () => toast(t('convertFailed')));
   const pick = (a: any) => {
     if (heavy[a.id]) { heavyBuzz(); return; }
@@ -133,8 +136,9 @@ export default function WaveGallery() {
     if (at >= 0) { setChosen(chosen.filter((x) => x.id !== a.id)); return; }
     if (isVideo) {
       if (a.duration > MAX_WAVE_SECONDS + 1) { throughTrimmer('long'); return; }
-      setChosen([a]); return;
+      setChosen(adding ? [...chosen, a].slice(0, MOST_FILES - 1) : [a]); return;
     }
+    if (adding) { setChosen([...chosen, a].slice(0, MOST_FILES - 1)); return; }
     const photos = chosen.filter((x) => x.mediaType !== 'video');
     if (photos.length >= MAX_PHOTOS) return;
     setChosen([...photos, a]);
@@ -144,7 +148,7 @@ export default function WaveGallery() {
   const next = async (list: any[] = chosen, how: '' | 'layout' | 'cut' = '') => {
     if (!list.length || busy) return;
     const as = how + ':' + list.map((a) => a.id).join(',');
-    if (how !== 'layout' && carryOn(as)) { onward(true); return; }
+    if (!adding && how !== 'layout' && carryOn(as)) { onward(true); return; }
     setBusy(true);
     try {
       const media: Media[] = [];
@@ -162,6 +166,7 @@ export default function WaveGallery() {
           media.push({ uri: out.uri, type: 'photo', width: out.width, height: out.height, duration: 0 });
         }
       }
+      if (adding) { giveMore(media); router.back(); return; }
       handOver(media, how === 'cut' ? { motion: 'zoom', pace: 1 } : null);
       if (how === 'layout') { const { tab: _t, from: _f, ...rest } = params; router.push({ pathname: '/wave-layout' as any, params: rest as any }); setBusy(false); return; }
       onward(true);
@@ -187,7 +192,7 @@ export default function WaveGallery() {
       <View style={{ width: 40 }} />
     </View>
   );
-  const tabs: [Tab, string][] = [['all', t('all')], ['video', t('videos')], ['photo', t('photos')], ['live', t('livePhotos')], ['drafts', t('drafts')]];
+  const tabs: [Tab, string][] = [['all', t('all')], ['video', t('videos')], ['photo', t('photos')], ['live', t('livePhotos')], ...(adding ? [] : [['drafts', t('drafts')] as [Tab, string]])];
 
   if (perm && !perm.granted) {
     return (
@@ -264,10 +269,10 @@ export default function WaveGallery() {
         <View style={{ paddingBottom: insets.bottom + 8, paddingTop: 10, paddingHorizontal: 11, gap: 10 }}>
           {multi && chosen.length ? (
             <>
-              <Pressable onPress={() => setLay((x) => !x)} disabled={!canLay} hitSlop={6} style={{ flexDirection: dir, alignItems: 'center', gap: 6, height: 24, opacity: canLay ? 1 : 0.45 }}>
+              {adding ? null : <Pressable onPress={() => setLay((x) => !x)} disabled={!canLay} hitSlop={6} style={{ flexDirection: dir, alignItems: 'center', gap: 6, height: 24, opacity: canLay ? 1 : 0.45 }}>
                 <Icon name={lay ? 'checkmark-circle' : 'ellipse-outline'} size={19} color={lay ? colors.brandInk : colors.text} />
                 <T weight="medium" size={14.5}>{t('useLayout')}</T>
-              </Pressable>
+              </Pressable>}
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, flexDirection: dir, gap: 8 }}>
                 {chosen.map((a) => (
                   <Pressable key={a.id} onPress={() => pick(a)} accessibilityLabel={t('delete')}>
@@ -280,7 +285,7 @@ export default function WaveGallery() {
             </>
           ) : null}
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 8, height: 44 }}>
-            {multi && chosen.length ? (
+            {adding ? null : multi && chosen.length ? (
               <Press onPress={() => next(chosen, 'cut')} disabled={busy || !photosOnly} style={{ flex: 1, height: 44, borderRadius: 22, flexDirection: dir, gap: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.raised }}>
                 <Icon name="film-outline" size={18} color={photosOnly ? colors.text : colors.muted} /><T weight="bold" size={15} style={{ color: photosOnly ? colors.text : colors.muted }}>AutoCut</T>
               </Press>

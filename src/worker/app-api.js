@@ -1,5 +1,6 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
+import { joinPaths, joinPlan } from './join-files.js';
 import { followedAmong, pageRunBy } from './ties.js';
 import { APP_ICONS } from './brand.js';
 import { dropPictures } from './old-pictures.js';
@@ -768,10 +769,15 @@ async function appApi(request, env, url, ctx) {
       const signGet = async (p) => { const r = await fetch(base + '/object/sign/luka-media/' + p, { method: 'POST', headers: auth, body: JSON.stringify({ expiresIn: 7200 }) }); const o = await r.json(); return base + (String(o.signedURL || '').startsWith('/') ? '' : '/') + o.signedURL; };
       const signPut = async (p, over = false) => { const r = await fetch(base + '/object/upload/sign/luka-media/' + p, { method: 'POST', headers: over ? { ...auth, 'x-upsert': 'true' } : auth, body: '{}' }); const o = await r.json(); return base + (String(o.url || '').startsWith('/') ? '' : '/') + o.url; };
       const rows = (await db.select('app_stories', 'select=id,media_path,big_parts,layout&status=eq.processing&big_parts=gt.1&order=id.asc&limit=4').catch(() => [])) || [];
-      const waves = (await db.select('app_waves', 'select=id,video_path,big_parts&big_parts=gt.1&order=id.asc&limit=4').catch(() => [])) || [];
+      const waves = (await db.select('app_waves', 'select=id,video_path,big_parts,join_files&big_parts=gt.0&order=id.asc&limit=4').catch(() => [])) || [];
       const jobs = [];
-      for (const r of [...rows.map((x) => ({ kind: 'story', id: x.id, path: x.media_path, parts: x.big_parts, trim: x.layout?.trim || null })), ...waves.map((x) => ({ kind: 'wave', id: x.id, path: x.video_path, parts: x.big_parts, trim: null }))]) {
+      for (const r of [...rows.map((x) => ({ kind: 'story', id: x.id, path: x.media_path, parts: x.big_parts, trim: x.layout?.trim || null })), ...waves.map((x) => ({ kind: 'wave', id: x.id, path: x.video_path, parts: x.big_parts, trim: null, join: x.join_files }))]) {
         const out = String(r.path).replace(/\.[a-z0-9]+$/, '') + '-1080.mp4';
+        if (r.join) {
+          const plan = joinPlan(r.join);
+          jobs.push({ kind: 'wave', id: Number(r.id), join: { width: r.join.width, height: r.join.height, back: r.join.back || null, files: await Promise.all(plan.parts.map(async (p) => ({ kind: p.kind, from: p.from, seconds: p.seconds, parts: await Promise.all(joinPaths({ files: [r.join.files[p.i]] }).map(signGet)) }))) }, out: { path: out, url: await signPut(out, true) } });
+          continue;
+        }
         jobs.push({
           kind: r.kind, id: Number(r.id), trim: r.trim,
           parts: await Promise.all(Array.from({ length: Number(r.parts) }, (_, i) => signGet(r.path + '.part' + i))),
@@ -801,16 +807,23 @@ async function appApi(request, env, url, ctx) {
         return reply({ ok: true });
       }
       if (data.kind === 'wave') {
-        const w = ((await db.select('app_waves', 'select=id,account_id,video_path,big_parts,status,publish_at&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
+        const w = ((await db.select('app_waves', 'select=id,account_id,video_path,big_parts,join_files,edits,status,publish_at&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
         if (!w) return fail('Not found.', 404);
-        const pieces = Array.from({ length: Number(w.big_parts) || 0 }, (_, i) => w.video_path + '.part' + i);
+        // (Told twice, or by an older run: it's one already.)
+        if (!w.big_parts) return reply({ ok: true });
+        const pieces = w.join_files ? joinPaths(w.join_files) : Array.from({ length: Number(w.big_parts) || 0 }, (_, i) => w.video_path + '.part' + i);
         if (data.ok && /^waves\/\d+\/[a-z0-9]+-1080\.mp4$/.test(String(data.path || ''))) {
           const change = { video_path: data.path, big_parts: null };
+          if (w.join_files) {
+            const plan = joinPlan(w.join_files); const ends = [Math.min(...plan.clips.map((c) => c.a)), Math.max(...plan.clips.map((c) => c.b))];
+            // (Apps without clips play from the first to the last of them.)
+            Object.assign(change, { join_files: null, width: w.join_files.width, height: w.join_files.height, edits: { ...(w.edits || {}), clips: plan.clips, ...(ends[1] - ends[0] > 0.5 ? { trimStart: ends[0], trimEnd: ends[1] } : {}) }, ...(plan.lines.length ? { words: plan.lines } : {}) });
+          }
           if (w.status === 'processing') change.status = w.publish_at && Date.parse(w.publish_at) > Date.now() ? 'scheduled' : 'checking';
           await db.update('app_waves', 'id=eq.' + id, change, { returning: false });
           ctx.waitUntil(kickWorkflow(env, 'content-id.yml', { more: '0' }));
         } else {
-          await db.update('app_waves', 'id=eq.' + id, { status: 'removed', removed_at: new Date().toISOString(), big_parts: null }, { returning: false });
+          await db.update('app_waves', 'id=eq.' + id, { status: 'removed', removed_at: new Date().toISOString(), big_parts: null, join_files: null }, { returning: false });
           await systemNote(db, w.account_id, 'waveFailed', { waveId: id });
         }
         if (pieces.length) await createSupabaseStorage(env).removeMany(pieces).catch(() => {});

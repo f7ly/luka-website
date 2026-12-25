@@ -21,6 +21,7 @@ import { bannedOnes, handlePower, powersFor } from './powers.js';
 import { fullFor, handleFull } from './full-access.js';
 import { withHeld } from './full-waves.js';
 import { cleanLines, hearDraft } from './wave-words.js';
+import { joinsIn, meanwhile, MOST_FILES } from './join-files.js';
 import { handleSystemNotes, systemNote, systemNow } from './system-notes.js';
 import { settleWave, verdict } from './wave-gate.js';
 import { judge, logLook, noteStrike, restingUntil, storyLooked } from './judge.js';
@@ -196,7 +197,7 @@ export async function publishScheduled(db, env = null) {
   const now = new Date().toISOString();
   // (A banned account's wait until it's let back in.)
   const off = await bannedOnes(db).catch(() => new Set());
-  const due = ((await db.select('app_waves', 'select=id,account_id,poster_path&status=eq.scheduled&publish_at=lte.' + encodeURIComponent(now) + '&limit=200').catch(() => [])) || []).filter((w) => !off.has(Number(w.account_id)));
+  const due = ((await db.select('app_waves', 'select=id,account_id,poster_path&status=eq.scheduled&big_parts=is.null&publish_at=lte.' + encodeURIComponent(now) + '&limit=200').catch(() => [])) || []).filter((w) => !off.has(Number(w.account_id)));
   for (const w of due) {
     await db.update('app_waves', 'id=eq.' + Number(w.id) + '&status=eq.scheduled', { status: 'checking', publish_at: null, created_at: new Date().toISOString(), tell_out: true }, { returning: false }).catch(() => {});
     // (Its maker is told it's posted by the gate, once it really is out: wave-gate.js.)
@@ -2217,7 +2218,12 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       // A video heavier than one file can be (it goes up in pieces; our workflow joins and shrinks it).
       const pieces = Math.max(0, Math.min(BIG_PARTS, Number(data.parts) || 0));
       const parts = pieces > 1 ? await Promise.all(Array.from({ length: pieces }, async (_, i) => ({ url: await sign(key + '.' + ext + '.part' + i), path: key + '.' + ext + '.part' + i }))) : [];
-      return reply({ video: { url: video, path: key + '.' + ext }, poster: { url: poster, path: key + '-cover.jpg' }, more: more.map((u, i) => ({ url: u, path: key + 'p' + (i + 1) + '.jpg' })), drawing, parts });
+      // More videos and photos of the same wave (our workflow makes them one).
+      const joins = await Promise.all((Array.isArray(data.joins) ? data.joins : []).slice(0, MOST_FILES - 1).map(async (f, i) => {
+        const at = key + 'j' + i + '.' + (/^(mp4|mov|m4v|webm|jpg)$/.test(String(f?.ext || '')) ? f.ext : 'mp4'); const n = Math.max(0, Math.min(BIG_PARTS, Number(f?.parts) || 0));
+        return n > 1 ? { path: at, parts: await Promise.all(Array.from({ length: n }, async (_, k) => ({ url: await sign(at + '.part' + k), path: at + '.part' + k }))) } : { path: at, url: await sign(at) };
+      }));
+      return reply({ video: { url: video, path: key + '.' + ext }, poster: { url: poster, path: key + '-cover.jpg' }, more: more.map((u, i) => ({ url: u, path: key + 'p' + (i + 1) + '.jpg' })), drawing, parts, ...(joins.length ? { joins } : {}) });
     } catch (problem) { return fail(problem.message || 'Upload is not ready.', 502); }
   }
 
@@ -2304,7 +2310,14 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     }
     // Sent in pieces: it shows once the workflow has joined and shrunk it (then Content ID listens).
     const pieces = photo ? 0 : Math.max(0, Math.min(BIG_PARTS, Number(data.parts) || 0));
-    if (pieces > 1) { row.big_parts = pieces; if (row.status !== 'scheduled') row.status = 'processing'; }
+    // Made out of several files: the same, all of them made one. Its maker sees the first meanwhile.
+    if (Array.isArray(data.joins) && data.joins.length) {
+      const join = photo ? null : joinsIn(data, { me, main: videoPath, seconds: data.mainSeconds, parts: pieces, bigParts: BIG_PARTS });
+      if (!join) return fail('Send the video first.');
+      row.join_files = join; row.big_parts = Math.max(1, pieces); if (row.status !== 'scheduled') row.status = 'processing';
+      const now = meanwhile(join, row); const { trimStart: _a, trimEnd: _b, speed: _s, clips: _c, ...rest } = row.edits; row.edits = { ...rest, ...(now.clips ? { clips: now.clips } : {}) };
+      delete row.words; if (now.lines.length) row.words = now.lines; if (join.lines.length) row.words_show = true;
+    } else if (pieces > 1) { row.big_parts = pieces; if (row.status !== 'scheduled') row.status = 'processing'; }
     if (row.status !== 'scheduled' && row.status !== 'processing') row.status = 'checking';
     if (postKey(data.key)) row.post_key = data.key;
     // The same post twice at once: the first one is the answer to both.
@@ -2313,7 +2326,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (await dropped(data.key).catch(() => false)) { await db.update('app_waves', 'account_id=eq.' + me + '&post_key=eq.' + data.key, { status: 'removed', removed_at: new Date().toISOString() }, { returning: false }); return fail('This wave is gone.', 410); }
     if (w?.id && invited.length) await invitePartners(db, Number(w.id), me, viewer.name, invited).catch(() => {});
     // A video with its own sound: Content ID listens to it soon (the check runs on GitHub).
-    if (pieces > 1) ctx.waitUntil(kickWorkflowFile(env, 'video-shrink.yml'));
+    if (row.big_parts) ctx.waitUntil(kickWorkflowFile(env, 'video-shrink.yml'));
     else if (!photo) ctx.waitUntil(kickContentId(env));
     // At the gate: its cover (or photos) and words now; a video's own pictures and sound by the workflow.
     // It goes out, and people in it are told, once all of it is found sound (see wave-gate.js).
@@ -2378,7 +2391,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const rules = String(w.check_rules || ''); const doubt = rules.startsWith('maybe:');
     // Deleted before it had passed (still being checked, or waiting for its time): it goes back to the gate.
     const passed = rules === 'ok' && (w.kind === 'photo' || Boolean(w.content_checked_at));
-    const status = (rules && !['ok', 'cover'].includes(rules) && !doubt) || w.check_file === 'bad' ? 'blocked' : doubt || held?.length ? 'review' : Number(w.big_parts) > 1 ? 'processing' : passed ? 'live' : 'checking';
+    const status = (rules && !['ok', 'cover'].includes(rules) && !doubt) || w.check_file === 'bad' ? 'blocked' : doubt || held?.length ? 'review' : Number(w.big_parts) > 0 ? 'processing' : passed ? 'live' : 'checking';
     const again = status === 'checking' || status === 'processing';
     await db.update('app_waves', 'id=eq.' + id, { status, removed_at: null, ...(again ? { gate_at: new Date().toISOString(), ...(w.kind !== 'photo' && rules !== 'ok' ? { content_checked_at: null } : {}) } : {}) }, { returning: false });
     if (status === 'checking') { ctx.waitUntil(atGate(w).catch(() => {})); if (w.kind !== 'photo') ctx.waitUntil(kickContentId(env)); }

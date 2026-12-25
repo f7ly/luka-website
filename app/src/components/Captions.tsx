@@ -24,15 +24,24 @@ export function CaptionLine({ lines, at, bottom }: { lines: Said[]; at: number; 
   return <View pointerEvents="none" style={{ position: 'absolute', left: 60, right: 60, bottom, alignItems: 'center' }}><View style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.62)' }}><T weight="bold" size={16} style={{ color: '#fff', textAlign: 'center', lineHeight: 24, writingDirection: 'auto' as any }}>{line.w}</T></View></View>;
 }
 
-export function CaptionsPanel({ top, uri, start, at, total, playing, onPlay, onSeek, onLines, onDone, onClose }: { /** Where the panel begins, under the small picture. */ top: number; uri: string; start: Said[]; at: number; total: number; playing: boolean; onPlay: () => void; /** To a moment of the video's own file. */ onSeek: (src: number) => void; /** As they are now, for the picture. */ onLines: (lines: Said[]) => void; onDone: (lines: Said[]) => void; onClose: () => void }) {
+export function CaptionsPanel({ top, files, start, at, total, playing, onPlay, onSeek, onLines, onDone, onClose }: { /** Where the panel begins, under the small picture. */ top: number; /** What it's made of, and where each begins. */ files: { uri: string; from: number; seconds: number }[]; start: Said[]; at: number; total: number; playing: boolean; onPlay: () => void; /** To a moment of the video's own file. */ onSeek: (src: number) => void; /** As they are now, for the picture. */ onLines: (lines: Said[]) => void; onDone: (lines: Said[]) => void; onClose: () => void }) {
   const { t, rtl, font } = useSettings(); const { token } = useAccount(); const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const [lines, setLines] = useState<Said[]>(start); const [lang, setLang] = useState(''); const [pick, setPick] = useState(false); const [asking, setAsking] = useState(false);
   const [part, setPart] = useState(0); const [busy, setBusy] = useState(!start.length); const [said, setSaid] = useState('');
+  // One file after another; one with nothing in it (or no sound) doesn't stop the rest.
   const trip = useRef(0); const stop = useRef<null | (() => void)>(null);
   const hear = (l: string) => {
     const mine = ++trip.current; stop.current?.(); setBusy(true); setSaid(''); setPart(0);
-    const job = hearVideo(uri, l, token, (p) => { if (trip.current === mine) setPart((v) => Math.max(v, p)); }); stop.current = job.stop;
-    job.done.then((list) => { if (trip.current !== mine) return; setLines(list); setSaid(list.length ? '' : t('noTalkFound')); }).catch((e: any) => { if (trip.current === mine) setSaid(e?.message || t('somethingWrong')); }).finally(() => { if (trip.current === mine) { setBusy(false); setAsking(false); } });
+    const all = async () => {
+      const got: Said[] = []; let wrong: any = null; let heard = 0;
+      for (const [i, f] of files.entries()) {
+        if (trip.current !== mine) return got;
+        const job = hearVideo(f.uri, l, token, (p) => { if (trip.current === mine) setPart((v) => Math.max(v, (i + p) / files.length)); }); stop.current = job.stop;
+        try { got.push(...(await job.done).filter((x) => x.f < f.seconds).map((x) => ({ ...x, f: x.f + f.from, t: Math.min(x.t, f.seconds) + f.from }))); heard++; } catch (e) { wrong = e; }
+      }
+      if (!heard && wrong) throw wrong; return got;
+    };
+    all().then((list) => { if (trip.current !== mine) return; setLines(list); setSaid(list.length ? '' : t('noTalkFound')); }).catch((e: any) => { if (trip.current === mine) setSaid(e?.message || t('somethingWrong')); }).finally(() => { if (trip.current === mine) { setBusy(false); setAsking(false); } });
   };
   useEffect(() => { if (!start.length) hear(''); return () => { trip.current++; stop.current?.(); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { onLines(lines); }, [lines]); // eslint-disable-line react-hooks/exhaustive-deps

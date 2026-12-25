@@ -90,11 +90,11 @@ export function frozen(list: Clip[], t: number, seconds = 3): Clip[] {
   const at = cut.length > list.length ? i + 1 : into < clipSeconds(c) / 2 ? i : i + 1;
   return [...cut.slice(0, at), still, ...cut.slice(at)];
 }
-/** An end of a clip pulled by `by` seconds as they play: never past the file, never shorter than the least. */
-export function pulled(c: Clip, side: 'a' | 'b', by: number, duration: number): Clip {
+/** An end of a clip pulled by `by` seconds as they play: never past its file (`from`–`duration`), never shorter than the least. */
+export function pulled(c: Clip, side: 'a' | 'b', by: number, duration: number, from = 0): Clip {
   if (c.hold) return { ...c, hold: near(Math.max(LEAST_CLIP, Math.min(10, c.hold + (side === 'b' ? by : -by)))) };
   const pace = (c.b - c.a) / Math.max(0.001, clipSeconds(c)); const least = Math.min(c.b - c.a, LEAST_CLIP * pace);
-  if (side === 'a') return { ...c, a: near(Math.max(0, Math.min(c.b - least, c.a + by * pace))) };
+  if (side === 'a') return { ...c, a: near(Math.max(Math.min(from, c.a), Math.min(c.b - least, c.a + by * pace))) };
   return { ...c, b: near(Math.min(Math.max(duration, c.b), Math.max(c.a + least, c.b + by * pace))) };
 }
 /** Settings that change nothing are left out. */
