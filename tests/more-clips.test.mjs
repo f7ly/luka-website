@@ -40,13 +40,13 @@ test('of another shape: each shows whole, cropped ones keep their part, and one 
   assert.deepEqual(F.canvasOf(both.files), { width: 1080, height: 1920 }); assert.equal(both.clips[2].crop, undefined);
   const c = both.clips[1].crop; close(c.x, 0, 0.003); close((c.w * 1080) / (c.h * 1920), 16 / 9, 0.01); close(c.y + c.h / 2, 0.5);
   const half = both.clips[0].crop; close(half.x, 0.5, 0.003); close(half.w, 0.5, 0.003); close(half.h, c.h);
-  const up = F.goingUp(both.files, both.clips.slice(0, 2), []); assert.equal(up.files.length, 1); assert.deepEqual(up.canvas, { width: 1920, height: 1080 });
+  const up = F.goingUp(both.files, both.clips.slice(0, 2)); assert.equal(up.files.length, 1); assert.deepEqual(up.canvas, { width: 1920, height: 1080 });
   close(up.clips[0].crop.x, 0.5, 0.005); close(up.clips[0].crop.w, 0.5, 0.005); assert.equal(up.clips[1].crop, undefined);
 });
-test('going up: only the ones in use, a video first, with the clips and what is said moved along', async () => {
+test('going up: only the ones in use, a video first, with the clips moved along', async () => {
   const F = await lib('clipFiles'); const files = [video('a', 10), photo('p'), video('b', 8)]; const s = F.startsOf(files); assert.deepEqual(s, [0, 11, 13]);
-  const up = F.goingUp(files, [{ a: 11.5, b: 11.5, hold: 3 }, { a: 14, b: 16 }], [{ f: 1, t: 2, w: 'gone' }, { f: 14.5, t: 15, w: 'here' }]);
-  assert.deepEqual(up.files.map((m) => m.uri), ['b', 'p']); assert.deepEqual(up.clips, [{ a: 9.5, b: 9.5, hold: 3 }, { a: 1, b: 3 }]); assert.deepEqual(up.lines, [{ f: 1.5, t: 2, w: 'here' }]);
+  const up = F.goingUp(files, [{ a: 11.5, b: 11.5, hold: 3 }, { a: 14, b: 16 }]);
+  assert.deepEqual(up.files.map((m) => m.uri), ['b', 'p']); assert.deepEqual(up.clips, [{ a: 9.5, b: 9.5, hold: 3 }, { a: 1, b: 3 }]);
   assert.deepEqual(F.partOf(up.files, up.clips, 0), { from: 1, to: 3 });
 });
 test('several players stand for one: the time runs along the line, and loudness and speed go with it', async () => {
@@ -73,7 +73,7 @@ test('sent as several files: its maker sees the first meanwhile, nobody else any
     const slots = (await s.call('POST', '/api/app/w/upload', { token: me, body: { ext: 'mp4', joins: [{ ext: 'jpg' }, { ext: 'mov', parts: 2 }] } })).data;
     assert.match(slots.joins[0].path, /^waves\/1\/[a-z0-9]+j0\.jpg$/); assert.ok(slots.joins[0].url); assert.deepEqual(slots.joins[1].parts.map((p) => p.path.slice(-6)), ['.part0', '.part1']);
     const w = (await s.call('POST', '/api/app/w/waves', { token: me, body: body() })).data.wave; assert.equal(w.state, 'checking');
-    assert.deepEqual(w.edits, { filter: 'warm', clips: [{ a: 4, b: 6 }, { a: 5, b: 6, volume: 0 }] }); assert.deepEqual(w.words, [{ f: 4.5, t: 5, w: 'one' }]);
+    assert.deepEqual(w.edits, { filter: 'warm', clips: [{ a: 4, b: 6 }, { a: 5, b: 6, volume: 0 }] }); assert.equal(w.words, undefined, 'what is said is not written on new ones');
     const row = s.db.rows('app_waves')[0]; assert.equal(row.status, 'processing'); assert.equal(row.big_parts, 1); assert.equal(row.width, 1920);
     assert.equal((await s.call('GET', '/api/app/w/waves/' + w.id, { token: you })).status, 404);
     const { jobs } = (await s.call('GET', '/api/app/bigvideo/pending', { token: flow })).data; const j = jobs.find((x) => x.kind === 'wave').join;
@@ -83,7 +83,7 @@ test('sent as several files: its maker sees the first meanwhile, nobody else any
     assert.equal((await done()).status, 200); const now = s.db.rows('app_waves')[0];
     assert.deepEqual([now.status, now.big_parts, now.join_files, now.video_path, now.width, now.height], ['checking', null, null, 'waves/1/abc-1080.mp4', 1080, 1920]);
     assert.deepEqual(now.edits.clips, [{ a: 0, b: 2, crop: { x: 0, y: 0.3, w: 1, h: 0.3 } }, { a: 2.5, b: 2.5, hold: 3 }, { a: 3, b: 5.01 }, { a: 1, b: 2, volume: 0 }]);
-    assert.equal(now.edits.filter, 'warm'); assert.equal(now.edits.trimEnd, undefined, 'all of the joined file plays: no part of it was left out'); assert.deepEqual(now.words, [{ f: 0.5, t: 1, w: 'one' }, { f: 3.5, t: 4, w: 'two' }]);
+    assert.equal(now.edits.filter, 'warm'); assert.equal(now.edits.trimEnd, undefined, 'all of the joined file plays: no part of it was left out');
     assert.deepEqual(gone.sort(), ['waves/1/abc.mp4', 'waves/1/abcj0.jpg', 'waves/1/abcj1.mov.part0', 'waves/1/abcj1.mov.part1']);
     // Told twice: nothing changes.
     await done(); assert.deepEqual(s.db.rows('app_waves')[0], now); assert.equal(gone.length, 4);
@@ -102,7 +102,7 @@ test('files that are somebody else’s, or no clips: turned down; one waiting fo
   } finally { s.done(); }
 });
 test('the parts end on whole pictures, one after another with nothing between', () => {
-  const p = joinPlan({ files: [{ kind: 'video', seconds: 10 }, { kind: 'video', seconds: 10 }], clips: [{ a: 0, b: 3.333 }, { a: 12.05, b: 14 }], lines: [] });
+  const p = joinPlan({ files: [{ kind: 'video', seconds: 10 }, { kind: 'video', seconds: 10 }], clips: [{ a: 0, b: 3.333 }, { a: 12.05, b: 14 }] });
   for (const x of p.parts) close((x.seconds * 30) % 1 > 0.5 ? 1 : 0, (x.seconds * 30) % 1, 1e-6); close(p.clips[1].a, p.parts[0].seconds); assert.ok(p.clips[1].b <= p.seconds + 0.001);
 });
 
@@ -122,7 +122,7 @@ test('whatever is done to them, what plays once they are one is what played in t
       for (const c of clips) { const r = F.fileAt(files, c.a); assert.ok(c.a >= r.start - 0.002 && c.b <= r.end + 0.002, 'inside its own file ' + JSON.stringify([c, r])); assert.ok(c.b >= c.a); }
       assert.ok(files.length <= F.MOST_FILES && clips.length <= C.MOST_CLIPS);
     }
-    const up = F.goingUp(files, clips, []); assert.deepEqual(clipsOf(JSON.parse(JSON.stringify(up.clips))).length, up.clips.length, 'the server takes every clip');
+    const up = F.goingUp(files, clips); assert.deepEqual(clipsOf(JSON.parse(JSON.stringify(up.clips))).length, up.clips.length, 'the server takes every clip');
     if (up.files.length < 2) { ones++; continue; } manies++;
     const join = joinsIn({ joins: up.files.slice(1).map((m, i) => ({ path: 'waves/1/xj' + i + (m.type === 'photo' ? '.jpg' : '.mp4'), seconds: F.secondsOf(m) })), edits: { clips: up.clips }, canvas: [up.canvas.width, up.canvas.height] }, { me: 1, main: 'waves/1/x.mp4', seconds: F.secondsOf(up.files[0]), parts: 0, bigParts: 16 });
     assert.ok(join); const plan = joinPlan(join); let at = 0; const parts = plan.parts.map((p) => { const x = { ...p, at }; at += p.seconds; return x; });

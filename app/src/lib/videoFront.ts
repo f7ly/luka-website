@@ -1,7 +1,7 @@
 // Phones write a video's index at the end of its file, so whoever watches it has to reach the end before the first
 // picture. Here it's moved to the front as the video goes up (nothing is made again): it plays while it's still coming.
 import { Platform } from 'react-native';
-import { boxes, name, u32, type Read } from './voiceOf';
+import { boxes, name, u32, type Read } from './mp4Boxes';
 
 const put32 = (b: Uint8Array, i: number, v: number) => { b[i] = (v >>> 24) & 255; b[i + 1] = (v >>> 16) & 255; b[i + 2] = (v >>> 8) & 255; b[i + 3] = v & 255; };
 export type Plan = { /** The file written over: either new bytes, or a part of the old one (from, to). */ parts: (Uint8Array | [number, number])[]; size: number };

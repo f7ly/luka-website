@@ -1,7 +1,6 @@
 // A wave made out of several files: they go up one by one, our workflow makes one video of the parts in use, and the
 // clips are moved to where those parts are in it. On the line the app cuts along, the files stand one after another, a
 // second apart (the app's clipFiles.ts says the same).
-import { cleanLines } from './wave-words.js';
 import { clipsOf } from './waves-more.js';
 
 export const MOST_FILES = 9;
@@ -27,16 +26,16 @@ export function joinsIn(data, { me, main, seconds, parts, bigParts }) {
   const clips = clipsOf(data.edits?.clips); if (!clips) return null;
   const [w, h] = Array.isArray(data.canvas) ? data.canvas : []; const side = (v, or) => Math.round(Math.max(16, Math.min(10000, Number(v) || or)));
   const back = String(data.edits?.back || '');
-  return { files, clips, lines: Array.isArray(data.words) ? cleanLines(data.words) : [], width: side(w, 1080), height: side(h, 1920), ...(/^#[0-9a-f]{6}$/i.test(back) ? { back: back.toLowerCase() } : {}) };
+  return { files, clips, width: side(w, 1080), height: side(h, 1920), ...(/^#[0-9a-f]{6}$/i.test(back) ? { back: back.toLowerCase() } : {}) };
 }
 /** Until they're one: its maker sees the part of it that's in the first file. */
 export function meanwhile(join, shape) {
   // (Clips say their part of the shape they'll all be in: not of the first file's own.)
   const own = shape.width * join.height === shape.height * join.width;
-  const long = join.files[0].seconds; const clips = join.clips.filter((c) => c.a < long + 0.001).map((c) => { if (own) return c; const { crop: _c, ...rest } = c; return rest; }); const lines = join.lines.filter((l) => l.f < long);
-  return { clips: clips.length ? clips : null, lines };
+  const long = join.files[0].seconds; const clips = join.clips.filter((c) => c.a < long + 0.001).map((c) => { if (own) return c; const { crop: _c, ...rest } = c; return rest; });
+  return { clips: clips.length ? clips : null };
 }
-/** The parts to be made into one, in order, and the clips and words as they are in that. */
+/** The parts to be made into one, in order, and the clips as they are in that. */
 export function joinPlan(join) {
   const starts = startsOf(join.files); const parts = []; const by = new Map(); let at = 0;
   join.files.forEach((f, i) => {
@@ -48,8 +47,7 @@ export function joinPlan(join) {
   });
   const put = (n, m) => near(Math.max(m.from, Math.min(m.to, n + m.move)));
   const clips = join.clips.map((c) => { const m = by.get(fileOf(starts, c.a)); return { ...c, a: put(c.a, m), b: put(c.b, m) }; });
-  const lines = join.lines.flatMap((l) => { const m = by.get(fileOf(starts, l.f)); if (!m) return []; const f = put(l.f, m); const t = put(l.t, m); return t > f + 0.05 ? [{ ...l, f, t }] : []; }).sort((a, b) => a.f - b.f);
-  return { parts, clips, lines, seconds: at };
+  return { parts, clips, seconds: at };
 }
 /** Everything it went up as, thrown away once it's one. */
 export const joinPaths = (join) => (join?.files || []).flatMap((f) => (f.parts > 1 ? Array.from({ length: f.parts }, (_, i) => f.path + '.part' + i) : [f.path]));

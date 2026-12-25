@@ -15,6 +15,10 @@ test('Recents is not said twice, and Recently Saved comes first', () => {
   assert.deepEqual(P.inOrder(phone, 'r').map((x) => x.id), ['s', 'v', 'p', 'x']);
   assert.deepEqual(P.inOrder([a('v', 'Videos', 50), a('s', 'Recently Saved', 9)], '').map((x) => x.id), ['s', 'v']);
 });
+test('Favorites stands right after Recents, before Recently Saved', () => {
+  assert.deepEqual(P.inOrder([...phone, a('f', 'Favorites', 3)], 'r').map((x) => x.id)[0], 'f'); assert.equal(P.inOrder([...phone, a('f', 'المفضلة', 3)], 'r')[0].id, 'f');
+  assert.notEqual(P.inOrder([...phone, a('m', 'Favorites', 3, 'album')], 'r')[0].id, 'm', 'one somebody made with that name stays in its place');
+});
 const lib = (rows) => { const asked = []; return { asked, getAlbumsAsync: async () => phone, getAssetsAsync: async (q) => { asked.push(q); return rows(q); } }; };
 test('photos are read in the phone’s order from its album of everything, the next page from the same place', async () => {
   const ML = lib(() => ({ assets: [], endCursor: 'c', hasNextPage: true, totalCount: 7 })); const one = await P.readPhotos(ML, { first: 90 });

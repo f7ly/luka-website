@@ -6,6 +6,8 @@ import Storage, { readNow } from './storage';
 export type PhoneAlbum = { id: string; title: string; assetCount: number; type?: string };
 const KEY = 'luka.recentsAlbum'; const WAIT = 1500;
 const SAVED = /^(recently saved|المحفوظ)/i; const ALL = /^(recents|الأحدث|الأخيرة|كل الصور|camera roll|all photos)$/i;
+/** The phone's own Favorites. */
+const LIKED = /^(favou?rites|المفضلة|المفضّلة)$/i; const liked = (a: PhoneAlbum) => a.type !== 'album' && LIKED.test(a.title.trim());
 let albums: PhoneAlbum[] = []; let everything = ''; let reading: Promise<PhoneAlbum[]> | null = null;
 export const albumsNow = () => albums;
 
@@ -15,9 +17,9 @@ export function allOf(list: PhoneAlbum[], total = 0) {
   // In a language not listed here: only one that really has as many as the whole phone.
   return (own.find((a) => ALL.test(a.title.trim())) || (total ? own.find((a) => a.assetCount >= total && !SAVED.test(a.title.trim())) : undefined))?.id || '';
 }
-/** Recently Saved first, then the biggest; the one with everything is Recents already. */
+/** Favorites first, Recently Saved after it, then the biggest; the one with everything is Recents already. */
 export const inOrder = (list: PhoneAlbum[], all: string) => list.filter((a) => a.assetCount > 0 && a.id !== all)
-  .sort((a, b) => Number(SAVED.test(b.title.trim())) - Number(SAVED.test(a.title.trim())) || b.assetCount - a.assetCount);
+  .sort((a, b) => Number(liked(b)) - Number(liked(a)) || Number(SAVED.test(b.title.trim())) - Number(SAVED.test(a.title.trim())) || b.assetCount - a.assetCount);
 
 /** The albums, read once at a time. */
 export function readAlbums(ML: any): Promise<PhoneAlbum[]> {

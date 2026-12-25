@@ -65,6 +65,8 @@ export function OverlayText({ o, max, input }: { o: Overlay; max?: number; /** W
   const text = {
     ...wordLook(o, wordsFont(rtl)), ...(max ? { maxWidth: max } : {}),
     ...(o.style === 'lift' || style?.lean ? { paddingRight: o.size * 0.12, paddingBottom: o.size * 0.06 } : {}),
+    // The light round the letters needs room of its own, or it's cut to a square.
+    ...(glow ? { padding: o.size * 0.6, margin: -o.size * 0.6, ...(max ? { maxWidth: max + o.size * 1.2 } : {}) } : {}),
     color: box ? (dark(o.color) ? '#fff' : '#000') : glow ? '#fff' : o.color,
     // A hard shadow, down to the right.
     ...(o.style === 'lift' ? { textShadowColor: ink, textShadowRadius: 0.1, textShadowOffset: { width: o.size * 0.07, height: o.size * 0.085 } } : glow ? { textShadowColor: o.color, textShadowRadius: Math.max(6, o.size * 0.4), textShadowOffset: { width: 0, height: 0 } }
