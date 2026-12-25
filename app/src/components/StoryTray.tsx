@@ -22,7 +22,7 @@ export const STORY_RING = ['#ffffff', '#8e8e8e', '#ffffff'] as const;
 const RING_LIGHT = ['#000000', '#7a7a7a', '#000000'] as const;
 
 /** A face with the story ring around it (coloured: something new; green: new for close friends; grey: all seen). */
-export function StoryRing({ uri, name, size, fresh, close, children, spinning, tight }: { uri?: string; name: string; size: number; fresh: boolean; close?: boolean; children?: React.ReactNode; /** No gap between the ring and the picture. */ tight?: boolean; /** Going up: the ring turns, like Instagram's. */ spinning?: boolean }) {
+export function StoryRing({ uri, name, size, fresh, close, children, spinning }: { uri?: string; name: string; size: number; fresh: boolean; close?: boolean; children?: React.ReactNode; /** Going up: the ring turns, like Instagram's. */ spinning?: boolean }) {
   const turn = useSharedValue(0);
   useEffect(() => {
     if (spinning) turn.value = withRepeat(withTiming(360, { duration: 1100, easing: Easing.linear }), -1, false);
@@ -33,10 +33,10 @@ export function StoryRing({ uri, name, size, fresh, close, children, spinning, t
   const square = useSquare(uri); const round = square ? cornerOf(size) + 2 : size / 2;
   const ring = Math.max(2, Math.round(size * 0.045));
   const shades = colors.dark ? STORY_RING : RING_LIGHT;
-  const gap = tight ? 0 : Math.max(2, Math.round(size * 0.04));
+  const gap = Math.max(2, Math.round(size * 0.04));
   const inner = size - (ring + gap) * 2;
   const face = (
-    <View style={{ width: size - ring * 2, height: size - ring * 2, borderRadius: square ? round - ring : size, backgroundColor: tight ? 'transparent' : colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size - ring * 2, height: size - ring * 2, borderRadius: square ? round - ring : size, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
       <Avatar name={name} uri={uri} size={inner} />
     </View>
   );
@@ -53,8 +53,22 @@ export function StoryRing({ uri, name, size, fresh, close, children, spinning, t
         ? <View style={{ width: size, height: size, borderRadius: round, backgroundColor: CLOSE_GREEN, alignItems: 'center', justifyContent: 'center' }}>{face}</View>
         : fresh
         ? <LinearGradient colors={[...shades]} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={{ width: size, height: size, borderRadius: round, alignItems: 'center', justifyContent: 'center' }}>{face}</LinearGradient>
-        : <View style={{ width: size, height: size, borderRadius: round, ...(tight ? { backgroundColor: colors.faint } : { borderWidth: 1.5, borderColor: colors.faint }), alignItems: 'center', justifyContent: 'center' }}>{face}</View>}
+        : <View style={{ width: size, height: size, borderRadius: round, borderWidth: 1.5, borderColor: colors.faint, alignItems: 'center', justifyContent: 'center' }}>{face}</View>}
       {children}
+    </View>
+  );
+}
+
+/** The big picture on a profile. It keeps one size and one place: a story's ring comes and goes around it, never moving it. */
+export const FACE_BOX = 120; export const FACE_EDGE = 4;
+export type FaceRing = { fresh: boolean; close?: boolean } | null;
+export function ProfilePicture({ uri, name, ring }: { uri?: string; name: string; ring: FaceRing }) {
+  const { colors } = useSettings(); const square = useSquare(uri); const size = FACE_BOX - FACE_EDGE * 2;
+  const round = { position: 'absolute' as const, width: FACE_BOX, height: FACE_BOX, borderRadius: square ? cornerOf(size) + FACE_EDGE : FACE_BOX / 2 };
+  return (
+    <View style={{ width: FACE_BOX, height: FACE_BOX, alignItems: 'center', justifyContent: 'center' }}>
+      {!ring ? null : ring.fresh && !ring.close ? <LinearGradient colors={[...(colors.dark ? STORY_RING : RING_LIGHT)]} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={round} /> : <View style={{ ...round, backgroundColor: ring.fresh ? CLOSE_GREEN : colors.faint }} />}
+      <Avatar key="face" name={name} uri={uri} size={size} />
     </View>
   );
 }
