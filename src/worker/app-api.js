@@ -1,5 +1,6 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
+import { followedAmong, pageRunBy } from './ties.js';
 import { APP_ICONS } from './brand.js';
 import { dropPictures } from './old-pictures.js';
 import { sameOrWhole } from './same.js';
@@ -1218,7 +1219,7 @@ async function appApi(request, env, url, ctx) {
         db.select('app_playlists', 'select=id,name,created_at&listener_id=eq.' + id + '&on_profile=eq.1&order=created_at.desc&limit=50').then((r) => r || []),
         // The same count the lists show: each once, nobody who's gone, never themselves.
         db.rpc('app_follow_counts', { p_account: id, p_artist: 0 }).then((x) => (Array.isArray(x) ? x[0] : x) || null).catch(() => null),
-        viewer ? db.select('app_people_follows', 'select=follower_id&follower_id=eq.' + Number(viewer.id) + '&followee_id=eq.' + id + '&limit=1').then((r) => (r || []).length > 0).catch(() => false) : Promise.resolve(false),
+        viewer ? followedAmong(db, Number(viewer.id), [id]).then((r) => r.has(id)).catch(() => false) : Promise.resolve(false),
         // Songs this listener uploaded (their hidden page, like SoundCloud).
         db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.1&limit=1').then((r) => r?.[0]).catch(() => null),
         lockedOnes(db, Number(viewer?.id) || 0, [id]),
@@ -1298,7 +1299,7 @@ async function appApi(request, env, url, ctx) {
           db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + ids.join(',') + ')').then((r) => r || []),
           db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id' + WAVE_FACE + '&listener_page=eq.0&account_id=in.(' + ids.join(',') + ')').then((r) => (r || []).map(waveFace)).catch(() => []),
           // Which of them the person looking already follows (for the button beside each).
-          looker ? db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + Number(looker.id) + '&followee_id=in.(' + ids.join(',') + ')').then((r) => new Set((r || []).map((x) => Number(x.followee_id)))).catch(() => new Set()) : new Set(),
+          looker ? followedAmong(db, Number(looker.id), ids).catch(() => new Set()) : new Set(),
           blockersOf(db, Number(looker?.id) || 0, ids),
         ]);
         const byId = new Map(rows.map((r) => [Number(r.id), r]));
@@ -1318,7 +1319,7 @@ async function appApi(request, env, url, ctx) {
       const isPrivate = rules?.private === true;
       if (isPrivate) {
         const asker = asks;
-        const lets = asker && (Number(asker.id) === id || ((await db.select('app_people_follows', 'select=follower_id&follower_id=eq.' + Number(asker.id) + '&followee_id=eq.' + id + '&limit=1').catch(() => [])) || []).length > 0);
+        const lets = asker && (Number(asker.id) === id || (await followedAmong(db, Number(asker.id), [id]).catch(() => new Set())).has(id));
         if (!lets) return reply({ people: [], artists: [], hidden: true });
       }
       if (linksMatch[2] === 'followers') {
@@ -1894,7 +1895,9 @@ async function appApi(request, env, url, ctx) {
     // Artists the listener follows.
     // Following another listener (like Spotify).
     const followPerson = path.match(/^\/api\/app\/people\/(\d+)\/follow$/);
-    if (followPerson && (method === 'PUT' || method === 'DELETE')) {
+    // An artist is followed through the page they run, whichever button was used.
+    const runs = followPerson && Number(followPerson[1]) !== me && ['PUT', 'DELETE'].includes(method) ? await pageRunBy(db, Number(followPerson[1])).catch(() => 0) : 0;
+    if (followPerson && !runs && (method === 'PUT' || method === 'DELETE')) {
       const other = Number(followPerson[1]);
       if (other === me) return fail('That is you.', 400);
       if (method === 'PUT') {
@@ -1921,7 +1924,8 @@ async function appApi(request, env, url, ctx) {
       const rows = await db.select('app_follows', 'select=artist_id&listener_id=eq.' + me + '&order=created_at.desc');
       return reply({ follows: (rows || []).map((r) => Number(r.artist_id)) });
     }
-    const followMatch = path.match(/^\/api\/app\/follows\/(\d+)$/);
+    if (runs && method === 'DELETE') await db.remove('app_people_follows', 'follower_id=eq.' + me + '&followee_id=eq.' + Number(followPerson[1]), { returning: false });
+    const followMatch = runs ? [path, String(runs)] : path.match(/^\/api\/app\/follows\/(\d+)$/);
     if (followMatch && method === 'PUT') {
       const page = ((await db.select('app_artists', 'select=id,account_id&id=eq.' + Number(followMatch[1]) + '&limit=1').catch(() => [])) || [])[0];
       const owner = Number(page?.account_id) || 0;

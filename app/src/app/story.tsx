@@ -501,8 +501,9 @@ export default function StoryScreen() {
     setMentionOpen(false);
     const sticker = { type: 'mention', username: p.username, id: p.id, x: 0.5, y: 0.8, scale: 0.9 } as any;
     patch(story.id, (x) => ({ ...x, stickers: [...(x.stickers || []), sticker] }));
-    changeStory(story.id, { mention: { id: p.id, username: p.username } }, account.token).catch(() => {});
-    say(t('mentionedWord'));
+    // Said once it's really on the story; refused, it comes off again.
+    changeStory(story.id, { mention: { id: p.id, username: p.username } }, account.token).then(() => say(t('mentionedWord')))
+      .catch((problem: any) => { patch(story.id, (x) => ({ ...x, stickers: (x.stickers || []).filter((k) => k !== sticker) })); say(problem?.message || t('somethingWrong')); });
   };
   const openProfile = (p: { kind: 'person' | 'artist'; id: number }) => { step('profile'); close(); setTimeout(() => router.push({ pathname: '/wave-profile', params: { kind: p.kind, id: String(p.id) } }), 250); };
   /** Closes the stories, then goes there. */
@@ -537,11 +538,12 @@ export default function StoryScreen() {
   const vote = (sticker: number, option: number) => {
     if (!story || story.mine) return;
     const change = (fn: (k: any) => any) => patch(story.id, (x) => ({ ...x, stickers: (x.stickers || []).map((k, i) => (i === sticker ? fn(k) : k)) }));
+    const before = story.stickers?.[sticker];
     change((k) => (k.type === 'poll' ? { ...k, voted: option, results: k.options.map((_: string, j: number) => (j === option ? 1 : 0)) } : { ...k, voted: option }));
     if (Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {});
     api<{ results?: number[]; answer?: number; average?: number; count?: number }>(`/api/app/w/stories/${story.id}/vote`, { method: 'POST', token: account.token, body: { sticker, option } })
       .then((r) => change((k) => ({ ...k, ...(r.results ? { results: r.results } : {}), ...(r.answer !== undefined ? { answer: r.answer } : {}), ...(r.count !== undefined ? { average: r.average, count: r.count } : {}) })))
-      .catch(() => {});
+      .catch((problem: any) => { change(() => before); say(problem?.message || t('somethingWrong')); });
   };
   const sendAnswer = async () => {
     const text = answer.trim();
@@ -595,8 +597,8 @@ export default function StoryScreen() {
       { text: muted ? t('unmuteStories') : t('muteStories'), onPress: () => {
         done();
         setList((l) => l.map((g) => (g.key === group.key ? { ...g, muted: !muted } : g)));
-        api(`/api/app/w/stories/mute/${group.key}`, { method: muted ? 'DELETE' : 'POST', token: account.token }).catch(() => {});
-        say(muted ? t('storiesUnmuted') : t('storiesMuted', { name: group.owner.name }));
+        api(`/api/app/w/stories/mute/${group.key}`, { method: muted ? 'DELETE' : 'POST', token: account.token }).then(() => say(muted ? t('storiesUnmuted') : t('storiesMuted', { name: group.owner.name })))
+          .catch((problem: any) => { setList((l) => l.map((g) => (g.key === group.key ? { ...g, muted } : g))); say(problem?.message || t('somethingWrong')); });
       } },
       { text: t('reportWave'), style: 'destructive', onPress: () => {
         Alert.alert(t('reportWhat'), undefined, [

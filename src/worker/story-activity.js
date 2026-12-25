@@ -1,5 +1,6 @@
 // Stories, the maker's side: who saw one, what they did, and its numbers. And highlights as a set:
 // every one on a profile with its stories, so opening one and moving to the next is instant.
+import { followedAmong, followersAmong } from './ties.js';
 import { withHeld } from './full-waves.js';
 import { isOfficial } from './labels.js';
 const nums = (rows, k) => [...new Set((rows || []).map((r) => Number(r[k])).filter(Boolean))];
@@ -30,8 +31,8 @@ export async function storyViewers({ db, story, me, faces, blockedWith }) {
   const talk = said.filter((m) => m.story_note !== 'share' && m.body && !blocked.has(Number(m.from_id)));
   const everyone = nums([...seen, ...talk.map((m) => ({ account_id: m.from_id })), ...votes], 'account_id');
   const [face, mine, theirs] = await Promise.all([faces(everyone),
-    everyone.length ? db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + me + '&followee_id=in.(' + everyone.join(',') + ')').then((r) => new Set(nums(r, 'followee_id'))).catch(() => new Set()) : new Set(),
-    everyone.length ? db.select('app_people_follows', 'select=follower_id&followee_id=eq.' + me + '&follower_id=in.(' + everyone.join(',') + ')').then((r) => new Set(nums(r, 'follower_id'))).catch(() => new Set()) : new Set()]);
+    followedAmong(db, me, everyone).catch(() => new Set()),
+    followersAmong(db, me, everyone).catch(() => new Set())]);
   const card = (x) => { const p = face(x); return p ? { ...p, following: mine.has(Number(x)), followsYou: theirs.has(Number(x)) } : null; };
   // Hearts and reactions first, then the newest.
   const people = seen.map((r) => { const p = card(r.account_id); return p && { ...p, at: r.created_at, liked: Boolean(r.liked), reaction: r.reaction || null }; }).filter(Boolean)

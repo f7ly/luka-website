@@ -1,5 +1,6 @@
 // Group chats: up to 50 people. You're only in one because someone you allow messages from added
 // you; you can leave any time, and what people you've blocked write isn't shown to you.
+import { followersAmong } from './ties.js';
 import { endsAt, starsOf, stillHere, timerOf, votesOn } from './chat-more.js';
 import { stickerIn } from './chat-shared.js';
 import { actOn, carriedMedia, hiddenOf } from './message-actions.js';
@@ -16,12 +17,12 @@ async function mayAdd(db, me, ids) {
   const [blocks, rules, followMe, threads] = await Promise.all([
     db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(and(blocker_id.eq.' + me + ',blocked_id.in.(' + list + ')),and(blocked_id.eq.' + me + ',blocker_id.in.(' + list + ')))'),
     db.select('app_wave_settings', 'select=account_id,messages&account_id=in.(' + list + ')'),
-    db.select('app_people_follows', 'select=follower_id&followee_id=eq.' + me + '&follower_id=in.(' + list + ')'),
+    followersAmong(db, me, ids),
     db.select('app_messages', 'select=from_id&to_id=eq.' + me + '&from_id=in.(' + list + ')&limit=2000'),
   ]);
   const off = new Set((blocks || []).flatMap((b) => [Number(b.blocker_id), Number(b.blocked_id)]));
   const rule = new Map((rules || []).map((r) => [Number(r.account_id), r.messages || 'everyone']));
-  const known = new Set([...nums(followMe, 'follower_id'), ...nums(threads, 'from_id')]);
+  const known = new Set([...followMe, ...nums(threads, 'from_id')]);
   return ids.filter((x) => !off.has(x) && rule.get(x) !== 'none' && (rule.get(x) !== 'followers' || known.has(x)));
 }
 

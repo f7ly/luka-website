@@ -3,6 +3,7 @@
 // questions, early access for followers, where listeners stop, comparing songs, a weekly report,
 // a team, and the cities listening. Listeners: listen later, history, hidden songs, moods, song of the day.
 
+import { followedAmong } from './ties.js';
 import { badge } from './badge.js';
 import { handleBlend } from './blend.js';
 import { cardsOf } from './faces.js';
@@ -277,10 +278,10 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
     const ids2 = top.map(([who]) => who);
     const [people, follows] = ids2.length ? await Promise.all([
       db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + ids2.join(',') + ')').catch(() => []),
-      db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + me + '&followee_id=in.(' + ids2.join(',') + ')').catch(() => []),
-    ]) : [[], []];
+      followedAmong(db, me, ids2).catch(() => new Set()),
+    ]) : [[], new Set()];
     const byId = new Map((people || []).map((p) => [Number(p.id), p]));
-    const followed = new Set((follows || []).map((f) => Number(f.followee_id)));
+    const followed = follows;
     return reply({ listeners: top.filter(([who]) => byId.has(who)).map(([who, plays]) => { const p = byId.get(who); return { id: who, name: p.name, username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: badge(p), plays, following: followed.has(who) }; }) });
   }
 

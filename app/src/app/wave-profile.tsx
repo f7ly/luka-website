@@ -28,7 +28,7 @@ import { SuggestedPeople } from '../components/SuggestedPeople';
 import { useFullMenu, type Full } from '../components/FullMenu';
 import { MenuSheet, reportReasons, toast, type MenuItem } from '../components/WaveSheets';
 import { useAffiliates, type Tied } from '../lib/affiliates';
-import { API_BASE, api, keepAnswer, making, peek } from '../lib/api';
+import { API_BASE, ApiError, api, keepAnswer, making, peek } from '../lib/api';
 import { SwitchAccount } from '../components/SwitchAccount';
 import { BigPicture, type Big } from '../components/BigPicture';
 import { changePicture } from '../lib/profilePhotos';
@@ -136,7 +136,10 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const [tagged, setTagged] = useState<Wave[] | null>(null);
   const tagId = Number(data?.author.id) || 0;
   useEffect(() => { if (tab === 'tagged' && tagId) api<{ waves: Wave[] }>(`/api/app/w/tagged/${tagId}`, { token: account.token }).then((r) => setTagged(r.waves)).catch(() => setTagged((l) => l || [])); }, [tab, tagId, account.token]);
-  const load = () => api<Profile>(path, { token: account.token }).then((p) => setData(p)).catch(() => {});
+  // Not there any more, or no answer: said, never an empty shape forever.
+  const [missing, setMissing] = useState<'' | 'gone' | 'failed'>('');
+  const load = () => api<Profile>(path, { token: account.token }).then((p) => { setMissing(''); setData(p); }).catch((e) => setMissing(e instanceof ApiError && e.status === 404 ? 'gone' : 'failed'));
+  useEffect(() => { setMissing(''); }, [path]);
   useEffect(() => { if (!making()) load(); }, [path, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   // Followed or unfollowed anywhere: your number moves on the phone at once, and in what's kept there.
   const mineNow = Boolean(data?.mine);
@@ -332,6 +335,13 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
     </View>
   );
   // Still on its way: the page's own shape, not a wheel in the middle of nothing.
+  if (missing === 'gone' || (!data && missing)) return (
+    <View style={{ flex: 1, backgroundColor: colors.page, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+      <Icon name={missing === 'gone' ? 'person-outline' : 'cloud-offline-outline'} size={42} color={colors.muted} />
+      {missing === 'gone' ? <T weight="bold" size={17}>{t('accountGone')}</T> : <Press onPress={() => { setMissing(''); load(); }}><T weight="bold" size={16}>{t('tryAgain')}</T></Press>}
+      {me ? null : <View style={{ position: 'absolute', top, left: 12 }}><TopIcon icon="chevron-back" flip onPress={goBack} label={t('back')} /></View>}
+    </View>
+  );
   if (!data) {
     const bar = (w: any, h: number, more = {}) => <View style={{ width: w, height: h, borderRadius: h / 2.4, backgroundColor: colors.raised, ...more }} />;
     return (
