@@ -12,6 +12,7 @@ import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Icon, Press, T } from '../../components/ui';
 import { WaveFeed } from '../../components/WaveFeed';
+import { CarryOnCard } from '../../components/CarryOnCard';
 import { PostedCard } from '../../components/PostedCard';
 import { onWaveUp, wakeUpload } from '../../lib/waveUpload';
 import { useAccount } from '../../lib/account';
@@ -37,7 +38,6 @@ import { wavesBarTop } from '../../components/WavesBar';
 import { CitySheet } from '../../components/CitySheet';
 import { columnsAtTop, columnsToTop, WaveColumns } from '../../components/WaveColumns';
 import { WaveTabs } from '../../components/WaveTabs';
-import { MenuSheet } from '../../components/WaveSheets';
 import { handOverDraft, noteUnsaved, startWave, takeUnsaved, type Draft } from '../../lib/waveDraft';
 import { loadOffline, offlineWaves, useOffline } from '../../lib/offlineWaves';
 import { handWaves } from '../../lib/waves';
@@ -89,7 +89,7 @@ export default function WavesTab() {
   const [needSignIn, setNeedSignIn] = useState(false);
   const [unsaved, setUnsaved] = useState<Draft | null>(null);
   const myId = account.listener?.id || 0; const myPage = account.listener?.artist?.id;
-  useEffect(() => { setUnsaved(null); if (!myId || askedUnsaved.has(myId) || !account.token) return; askedUnsaved.add(myId); takeUnsaved().then(setUnsaved); wakeStories(account.token); wakeUpload(account.token, Number(myPage) || null); }, [account.token, myId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setUnsaved(null); if (!myId || askedUnsaved.has(myId) || !account.token) return; askedUnsaved.add(myId); takeUnsaved().then((d) => { setUnsaved(d); /* Kept until something is done with it. */ if (d) noteUnsaved(d, d.savedAt); }); wakeStories(account.token); wakeUpload(account.token, Number(myPage) || null); }, [account.token, myId]); // eslint-disable-line react-hooks/exhaustive-deps
   const away = useOffline();
   useEffect(() => { loadOffline(account.token).catch(() => {}); }, [account.token]);
   const busy = useRef(false);
@@ -308,10 +308,6 @@ export default function WavesTab() {
       {friendsMade ? <Place on={tab === 'friends'} keep><GestureDetector gesture={pal.gesture}><Animated.View collapsable={false} style={[{ flex: 1 }, pal.moved]}>{feedOf('friends')}</Animated.View></GestureDetector></Place> : null}
       <WaveRest active={focused && onFeed} />
       <PostedCard top={top + 46} bannerTop={insets.top + 4} />
-      <MenuSheet open={Boolean(unsaved)} onClose={() => setUnsaved((d) => { if (d) noteUnsaved(d); return null; })} title={t('unsavedTitle')} items={unsaved ? [
-        { icon: 'play-forward-outline', label: t('carryOn'), onPress: () => { handOverDraft(unsaved); router.push('/wave-post'); } },
-        { icon: 'trash-outline', label: t('discard'), danger: true, onPress: () => noteUnsaved(null) },
-      ] : []} />
       <OverPicture value>
       {/* Clear display hides the top bar too. */}
       <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top, left: 0, right: 0, height: 40, display: clear && !inColumns(tab) ? 'none' : 'flex' }, bar]}>
@@ -333,6 +329,7 @@ export default function WavesTab() {
       </Animated.View>
       </OverPicture>
       {isLast ? <AuthorSide at={slot + 1} slide={slide} width={width} wave={lists[tab][feedAt[tab] || 0] || nowWave} open={sideOpen} onClosed={() => setSideOpen(false)} bar /> : null}
+      {unsaved && focused ? <CarryOnCard key={unsaved.savedAt} draft={unsaved} onGone={() => setUnsaved(null)} onEdit={() => { handOverDraft(unsaved); setUnsaved(null); router.push('/wave-post'); }} /> : null}
       <CitySheet open={choosing} onClose={() => setChoosing(false)} picked={region} onPick={(c) => { if (c?.en !== region?.en) { columnsToTop('city'); pickRegion(c); if (tab === 'city') load('city'); } if (tab !== 'city') pick('city'); }} />
       {tab === 'friends' ? pal.page : null}
       {/* The bar's other pages, in place. */}

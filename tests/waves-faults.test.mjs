@@ -17,6 +17,7 @@ run('an artist mentioned in a caption is told, once, by either of their names; n
   assert.deepEqual(await told(10, { caption: 'with @norasings' }), [2]);
   assert.deepEqual(await told(11, { caption: '@nora.live @nora @norasings @nobody' }), [2]);
   assert.deepEqual(await told(12, { caption: '@norasings @nora', visibility: 'me' }), []);
+  assert.deepEqual(await told(14, { caption: 'hi', overlays: [{ text: 'with @nora.live ' }, { text: 'and more' }] }), [2], 'named in the words on the picture');
   s.db.seed('app_wave_settings', [{ account_id: 2, mentions: 'none' }]);
   assert.deepEqual(await told(13, { caption: '@norasings' }), []);
 });

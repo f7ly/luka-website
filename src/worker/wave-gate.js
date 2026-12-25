@@ -16,7 +16,7 @@ export const verdict = (seen, fine) => (seen.hits.length ? seen.hits.join(',') :
 
 /** Moves a wave on from what's known about it; gives its state. */
 export async function settleWave(db, id, env = null) {
-  const w = ((await db.select('app_waves', 'select=id,kind,account_id,status,caption,visibility,people,reply_comment_id,created_at,gate_at,content_checked_at,check_file,check_rules,poster_path,tell_out&id=eq.' + Number(id) + '&limit=1')) || [])[0];
+  const w = ((await db.select('app_waves', 'select=id,kind,account_id,status,caption,overlays,visibility,people,reply_comment_id,created_at,gate_at,content_checked_at,check_file,check_rules,poster_path,tell_out&id=eq.' + Number(id) + '&limit=1')) || [])[0];
   if (!w || !['checking', 'live', 'scheduled', 'processing'].includes(w.status)) return w?.status || null;
   const why = against(w.check_rules) ? w.check_rules : w.check_file === 'bad' ? 'file' : '';
   if (why) {
@@ -57,7 +57,8 @@ export async function settleWaiting(db, env = null) {
 /** Once it's out: people tagged or mentioned in it, and whoever's comment it answers, are told. */
 async function tellPeople(db, w) {
   const me = Number(w.account_id); const link = '/wave?id=' + Number(w.id);
-  const names = mentionsOf(w.caption);
+  // In the words under it, or the ones on the picture.
+  const names = mentionsOf([w.caption, ...(Array.isArray(w.overlays) ? w.overlays : []).map((o) => o?.text)].filter(Boolean).join(' '));
   const [maker, blocks, named, answered] = await Promise.all([
     db.select('app_listeners', 'select=name&id=eq.' + me + '&limit=1').then((r) => r?.[0]?.name || 'Someone'),
     db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(blocker_id.eq.' + me + ',blocked_id.eq.' + me + ')').then((r) => new Set((r || []).map((b) => Number(Number(b.blocker_id) === me ? b.blocked_id : b.blocker_id)))),

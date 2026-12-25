@@ -102,7 +102,7 @@ export function StoryTextTool({ start, k, onDone, moves }: { start: Overlay; k: 
           <>
             <T weight="bold" size={13} style={{ color: '#fff', textAlign: 'center' }}>{fontName ? t(fontName.word) : ''}</T>
             <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16 }}>
-              {FONT_STYLES.map((f) => {
+              {FONT_STYLES.filter((f) => !f.wave).map((f) => {
                 const on = (o.font || 'modern') === f.key;
                 return (
                   <Press key={f.key} onPress={() => setO({ ...o, font: f.key })} accessibilityLabel={t(f.word)}
