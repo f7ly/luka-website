@@ -356,13 +356,11 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
               <Press onPress={() => setSwitcher(true)} disabled={!data?.mine} scaleTo={0.97} accessibilityLabel={data?.mine ? t('switchAccount') : a?.name || ''} style={{ flexShrink: 1, flexDirection: dir, alignItems: 'center', gap: 6 }}>
                 {data?.private ? <LockIcon size={21} /> : null}
                 <T weight="bold" size={30} numberOfLines={2} style={{ flexShrink: 1 }}>{a?.name || ''}</T>
-                {data?.mine && a?.verified ? <VerifiedBadge of={a} tone={a?.verified} size={22} owner={a.owner} onMain={toMain} /> : null}
+                {a?.verified ? <VerifiedBadge tone={a.verified} size={22} owner={a.owner} /> : null}
                 {data?.mine ? <View><Icon name="caret-down" size={14} />{others ? <View style={{ position: 'absolute', top: -5, right: -5, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand }} /> : null}</View> : null}
               </Press>
-              {/* (Someone else's name isn't a button: the mark stands beside it, so the little picture can be tapped.) */}
-              {!data?.mine && a?.verified ? <VerifiedBadge of={a} tone={a.verified} size={22} owner={a.owner} onMain={toMain} /> : null}
             </View>
-            <View style={{ marginTop: rtl ? 0 : -3 }}><HandleLine username={a?.username} labels={a?.labels} /></View>
+            <View style={{ marginTop: rtl ? 0 : -3 }}><HandleLine username={a?.username} labels={a?.labels} of={a} onMain={toMain} /></View>
             <View style={{ flexDirection: dir, gap: four ? 12 : 26, marginTop: rtl ? 0 : 3 }}>
               {stat(data?.stats.following || 0, t('followingTab'), a && a.id ? () => router.push({ pathname: '/people-list', params: { id: String(a.id), kind: 'following', waves: '1', name: a.name } }) : undefined)}
               {stat(data?.stats.followers || 0, t('followers'), a && a.id ? () => router.push({ pathname: '/people-list', params: { id: String(a.id), kind: 'followers', waves: '1', name: a.name } }) : undefined)}
@@ -549,8 +547,8 @@ export function ProfileFace({ wave }: { wave: Wave }) {
       <View style={{ height: insets.top + 56 }} />
       <View style={{ flexDirection: dir, paddingHorizontal: 16, gap: 12, alignItems: 'flex-start' }}>
         <View style={{ flex: 1, gap: 4 }}>
-          <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><T weight="bold" size={30} numberOfLines={2} style={{ flexShrink: 1 }}>{a.name}</T>{a.verified ? <VerifiedBadge of={a} tone={a.verified} size={22} owner={a.owner} /> : null}</View>
-          <View style={{ marginTop: rtl ? 0 : -3 }}><HandleLine username={a.username} labels={a.labels} /></View>
+          <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><T weight="bold" size={30} numberOfLines={2} style={{ flexShrink: 1 }}>{a.name}</T>{a.verified ? <VerifiedBadge tone={a.verified} size={22} owner={a.owner} /> : null}</View>
+          <View style={{ marginTop: rtl ? 0 : -3 }}><HandleLine username={a.username} labels={a.labels} of={a} /></View>
           <View style={{ flexDirection: dir, gap: 26, marginTop: rtl ? 0 : 3 }}>{(['followingTab', 'followers', 'postsTab'] as const).map((k) => <View key={k} style={{ gap: 2 }}><T weight="bold" size={19}>-</T><T muted size={14}>{t(k)}</T></View>)}</View>
         </View>
         {wave.author.story ? <StoryRing tight uri={a.avatar || undefined} name={a.name} size={120} fresh={wave.author.story === 'new'} /> : <Avatar name={a.name} uri={a.avatar || undefined} size={116} />}
