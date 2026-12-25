@@ -43,6 +43,17 @@ run('a code is always a code: a new or half-made email is made ready before it i
   down = true; const no = await ask('later@luka.test'); assert.equal(no[0], 502); assert.ok(!no[1].includes('POST /otp'), 'no link either');
 });
 
+run('no new account over a VPN; one that exists opens from anywhere', async (s) => {
+  const vpn = { asn: 9009, asOrganization: 'M247 Europe SRL', country: 'NL' }; const home = { asn: 25019, asOrganization: 'Saudi Telecom Company JSC', country: 'SA' };
+  const make = (cf, email = 'v@luka.test') => s.call('POST', '/api/app/signup', { cf, body: { email, password: 'owner-pass-1', name: 'V' } });
+  for (const cf of [vpn, { country: 'T1' }, { asn: 13335 }, { asn: 1, asOrganization: 'Some VPN Ltd' }]) { const no = await make(cf); assert.equal(no.status, 403); assert.match(no.data.error, /VPN/); }
+  const asked = await make(home); assert.equal(asked.data.needCode, true);
+  const prove = (cf, email = 'v@luka.test') => s.call('POST', '/api/app/code/verify', { cf, body: { email, code: '123456', ticket: asked.data.ticket } });
+  assert.equal((await prove(vpn)).status, 403, 'turned on between the two steps'); assert.equal(s.db.rows('app_listeners').length, 0);
+  assert.equal((await prove(home)).status, 200); assert.equal((await prove(vpn)).status, 200, 'signing in');
+  assert.equal((await make(undefined, 'w@luka.test')).data.needCode, true, 'a network nobody knows');
+});
+
 run('a forgotten password: set again right after a code; the other phones are signed out', async (s) => {
   const old = await s.person(1, { email: 'b@luka.test', password_hash: 'pbkdf2$1$c2FsdA==$aGFzaA==' });
   assert.equal((await s.call('POST', '/api/app/me/password', { token: old, body: { password: 'new-pass-123' } })).status, 403, 'needs the current one');

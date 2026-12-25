@@ -5,6 +5,7 @@ import { dropPictures } from './old-pictures.js';
 import { sameOrWhole } from './same.js';
 import { ringCatalog } from './live-notes.js';
 import { countryOf, keepCountry } from './account-about.js';
+import { NO_VPN, overVpn } from './vpn.js';
 import { badge, markAs } from './badge.js';
 import { HANDLE_STYLE, handleLine, handleSpecialAccess, labelsOf, OFFICIAL_MARK } from './labels.js';
 import { catalogChanges } from './catalog-delta.js';
@@ -914,6 +915,7 @@ async function appApi(request, env, url, ctx) {
     if (path === '/api/app/signup' && method === 'POST') {
       if (await consumeRateLimit(request, 'app-signup', 15, 60 * 60)) return fail('Too many new accounts from here. Try again in an hour.', 429);
       if (!(await switchOn(db, 'signups'))) return fail('New accounts are paused for a little while. Try again later.', 503);
+      if (overVpn(request)) return fail(NO_VPN, 403);
       const data = await body(request);
       const email = text(data.email, 254).toLowerCase();
       const name = text(data.name, 60);
@@ -1024,6 +1026,7 @@ async function appApi(request, env, url, ctx) {
       }
       if (!listener) {
         if (!(await switchOn(db, 'signups'))) return fail('New accounts are paused for a little while. Try again later.', 503);
+        if (overVpn(request)) return fail(NO_VPN, 403);
         // Signing up with a password: what was filled in before the code. Only the newest try with this email's
         // own ticket counts, and every other one waiting for this email goes.
         const ticket = text(data.ticket, 80);
@@ -1054,6 +1057,7 @@ async function appApi(request, env, url, ctx) {
       let listener = found?.[0];
       if (!listener) {
         if (!(await switchOn(db, 'signups'))) return fail('New accounts are paused for a little while. Try again later.', 503);
+        if (overVpn(request)) return fail(NO_VPN, 403);
         const name = text(data.name, 60) || 'LuKa listener';
         const created = await db.insert('app_listeners', { email, name, username: await freeUsername(db, name), password_hash: 'apple$' + claims.sub, ...countryOf(request) });
         listener = created[0];
