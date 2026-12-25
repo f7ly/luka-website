@@ -48,7 +48,7 @@ function Lists() {
   const { width } = useWindowDimensions();
   const mine = Number(id) === account.listener?.id;
   usePeopleFollows();
-  const kinds: Listed[] = mine ? ['followers', 'following', 'friends'] : ['followers', 'following'];
+  const kinds: Listed[] = mine ? ['following', 'followers', 'friends'] : ['following', 'followers'];
   const [kind, setKind] = useState<Listed>(first === 'following' || (first === 'friends' && mine) ? first : 'followers');
   // The three lists and their numbers come together, asked as you (a private account's show only to itself and the people it lets follow it).
   const path = `/api/app/people/${Number(id)}/follows`;
