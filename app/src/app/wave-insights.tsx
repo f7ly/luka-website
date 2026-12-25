@@ -14,6 +14,7 @@ import { api, peek } from '../lib/api';
 import { useFresh } from '../lib/fresh';
 import { useSettings } from '../lib/settings';
 import { short, type Wave } from '../lib/waves';
+import { ink } from '../lib/themes';
 
 type Day = { day: string; views: number };
 type One = { wave: Wave; views: number; reached: number; seconds: number; finished: number; followers: number; signed: number; days: Day[]; hold: number[]; viewers: { id: number; artistId?: number; name: string; avatar: string }[] };
@@ -51,7 +52,7 @@ function Figure({ label, value, before, now }: { label: string; value: string; b
     <View style={{ flexGrow: 1, flexBasis: '46%', borderRadius: 12, backgroundColor: colors.surface, padding: 14, gap: 4 }}>
       <T muted size={13} numberOfLines={1}>{label}</T>
       <T weight="bold" size={22} numberOfLines={1}>{value}</T>
-      {change !== null ? <T weight="bold" size={12} style={{ color: change >= 0 ? '#20d56b' : '#ff6b6b' }}>{change >= 0 ? '+' : ''}{change}%</T> : null}
+      {change !== null ? <T weight="bold" size={12} style={{ color: ink(colors, change >= 0 ? '#20d56b' : '#ff6b6b') }}>{change >= 0 ? '+' : ''}{change}%</T> : null}
     </View>
   );
 }
@@ -97,7 +98,7 @@ function OneWave({ id }: { id: number }) {
           <Card title={t('viewsPerDay')}><Bars values={days.map((x) => x.views)} label={(i) => dayWord(days[i].day, lang)} ends={[dayWord(days[0].day, lang), dayWord(days[days.length - 1].day, lang)]} /></Card>
           {w.kind !== 'photo' && hold.length ? <Card title={t('keptWatching')} hint={t('keptWatchingHint')}><Bars values={hold.map(Number)} color="#25f4ee" label={(i) => Math.round((w.duration * i) / 10) + t('sShort') + ' %'} ends={['0', Math.round(w.duration) + t('sShort')]} /></Card> : null}
           <Card title={t('viewerKinds')}>
-            <View style={{ flexDirection: dir, height: 12, borderRadius: 6, overflow: 'hidden', backgroundColor: colors.raised }}><View style={{ width: `${fans}%`, backgroundColor: '#fe2c55' }} /></View>
+            <View style={{ flexDirection: dir, height: 12, borderRadius: 6, overflow: 'hidden', backgroundColor: colors.raised }}><View style={{ width: `${fans}%`, backgroundColor: colors.brand }} /></View>
             <View style={{ flexDirection: dir, justifyContent: 'space-between' }}><T size={13}>{t('followersPart')} {fans}%</T><T muted size={13}>{t('othersPart')} {100 - fans}%</T></View>
           </Card>
         </>
@@ -128,7 +129,7 @@ function BestTimes() {
       {d.times.map((x, i) => (
         <View key={x.day + '-' + x.hour} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 10 }}>
           <T weight="bold" size={14} numberOfLines={1} style={{ width: 178 }}>{whenLabel(x.next, lang)}</T>
-          <View style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.raised, overflow: 'hidden', flexDirection: rtl ? 'row-reverse' : 'row' }}><View style={{ width: `${x.strength}%`, borderRadius: 4, backgroundColor: i ? 'rgba(254,44,85,0.55)' : '#fe2c55' }} /></View>
+          <View style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.raised, overflow: 'hidden', flexDirection: rtl ? 'row-reverse' : 'row' }}><View style={{ width: `${x.strength}%`, borderRadius: 4, backgroundColor: i ? 'rgba(254,44,85,0.55)' : colors.brand }} /></View>
         </View>
       ))}
     </Card>
@@ -152,7 +153,7 @@ function Overview() {
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingTop: 4, paddingBottom: insets.bottom + 40 }}>
       <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 14 }}>
         {[7, 28, 60].map((n) => (
-          <Press key={n} onPress={() => setRange(n)} style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: range === n ? colors.text : colors.raised }}><T weight="bold" size={13} style={{ color: range === n ? colors.bg : colors.text }}>{t('lastDays', { d: n })}</T></Press>
+          <Press key={n} onPress={() => setRange(n)} style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: range === n ? colors.solid : colors.raised }}><T weight="bold" size={13} style={{ color: range === n ? colors.solidText : colors.text }}>{t('lastDays', { d: n })}</T></Press>
         ))}
       </View>
       {!d ? <ActivityIndicator color={colors.muted} style={{ marginTop: 30 }} /> : (

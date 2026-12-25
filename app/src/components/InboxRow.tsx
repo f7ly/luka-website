@@ -8,7 +8,7 @@ import { Icon, Press, T } from './ui';
 export const FACE = 56;
 export function Count({ n, quiet }: { n: number; /** Muted: a grey one. */ quiet?: boolean }) {
   const { colors } = useSettings();
-  return <View style={{ minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, backgroundColor: quiet ? colors.faint : '#fe2c55', alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={11.5} maxFontSizeMultiplier={1} style={{ color: '#fff', lineHeight: 15 }}>{n > 99 ? '99+' : n}</T></View>;
+  return <View style={{ minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, backgroundColor: quiet ? colors.faint : colors.brand, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={11.5} maxFontSizeMultiplier={1} style={{ color: '#fff', lineHeight: 15 }}>{n > 99 ? '99+' : n}</T></View>;
 }
 export function RoundIcon({ icon, color }: { icon: any; color: string }) {
   return <View style={{ width: FACE, height: FACE, borderRadius: FACE / 2, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={26} color="#fff" /></View>;

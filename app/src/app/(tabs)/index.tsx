@@ -25,6 +25,7 @@ import { usePlayer, warmTrack } from '../../lib/player';
 import { StoryTray } from '../../components/StoryTray';
 import { useFresh } from '../../lib/fresh';
 import { useSettings } from '../../lib/settings';
+import { ground } from '../../lib/themes';
 
 type Chip = 'all' | 'artists' | 'frequency';
 
@@ -284,9 +285,9 @@ export default function Home() {
           return (
             <Press key={item.id} onPress={() => play(quick, item.id)} scaleTo={0.96}
               style={[row, { width: '48.5%', height: 56, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.raised, gap: 10 }]}>
-              <Cover uri={item.cover} ratio={item.coverRatio} size={56} radius={0} style={{ backgroundColor: colors.dark ? '#2f3136' : '#d9dade' }} />
+              <Cover uri={item.cover} ratio={item.coverRatio} size={56} radius={0} style={{ backgroundColor: ground(colors, '#2f3136', '#d9dade') }} />
               <T weight="bold" size={13} numberOfLines={2} style={{ flex: 1, paddingEnd: 8 }}>{item.title}</T>
-              {current && player.playing ? <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.text, marginEnd: 10 }} /> : null}
+              {current && player.playing ? <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.solid, marginEnd: 10 }} /> : null}
             </Press>
           );
         })}

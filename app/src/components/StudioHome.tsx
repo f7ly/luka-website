@@ -86,7 +86,7 @@ export function StudioHome({ data, tracks, todo, go, toMetric, toNeeds, add }: {
           </Press>
         </View>
       ) : tracks ? (
-        <View style={[card, { padding: 22, gap: 12, alignItems: 'center' }]}><T weight="bold" size={17} style={{ textAlign: 'center' }}>{t('noSongsYet')}</T><Press onPress={add} style={{ height: 44, paddingHorizontal: 24, borderRadius: 22, backgroundColor: colors.text, justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: colors.bg }}>{t('studioAdd')}</T></Press></View>
+        <View style={[card, { padding: 22, gap: 12, alignItems: 'center' }]}><T weight="bold" size={17} style={{ textAlign: 'center' }}>{t('noSongsYet')}</T><Press onPress={add} style={{ height: 44, paddingHorizontal: 24, borderRadius: 22, backgroundColor: colors.solid, justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: colors.solidText }}>{t('studioAdd')}</T></Press></View>
       ) : null}
 
       <StudioComments few={3} onAll={() => go('community', 'comments')} />

@@ -159,7 +159,7 @@ export default function WaveGallery() {
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 30 }}>
           <Icon name="images-outline" size={48} />
           <T weight="bold" size={16} style={{ textAlign: 'center' }}>{t('videoAccess')}</T>
-          <Press onPress={() => (perm.canAskAgain ? askPerm() : Linking.openSettings())} style={{ paddingHorizontal: 22, height: 44, borderRadius: 22, backgroundColor: '#fe2c55', justifyContent: 'center' }}>
+          <Press onPress={() => (perm.canAskAgain ? askPerm() : Linking.openSettings())} style={{ paddingHorizontal: 22, height: 44, borderRadius: 22, backgroundColor: colors.brand, justifyContent: 'center' }}>
             <T weight="bold" style={{ color: '#fff' }}>{t('allowAccess')}</T>
           </Press>
         </View>
@@ -202,7 +202,7 @@ export default function WaveGallery() {
                 <Image source={{ uri: item.uri }} style={{ flex: 1, backgroundColor: '#111', opacity: heavy[item.id] ? 0.4 : 1 }} contentFit="cover" recyclingKey={item.id} />
                 {heavy[item.id] ? <T weight="bold" size={11} style={{ position: 'absolute', left: 6, bottom: 5, color: '#fff' }}>{HEAVY_LABEL}</T> : null}
                 {n >= 0 ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(255,255,255,0.25)' }} /> : null}
-                <View style={{ display: multi ? 'flex' : 'none', position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: '#fff', backgroundColor: n >= 0 ? '#fe2c55' : 'rgba(0,0,0,0.22)', alignItems: 'center', justifyContent: 'center' }}>
+                <View style={{ display: multi ? 'flex' : 'none', position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: '#fff', backgroundColor: n >= 0 ? colors.brand : 'rgba(0,0,0,0.22)', alignItems: 'center', justifyContent: 'center' }}>
                   {n >= 0 ? <T weight="bold" size={12} style={{ color: '#fff' }}>{n + 1}</T> : null}
                 </View>
                 {item.mediaType === 'video' ? (
@@ -232,11 +232,11 @@ export default function WaveGallery() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             {/* Like TikTok: Select multiple on the left, Next on the right. */}
             <Pressable onPress={() => { setMulti((m) => !m); setChosen([]); }} hitSlop={8} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Icon name={multi ? 'checkmark-circle' : 'ellipse-outline'} size={23} color={multi ? '#fe2c55' : colors.muted} />
+              <Icon name={multi ? 'checkmark-circle' : 'ellipse-outline'} size={23} color={multi ? colors.brandInk : colors.muted} />
               <T weight="medium" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{t('selectMultiple')}</T>
             </Pressable>
             {multi ? (
-              <Press onPress={() => next()} disabled={busy || !chosen.length} style={{ flex: 1, height: 46, borderRadius: 23, backgroundColor: chosen.length ? '#fe2c55' : colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+              <Press onPress={() => next()} disabled={busy || !chosen.length} style={{ flex: 1, height: 46, borderRadius: 23, backgroundColor: chosen.length ? colors.brand : colors.raised, alignItems: 'center', justifyContent: 'center' }}>
                 {busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" size={15.5} style={{ color: chosen.length ? '#fff' : colors.muted }}>{t('next')}{chosen.length > 1 ? ` (${chosen.length})` : ''}</T>}
               </Press>
             ) : busy ? <ActivityIndicator /> : null}
@@ -252,7 +252,7 @@ export default function WaveGallery() {
               <Press onPress={() => { setAlbum(a.id ? a : null); setAlbumsOpen(false); if (tab === 'drafts') setTab('all'); }} scaleTo={0.985} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 6, gap: 13 }}>
                 <AlbumFace id={a.id} />
                 <View style={{ flex: 1, gap: 3, alignItems: 'flex-start' }}><T weight="bold" size={15.5} numberOfLines={1}>{a.title}</T>{a.assetCount ? <T muted size={13.5}>{a.assetCount.toLocaleString('en-US')}</T> : null}</View>
-                {(album?.id || '') === a.id ? <Icon name="checkmark" size={20} color="#fe2c55" /> : null}
+                {(album?.id || '') === a.id ? <Icon name="checkmark" size={20} color={colors.brandInk} /> : null}
               </Press>
             )} />
         </Animated.View>

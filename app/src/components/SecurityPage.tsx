@@ -41,7 +41,7 @@ export function SecurityPage({ part, ui }: { part: 'security' | 'security-log'; 
     const [icon, word, bad] = WORDS[x.kind];
     return (
       <View key={x.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 }}>
-        <Icon name={icon} size={22} color={bad ? '#fe2c55' : colors.text} />
+        <Icon name={icon} size={22} color={bad ? colors.red : colors.text} />
         <View style={{ flex: 1, gap: 2 }}><T weight="medium" size={15}>{t(word)}</T><T muted size={12}>{[x.place, ui.when(x.at)].filter(Boolean).map((v) => '\u2068' + v + '\u2069').join(' · ')}</T></View>
       </View>
     );
@@ -63,7 +63,7 @@ export function SecurityPage({ part, ui }: { part: 'security' | 'security-log'; 
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 10, direction: 'ltr' } as any}>{codes.map((c) => <T key={c} selectable weight="bold" size={16} style={{ width: '50%', textAlign: 'center' }}>{spaced(c)}</T>)}</View>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {([[t('copy'), () => { Clipboard.setStringAsync(asText).then(() => toast(t('copied'))).catch(() => toast(t('somethingWrong'))); }], [t('share'), () => { Share.share({ message: asText }).catch(() => {}); }], [t('backupSaved'), () => setCodes([])]] as [string, () => void][]).map(([label, go], i) => (
-              <Press key={label} onPress={go} style={{ flex: 1, height: 42, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: i === 2 ? colors.text : colors.bg }}><T weight="bold" size={14} style={{ color: i === 2 ? colors.bg : colors.text }}>{label}</T></Press>
+              <Press key={label} onPress={go} style={{ flex: 1, height: 42, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: i === 2 ? colors.solid : colors.bg }}><T weight="bold" size={14} style={{ color: i === 2 ? colors.solidText : colors.text }}>{label}</T></Press>
             ))}
           </View>
         </View>

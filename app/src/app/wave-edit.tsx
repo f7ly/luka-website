@@ -119,7 +119,7 @@ export default function WaveEdit() {
         {row('ellipsis-horizontal', t('waveMoreOptions'), '', () => setSheet('more'))}
       </ScrollView>
       <View style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 14 }}>
-        <Press onPress={save} disabled={saving} style={{ height: 50, borderRadius: 8, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
+        <Press onPress={save} disabled={saving} style={{ height: 50, borderRadius: 8, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>
           {saving ? <ActivityIndicator color="#fff" /> : <T weight="bold" size={16} style={{ color: '#fff' }}>{t('save')}</T>}
         </Press>
       </View>

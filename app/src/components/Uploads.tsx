@@ -20,9 +20,9 @@ export function Uploads({ pageId, mine }: { pageId: number; mine?: boolean }) {
   const songs = pageId ? catalog.songsOf(pageId) : [];
   if (!songs.length && !mine) return null;
   const pill = (icon: any, label: string, onPress: () => void, solid = false) => (
-    <Press onPress={onPress} scaleTo={0.95} style={[row, { gap: 6, alignItems: 'center', paddingHorizontal: 14, height: 36, borderRadius: 18, backgroundColor: solid ? colors.text : colors.raised }]}>
-      <Icon name={icon} size={17} color={solid ? colors.bg : colors.text} />
-      <T weight="bold" size={14} style={{ color: solid ? colors.bg : colors.text }}>{label}</T>
+    <Press onPress={onPress} scaleTo={0.95} style={[row, { gap: 6, alignItems: 'center', paddingHorizontal: 14, height: 36, borderRadius: 18, backgroundColor: solid ? colors.solid : colors.raised }]}>
+      <Icon name={icon} size={17} color={solid ? colors.solidText : colors.text} />
+      <T weight="bold" size={14} style={{ color: solid ? colors.solidText : colors.text }}>{label}</T>
     </Press>
   );
   return (

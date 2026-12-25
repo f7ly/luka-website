@@ -15,6 +15,7 @@ import { forgetListens } from '../lib/listens';
 import { useCatalog, type Track } from '../lib/catalog';
 import { moodEmoji, useLists, type Mood } from '../lib/extras';
 import { useSettings } from '../lib/settings';
+import { ground } from '../lib/themes';
 
 export default function ShelfScreen() {
   const { kind, m } = useLocalSearchParams<{ kind: 'later' | 'history' | 'mood' | 'downloads' | 'albums' | 'page' | 'likes'; m?: string }>();
@@ -51,7 +52,7 @@ export default function ShelfScreen() {
   ]);
 
   return (
-    <Page inTabs={false} top={false} pullColor={colors.dark ? '#2a2c31' : '#dcdde1'} onNearEnd={grow.more}>
+    <Page inTabs={false} top={false} pullColor={ground(colors, '#2a2c31', '#dcdde1')} onNearEnd={grow.more}>
       <ListHeader
         title={title}
         subtitle={t('tracks', { n: list.length })}

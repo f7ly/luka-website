@@ -314,7 +314,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
                 {data?.private ? <LockIcon size={21} /> : null}
                 <T weight="bold" size={30} numberOfLines={2} style={{ flexShrink: 1 }}>{a?.name || ''}</T>
                 {a?.verified ? <VerifiedBadge tone={a?.verified} size={22} owner={a.owner} /> : null}
-                {data?.mine ? <View><Icon name="caret-down" size={14} />{others ? <View style={{ position: 'absolute', top: -5, right: -5, width: 8, height: 8, borderRadius: 4, backgroundColor: '#fe2c55' }} /> : null}</View> : null}
+                {data?.mine ? <View><Icon name="caret-down" size={14} />{others ? <View style={{ position: 'absolute', top: -5, right: -5, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand }} /> : null}</View> : null}
               </Press>
             </View>
             <View style={{ marginTop: rtl ? 0 : -3 }}><HandleLine username={a?.username} labels={a?.labels} /></View>
@@ -330,7 +330,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
             ) : <Press onPress={openFace} disabled={data?.author.gone} scaleTo={0.97} accessibilityLabel={t('profilePhoto')}><Avatar name={a?.name || ''} uri={a?.avatar || undefined} size={116} /></Press>}
             {a?.id && !a.gone && !data?.blocked && !data?.locked && account.token ? <View pointerEvents="box-none" style={{ position: 'absolute', top: -10, left: -10, right: -10, alignItems: 'center' }}><ProfileNote account={a.id} name={a.name} mine={Boolean(data?.mine)} /></View> : null}
             {data?.mine ? (
-              <Press onPress={() => startWave(router.push)} style={{ position: 'absolute', right: 0, bottom: 4, width: 32, height: 32, borderRadius: 16, backgroundColor: '#20b8f0', alignItems: 'center', justifyContent: 'center' }}>
+              <Press onPress={() => startWave(router.push)} style={{ position: 'absolute', right: 0, bottom: 4, width: 32, height: 32, borderRadius: 16, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="add" size={18} color="#fff" />
               </Press>
             ) : null}
@@ -362,7 +362,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
             ) : null
           ) : (
             <>
-              <Press onPress={follow} style={{ flex: 1, height: 42, borderRadius: 6, backgroundColor: following || asked ? colors.raised : '#fe2c55', flexDirection: 'row', gap: 5, alignItems: 'center', justifyContent: 'center' }}>
+              <Press onPress={follow} style={{ flex: 1, height: 42, borderRadius: 6, backgroundColor: following || asked ? colors.raised : colors.brand, flexDirection: 'row', gap: 5, alignItems: 'center', justifyContent: 'center' }}>
                 <T weight="bold" size={15} style={{ color: following || asked ? colors.text : '#fff' }}>{asked ? t('requestedWord') : following ? (data?.followsMe ? t('friends') : t('followingBtn')) : data?.followsMe ? t('followBack') : t('followBtn')}</T>
                 {following ? <Icon name="chevron-down" size={14} /> : null}
               </Press>
@@ -432,7 +432,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
             <Icon name="images-outline" size={44} color={colors.muted} />
             <T weight="bold" size={17}>{empty}</T>
             {data.mine && tab === 'waves' ? (
-              <Press onPress={() => startWave(router.push)} style={{ paddingHorizontal: 34, height: 44, borderRadius: 22, backgroundColor: '#fe2c55', justifyContent: 'center' }}>
+              <Press onPress={() => startWave(router.push)} style={{ paddingHorizontal: 34, height: 44, borderRadius: 22, backgroundColor: colors.brand, justifyContent: 'center' }}>
                 <T weight="bold" style={{ color: '#fff' }}>{t('upload')}</T>
               </Press>
             ) : null}
@@ -455,7 +455,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
       {fullMenu.sheet}
       <PullSpinner y={pulled} hold={pull.hold} busy={pull.busy} refreshing={pull.refreshing} top={top + 42} light={Boolean(data?.background)} />
       {/* Top buttons over the background. */}
-      <GlassMenu open={dots} onClose={() => setDots(false)} top={top + 42} from={{ x: rtl ? 12 : width - 50, width: 38 }} wide={236} scheme={colors.dark ? 'dark' : 'light'} items={dotItems} />
+      <GlassMenu open={dots} onClose={() => setDots(false)} top={top + 42} from={{ x: rtl ? 12 : width - 50, width: 38 }} wide={236} page scheme={colors.dark ? 'dark' : 'light'} items={dotItems} />
       {data?.mine ? <WaveMenu open={tools} onClose={() => setTools(false)} /> : null}
       <View pointerEvents="box-none" style={{ position: 'absolute', top, left: 12, right: 12, flexDirection: dir, alignItems: 'center', gap: data?.background ? 8 : 4 }}>
         {me ? null : <TopIcon over={Boolean(data?.background)} icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} />}
@@ -493,8 +493,8 @@ function TopIcon({ icon, onPress, label, flip, over }: { icon: any; onPress: () 
 function Chip({ on, label, onPress }: { on: boolean; label: string; onPress: () => void }) {
   const { colors } = useSettings();
   return (
-    <Press onPress={onPress} scaleTo={0.95} style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, backgroundColor: on ? colors.text : colors.raised, justifyContent: 'center' }}>
-      <T weight="bold" size={13} style={{ color: on ? colors.bg : colors.text }}>{label}</T>
+    <Press onPress={onPress} scaleTo={0.95} style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, backgroundColor: on ? colors.solid : colors.raised, justifyContent: 'center' }}>
+      <T weight="bold" size={13} style={{ color: on ? colors.solidText : colors.text }}>{label}</T>
     </Press>
   );
 }

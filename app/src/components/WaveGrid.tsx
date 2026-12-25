@@ -48,7 +48,7 @@ export function WaveTiles({ waves, list, width, columns = 3, open, gap = 2, firs
           {tag?.id === x.id ? <View style={{ position: 'absolute', left: 6, top: 6, paddingHorizontal: 6, height: 20, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center' }}><T weight="bold" size={11} style={{ color: '#fff' }}>{tag.label}</T></View> : null}
           {tag?.id === x.id && tag.onEdit ? <Press onPress={tag.onEdit} hitSlop={8} accessibilityLabel={t('edit')} style={{ position: 'absolute', right: 6, bottom: 5, width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' }}><Icon name="pencil" size={13} color="#fff" /></Press> : null}
           {x.pinned && !tag ? (
-            <View style={{ position: 'absolute', left: 6, top: 6, paddingHorizontal: 6, height: 20, borderRadius: 4, backgroundColor: '#fe2c55', justifyContent: 'center' }}>
+            <View style={{ position: 'absolute', left: 6, top: 6, paddingHorizontal: 6, height: 20, borderRadius: 4, backgroundColor: colors.brand, justifyContent: 'center' }}>
               <T weight="bold" size={11} style={{ color: '#fff' }}>{pinned}</T>
             </View>
           ) : null}
@@ -58,7 +58,7 @@ export function WaveTiles({ waves, list, width, columns = 3, open, gap = 2, firs
           </View>
           {x.state === 'hidden' || x.state === 'banned' ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}><Icon name={x.state === 'banned' ? 'hand-left-outline' : 'eye-off-outline'} size={26} color="#fff" /></View> : null}
           {x.state === 'blocked' || x.state === 'review' ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.65)', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
-            <Icon name="alert-circle" size={24} color="#fe2c55" />
+            <Icon name="alert-circle" size={24} color={colors.red} />
             <T weight="bold" size={12} style={{ color: '#fff' }}>{t('waveBlocked')}</T>
           </View> : null}
         </Press>

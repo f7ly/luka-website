@@ -103,8 +103,8 @@ export function ForwardSheet({ message, group, onClose }: { message: Msg | null;
         <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 20 }}>
           <SendToPeople chosen={to} onToggle={(p) => setTo((l) => (l.includes(p.id) ? l.filter((x) => x !== p.id) : l.length < 10 ? [...l, p.id] : l))} />
         </ScrollView>
-        <Press onPress={send} disabled={!to.length || busy} style={{ marginHorizontal: 16, height: 48, borderRadius: 24, backgroundColor: to.length ? colors.text : colors.raised, alignItems: 'center', justifyContent: 'center' }}>
-          {busy ? <ActivityIndicator color={colors.bg} /> : <T weight="bold" size={15} style={{ color: to.length ? colors.bg : colors.muted }}>{t('sendWord')}{to.length > 1 ? ` (${to.length})` : ''}</T>}
+        <Press onPress={send} disabled={!to.length || busy} style={{ marginHorizontal: 16, height: 48, borderRadius: 24, backgroundColor: to.length ? colors.solid : colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+          {busy ? <ActivityIndicator color={colors.solidText} /> : <T weight="bold" size={15} style={{ color: to.length ? colors.solidText : colors.muted }}>{t('sendWord')}{to.length > 1 ? ` (${to.length})` : ''}</T>}
         </Press>
       </View>
     </Modal>

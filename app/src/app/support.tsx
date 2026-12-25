@@ -51,8 +51,8 @@ export default function Support() {
         <View style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', marginBottom: 26 }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
         <T weight="bold" size={28}>{t('supportOpen')}</T>
         <T muted size={15} style={{ marginTop: 10 }}>{t('supportSignIn')}</T>
-        <Press onPress={() => router.push('/account')} scaleTo={0.97} style={{ marginTop: 26, height: 52, borderRadius: 4, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' }}>
-          <T weight="bold" size={15} style={{ color: colors.bg }}>{t('signIn')}</T>
+        <Press onPress={() => router.push('/account')} scaleTo={0.97} style={{ marginTop: 26, height: 52, borderRadius: 4, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}>
+          <T weight="bold" size={15} style={{ color: colors.solidText }}>{t('signIn')}</T>
         </Press>
       </View>
     );
@@ -76,8 +76,8 @@ export default function Support() {
             <T weight="bold" size={24}>{t('supportSent')}</T>
             <T muted size={15}>{t('supportSentHint')}</T>
             {sent > 0 ? (
-              <Press onPress={() => router.replace(`/ticket/${sent}`)} scaleTo={0.97} style={{ marginTop: 26, height: 52, borderRadius: 4, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' }}>
-                <T weight="bold" size={15} style={{ color: colors.bg }}>{t('openConversation')}</T>
+              <Press onPress={() => router.replace(`/ticket/${sent}`)} scaleTo={0.97} style={{ marginTop: 26, height: 52, borderRadius: 4, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}>
+                <T weight="bold" size={15} style={{ color: colors.solidText }}>{t('openConversation')}</T>
               </Press>
             ) : null}
             <Press onPress={() => router.back()} scaleTo={0.97} style={{ marginTop: sent > 0 ? 10 : 26, height: 52, borderRadius: 4, borderWidth: 1, borderColor: colors.faint, alignItems: 'center', justifyContent: 'center' }}>
@@ -103,9 +103,9 @@ export default function Support() {
               style={[input, { minHeight: 140, textAlignVertical: 'top', marginTop: 8 }]} />
             {error ? <T size={14} style={{ color: colors.danger, marginTop: 14 }}>{error}</T> : null}
             <Press onPress={send} disabled={busy} scaleTo={0.97}
-              style={[row, { marginTop: 34, height: 54, borderRadius: 4, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 }]}>
-              <T weight="bold" size={15} style={{ color: colors.bg }}>{t('send')}</T>
-              {busy ? <ActivityIndicator color={colors.bg} /> : <Icon name="arrow-forward" size={20} color={colors.bg} />}
+              style={[row, { marginTop: 34, height: 54, borderRadius: 4, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 }]}>
+              <T weight="bold" size={15} style={{ color: colors.solidText }}>{t('send')}</T>
+              {busy ? <ActivityIndicator color={colors.solidText} /> : <Icon name="arrow-forward" size={20} color={colors.solidText} />}
             </Press>
 
             {mine.length ? (
@@ -117,8 +117,8 @@ export default function Support() {
                     <View style={{ flex: 1, gap: 3 }}>
                       <View style={[row, { alignItems: 'center', gap: 8 }]}>
                         <T weight="bold" size={15}>{t('ticketNumber', { n: tk.id })}</T>
-                        <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: tk.status === 'closed' ? colors.raised : tk.lastFrom === 'luka' ? colors.text : colors.raised }}>
-                          <T weight="bold" size={11} style={{ color: tk.status !== 'closed' && tk.lastFrom === 'luka' ? colors.bg : colors.muted }}>
+                        <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: tk.status === 'closed' ? colors.raised : tk.lastFrom === 'luka' ? colors.solid : colors.raised }}>
+                          <T weight="bold" size={11} style={{ color: tk.status !== 'closed' && tk.lastFrom === 'luka' ? colors.solidText : colors.muted }}>
                             {tk.status === 'closed' ? t('ticketClosed') : tk.lastFrom === 'luka' ? t('ticketReplied') : tk.status === 'in_progress' ? t('ticketInProgress') : t('ticketOpen')}
                           </T>
                         </View>

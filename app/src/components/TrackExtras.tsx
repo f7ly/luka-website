@@ -60,8 +60,8 @@ export function TrackExtras({ id }: { id: number }) {
             const on = info.mood === m;
             return (
               <Press key={m} onPress={async () => { const mood = on ? '' : m; setInfo({ ...info, mood }); await patch({ mood }); }} scaleTo={0.95}
-                style={{ paddingHorizontal: 12, height: 32, borderRadius: 16, justifyContent: 'center', borderWidth: 1, borderColor: on ? colors.text : colors.line, backgroundColor: on ? colors.text : 'transparent' }}>
-                <T size={13} style={{ color: on ? colors.bg : colors.text }}>{moodEmoji[m]} {t(('mood_' + m) as any)}</T>
+                style={{ paddingHorizontal: 12, height: 32, borderRadius: 16, justifyContent: 'center', borderWidth: 1, borderColor: on ? colors.text : colors.line, backgroundColor: on ? colors.solid : 'transparent' }}>
+                <T size={13} style={{ color: on ? colors.solidText : colors.text }}>{moodEmoji[m]} {t(('mood_' + m) as any)}</T>
               </Press>
             );
           })}
@@ -75,8 +75,8 @@ export function TrackExtras({ id }: { id: number }) {
             const on = (earlyDays ? [1, 3, 7].find((x) => earlyDays <= x) ?? 7 : 0) === d;
             return (
               <Press key={d} onPress={async () => { if (await patch({ early_days: d })) setInfo({ ...info, earlyUntil: d ? new Date(Date.now() + d * 864e5).toISOString() : null }); }} scaleTo={0.95}
-                style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, justifyContent: 'center', borderWidth: 1, borderColor: on ? colors.text : colors.line, backgroundColor: on ? colors.text : 'transparent' }}>
-                <T size={13} style={{ color: on ? colors.bg : colors.text }}>{d ? t('daysN', { n: d }) : t('earlyOff')}</T>
+                style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, justifyContent: 'center', borderWidth: 1, borderColor: on ? colors.text : colors.line, backgroundColor: on ? colors.solid : 'transparent' }}>
+                <T size={13} style={{ color: on ? colors.solidText : colors.text }}>{d ? t('daysN', { n: d }) : t('earlyOff')}</T>
               </Press>
             );
           })}
@@ -88,7 +88,7 @@ export function TrackExtras({ id }: { id: number }) {
         <T muted size={12}>{t('dropHint')}</T>
         {total ? (
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 4, height: 80, direction: 'ltr' } as any}>
-            {info.drops.map((n, i) => <View key={i} style={{ flex: 1, height: Math.max(3, (n / top) * 80), borderRadius: 3, backgroundColor: i === 10 ? colors.text : colors.muted }} />)}
+            {info.drops.map((n, i) => <View key={i} style={{ flex: 1, height: Math.max(3, (n / top) * 80), borderRadius: 3, backgroundColor: i === 10 ? colors.solid : colors.muted }} />)}
           </View>
         ) : <T muted size={13}>{t('nothingYet')}</T>}
         {total ? <T muted size={12}>{t('finishRate')}: {Math.round((100 * info.drops[10]) / total)}%</T> : null}

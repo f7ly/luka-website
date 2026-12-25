@@ -64,7 +64,7 @@ export default function WaveViewers() {
           </ScrollView>
           <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 16, paddingTop: 10, paddingBottom: insets.bottom + 12 }}>
             <Press onPress={back} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={16}>{t('notNow')}</T></Press>
-            <Press onPress={() => turn(true)} disabled={busy} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" size={16} style={{ color: '#fff' }}>{t('turnOn')}</T>}</Press>
+            <Press onPress={() => turn(true)} disabled={busy} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" size={16} style={{ color: '#fff' }}>{t('turnOn')}</T>}</Press>
           </View>
         </Animated.View>
       ) : (
@@ -94,7 +94,7 @@ export default function WaveViewers() {
       <Sheet open={gear} onClose={() => setGear(false)} title={t('viewersWord')}>
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingTop: 12 }}>
           <T weight="medium" size={16} style={{ flex: 1, textAlign: start }}>{t('viewerHistory')}</T>
-          <Switch value={!data?.off} disabled={busy} trackColor={{ true: '#20b8f0' }} onValueChange={(on) => { if (!on) setGear(false); turn(on); }} />
+          <Switch value={!data?.off} disabled={busy} trackColor={{ true: colors.blue }} onValueChange={(on) => { if (!on) setGear(false); turn(on); }} />
         </View>
         <T muted size={13.5} style={{ lineHeight: 20, marginTop: 8, marginBottom: 26, textAlign: start }}>{t('viewerHistoryHint')}</T>
       </Sheet>

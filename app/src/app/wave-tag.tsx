@@ -54,21 +54,21 @@ export default function WaveTag() {
             <T weight="bold" size={22} numberOfLines={1}>#{name}</T>
             <T muted size={13}>{short(data?.count || 0)} {t('wavesWord')}{follow?.followers ? ' · ' + t('tagFollowers', { n: short(follow.followers) }) : ''}</T>
           </View>
-          <Press onPress={flip} haptic style={{ paddingHorizontal: 18, height: 38, borderRadius: 8, backgroundColor: follow?.following ? colors.raised : '#fe2c55', justifyContent: 'center' }}>
+          <Press onPress={flip} haptic style={{ paddingHorizontal: 18, height: 38, borderRadius: 8, backgroundColor: follow?.following ? colors.raised : colors.brand, justifyContent: 'center' }}>
             <T weight="bold" size={14} style={{ color: follow?.following ? colors.text : '#fff' }}>{follow?.following ? t('followingBtn') : t('followTag')}</T>
           </Press>
         </View>
         <ChallengeBanner tag={name} onSound={setSound} />
         {(data?.waves.length || 0) > 2 ? (
           <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 10 }}>
-            {(['top', 'new'] as const).map((k) => <Press key={k} onPress={() => setSort(k)} style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, backgroundColor: sort === k ? colors.text : colors.raised, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: sort === k ? colors.bg : colors.text }}>{t(k === 'top' ? 'sortPopular' : 'sortLatest')}</T></Press>)}
+            {(['top', 'new'] as const).map((k) => <Press key={k} onPress={() => setSort(k)} style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, backgroundColor: sort === k ? colors.solid : colors.raised, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: sort === k ? colors.solidText : colors.text }}>{t(k === 'top' ? 'sortPopular' : 'sortLatest')}</T></Press>)}
           </View>
         ) : null}
         {data?.waves.length ? <WaveTiles waves={waves} list={sort === 'top' ? `tag:${name}` : ''} width={width} /> : data ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noWavesYet')}</T> : failed ? <LoadFailed again={load} /> : null}
       </ScrollView>
       <View style={{ position: 'absolute', top: insets.top + 6, ...(rtl ? { right: 12 } : { left: 12 }) }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 16, alignItems: 'center' }}>
-        <Press onPress={() => (account.token ? startWave(router.push, { caption: '#' + name + ' ', ...(sound ? { sound: String(sound) } : {}) }) : router.push('/account'))} style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 26, height: 50, borderRadius: 25, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
+        <Press onPress={() => (account.token ? startWave(router.push, { caption: '#' + name + ' ', ...(sound ? { sound: String(sound) } : {}) }) : router.push('/account'))} style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 26, height: 50, borderRadius: 25, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="videocam" size={18} color="#fff" /><T weight="bold" size={15} style={{ color: '#fff' }}>{t('joinHashtag')}</T>
         </Press>
       </View>

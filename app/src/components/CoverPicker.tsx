@@ -18,7 +18,7 @@ export function CoverPicker({ open, uri, player, from, to, start, ratio, onDone,
   open: boolean; /** The video itself (a browser draws from it). */ uri: string; player: any; /** The part of the video that plays (seconds). */ from: number; to: number; start?: number; /** height / width */ ratio: number;
   onDone: (uri: string, at: number) => void; onGallery: () => void; onClose: () => void;
 }) {
-  const { t } = useSettings();
+  const { t, colors } = useSettings();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const W = width - 32, w = W / FRAMES, tall = 64;
@@ -88,7 +88,7 @@ export function CoverPicker({ open, uri, player, from, to, start, ratio, onDone,
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', height: insets.top + 56 }}>
           <Press onPress={onClose} hitSlop={10} style={{ flex: 1, alignItems: 'flex-start' }}><T weight="medium" size={16} style={{ color: '#fff' }}>{t('cancel')}</T></Press>
           <T weight="bold" size={16} style={{ color: '#fff' }}>{t('coverWord')}</T>
-          <Press onPress={save} hitSlop={10} style={{ flex: 1, alignItems: 'flex-end' }}>{busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" size={16} style={{ color: '#fe2c55' }}>{t('save')}</T>}</Press>
+          <Press onPress={save} hitSlop={10} style={{ flex: 1, alignItems: 'flex-end' }}>{busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" size={16} style={{ color: colors.brandOver }}>{t('save')}</T>}</Press>
         </View>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           <View style={{ width: boxW, height: boxW * ratio, borderRadius: 10, overflow: 'hidden', backgroundColor: '#111' }}>

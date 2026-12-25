@@ -18,6 +18,7 @@ import { usePlayer } from '../../lib/player';
 import { readMine } from '../../lib/mine';
 import { useSettings } from '../../lib/settings';
 import { useFresh } from '../../lib/fresh';
+import { ink, mix } from '../../lib/themes';
 
 type Place = { id: number; listeners: number; was?: number | null };
 type Looked = { type: 'artist' | 'track'; id: number };
@@ -72,7 +73,7 @@ export default function Search() {
               <Cover uri={track.cover} ratio={track.coverRatio} size={118} radius={8} />
               <View style={[row, { alignItems: 'center', gap: 4 }]}>
                 <T weight="bold" size={13} numberOfLines={1} style={{ flex: 1 }}>{track.title}</T>
-                {up ? <View style={{ flexDirection: 'row', alignItems: 'center' }}><Icon name="caret-up" size={11} color="#1db954" /><T weight="bold" size={11} style={{ color: '#1db954' }}>{up}</T></View> : null}
+                {up ? <View style={{ flexDirection: 'row', alignItems: 'center' }}><Icon name="caret-up" size={11} color={ink(colors, '#1db954')} /><T weight="bold" size={11} style={{ color: '#1db954' }}>{up}</T></View> : null}
               </View>
               <T muted size={12} numberOfLines={1}>{catalog.artistOf(track).name}</T>
             </Press>
@@ -86,9 +87,9 @@ export default function Search() {
     <Page>
       <T weight="bold" size={28} style={{ paddingHorizontal: 16, marginBottom: 14 }}>{t('search')}</T>
       {/* Like Spotify: the box opens the search screen with the keyboard up. */}
-      <Press onPress={() => router.push('/find')} scaleTo={0.98} style={[row, { gap: 10, marginHorizontal: 16, paddingHorizontal: 14, height: 48, borderRadius: 10, backgroundColor: '#ffffff' }]}>
-        <Icon name="search-outline" size={22} color="#111" />
-        <T weight="medium" size={15} style={{ color: 'rgba(17,17,17,0.6)', flex: 1 }}>{t('searchPrompt')}</T>
+      <Press onPress={() => router.push('/find')} scaleTo={0.98} style={[row, { gap: 10, marginHorizontal: 16, paddingHorizontal: 14, height: 48, borderRadius: 10, backgroundColor: colors.theme ? colors.surface : '#ffffff' }]}>
+        <Icon name="search-outline" size={22} color={colors.theme ? colors.text : '#111'} />
+        <T weight="medium" size={15} style={{ color: colors.theme ? colors.muted : 'rgba(17,17,17,0.6)', flex: 1 }}>{t('searchPrompt')}</T>
       </Press>
 
       {recent.length ? (
@@ -115,7 +116,7 @@ export default function Search() {
             {tiles.map((tile, i) => (
               <Animated.View key={tile.label} entering={arrive(i, 10)} style={{ width: '47.8%' }}>
               <Press onPress={tile.go} scaleTo={0.96} style={{ height: 100, borderRadius: 10, overflow: 'hidden' }}>
-                <LinearGradient colors={tile.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1, padding: 12 }}>
+                <LinearGradient colors={colors.theme ? [colors.brand, mix(colors.brand, '#000000', 0.5)] : tile.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1, padding: 12 }}>
                   <T weight="bold" size={17} numberOfLines={2} style={{ color: '#fff', maxWidth: tile.picture ? '66%' : '100%', alignSelf: rtl ? 'flex-end' : 'flex-start' }}>{tile.label}</T>
                   {/* The artist's picture leaning out of the corner, like Spotify's tiles. */}
                   {tile.picture ? <Image source={{ uri: tile.picture }} style={{ position: 'absolute', bottom: -8, [rtl ? 'left' : 'right']: -14, width: 74, height: 74, borderRadius: 6, transform: [{ rotate: rtl ? '-22deg' : '22deg' }] } as any} contentFit="cover" transition={200} /> : null}

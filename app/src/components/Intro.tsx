@@ -8,6 +8,7 @@ import { openingJustPlayed } from '../lib/app-updates';
 import { useSettings } from '../lib/settings';
 import { fonts } from '../lib/theme';
 import { MovingLogo, useStill } from './MovingLogo';
+import { ink } from '../lib/themes';
 
 const SCENE_ONE = 3600;
 const SCENE_TWO = 3200;
@@ -17,8 +18,8 @@ const LOGO = (SCENE_ONE - 1100) / 1000;
 export function Intro({ onLeave }: { onLeave: () => void }) {
   // White on black, or black on white when the app is light.
   const { colors } = useSettings();
-  const strong = colors.dark ? '#f5f5f5' : '#111111';
-  const back = colors.dark ? '#030303' : colors.bg;
+  const strong = colors.theme ? colors.text : colors.dark ? '#f5f5f5' : '#111111';
+  const back = colors.dark && !colors.theme ? '#030303' : colors.bg;
   const ink = (n: number) => (colors.dark ? `rgba(255,255,255,${n})` : `rgba(17,17,17,${n})`);
   // Just started on new code from the opening: straight into the app.
   const [skipped] = useState(() => openingJustPlayed() || (Platform.OS === 'web' && location.pathname !== '/' && !/^\/luka/.test(location.pathname)));

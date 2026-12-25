@@ -174,8 +174,8 @@ export function StudioTools({ tracks }: { tracks: Song[] | null }) {
           const on = compare.indexOf(x.id);
           return (
             <Press key={x.id} onPress={() => setCompare(on >= 0 ? compare.filter((c) => c !== x.id) : [...compare.slice(-1), x.id])} scaleTo={0.95}
-              style={{ paddingHorizontal: 12, height: 32, borderRadius: 16, justifyContent: 'center', borderWidth: 1, borderColor: on >= 0 ? colors.text : colors.line, backgroundColor: on === 0 ? colors.text : 'transparent', maxWidth: 170 }}>
-              <T size={13} numberOfLines={1} style={{ color: on === 0 ? colors.bg : colors.text }}>{x.title}</T>
+              style={{ paddingHorizontal: 12, height: 32, borderRadius: 16, justifyContent: 'center', borderWidth: 1, borderColor: on >= 0 ? colors.text : colors.line, backgroundColor: on === 0 ? colors.solid : 'transparent', maxWidth: 170 }}>
+              <T size={13} numberOfLines={1} style={{ color: on === 0 ? colors.solidText : colors.text }}>{x.title}</T>
             </Press>
           );
         })}
@@ -190,7 +190,7 @@ export function StudioTools({ tracks }: { tracks: Song[] | null }) {
             const finish = i ? lines.finishB : lines.finishA;
             return (
               <View key={i} style={{ flexDirection: dir, alignItems: 'center', gap: 8 }}>
-                <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: i ? colors.muted : colors.text }} />
+                <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: i ? colors.muted : colors.solid }} />
                 <T size={13} numberOfLines={1} style={{ flex: 1 }}>{song?.title}</T>
                 <T weight="bold" size={13}>{total}</T>
                 {finish != null ? <T muted size={12}>· {t('finishRate')} {finish}%</T> : null}

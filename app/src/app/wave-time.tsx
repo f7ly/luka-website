@@ -25,8 +25,8 @@ export default function WaveTime() {
       <View style={{ gap: 3 }}><T weight="bold" size={16}>{title}</T><T muted size={13}>{hint}</T></View>
       <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 8 }}>
         {list.map(([n, label]) => (
-          <Press key={n} onPress={() => pick(n)} scaleTo={0.94} style={{ height: 36, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: value === n ? colors.text : colors.raised }}>
-            <T weight="bold" size={13} style={{ color: value === n ? colors.bg : colors.text }}>{label}</T>
+          <Press key={n} onPress={() => pick(n)} scaleTo={0.94} style={{ height: 36, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: value === n ? colors.solid : colors.raised }}>
+            <T weight="bold" size={13} style={{ color: value === n ? colors.solidText : colors.text }}>{label}</T>
           </Press>
         ))}
       </View>
@@ -46,7 +46,7 @@ export default function WaveTime() {
             <View style={{ gap: 2 }}><T muted size={13}>{t('todayWord')}</T><T weight="bold" size={26}>{spent(today)}</T></View>
             <View style={{ gap: 2, alignItems: rtl ? 'flex-start' : 'flex-end' }}><T muted size={13}>{t('usualDay')}</T><T weight="bold" size={18}>{spent(usual)}</T><T muted size={12}>{t('opensToday', { n: opens[dayKey()] || 0 })}</T></View>
           </View>
-          {rules.limit ? <View style={{ height: 8, borderRadius: 4, backgroundColor: colors.raised, overflow: 'hidden', flexDirection: dir }}><View style={{ width: `${Math.min(100, (today / (rules.limit * 60)) * 100)}%`, backgroundColor: today >= rules.limit * 60 ? '#fe2c55' : '#20d56b' }} /></View> : null}
+          {rules.limit ? <View style={{ height: 8, borderRadius: 4, backgroundColor: colors.raised, overflow: 'hidden', flexDirection: dir }}><View style={{ width: `${Math.min(100, (today / (rules.limit * 60)) * 100)}%`, backgroundColor: today >= rules.limit * 60 ? colors.red : '#20d56b' }} /></View> : null}
           <Bars values={week.map((x) => Math.round(x.seconds / 60))} label={(i) => dayWord(week[i].day, lang)} ends={[dayWord(week[0].day, lang), t('todayWord')]} color="#25f4ee" />
         </View>
         {choose(t('dailyLimit'), t('dailyLimitHint'), rules.limit, [[0, t('off')], mins(20), mins(40), mins(60), mins(90), mins(120)], (n) => setRules({ limit: n }))}

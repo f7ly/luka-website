@@ -9,6 +9,7 @@ import Animated, { Easing, interpolate, runOnJS, useAnimatedScrollHandler, useAn
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSettings } from '../lib/settings';
 import { Glass } from './ui';
+import { ground } from '../lib/themes';
 
 const SNAP = { damping: 26, stiffness: 260, mass: 0.9 };
 
@@ -116,7 +117,7 @@ export function DragSheet({ visible, onClose, onGone, header, children }: { visi
       <GestureDetector gesture={drag}>
       <Animated.View style={[{ position: 'absolute' }, sheet]}>
         <Glass radius={30} intensity={70} style={{ flex: 1, overflow: 'hidden' }}>
-          <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.dark ? '#2a2a2c' : '#f2f2f4' }, solid]} />
+          <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: ground(colors, '#2a2a2c', '#f2f2f4', 'surface') }, solid]} />
           <View style={{ alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: colors.faint, marginTop: 9 }} />
           <View onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (Math.abs(h - headerHeight) > 2) setHeaderHeight(h); }}>{header}</View>
           <GestureDetector gesture={listGesture}>

@@ -136,11 +136,11 @@ export function SoundPicker({ open, onClose, onPick, selected, quiet, playing = 
                   </View>
                 </View>
                 <View style={{ flex: 1, gap: 3 }}>
-                  <T weight="bold" size={15} numberOfLines={1} style={on ? { color: '#fe2c55' } : undefined}>{x.title}</T>
+                  <T weight="bold" size={15} numberOfLines={1} style={on ? { color: colors.brandInk } : undefined}>{x.title}</T>
                   <T muted size={12} numberOfLines={1}>{catalog.artistOf(x).name}{count ? ' · ' + short(count) + ' ' + t('wavesWord') : ''}</T>
                 </View>
                 <Press onPress={() => toggleSave(x)} hitSlop={8}><Icon name={saved.includes(x.id) ? 'bookmark' : 'bookmark-outline'} size={22} color={saved.includes(x.id) ? '#facd00' : colors.text} /></Press>
-                {on ? <Icon name="checkmark-circle" size={24} color="#fe2c55" /> : null}
+                {on ? <Icon name="checkmark-circle" size={24} color={colors.brandInk} /> : null}
               </Press>
             );
           })}

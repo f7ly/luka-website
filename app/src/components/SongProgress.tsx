@@ -45,7 +45,7 @@ export function SongProgress({ job, small }: { job: SongJob; /** On a row in the
       )}
       {job.state === 'failed' ? (
         <View style={{ flexDirection: dir, gap: 10 }}>
-          {['silent', 'nosound', 'broken', 'long'].includes(job.note || '') ? null : <Press onPress={() => retrySong(token, job.id)} style={{ paddingHorizontal: 16, height: 36, borderRadius: 18, backgroundColor: colors.text, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: colors.bg }}>{t(job.note === 'cut' ? 'carryOn' : 'tryAgain')}</T></Press>}
+          {['silent', 'nosound', 'broken', 'long'].includes(job.note || '') ? null : <Press onPress={() => retrySong(token, job.id)} style={{ paddingHorizontal: 16, height: 36, borderRadius: 18, backgroundColor: colors.solid, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: colors.solidText }}>{t(job.note === 'cut' ? 'carryOn' : 'tryAgain')}</T></Press>}
           <Press onPress={() => dropSong(token, job.id)} style={{ paddingHorizontal: 16, height: 36, borderRadius: 18, borderWidth: 1, borderColor: colors.line, justifyContent: 'center' }}><T weight="bold" size={13}>{t('cancel')}</T></Press>
         </View>
       ) : null}

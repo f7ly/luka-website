@@ -11,6 +11,7 @@ import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
 import { api } from '../lib/api';
 import { changeHighlight, deleteHighlight, loadArchive, makeHighlight, type ArchivedStory, type StoryGroup } from '../lib/stories';
+import { ink } from '../lib/themes';
 
 export default function HighlightEdit() {
   const { id, picks } = useLocalSearchParams<{ id?: string; picks?: string }>();
@@ -87,13 +88,13 @@ export default function HighlightEdit() {
       {failed ? (
         <View style={{ alignItems: 'center', padding: 40, gap: 14 }}>
           <Icon name="cloud-offline-outline" size={38} /><T size={15}>{t('highlightsFailed')}</T>
-          <Press onPress={load} style={{ height: 42, paddingHorizontal: 22, borderRadius: 21, justifyContent: 'center', backgroundColor: colors.text }}><T weight="bold" size={14} style={{ color: colors.bg }}>{t('tryAgain')}</T></Press>
+          <Press onPress={load} style={{ height: 42, paddingHorizontal: 22, borderRadius: 21, justifyContent: 'center', backgroundColor: colors.solid }}><T weight="bold" size={14} style={{ color: colors.solidText }}>{t('tryAgain')}</T></Press>
         </View>
       ) : !list ? <ActivityIndicator style={{ marginTop: 40 }} /> : (
         <FlatList showsVerticalScrollIndicator={false} data={list} numColumns={3} keyExtractor={(s) => String(s.id)} ListHeaderComponent={head} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
           columnWrapperStyle={{ gap: 2, flexDirection: dir }} contentContainerStyle={{ gap: 2, paddingBottom: insets.bottom + 30 }} extraData={[chosen, covering, cover]}
           ListEmptyComponent={<View style={{ alignItems: 'center', padding: 30, gap: 8 }}><T weight="bold" size={16}>{t('archiveEmpty')}</T><T muted size={14} style={{ textAlign: 'center' }}>{t('archiveEmptyHint')}</T></View>}
-          ListFooterComponent={id ? <Press onPress={remove} disabled={busy} style={{ alignItems: 'center', paddingVertical: 24 }}><T weight="bold" size={15} style={{ color: '#ff3b30' }}>{t('deleteHighlight')}</T></Press> : null}
+          ListFooterComponent={id ? <Press onPress={remove} disabled={busy} style={{ alignItems: 'center', paddingVertical: 24 }}><T weight="bold" size={15} style={{ color: ink(colors, '#ff3b30') }}>{t('deleteHighlight')}</T></Press> : null}
           renderItem={({ item }) => {
             const at = chosen.indexOf(item.id);
             const d = new Date(item.at);

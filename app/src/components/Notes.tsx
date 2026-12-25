@@ -13,17 +13,18 @@ import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
 import { Sheet, toast } from './WaveSheets';
 import { Avatar, Cover, Icon, Press, T } from './ui';
+import { ground } from '../lib/themes';
 
 export function Bubble({ note, hint, width = 104, tail = 'left', lines = 3 }: { lines?: number; note?: Note | null; /** Nothing written yet: what to write. */ hint?: string; width?: number; tail?: 'left' | 'right' }) {
   const { colors } = useSettings();
   const catalog = useCatalog();
   const song = note?.trackId ? catalog.byId(note.trackId) : undefined;
-  const back = colors.dark ? '#33353b' : '#ffffff';
+  const back = ground(colors, '#33353b', '#ffffff');
   const dot = (size: number, side: number, bottom: number) => <View style={{ position: 'absolute', width: size, height: size, borderRadius: size / 2, backgroundColor: back, bottom, [tail]: side } as any} />;
   return (
     <Animated.View entering={ZoomIn.duration(180)} style={{ maxWidth: width, shadowColor: '#000', shadowOpacity: colors.dark ? 0.3 : 0.14, shadowRadius: 7, shadowOffset: { width: 0, height: 2 } }}>
       <View style={{ minWidth: 48, borderRadius: 15, paddingHorizontal: 11, paddingVertical: 6.5, backgroundColor: back, alignItems: 'center', gap: 2 }}>
-        {song ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Icon name="musical-notes" size={11} color="#fe2c55" /><T weight="bold" size={11.5} numberOfLines={1} style={{ flexShrink: 1 }}>{song.title}</T></View> : null}
+        {song ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Icon name="musical-notes" size={11} color={colors.brandInk} /><T weight="bold" size={11.5} numberOfLines={1} style={{ flexShrink: 1 }}>{song.title}</T></View> : null}
         {note?.body || !note ? <T size={12.5} weight={note ? 'medium' : 'regular'} muted={!note} numberOfLines={Math.max(1, song ? lines - 1 : lines)} style={{ textAlign: 'center', lineHeight: 16.5, writingDirection: 'auto' as any }}>{note ? note.body : hint}</T> : null}
       </View>
       {dot(11, 15, -4)}{dot(5.5, 24, -8)}
@@ -71,7 +72,7 @@ export function NoteSheet({ open, onClose, note }: { open: boolean; onClose: () 
             style={{ flex: 1, height: 44, borderRadius: 22, paddingHorizontal: 16, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 15, writingDirection: 'auto', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
           {text.trim() ? <Press onPress={() => send(text)} disabled={busy} hitSlop={8} accessibilityLabel={t('sendWord')}><Icon name="arrow-up-circle" size={40} /></Press> : null}
         </View>
-        <Press onPress={() => { onClose(); router.push({ pathname: '/wave-profile', params: note.person.artistId ? { kind: 'artist', id: String(note.person.artistId) } : { kind: 'person', id: String(note.person.id) } }); }} style={{ height: 40, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={14.5} style={{ color: '#20b8f0' }}>{t('viewProfile')}</T></Press>
+        <Press onPress={() => { onClose(); router.push({ pathname: '/wave-profile', params: note.person.artistId ? { kind: 'artist', id: String(note.person.artistId) } : { kind: 'person', id: String(note.person.id) } }); }} style={{ height: 40, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={14.5} style={{ color: colors.blueInk }}>{t('viewProfile')}</T></Press>
       </View>
     </Sheet>
   );

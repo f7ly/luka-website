@@ -15,6 +15,20 @@ export type Palette = {
   accent: string;
   accentText: string;
   danger: string;
+  /** Buttons and marks (white words on it), the same as words or icons on the page, and over a picture or a video. */
+  brand: string; brandInk: string; brandOver: string; brandSoft: string;
+  /** A like, a delete, a warning. */
+  red: string;
+  /** The second action colour, and as words or icons on the page. */
+  blue: string; blueInk: string;
+  /** Your own bubble in a chat. */
+  mine: string; mineText: string;
+  /** The strong button (black on light, white on dark), and what's written on it. */
+  solid: string; solidText: string;
+  /** Switches that are on. */
+  on: string;
+  /** Which theme it is; empty for the phone's own dark and light. */
+  theme: string;
 };
 
 export const dark: Palette = {
@@ -31,6 +45,8 @@ export const dark: Palette = {
   accent: '#ffffff',
   accentText: '#0b0b0c',
   danger: '#ff6b6b',
+  brand: '#fe2c55', brandInk: '#fe2c55', brandOver: '#fe2c55', brandSoft: 'rgba(254,44,85,0.16)', red: '#fe2c55', blue: '#20b8f0', blueInk: '#20b8f0',
+  mine: '#ffffff', mineText: '#000000', solid: '#ffffff', solidText: '#000000', on: '#8e9198', theme: '',
 };
 
 export const light: Palette = {
@@ -47,6 +63,8 @@ export const light: Palette = {
   accent: '#111111',
   accentText: '#ffffff',
   danger: '#d64545',
+  brand: '#fe2c55', brandInk: '#fe2c55', brandOver: '#fe2c55', brandSoft: 'rgba(254,44,85,0.16)', red: '#fe2c55', blue: '#20b8f0', blueInk: '#20b8f0',
+  mine: '#111111', mineText: '#f6f6f7', solid: '#111111', solidText: '#f6f6f7', on: '#3a3d44', theme: '',
 };
 
 // In the browser an Arabic word in an English line is drawn with the app's own Arabic font, not whatever the computer has.

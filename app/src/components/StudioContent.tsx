@@ -86,18 +86,18 @@ export function StudioContent({ tracks, reload, add, first }: { tracks: StudioTr
       </View>
       <Chips items={kinds.map(([k, c]) => [k, `${t(names[k])} ${c}`] as [Show, string])} value={show} onPick={(k) => { setShow(k); setN(40); }} />
       {chosen ? (
-        <View style={{ flexDirection: dir, alignItems: 'center', gap: 16, height: 48, paddingHorizontal: 16, borderRadius: 24, backgroundColor: colors.text }}>
-          <Press onPress={() => setChosen(null)} hitSlop={10} accessibilityLabel={t('cancel')}><Icon name="close" size={20} color={colors.bg} /></Press>
-          <T weight="bold" size={15} style={[{ flex: 1, color: colors.bg }, side]}>{t('chosenN', { n: chosen.size })}</T>
-          <Press onPress={() => setChosen(new Set(list.map((x) => x.id)))} hitSlop={8}><T weight="bold" size={14} style={{ color: colors.bg }}>{t('all')}</T></Press>
-          {busy ? <ActivityIndicator color={colors.bg} /> : <Press onPress={() => setMenu('many')} hitSlop={10} accessibilityLabel={t('changeThem')}><Icon name="ellipsis-horizontal-circle" size={24} color={colors.bg} /></Press>}
+        <View style={{ flexDirection: dir, alignItems: 'center', gap: 16, height: 48, paddingHorizontal: 16, borderRadius: 24, backgroundColor: colors.solid }}>
+          <Press onPress={() => setChosen(null)} hitSlop={10} accessibilityLabel={t('cancel')}><Icon name="close" size={20} color={colors.solidText} /></Press>
+          <T weight="bold" size={15} style={[{ flex: 1, color: colors.solidText }, side]}>{t('chosenN', { n: chosen.size })}</T>
+          <Press onPress={() => setChosen(new Set(list.map((x) => x.id)))} hitSlop={8}><T weight="bold" size={14} style={{ color: colors.solidText }}>{t('all')}</T></Press>
+          {busy ? <ActivityIndicator color={colors.solidText} /> : <Press onPress={() => setMenu('many')} hitSlop={10} accessibilityLabel={t('changeThem')}><Icon name="ellipsis-horizontal-circle" size={24} color={colors.solidText} /></Press>}
         </View>
       ) : null}
 
       {!list.length ? (
         <View style={{ alignItems: 'center', gap: 14, paddingVertical: 40 }}>
           <T muted size={15} style={{ textAlign: 'center' }}>{t(tracks.length ? 'noSongLikeIt' : 'noSongsYet')}</T>
-          {tracks.length ? null : <Press onPress={add} style={{ height: 44, paddingHorizontal: 24, borderRadius: 22, backgroundColor: colors.text, justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: colors.bg }}>{t('studioAdd')}</T></Press>}
+          {tracks.length ? null : <Press onPress={add} style={{ height: 44, paddingHorizontal: 24, borderRadius: 22, backgroundColor: colors.solid, justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: colors.solidText }}>{t('studioAdd')}</T></Press>}
         </View>
       ) : list.slice(0, n).map((x) => {
         const [said, color] = state(x); const on = chosen?.has(x.id);

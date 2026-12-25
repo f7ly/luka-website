@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react';
 import { api, API_BASE } from '../lib/api';
 import { useFresh } from '../lib/fresh';
 import { useSettings } from '../lib/settings';
+import { ground } from '../lib/themes';
 
 export default function Profile() {
   const { t, colors } = useSettings();
@@ -43,7 +44,7 @@ export default function Profile() {
   return (
     <Page inTabs={false} top={false} backdropHeight={headHeight} backdrop={(
       // Behind the page: scrolls with it, stretches when pulled (no gap), the refresh spinner on top.
-      <LinearGradient colors={[colors.dark ? '#3a3d44' : '#cfd1d6', colors.bg]} style={{ flex: 1 }}>
+      <LinearGradient colors={[ground(colors, '#3a3d44', '#cfd1d6'), colors.bg]} style={{ flex: 1 }}>
         <PictureGlow uri={face.avatar} />
       </LinearGradient>
     )}>

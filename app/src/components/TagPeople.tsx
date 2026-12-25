@@ -50,11 +50,11 @@ export function TagPeople({ value, onChange, onDone, most = MAX }: { /** How man
           <Press key={p.id + '-' + (p.artistId || 0)} onPress={() => flip(p)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
             <Avatar name={p.name} uri={p.avatar || undefined} size={42} />
             <View style={{ flex: 1 }}><T weight="bold" size={15} numberOfLines={1}>{p.name}</T>{p.username ? <T muted size={12}>@{p.username}</T> : null}</View>
-            <Icon name={has(p) ? 'checkmark-circle' : 'ellipse-outline'} size={25} color={has(p) ? '#fe2c55' : colors.faint} />
+            <Icon name={has(p) ? 'checkmark-circle' : 'ellipse-outline'} size={25} color={has(p) ? colors.brandInk : colors.faint} />
           </Press>
         )) : <T muted style={{ textAlign: 'center', marginTop: 24 }}>{q.trim() ? t('noResultsFor', { q: q.trim() }) : t('typeANameToTag')}</T>}
       </ScrollView>
-      <Press onPress={onDone} style={{ height: 48, borderRadius: 10, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}><T weight="bold" style={{ color: '#fff' }}>{t('done')}</T></Press>
+      <Press onPress={onDone} style={{ height: 48, borderRadius: 10, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" style={{ color: '#fff' }}>{t('done')}</T></Press>
     </View>
   );
 }
@@ -77,7 +77,7 @@ export function TaggedPill({ wave }: { wave: Wave }) {
 }
 
 export function TaggedSheet({ wave, open, onClose }: { wave: Wave; open: boolean; onClose: () => void }) {
-  const { t, rtl } = useSettings();
+  const { t, rtl, colors } = useSettings();
   const account = useAccount();
   const people = wave.people || [];
   const me = Number(account.listener?.id) || 0;
@@ -95,7 +95,7 @@ export function TaggedSheet({ wave, open, onClose }: { wave: Wave; open: boolean
               <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 4 }}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge tone={p.verified} size={13} /> : null}</View>
               {p.username ? <T muted size={12}>@{p.username}</T> : null}
             </View>
-            {p.id === me ? <Press onPress={leave} style={{ paddingHorizontal: 12, height: 34, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: '#fe2c55' }}>{t('removeMyTag')}</T></Press> : <FollowButton person={p as any} />}
+            {p.id === me ? <Press onPress={leave} style={{ paddingHorizontal: 12, height: 34, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: colors.red }}>{t('removeMyTag')}</T></Press> : <FollowButton person={p as any} />}
           </Press>
         ))}
       </ScrollView>

@@ -15,7 +15,7 @@ type Photo = { uri: string; width: number; height: number };
 const SHAPES: [string, number | null][] = [['Original', null], ['9:16', 9 / 16], ['3:4', 3 / 4], ['1:1', 1], ['4:3', 4 / 3], ['16:9', 16 / 9]];
 
 export function WaveCrop({ photos, start, onSave, onCancel }: { photos: Photo[] | null; start: number; onSave: (i: number, p: Photo) => void; onCancel: () => void }) {
-  const { t } = useSettings();
+  const { t, colors } = useSettings();
   const insets = useSafeAreaInsets();
   const screen = useWindowDimensions();
   const [index, setIndex] = useState(start);
@@ -117,7 +117,7 @@ export function WaveCrop({ photos, start, onSave, onCancel }: { photos: Photo[] 
         </ScrollView>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 6, paddingBottom: insets.bottom + 12 }}>
           <Press onPress={onCancel} hitSlop={10}><T weight="bold" size={16} style={{ color: '#fff' }}>{t('cancel')}</T></Press>
-          <Press onPress={save} disabled={busy} hitSlop={10}><T weight="bold" size={16} style={{ color: '#fe2c55' }}>{t('save')}</T></Press>
+          <Press onPress={save} disabled={busy} hitSlop={10}><T weight="bold" size={16} style={{ color: colors.brandOver }}>{t('save')}</T></Press>
         </View>
       </GestureHandlerRootView>
     </Modal>

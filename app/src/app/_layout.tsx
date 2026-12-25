@@ -23,6 +23,8 @@ import { AccountSlide, PageHold } from '../components/AccountSlide';
 import { SwitchOverlay } from '../components/SwitchOverlay';
 import { TrackMenuProvider } from '../components/TrackMenu';
 import { HiddenSync } from '../components/FullMenu';
+import { ThemeFade } from '../components/ThemeFade';
+import { ThemeSync } from '../lib/myTheme';
 import { AppLock } from '../components/AppLock';
 import { WhatsNew } from '../components/WhatsNew';
 import { AccountProvider, useAccount } from '../lib/account';
@@ -172,6 +174,7 @@ if (back?.waves) {
         <Stack.Screen name="profile" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="edit-profile" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="app-themes" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="password" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="support" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="ticket/[id]" options={{ animation: 'slide_from_right' }} />
@@ -255,9 +258,11 @@ export default function RootLayout() {
                     <Tour />
                     <DownloadsSync />
                     <HiddenSync />
+                    <ThemeSync />
                     <SwitchOverlay />
                     <AppLock />
                     <WhatsNew />
+                    <ThemeFade />
                     <Intro onLeave={() => { openingOver(); openOnNewest(() => setOpened(true)); }} />
                   </TrackMenuProvider>
                   </WideFrame>

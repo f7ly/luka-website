@@ -53,8 +53,8 @@ export default function Uploads() {
           <View style={{ flex: 1 }} />
           {list.length > 1 ? <Press onPress={() => player.playList(list, undefined, { shuffle: true })} hitSlop={8}><Icon name="shuffle" size={26} /></Press> : null}
           {list.length ? (
-            <Press onPress={() => player.playList(list, list[0].id, { shuffle: false })} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name="play" size={24} color={colors.bg} />
+            <Press onPress={() => player.playList(list, list[0].id, { shuffle: false })} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="play" size={24} color={colors.solidText} />
             </Press>
           ) : null}
         </View>

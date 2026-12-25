@@ -11,6 +11,7 @@ import { askName } from './TrackMenu';
 import { preloadProfileCounts } from '../lib/profileCounts';
 import { useSettings } from '../lib/settings';
 import { Avatar, Icon, Press, T, useRow, VerifiedBadge } from './ui';
+import { ground } from '../lib/themes';
 
 export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t, colors, rtl } = useSettings();
@@ -33,8 +34,8 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
   if (!me) return null;
   const go = (fn: () => void) => { onClose(); setTimeout(fn, 260); };
   const others = account.saved.filter((x) => x.listener.id !== me.id);
-  const panel = colors.dark ? '#1f1f22' : '#f4f4f6';
-  const card = colors.dark ? '#2a2a2e' : '#ffffff';
+  const panel = ground(colors, '#1f1f22', '#f4f4f6', 'bg');
+  const card = ground(colors, '#2a2a2e', '#ffffff', 'surface');
 
   const item = (icon: any, label: string, onPress: () => void) => (
     <Press onPress={() => go(onPress)} scaleTo={0.98} style={[row, { gap: 18, paddingHorizontal: 22, paddingVertical: 16 }]}>
@@ -92,7 +93,7 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
                 );
               })}
               <Press onPress={() => go(() => router.push('/welcome'))} scaleTo={0.92} style={{ alignItems: 'center', gap: 6, width: 58 }}>
-                <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.dark ? '#3a3a3f' : '#e6e6ea', alignItems: 'center', justifyContent: 'center' }}>
+                <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: ground(colors, '#3a3a3f', '#e6e6ea'), alignItems: 'center', justifyContent: 'center' }}>
                   <Icon name="add" size={24} color={colors.muted} />
                 </View>
                 <T size={11} numberOfLines={1} muted>{t('addAccount')}</T>

@@ -59,7 +59,7 @@ export function PlaylistMaker({ open, waves, start, onClose, onSave }: { open: b
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10, flexDirection: dir, alignItems: 'center' }}>
           <Press onPress={onClose} hitSlop={10} style={{ width: 70 }}><T size={15} style={{ textAlign: rtl ? 'right' : 'left' }}>{t('cancel')}</T></Press>
           <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{start ? t('editWavePlaylist') : t('newWavePlaylist')}</T>
-          <Press onPress={save} disabled={!ok} hitSlop={10} style={{ width: 70 }}>{busy ? <ActivityIndicator color={colors.muted} /> : <T weight="bold" size={15} style={{ color: ok ? '#fe2c55' : colors.faint, textAlign: rtl ? 'left' : 'right' }}>{t('save')}</T>}</Press>
+          <Press onPress={save} disabled={!ok} hitSlop={10} style={{ width: 70 }}>{busy ? <ActivityIndicator color={colors.muted} /> : <T weight="bold" size={15} style={{ color: ok ? colors.brandInk : colors.faint, textAlign: rtl ? 'left' : 'right' }}>{t('save')}</T>}</Press>
         </View>
         <TextInput value={name} onChangeText={setName} maxLength={40} placeholder={t('playlistNameWaves')} placeholderTextColor={colors.faint}
           style={{ marginHorizontal: 16, height: 48, borderRadius: 10, backgroundColor: colors.raised, paddingHorizontal: 14, color: colors.text, fontFamily: font.bold, fontSize: 16, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
@@ -70,7 +70,7 @@ export function PlaylistMaker({ open, waves, start, onClose, onSave }: { open: b
             return (
               <Press key={x.id} haptic scaleTo={0.96} onPress={() => setPicked((l) => (at >= 0 ? l.filter((i) => i !== x.id) : l.length >= 60 ? l : [...l, x.id]))} style={{ width: w, height: w * 1.33, backgroundColor: colors.raised }}>
                 {x.poster || x.kind === 'photo' ? <Image source={{ uri: x.poster || x.video }} style={{ width: '100%', height: '100%', opacity: at >= 0 ? 0.65 : 1 }} contentFit="cover" /> : null}
-                <View style={{ position: 'absolute', top: 6, right: 6, minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 5, borderWidth: 1.5, borderColor: '#fff', backgroundColor: at >= 0 ? '#fe2c55' : 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' }}>{at >= 0 ? <T weight="bold" size={12} style={{ color: '#fff' }}>{at + 1}</T> : null}</View>
+                <View style={{ position: 'absolute', top: 6, right: 6, minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 5, borderWidth: 1.5, borderColor: '#fff', backgroundColor: at >= 0 ? colors.brand : 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' }}>{at >= 0 ? <T weight="bold" size={12} style={{ color: '#fff' }}>{at + 1}</T> : null}</View>
                 <View style={{ position: 'absolute', left: 6, bottom: 5, flexDirection: 'row', gap: 3, alignItems: 'center' }}><Icon name="play-outline" size={12} color="#fff" /><T weight="bold" size={11} style={{ color: '#fff' }}>{short(x.views)}</T></View>
               </Press>
             );

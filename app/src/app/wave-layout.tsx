@@ -21,7 +21,7 @@ export const LAYOUTS: Record<number, Place[][]> = {
   6: [[[0, 0, H, S], [H, 0, H, S], [0, S, H, S], [H, S, H, S], [0, L, H, S], [H, L, H, S]], [[0, 0, 1, H], [0, H, S, 0.25], [S, H, S, 0.25], [L, H, S, 0.25], [0, 0.75, H, 0.25], [H, 0.75, H, 0.25]]],
 };
 export default function WaveLayout() {
-  const params = useLocalSearchParams<Record<string, string>>(); const { t } = useSettings(); const insets = useSafeAreaInsets(); const screen = useWindowDimensions();
+  const params = useLocalSearchParams<Record<string, string>>(); const { t, colors } = useSettings(); const insets = useSafeAreaInsets(); const screen = useWindowDimensions();
   const [photos, setPhotos] = useState(() => (takeHandOver() || []).filter((m) => m.type === 'photo').slice(0, 6));
   const [which, setWhich] = useState(0); const [gap, setGap] = useState(true); const [picked, setPicked] = useState<number | null>(null); const [busy, setBusy] = useState(false); const card = useRef<any>(null);
   const kinds = LAYOUTS[photos.length] || []; const places = kinds[which] || [];
@@ -40,17 +40,17 @@ export default function WaveLayout() {
           {places.map(([x, y, w, h], i) => (
             <Press key={i} onPress={() => tap(i)} scaleTo={1} accessibilityLabel={t('photoOne') + ' ' + (i + 1)} style={{ position: 'absolute', left: x * width + (x ? g / 2 : 0), top: y * height + (y ? g / 2 : 0), width: w * width - (x ? g / 2 : 0) - (x + w < 0.99 ? g / 2 : 0), height: h * height - (y ? g / 2 : 0) - (y + h < 0.99 ? g / 2 : 0), overflow: 'hidden' }}>
               <Image source={{ uri: photos[i]?.uri }} allowDownscaling={false} style={{ width: '100%', height: '100%' }} contentFit="cover" />
-              {picked === i ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 4, borderColor: '#fe2c55' }} /> : null}
+              {picked === i ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 4, borderColor: colors.brandOver }} /> : null}
             </Press>
           ))}
         </View>
         <T size={12.5} style={{ color: 'rgba(255,255,255,0.65)' }}>{t('layoutHint')}</T>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 14, padding: 12, flexGrow: 1, justifyContent: 'center', alignItems: 'center' }}>
-        {kinds.map((k, n) => <Press key={n} onPress={() => { setWhich(n); setPicked(null); }} accessibilityLabel={t('layoutWord') + ' ' + (n + 1)} style={{ width: 34, height: 56, borderRadius: 5, borderWidth: 2, borderColor: n === which ? '#fe2c55' : 'rgba(255,255,255,0.4)', overflow: 'hidden' }}>{k.map(([x, y, w, h], i) => <View key={i} style={{ position: 'absolute', left: x * 30, top: y * 52, width: w * 30, height: h * 52, borderWidth: 0.7, borderColor: 'rgba(255,255,255,0.75)' }} />)}</Press>)}
+        {kinds.map((k, n) => <Press key={n} onPress={() => { setWhich(n); setPicked(null); }} accessibilityLabel={t('layoutWord') + ' ' + (n + 1)} style={{ width: 34, height: 56, borderRadius: 5, borderWidth: 2, borderColor: n === which ? colors.brandOver : 'rgba(255,255,255,0.4)', overflow: 'hidden' }}>{k.map(([x, y, w, h], i) => <View key={i} style={{ position: 'absolute', left: x * 30, top: y * 52, width: w * 30, height: h * 52, borderWidth: 0.7, borderColor: 'rgba(255,255,255,0.75)' }} />)}</Press>)}
         <Press onPress={() => setGap((v) => !v)} style={{ height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: gap ? '#fff' : 'rgba(255,255,255,0.18)', justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: gap ? '#000' : '#fff' }}>{t('layoutLines')}</T></Press>
       </ScrollView>
-      <Press onPress={next} disabled={busy || !places.length} scaleTo={0.97} style={{ marginHorizontal: 16, marginBottom: insets.bottom + 10, height: 48, borderRadius: 24, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" size={16} style={{ color: '#fff' }}>{t('next')}</T>}</Press>
+      <Press onPress={next} disabled={busy || !places.length} scaleTo={0.97} style={{ marginHorizontal: 16, marginBottom: insets.bottom + 10, height: 48, borderRadius: 24, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" size={16} style={{ color: '#fff' }}>{t('next')}</T>}</Press>
       <ToastHost />
     </View>
   );

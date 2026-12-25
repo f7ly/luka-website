@@ -59,7 +59,7 @@ export function SwipeToReply({ mine, onReply, onHeart, children, off }: { mine: 
 export function Quote({ to, dark, onPress }: { to: NonNullable<Msg['replyTo']>; /** On your own bubble. */ dark?: boolean; onPress?: () => void }) {
   const { t, colors, rtl } = useSettings();
   const catalog = useCatalog();
-  const ink = dark ? colors.bg : colors.text;
+  const ink = dark ? colors.mineText : colors.text;
   const line = to.gone ? t('messageGone') : to.body || (to.media === 'photo' ? '📷 ' + t('photoOne') : to.media === 'video' ? '🎥 ' + t('videoOne') : to.media === 'poll' ? '📊 ' + t('pollWord') : to.media === 'sticker' ? '🌟 ' + t('stickerWord') : to.media === 'voice' ? '🎤 ' + t('voiceNoteWord') : to.trackId ? '🎵 ' + (catalog.byId(to.trackId)?.title || '') : '');
   return (
     <Press onPress={onPress} disabled={!onPress || to.gone} style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: 8, opacity: 0.75, maxWidth: 240 }}>
@@ -184,7 +184,7 @@ export function VoiceBubble(props: VoiceProps) {
 }
 function VoiceLook({ seed, mine, playing, part, left, speed, onPlay, onSpeed }: Pick<VoiceProps, 'seed' | 'mine'> & { playing: boolean; part: number; left: number; speed?: number; onPlay: () => void; onSpeed?: () => void }) {
   const { colors } = useSettings();
-  const ink = mine ? colors.bg : colors.text;
+  const ink = mine ? colors.mineText : colors.text;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 190 }}>
       <Press onPress={onPlay} hitSlop={8}><Icon name={playing ? 'pause' : 'play'} size={24} color={ink} /></Press>
@@ -212,15 +212,15 @@ function PlayingVoice({ url, seconds, seed, mine }: VoiceProps) {
 
 /** Recording a voice note, in place of the box to write in. */
 export function RecordingBar({ seconds, onCancel, onSend }: { seconds: number; onCancel: () => void; onSend: () => void }) {
-  const { t } = useSettings();
+  const { t, colors } = useSettings();
   const on = useSharedValue(1);
   useEffect(() => { on.value = withTiming(Math.floor(seconds * 2) % 2 ? 0.25 : 1, { duration: 300 }); }, [Math.floor(seconds * 2)]); // eslint-disable-line react-hooks/exhaustive-deps
   const dot = useAnimatedStyle(() => ({ opacity: on.value }));
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, height: 44 }}>
-      <Press onPress={onCancel} hitSlop={8} accessibilityLabel={t('delete')}><Icon name="trash-outline" size={24} color="#fe2c55" /></Press>
+      <Press onPress={onCancel} hitSlop={8} accessibilityLabel={t('delete')}><Icon name="trash-outline" size={24} color={colors.red} /></Press>
       <Glass radius={22} style={{ flex: 1, height: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16 }}>
-        <Animated.View style={[{ width: 10, height: 10, borderRadius: 5, backgroundColor: '#fe2c55' }, dot]} />
+        <Animated.View style={[{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.brand }, dot]} />
         <T weight="bold" size={15}>{clock(seconds)}</T><T muted size={13} style={{ flex: 1 }}>{t('recordingWord')}</T>
       </Glass>
       <Press onPress={onSend} hitSlop={8} accessibilityLabel={t('sendWord')}><Icon name="arrow-up-circle" size={42} /></Press>

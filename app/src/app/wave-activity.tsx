@@ -80,7 +80,7 @@ export default function WaveActivity() {
   const last = useRef<Filter>('all'); if (!people) last.current = filter;
   const named = kinds.find(([k]) => k === last.current)![1];
   const side = { textAlign: rtl ? 'right' as const : 'left' as const, writingDirection: rtl ? 'rtl' as const : 'ltr' as const };
-  const under = (on: boolean) => <View style={{ height: 2.5, width: 24, borderRadius: 2, marginTop: 7, backgroundColor: on ? colors.text : 'transparent' }} />;
+  const under = (on: boolean) => <View style={{ height: 2.5, width: 24, borderRadius: 2, marginTop: 7, backgroundColor: on ? colors.solid : 'transparent' }} />;
   const face = (p: Item['person']) => {
     const story = stories.find((g) => !g.mine && g.owner.id === p.id);
     return story ? <Press onPress={() => router.push({ pathname: '/story', params: { key: story.key } })} style={{ margin: -4 }}><StoryRing uri={p.avatar || undefined} name={p.name} size={64} fresh={!story.allSeen} close={story.closeFriends} /></Press>
@@ -106,7 +106,7 @@ export default function WaveActivity() {
           <View key={x.kind + x.person.id + ':' + (x.waveId || 0) + x.at}>
           {!few && (i === 0 || sectionOf(rows[i - 1].at) !== sectionOf(x.at)) ? <T muted size={14} style={{ marginTop: i ? 14 : 6, marginBottom: 4 }}>{t(sectionOf(x.at) as any)}</T> : null}
           <Press onPress={() => (x.waveId ? router.push({ pathname: '/wave', params: { id: String(x.waveId), ...(x.repost ? { reposts: '1' } : x.commentId ? { comment: String(x.commentId) } : {}) } }) : openPerson(x.person))} scaleTo={0.99} style={{ flexDirection: dir, alignItems: 'center', gap: 12, minHeight: 75, paddingVertical: 6 }}>
-            {seenAt && x.at > seenAt ? <View style={{ position: 'absolute', [rtl ? 'right' : 'left']: -11, width: 6, height: 6, borderRadius: 3, backgroundColor: '#fe2c55' }} /> : null}
+            {seenAt && x.at > seenAt ? <View style={{ position: 'absolute', [rtl ? 'right' : 'left']: -11, width: 6, height: 6, borderRadius: 3, backgroundColor: colors.brand }} /> : null}
             {x.others.length ? <Press onPress={() => openPerson(x.person)}><GroupFace faces={[x.others[0], x.person]} size={56} /></Press> : face(x.person)}
             <T size={15.5} numberOfLines={3} style={{ flex: 1, lineHeight: 21, ...side }}>
               <T weight="bold" size={15.5}>{x.others.length === 1 ? t('twoPeople', { a: apart(x.person.name), b: apart(x.others[0].name) }) : x.others.length > 1 ? t('andOthers', { a: apart(x.person.name), n: x.others.length }) : apart(x.person.name)}</T>
@@ -127,7 +127,7 @@ export default function WaveActivity() {
           <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(120)} style={{ backgroundColor: colors.surface, paddingVertical: 10, borderBottomLeftRadius: 8, borderBottomRightRadius: 8 }}>
             {kinds.map(([k, label, icon]) => (
               <Press key={k} onPress={() => { setFilter(k); setPicking(false); }} scaleTo={0.99} style={{ flexDirection: dir, alignItems: 'center', gap: 14, height: 48, paddingHorizontal: 17 }}>
-                <Icon name={icon} size={19} /><T weight="medium" size={16} style={{ flex: 1 }}>{label}</T>{filter === k ? <Icon name="checkmark" size={23} color="#fe2c55" /> : null}
+                <Icon name={icon} size={19} /><T weight="medium" size={16} style={{ flex: 1 }}>{label}</T>{filter === k ? <Icon name="checkmark" size={23} color={colors.brandInk} /> : null}
               </Press>
             ))}
           </Animated.View>

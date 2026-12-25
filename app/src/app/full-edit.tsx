@@ -70,15 +70,15 @@ export default function FullEdit() {
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 8 }}>
       <View style={{ flexDirection: dir, justifyContent: 'space-between', alignItems: 'center', height: 40, paddingHorizontal: 16 }}>
         <Press onPress={() => (changed ? setLeaving(true) : router.back())} hitSlop={10}><T size={16}>{t('cancel')}</T></Press>
-        <Press onPress={save} disabled={!changed || Boolean(busy)} hitSlop={10}>{busy === 'save' ? <ActivityIndicator size="small" /> : <T weight="bold" size={16} style={{ color: '#fe2c55', opacity: changed && !busy ? 1 : 0.4 }}>{t('save')}</T>}</Press>
+        <Press onPress={save} disabled={!changed || Boolean(busy)} hitSlop={10}>{busy === 'save' ? <ActivityIndicator size="small" /> : <T weight="bold" size={16} style={{ color: colors.brandInk, opacity: changed && !busy ? 1 : 0.4 }}>{t('save')}</T>}</Press>
       </View>
-      {wrong ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 6, marginTop: 8, paddingHorizontal: 16 }}><Icon name="warning" size={15} color="#fe2c55" /><T size={14} style={{ color: '#fe2c55', flex: 1, textAlign: start }}>{wrong}</T></View> : null}
+      {wrong ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 6, marginTop: 8, paddingHorizontal: 16 }}><Icon name="warning" size={15} color={colors.red} /><T size={14} style={{ color: colors.red, flex: 1, textAlign: start }}>{wrong}</T></View> : null}
       {was ? (
         <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 50, gap: 20 }}>
           {keys.map((k) => {
             const [what, word] = FIELDS[k]; const label = <T muted size={13.5} style={{ textAlign: start }}>{t(word)}</T>;
             if (what === 'switch') return (
-              <View key={k} style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between', gap: 12 }}><T size={16} style={{ flex: 1, textAlign: start }}>{t(word)}</T><Switch value={Boolean(now[k])} onValueChange={(on) => setNow((x) => ({ ...x, [k]: on ? '1' : '' }))} accessibilityLabel={t(word)} trackColor={{ true: '#fe2c55', false: colors.raised }} thumbColor="#fff" /></View>
+              <View key={k} style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between', gap: 12 }}><T size={16} style={{ flex: 1, textAlign: start }}>{t(word)}</T><Switch value={Boolean(now[k])} onValueChange={(on) => setNow((x) => ({ ...x, [k]: on ? '1' : '' }))} accessibilityLabel={t(word)} trackColor={{ true: colors.brand, false: colors.raised }} thumbColor="#fff" /></View>
             );
             if (PICTURES.includes(what)) {
               const uri = shots[k]?.uri || absolute(plain(was[k])); const round = what === 'round'; const wide = what === 'wide'; const side = round ? 112 : 160;
@@ -94,7 +94,7 @@ export default function FullEdit() {
             const long = what === 'words' || what === 'links'; const latin = what === 'handle' || what === 'links' || what === 'date';
             return (
               <View key={k} style={{ gap: 8 }}>{label}
-                <TextInput value={now[k]} onChangeText={(v) => { setWrong(''); setNow((x) => ({ ...x, [k]: v })); }} multiline={long} accessibilityLabel={t(word)} selectionColor="#fe2c55" {...(latin ? { autoCapitalize: 'none', autoCorrect: false } as any : {})}
+                <TextInput value={now[k]} onChangeText={(v) => { setWrong(''); setNow((x) => ({ ...x, [k]: v })); }} multiline={long} accessibilityLabel={t(word)} selectionColor={colors.brandInk} {...(latin ? { autoCapitalize: 'none', autoCorrect: false } as any : {})}
                   style={[box, long ? { minHeight: what === 'links' ? 76 : 110, paddingTop: 12, paddingBottom: 12, textAlignVertical: 'top' } : { height: 50 }, { textAlign: latin ? 'left' : now[k] ? undefined : start, writingDirection: latin ? 'ltr' : 'auto' }]} />
               </View>
             );

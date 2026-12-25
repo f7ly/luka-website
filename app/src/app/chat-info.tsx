@@ -56,8 +56,8 @@ export default function ChatInfo() {
   const profile = () => { if (person) router.push({ pathname: '/wave-profile', params: person.artistId ? { kind: 'artist', id: String(person.artistId) } : { kind: 'person', id: String(person.id) } }); };
   const line = (icon: any, label: string, end: { on?: boolean; go: () => void }, red = false) => (
     <Press key={label} onPress={end.go} scaleTo={0.99} disabled={end.on !== undefined} style={{ flexDirection: dir, alignItems: 'center', gap: 16, minHeight: 58, paddingHorizontal: 18 }}>
-      <Icon name={icon} size={23} color={red ? '#fe2c55' : colors.text} /><T weight="medium" size={16.5} style={[{ flex: 1, color: red ? '#fe2c55' : colors.text }, side]}>{label}</T>
-      {end.on === undefined ? <Icon name="chevron-forward" flip size={18} color={colors.muted} /> : <Switch value={end.on} onValueChange={end.go} trackColor={{ true: '#20b8f0' }} accessibilityLabel={label} />}
+      <Icon name={icon} size={23} color={red ? colors.red : colors.text} /><T weight="medium" size={16.5} style={[{ flex: 1, color: red ? colors.red : colors.text }, side]}>{label}</T>
+      {end.on === undefined ? <Icon name="chevron-forward" flip size={18} color={colors.muted} /> : <Switch value={end.on} onValueChange={end.go} trackColor={{ true: colors.blue }} accessibilityLabel={label} />}
     </Press>
   );
   const open = (m: Item) => { if (router.canGoBack()) router.back(); setTimeout(() => router.replace((group ? `/group?id=${group}&at=${m.id}` : `/chat?id=${id}&at=${m.id}`) as any), 30); };

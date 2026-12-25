@@ -29,7 +29,7 @@ export default function Blends() {
         <Animated.View key={x.person.id} entering={arrive(i)}>
           <Press onPress={() => router.push({ pathname: '/blend' as any, params: { id: String(x.person.id) } })} scaleTo={0.98} style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 9 }]}>
             <Avatar name={x.person.name} uri={x.person.avatar || undefined} size={54} />
-            <View style={{ flex: 1, gap: 2 }}><T weight="bold" size={16} numberOfLines={1}>{t('blendWith', { name: x.person.name })}</T><T size={13} muted={x.state !== 'asks'} style={x.state === 'asks' ? { color: '#fe2c55' } : undefined}>{t(x.state === 'on' ? 'blendReady' : x.state === 'asks' ? 'blendAsksShort' : 'blendAskedShort')}</T></View>
+            <View style={{ flex: 1, gap: 2 }}><T weight="bold" size={16} numberOfLines={1}>{t('blendWith', { name: x.person.name })}</T><T size={13} muted={x.state !== 'asks'} style={x.state === 'asks' ? { color: colors.brandInk } : undefined}>{t(x.state === 'on' ? 'blendReady' : x.state === 'asks' ? 'blendAsksShort' : 'blendAskedShort')}</T></View>
             <Icon name="chevron-forward" size={18} flip color={colors.muted} />
           </Press>
         </Animated.View>

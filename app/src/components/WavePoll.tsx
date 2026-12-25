@@ -27,7 +27,7 @@ export function PollCard({ poll, width, onVote }: { poll: PollDraft & Partial<No
 }
 
 function Choice({ text, share, mine, onPress }: { text: string; share: number | null; mine: boolean; onPress?: () => void }) {
-  const { rtl } = useSettings();
+  const { rtl, colors } = useSettings();
   const w = useSharedValue(share || 0);
   useEffect(() => { w.value = withTiming(share || 0, { duration: 520, easing: ease }); }, [share]); // eslint-disable-line react-hooks/exhaustive-deps
   const fill = useAnimatedStyle(() => ({ width: `${w.value * 100}%` }));
@@ -36,7 +36,7 @@ function Choice({ text, share, mine, onPress }: { text: string; share: number | 
       <Animated.View style={[{ position: 'absolute', top: 0, bottom: 0, [rtl ? 'right' : 'left']: 0, backgroundColor: mine ? '#ffb3c1' : '#d3d3da' } as any, fill]} />
       <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8 }}>
         <T weight="bold" size={14} style={{ color: '#111', flex: 1, textAlign: share === null ? 'center' : rtl ? 'right' : 'left' }}>{text}</T>
-        {mine ? <Icon name="checkmark-circle" size={16} color="#fe2c55" /> : null}
+        {mine ? <Icon name="checkmark-circle" size={16} color={colors.brand} /> : null}
         {share !== null ? <T weight="bold" size={13} style={{ color: '#111' }}>{Math.round(share * 100)}%</T> : null}
       </View>
     </Press>
@@ -80,8 +80,8 @@ export function PollMaker({ start, onDone, onRemove }: { start: PollDraft | null
       ))}
       {options.length < 4 ? <Press onPress={() => setOptions((l) => [...l, ''])} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6, paddingVertical: 6 }}><Icon name="add" size={20} /><T weight="bold" size={14}>{t('addOption')}</T></Press> : null}
       <Press disabled={!ready} onPress={() => onDone({ question: question.trim(), options: options.map((o) => o.trim()).filter(Boolean), x: start?.x ?? 0.5, y: start?.y ?? 0.5 })}
-        style={{ height: 48, borderRadius: 10, backgroundColor: ready ? '#fe2c55' : colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" style={{ color: ready ? '#fff' : colors.muted }}>{t('done')}</T></Press>
-      {start && onRemove ? <Press onPress={onRemove} style={{ alignItems: 'center', paddingVertical: 8 }}><T weight="bold" size={14} style={{ color: '#fe2c55' }}>{t('removePoll')}</T></Press> : null}
+        style={{ height: 48, borderRadius: 10, backgroundColor: ready ? colors.brand : colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" style={{ color: ready ? '#fff' : colors.muted }}>{t('done')}</T></Press>
+      {start && onRemove ? <Press onPress={onRemove} style={{ alignItems: 'center', paddingVertical: 8 }}><T weight="bold" size={14} style={{ color: colors.red }}>{t('removePoll')}</T></Press> : null}
     </View>
   );
 }

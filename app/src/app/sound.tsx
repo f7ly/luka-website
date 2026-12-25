@@ -82,7 +82,7 @@ export default function SoundPage() {
           <View style={{ flex: 1, gap: 5 }}>
             <Press onPress={() => hear.toggle(track)} scaleTo={0.99} style={{ flexDirection: dir, alignItems: 'center', gap: 8 }}>
               <T weight="bold" size={20} numberOfLines={2} style={{ flexShrink: 1, lineHeight: 25, textAlign: rtl ? 'right' : 'left' }}>{title}</T>
-              <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' }}>{state === 'loading' ? <ActivityIndicator size="small" color={colors.bg} style={{ transform: [{ scale: 0.6 }] }} /> : <Icon name={state === 'playing' ? 'pause' : 'play'} size={11} color={colors.bg} />}</View>
+              <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}>{state === 'loading' ? <ActivityIndicator size="small" color={colors.solidText} style={{ transform: [{ scale: 0.6 }] }} /> : <Icon name={state === 'playing' ? 'pause' : 'play'} size={11} color={colors.solidText} />}</View>
             </Press>
             <Press onPress={toArtist} scaleTo={0.99} style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}>
               <Avatar name={own ? track.title : artist.name} uri={(own ? '' : artist.avatar) || undefined} size={24} /><T weight="medium" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{own ? track.title : artist.name}</T>
@@ -104,7 +104,7 @@ export default function SoundPage() {
         {own ? null : <Press onPress={() => { hear.stop(); player.playList([track], track.id); router.push('/player'); }} scaleTo={0.97} style={{ flex: 1, flexDirection: dir, gap: 7, height: 52, borderRadius: 26, backgroundColor: '#fff', borderWidth: colors.dark ? 0 : 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="headset" size={19} color="#000" /><T weight="bold" size={15.5} style={{ color: '#000' }}>{t('fullTrdd')}</T>
         </Press>}
-        <Press onPress={signed(() => startWave(router.push, { sound: String(track.id) }))} scaleTo={0.97} style={{ flex: 1, flexDirection: dir, gap: 7, height: 52, borderRadius: 26, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
+        <Press onPress={signed(() => startWave(router.push, { sound: String(track.id) }))} scaleTo={0.97} style={{ flex: 1, flexDirection: dir, gap: 7, height: 52, borderRadius: 26, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="videocam" size={20} color="#fff" /><T weight="bold" size={15.5} style={{ color: '#fff' }}>{t('useSoundWord')}</T>
         </Press>
       </View>}

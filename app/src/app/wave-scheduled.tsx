@@ -62,7 +62,7 @@ export default function WaveScheduled() {
               <T weight="bold" size={14}>{whenLabel(w.publishAt, lang)}</T>
               {w.caption ? <T muted size={13} numberOfLines={2}>{w.caption}</T> : null}
               <View style={{ flexDirection: dir, gap: 8, flexWrap: 'wrap', marginTop: 2 }}>
-                <Press onPress={() => postNow(w)} style={{ paddingHorizontal: 12, height: 32, borderRadius: 16, backgroundColor: colors.text, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: colors.bg }}>{t('postNowWord')}</T></Press>
+                <Press onPress={() => postNow(w)} style={{ paddingHorizontal: 12, height: 32, borderRadius: 16, backgroundColor: colors.solid, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: colors.solidText }}>{t('postNowWord')}</T></Press>
                 <Press onPress={() => setMoving(w)} style={{ paddingHorizontal: 12, height: 32, borderRadius: 16, backgroundColor: colors.raised, justifyContent: 'center' }}><T weight="bold" size={13}>{t('changeTime')}</T></Press>
                 <Press onPress={() => remove(w)} style={{ paddingHorizontal: 12, height: 32, borderRadius: 16, backgroundColor: colors.raised, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: colors.danger }}>{t('cancelSchedule')}</T></Press>
               </View>

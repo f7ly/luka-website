@@ -172,7 +172,7 @@ export default function WaveSearch() {
           {q ? <Press onPress={() => { setQ(''); box.current?.focus(); }} hitSlop={8}><Icon name="close-circle" size={17} color={colors.muted} /></Press> : null}
         </View>
         {went && q.trim() ? <GlassIcon icon="options-outline" onPress={() => setChoosing(true)} label={t('filterWord')} /> : null}
-        {went && filtered ? <View pointerEvents="none" style={{ position: 'absolute', [rtl ? 'left' : 'right']: 14, bottom: 32, width: 9, height: 9, borderRadius: 5, backgroundColor: '#fe2c55' } as any} /> : null}
+        {went && filtered ? <View pointerEvents="none" style={{ position: 'absolute', [rtl ? 'left' : 'right']: 14, bottom: 32, width: 9, height: 9, borderRadius: 5, backgroundColor: colors.brand } as any} /> : null}
       </View>
       {q.trim() && !went ? (
         <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 8, paddingBottom: insets.bottom + 40 }}>
@@ -235,14 +235,14 @@ export default function WaveSearch() {
             <View style={{ paddingHorizontal: 16, gap: 4 }}>
               <View style={{ flexDirection: dir, alignItems: 'center', marginBottom: 4 }}>
                 <T weight="bold" size={16} style={{ flex: 1, textAlign: rtl ? 'right' : 'left' }}>{t('hotSearches')}</T>
-                <Press onPress={() => router.push('/wave-top' as any)} hitSlop={8} style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><Icon name="trophy-outline" size={15} color="#fe2c55" /><T weight="bold" size={13} style={{ color: '#fe2c55' }}>{t('topWaves')}</T></Press>
+                <Press onPress={() => router.push('/wave-top' as any)} hitSlop={8} style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><Icon name="trophy-outline" size={15} color={colors.brandInk} /><T weight="bold" size={13} style={{ color: colors.brandInk }}>{t('topWaves')}</T></Press>
               </View>
               {hot.slice(0, 8).map((g, i) => (
                 <Animated.View key={g.tag} entering={arrive(i)}>
                   <Press onPress={() => search('#' + g.tag)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, minHeight: 38 }}>
-                    <T weight="bold" size={15} style={{ width: 20, textAlign: 'center', color: i < 3 ? '#fe2c55' : colors.muted }}>{i + 1}</T>
+                    <T weight="bold" size={15} style={{ width: 20, textAlign: 'center', color: i < 3 ? colors.brandInk : colors.muted }}>{i + 1}</T>
                     <T weight="medium" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{g.tag}</T>
-                    {g.hot ? <Icon name="flame" size={15} color="#fe2c55" /> : null}
+                    {g.hot ? <Icon name="flame" size={15} color={colors.brandInk} /> : null}
                   </Press>
                 </Animated.View>
               ))}

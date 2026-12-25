@@ -33,7 +33,7 @@ export function PartnersSheet({ wave, open, onClose }: { wave: Wave; open: boole
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge tone={p.verified} size={13} /> : null}</View>
         <T muted size={12} style={{ textAlign: rtl ? 'right' : 'left' }}>{note}</T>
       </View>
-      {can ? <Press onPress={() => off(p.id)} hitSlop={8} style={{ paddingHorizontal: 10, height: 34, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: '#fe2c55' }}>{p.id === me ? t('stepOut') : t('remove')}</T></Press> : null}
+      {can ? <Press onPress={() => off(p.id)} hitSlop={8} style={{ paddingHorizontal: 10, height: 34, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: colors.red }}>{p.id === me ? t('stepOut') : t('remove')}</T></Press> : null}
     </Press>
   );
   return (
@@ -50,7 +50,7 @@ export function PartnersSheet({ wave, open, onClose }: { wave: Wave; open: boole
 
 /** On a wave you're asked to share: accept or not. */
 export function JoinCard({ wave, top }: { wave: Wave; top: number }) {
-  const { t, rtl } = useSettings();
+  const { t, rtl, colors } = useSettings();
   const account = useAccount();
   const [busy, setBusy] = useState(false);
   if (!wave.askedToJoin) return null;
@@ -72,7 +72,7 @@ export function JoinCard({ wave, top }: { wave: Wave; top: number }) {
         <Icon name="people" size={20} color="#fff" />
       </View>
       <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: 10, opacity: busy ? 0.6 : 1 }}>
-        <Press onPress={() => answer(true)} style={{ flex: 1, height: 42, borderRadius: 12, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={14} style={{ color: '#fff' }}>{t('acceptWord')}</T></Press>
+        <Press onPress={() => answer(true)} style={{ flex: 1, height: 42, borderRadius: 12, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={14} style={{ color: '#fff' }}>{t('acceptWord')}</T></Press>
         <Press onPress={() => answer(false)} style={{ flex: 1, height: 42, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={14} style={{ color: '#fff' }}>{t('noThanks')}</T></Press>
       </View>
     </Animated.View>

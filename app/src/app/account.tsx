@@ -12,6 +12,7 @@ import { useAccount } from '../lib/account';
 import { cleanUsername, useUsernameCheck } from '../lib/usernameCheck';
 import { LookSwitch } from '../components/LookSwitch';
 import { useSettings } from '../lib/settings';
+import { ink } from '../lib/themes';
 
 type Step = 'email' | 'code' | 'password';
 
@@ -64,8 +65,8 @@ export default function LogIn() {
     const twoStep = creating ? await account.signUp(name.trim(), login, password, handle.trim()) : await account.signIn(login, password);
     if (twoStep) { setTicket(twoStep.ticket); setSentTo(twoStep.sentTo); setDigits(twoStep.digits); setCode(''); setBackup(''); setStep('code'); }
   });
-  const usernameNote = handleState === 'free' ? <T size={13} weight="bold" style={{ color: '#1ed760' }}>{'✓ ' + t('usernameFree')}</T>
-    : handleState === 'taken' ? <T size={13} weight="bold" style={{ color: '#ff5a5f' }}>{'✕ ' + t('usernameTaken')}</T>
+  const usernameNote = handleState === 'free' ? <T size={13} weight="bold" style={{ color: ink(colors, '#1ed760') }}>{'✓ ' + t('usernameFree')}</T>
+    : handleState === 'taken' ? <T size={13} weight="bold" style={{ color: ink(colors, '#ff5a5f') }}>{'✕ ' + t('usernameTaken')}</T>
     : handleState === 'invalid' ? <T size={13} muted>{t('usernameRules')}</T> : null;
   const field = (value: string, onChange: (v: string) => void, extra: object = {}) => (
     <TextInput value={value} onChangeText={onChange} placeholderTextColor={colors.faint}

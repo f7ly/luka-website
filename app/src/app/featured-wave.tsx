@@ -54,7 +54,7 @@ export default function FeaturedWave() {
       <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', height: 44, paddingHorizontal: 16 }}>
         <Press onPress={() => router.back()} hitSlop={10} style={{ width: 64, alignItems: rtl ? 'flex-end' : 'flex-start' }}><T size={16}>{t('cancel')}</T></Press>
         <T weight="bold" size={17} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{t('featuredSelect')}</T>
-        <Press onPress={save} disabled={busy || !changed} hitSlop={10} style={{ width: 64, alignItems: rtl ? 'flex-start' : 'flex-end' }}>{busy ? <ActivityIndicator color={colors.muted} /> : <T weight="bold" size={16} style={{ color: '#fe2c55', opacity: changed ? 1 : 0.4 }}>{t('save')}</T>}</Press>
+        <Press onPress={save} disabled={busy || !changed} hitSlop={10} style={{ width: 64, alignItems: rtl ? 'flex-start' : 'flex-end' }}>{busy ? <ActivityIndicator color={colors.muted} /> : <T weight="bold" size={16} style={{ color: colors.brandInk, opacity: changed ? 1 : 0.4 }}>{t('save')}</T>}</Press>
       </View>
       <T muted size={14} style={{ textAlign: 'center', lineHeight: 20, paddingHorizontal: 32, paddingTop: 10, paddingBottom: 16 }}>{t('featuredHint', { name: song?.title || '' })}</T>
       {!waves ? <ActivityIndicator color={colors.muted} style={{ marginTop: 60 }} /> : (
@@ -63,7 +63,7 @@ export default function FeaturedWave() {
           {waves.map((x) => { const on = picked === x.id; return (
             <Press key={x.id} onPress={() => setPicked(on ? 0 : x.id)} scaleTo={0.97} accessibilityLabel={x.caption || t('wavesTitle')} style={{ width: w, height: w * 1.33, backgroundColor: colors.raised }}>
               <Image source={{ uri: x.poster || (x.kind === 'photo' ? x.video : '') }} style={{ width: '100%', height: '100%', opacity: on ? 0.6 : 1 }} contentFit="cover" />
-              <View style={{ position: 'absolute', right: 6, top: 6, width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: '#fff', backgroundColor: on ? '#fe2c55' : 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' }}>{on ? <Icon name="checkmark" size={15} color="#fff" /> : null}</View>
+              <View style={{ position: 'absolute', right: 6, top: 6, width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: '#fff', backgroundColor: on ? colors.brand : 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' }}>{on ? <Icon name="checkmark" size={15} color="#fff" /> : null}</View>
               <View style={{ position: 'absolute', left: 6, bottom: 5, flexDirection: 'row', alignItems: 'center', gap: 3 }}><Icon name="play-outline" size={13} color="#fff" /><T weight="bold" size={12} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{short(x.views)}</T></View>
             </Press>
           ); })}

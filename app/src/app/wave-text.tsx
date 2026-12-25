@@ -13,7 +13,7 @@ import { handOver } from '../lib/waveDraft';
 const BACKS: [string, string, string][] = [['#111113', '#111113', '#ffffff'], ['#ffffff', '#f1f1f3', '#111113'], ['#ff2d63', '#ff7a45', '#ffffff'], ['#3b1d8f', '#c2399b', '#ffffff'], ['#0a4bd6', '#19b7c9', '#ffffff'], ['#0d3b2e', '#2f9e6e', '#ffffff'], ['#ffd23f', '#ff9f1c', '#231500'], ['#2b2d42', '#8d99ae', '#ffffff']];
 const MOST = 280;
 export default function WaveText() {
-  const params = useLocalSearchParams<Record<string, string>>(); const { t, font } = useSettings(); const insets = useSafeAreaInsets(); const screen = useWindowDimensions();
+  const params = useLocalSearchParams<Record<string, string>>(); const { t, font, colors } = useSettings(); const insets = useSafeAreaInsets(); const screen = useWindowDimensions();
   const [words, setWords] = useState(''); const [back, setBack] = useState(2); const [align, setAlign] = useState<'center' | 'left' | 'right'>('center'); const [heavy, setHeavy] = useState(true); const [busy, setBusy] = useState(false);
   const card = useRef<any>(null);
   const height = Math.min(screen.height - insets.top - insets.bottom - 176, (screen.width - 24) * 16 / 9); const width = height * 9 / 16;
@@ -50,7 +50,7 @@ export default function WaveText() {
       <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 16, paddingVertical: 12, flexGrow: 1, justifyContent: 'center' }}>
         {BACKS.map(([x, y], i) => <Press key={i} onPress={() => setBack(i)} accessibilityLabel={t('backgroundWord') + ' ' + (i + 1)} style={{ width: 34, height: 34, borderRadius: 17, padding: 3, borderWidth: 2, borderColor: i === back ? '#fff' : 'transparent' }}><LinearGradient colors={[x, y]} style={{ flex: 1, borderRadius: 14, borderWidth: 0.5, borderColor: 'rgba(255,255,255,0.4)' }} /></Press>)}
       </ScrollView>
-      <Press onPress={next} disabled={!n || busy} scaleTo={0.97} style={{ marginHorizontal: 16, marginBottom: insets.bottom + 10, height: 48, borderRadius: 24, backgroundColor: n ? '#fe2c55' : 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" size={16} style={{ color: '#fff' }}>{t('next')}</T>}</Press>
+      <Press onPress={next} disabled={!n || busy} scaleTo={0.97} style={{ marginHorizontal: 16, marginBottom: insets.bottom + 10, height: 48, borderRadius: 24, backgroundColor: n ? colors.brand : 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" size={16} style={{ color: '#fff' }}>{t('next')}</T>}</Press>
       <ToastHost />
     </KeyboardAvoidingView>
   );

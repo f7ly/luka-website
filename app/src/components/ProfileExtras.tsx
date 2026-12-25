@@ -85,8 +85,8 @@ export function ProfileExtras({ personId, pageId, mine, hasPhoto, hasUsername }:
         <View style={[row, { alignItems: 'center', gap: 16, paddingHorizontal: 16, marginTop: 14 }]}>
           <View style={{ flex: 1 }} />
           {uploads.length > 1 ? <Press onPress={() => player.playList(uploads, undefined, { shuffle: true })} hitSlop={8}><Icon name="shuffle" size={26} /></Press> : null}
-          {uploads.length ? <Press onPress={() => player.playList(uploads, uploads[0].id, { shuffle: false })} style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="play" size={26} color={colors.bg} />
+          {uploads.length ? <Press onPress={() => player.playList(uploads, uploads[0].id, { shuffle: false })} style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="play" size={26} color={colors.solidText} />
           </Press> : null}
         </View>
       ) : null}

@@ -29,8 +29,8 @@ export function SearchFilters({ open, value, onClose, onChange }: { open: boolea
       <T weight="bold" size={14} muted>{title}</T>
       <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 8 }}>
         {items.map(([label, on, patch]) => (
-          <Press key={label} onPress={() => onChange({ ...value, ...patch })} style={{ paddingHorizontal: 16, height: 38, borderRadius: 19, justifyContent: 'center', backgroundColor: on ? colors.text : colors.raised }}>
-            <T weight="bold" size={13} style={{ color: on ? colors.bg : colors.text }}>{label}</T>
+          <Press key={label} onPress={() => onChange({ ...value, ...patch })} style={{ paddingHorizontal: 16, height: 38, borderRadius: 19, justifyContent: 'center', backgroundColor: on ? colors.solid : colors.raised }}>
+            <T weight="bold" size={13} style={{ color: on ? colors.solidText : colors.text }}>{label}</T>
           </Press>
         ))}
       </View>
@@ -45,7 +45,7 @@ export function SearchFilters({ open, value, onClose, onChange }: { open: boolea
             <View style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.faint }} />
             <View style={{ flexDirection: dir, justifyContent: 'space-between', alignItems: 'center' }}>
               <T weight="bold" size={18}>{t('filterWord')}</T>
-              <Press onPress={() => onChange({ sort: '', days: 0, fresh: false })} hitSlop={10}><T weight="bold" size={14} style={{ color: '#fe2c55' }}>{t('resetWord')}</T></Press>
+              <Press onPress={() => onChange({ sort: '', days: 0, fresh: false })} hitSlop={10}><T weight="bold" size={14} style={{ color: colors.red }}>{t('resetWord')}</T></Press>
             </View>
             {group(t('sortBy'), [[t('sortTop'), !value.sort, { sort: '' }], [t('sortLikes'), value.sort === 'likes', { sort: 'likes' }], [t('sortNew'), value.sort === 'new', { sort: 'new' }]])}
             {group(t('datePosted'), [[t('dateAll'), !value.days, { days: 0 }], [t('dateDay'), value.days === 1, { days: 1 }], [t('dateWeek'), value.days === 7, { days: 7 }], [t('dateMonth'), value.days === 30, { days: 30 }]])}

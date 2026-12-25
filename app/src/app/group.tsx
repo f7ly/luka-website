@@ -144,7 +144,7 @@ export default function Group() {
   const dayOf = (at: string) => { const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5); return days === 0 ? t('todayWord') : days === 1 ? t('yesterdayWord') : new Date(at).toLocaleDateString(place, { day: 'numeric', month: 'short' }); };
   const noteLine = (m: GroupMsg) => groupNote(t, m.note, m.mine, m.by.name, m.body);
   const song = (tid: number | null, mine: boolean) => {
-    const x = tid ? catalog.byId(tid) : undefined; if (!x) return null; const ink = mine ? colors.bg : colors.text;
+    const x = tid ? catalog.byId(tid) : undefined; if (!x) return null; const ink = mine ? colors.mineText : colors.text;
     return (
       <Press onPress={() => { player.playList([x], x.id); router.push('/player'); }} style={{ flexDirection: dir, alignItems: 'center', gap: 10, minWidth: 200 }}>
         <Cover uri={x.cover} size={40} radius={6} />
@@ -182,10 +182,10 @@ export default function Group() {
                 <View style={{ gap: 5, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>
                 {m.trackId ? <ChatSong id={m.trackId} onLong={() => hold(m)} /> : null}
                 {m.body || m.replyTo || m.media ? (
-                <Press onLongPress={() => hold(m)} delayLongPress={350} scaleTo={0.98} style={{ gap: 6, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 18, [m.mine ? 'borderBottomRightRadius' : 'borderBottomLeftRadius']: last ? 5 : 18, backgroundColor: m.mine ? colors.text : colors.raised }}>
+                <Press onLongPress={() => hold(m)} delayLongPress={350} scaleTo={0.98} style={{ gap: 6, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 18, [m.mine ? 'borderBottomRightRadius' : 'borderBottomLeftRadius']: last ? 5 : 18, backgroundColor: m.mine ? colors.mine : colors.raised }}>
                   {m.replyTo ? <Quote to={m.replyTo} dark={m.mine} onPress={() => goTo(m.replyTo!.id)} /> : null}
                   {m.media?.kind === 'voice' ? <VoiceBubble url={m.media.url} seconds={m.media.seconds} seed={Math.abs(Math.round(m.id)) % 23} mine={m.mine} /> : null}
-                  {m.body ? <><T size={15} style={{ color: m.mine ? colors.bg : colors.text, writingDirection: 'auto' as any }}>{m.body}</T><Translated text={m.body} link={false} size={15} color={m.mine ? colors.bg : colors.text} faint={m.mine ? colors.bg : colors.muted} /></> : null}
+                  {m.body ? <><T size={15} style={{ color: m.mine ? colors.mineText : colors.text, writingDirection: 'auto' as any }}>{m.body}</T><Translated text={m.body} link={false} size={15} color={m.mine ? colors.mineText : colors.text} faint={m.mine ? colors.mineText : colors.muted} /></> : null}
                 </Press>
                 ) : null}
                 {m.id > 0 && linkIn(m.body) ? <LinkCard url={linkIn(m.body)} onLong={() => hold(m)} /> : null}

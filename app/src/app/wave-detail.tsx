@@ -121,7 +121,7 @@ export default function WaveDetail() {
           {wave.ai ? <T muted size={12}>{t('aiGeneratedLabel')}</T> : null}
           {track ? (
             <Press onPress={() => router.push({ pathname: '/sound', params: { id: String(track.id) } })} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', flexDirection: dir, alignItems: 'center', gap: 8, paddingHorizontal: 10, height: 34, borderRadius: 6, backgroundColor: colors.surface }}>
-              <View style={{ width: 22, height: 22, borderRadius: 5, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}><Icon name="musical-note" size={13} color="#fff" /></View>
+              <View style={{ width: 22, height: 22, borderRadius: 5, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><Icon name="musical-note" size={13} color="#fff" /></View>
               <T weight="medium" size={14} numberOfLines={1} style={{ maxWidth: width - 120 }}>{track.title} - {catalog.artistOf(track).name}</T>
             </Press>
           ) : null}
@@ -131,7 +131,7 @@ export default function WaveDetail() {
         <Press onPress={() => (wave.allowComments ? setComments(wave) : undefined)} style={{ flex: 1, height: 40, borderRadius: 20, backgroundColor: colors.bg, justifyContent: 'center', paddingHorizontal: 14 }}>
           <T muted size={14} numberOfLines={1}>{wave.allowComments ? t('addComment') : t('commentsOff')}</T>
         </Press>
-        {action(wave.liked ? 'heart' : 'heart-outline', short(wave.likes), like, wave.liked ? '#fe2c55' : undefined)}
+        {action(wave.liked ? 'heart' : 'heart-outline', short(wave.likes), like, wave.liked ? colors.red : undefined)}
         {wave.allowComments ? action('chatbubble-ellipses-outline', short(wave.comments), () => setComments(wave)) : null}
         {action(wave.saved ? 'bookmark' : 'bookmark-outline', short(wave.saves), save, wave.saved ? '#facd00' : undefined)}
         {action('arrow-redo-outline', short(wave.shares), share)}

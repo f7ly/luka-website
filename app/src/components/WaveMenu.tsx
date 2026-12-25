@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { inWaves, useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
 import { Icon, Press, T } from './ui';
+import { ground } from '../lib/themes';
 
 export function WaveMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t, colors, rtl } = useSettings();
@@ -44,7 +45,7 @@ export function WaveMenu({ open, onClose }: { open: boolean; onClose: () => void
       <GestureHandlerRootView style={{ flex: 1 }}>
         <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)' }, dim]}><Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel={t('closeWord')} /></Animated.View>
         <GestureDetector gesture={pull}>
-          <Animated.View accessibilityViewIsModal style={[{ position: 'absolute', top: 0, bottom: 0, [rtl ? 'left' : 'right']: 0, width: wide, backgroundColor: colors.dark ? '#1c1c1e' : colors.surface }, slide]}>
+          <Animated.View accessibilityViewIsModal style={[{ position: 'absolute', top: 0, bottom: 0, [rtl ? 'left' : 'right']: 0, width: wide, backgroundColor: ground(colors, '#1c1c1e', colors.surface, 'surface') }, slide]}>
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: insets.top + 4, paddingBottom: insets.bottom + 20 }}>
               {title(t('personalTools'))}
               {row('time-outline', t('activityCenter'), { pathname: '/wave-settings', params: { page: 'activity' } })}

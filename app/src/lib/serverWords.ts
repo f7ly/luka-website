@@ -43,6 +43,7 @@ const AR: Record<string, string> = {
   'Pick a time between 5 minutes and 30 days from now.': 'اختر وقت بعد 5 دقايق إلى 30 يوم.',
   'Pick an answer.': 'اختر إجابة.', 'Pick an emoji.': 'اختر إيموجي.', 'Pick at least one story.': 'اختر ستوري واحد على الأقل.',
   'Pick someone else.': 'اختر شخص ثاني.', 'Pick someone to send it to.': 'اختر لمين ترسلها.', 'Pick two people or more.': 'اختر شخصين أو أكثر.',
+  'That theme isn’t available.': 'هذا الثيم مو متوفر.',
   'Pick your birthday.': 'اختر تاريخ ميلادك.',
   'Playlist not found.': 'ما لقينا القائمة.',
   'Posting is paused for a day: several of your posts broke the community rules. See System notifications.': 'النشر موقف يوم، لأن أكثر من منشور لك خالف القوانين. التفاصيل في إشعارات النظام.',
