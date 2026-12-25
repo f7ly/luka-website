@@ -817,7 +817,7 @@ async function appApi(request, env, url, ctx) {
           if (w.join_files) {
             const plan = joinPlan(w.join_files); const ends = [Math.min(...plan.clips.map((c) => c.a)), Math.max(...plan.clips.map((c) => c.b))];
             // (Apps without clips play from the first to the last of them.)
-            Object.assign(change, { join_files: null, width: w.join_files.width, height: w.join_files.height, edits: { ...(w.edits || {}), clips: plan.clips, ...(ends[1] - ends[0] > 0.5 ? { trimStart: ends[0], trimEnd: ends[1] } : {}) }, ...(plan.lines.length ? { words: plan.lines } : {}) });
+            Object.assign(change, { join_files: null, width: w.join_files.width, height: w.join_files.height, edits: { ...(w.edits || {}), clips: plan.clips, ...(ends[1] - ends[0] > 0.5 && (ends[0] > 0.05 || ends[1] < plan.seconds - 0.3) ? { trimStart: ends[0], trimEnd: ends[1] } : {}) }, ...(plan.lines.length ? { words: plan.lines } : {}) });
           }
           if (w.status === 'processing') change.status = w.publish_at && Date.parse(w.publish_at) > Date.now() ? 'scheduled' : 'checking';
           await db.update('app_waves', 'id=eq.' + id, change, { returning: false });

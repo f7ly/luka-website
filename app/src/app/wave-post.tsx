@@ -254,13 +254,16 @@ export default function WavePost() {
   useEffect(() => { if (video && clips.length) cuts.seek(0); }, [video?.uri, track?.id, start]); // eslint-disable-line react-hooks/exhaustive-deps
   const span = length;
   // Every change on the timeline can be taken back.
-  type Look = { media: Media[]; clips: Clip[]; overlays: Overlay[]; videoVol: number; filter?: string; back?: string };
+  type Look = { media: Media[]; clips: Clip[]; overlays: Overlay[]; videoVol: number; filter?: string; back?: string; voice?: typeof edits.voice };
   const [steps, setSteps] = useState(() => noSteps<Look>()); const [note, setNote] = useState('');
-  const look = (): Look => ({ media, clips, overlays, videoVol, filter: edits.filter, back: edits.back });
+  const look = (): Look => ({ media, clips, overlays, videoVol, filter: edits.filter, back: edits.back, voice: edits.voice });
+  // Words, a filter or a voice from outside the timeline: its steps begin again from there, or going back would wipe them.
+  const left = useRef<Look | null>(null);
+  const openTimeline = () => { const was = left.current; const now = look(); if (was && (Object.keys(now) as (keyof Look)[]).some((k) => was[k] !== now[k])) setSteps(noSteps<Look>()); setTimeline(true); };
   const record = (what: string) => { setSteps((x) => stepped(x, look(), what)); setNote(''); };
   const walk = (to: ReturnType<typeof stepBack<Look>>, word: 'undidWhat' | 'redidWhat') => {
     if (!to) return; const n = to.now;
-    setSteps(to.steps); setMedia(n.media); setClips(n.clips); setOverlays(n.overlays); setVideoVol(n.videoVol); setEdits((e) => ({ ...e, filter: n.filter, back: n.back })); setNote(t(word, { what: to.said }));
+    setSteps(to.steps); setMedia(n.media); setClips(n.clips); setOverlays(n.overlays); setVideoVol(n.videoVol); setEdits((e) => ({ ...e, filter: n.filter, back: n.back, voice: n.voice })); setNote(t(word, { what: to.said }));
     setTimeout(() => cutsNow.current.seek(Math.min(cutsNow.current.now(), Math.max(0, totalSeconds(n.clips) - 0.05))), 30);
   };
   useEffect(() => { if (!note) return; const id = setTimeout(() => setNote(''), 1800); return () => clearTimeout(id); }, [note, steps]);
@@ -461,7 +464,7 @@ export default function WavePost() {
   const smaller = useSharedValue(0); useEffect(() => { smaller.value = withTiming(captioning || (timeline && !full) ? 1 : 0, { duration: 260, easing: Easing.out(Easing.cubic) }); }, [timeline, full, captioning]); // eslint-disable-line react-hooks/exhaustive-deps
   const down = stage.top + stage.height / 2 - (cardTop + cardH / 2);
   const small = useAnimatedStyle(() => { const k = 1 - (1 - shrink) * smaller.value; return { borderRadius: 20 / k, transform: [{ translateY: down * smaller.value }, { scale: k }] as any }; }, [down, shrink]);
-  const closeTimeline = () => { setTimeline(false); setFull(false); setPanel(''); setHeld(false); };
+  const closeTimeline = () => { left.current = look(); setTimeline(false); setFull(false); setPanel(''); setHeld(false); };
 
   if (!media.length) {
     return (
@@ -746,7 +749,7 @@ export default function WavePost() {
         {tool('settings', t('settings'), () => { setWordsMenu(null); setPanel('settings'); })}
         {tool('share', t('shareWord'), shareOut)}
         <View style={{ height: 12.5, alignItems: 'center', justifyContent: 'center' }}><View style={{ width: 20, height: 1, backgroundColor: 'rgba(255,255,255,0.45)' }} /></View>
-        {video ? tool('cut', t('editWord'), () => { setWordsMenu(null); setPanel(''); setHeld(true); setTimeline(true); }) : null}
+        {video ? tool('cut', t('editWord'), () => { setWordsMenu(null); setPanel(''); setHeld(true); openTimeline(); }) : null}
         {tool(null, t('text'), () => write(), false, <W size={24}>Aa</W>)}
         {tool('sticker', t('stickers'), () => { setWordsMenu(null); setPanel('stickers'); })}
         {tool('filters', t('filters'), () => togglePanel('filters'), panel === 'filters' || Boolean(edits.filter))}

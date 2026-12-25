@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
-import { clipSeconds, follows, intoClip, pictureBox, placeAt, speedAt, startOf, totalSeconds, type Clip } from '../lib/waveClips';
+import { clipSeconds, follows, intoClip, pictureBox, placeAt, speedAt, startOf, totalSeconds, wentRound, type Clip } from '../lib/waveClips';
 
 const TICK = 50;
 const linear = { duration: TICK + 15, easing: Easing.linear };
@@ -15,7 +15,7 @@ export function useCuts(player: any, clips: Clip[], { on, volume = 1, muted = fa
   on: boolean; volume?: number; muted?: boolean; rate?: number; sound?: any; soundStart?: number; soundOn?: boolean; onRound?: () => void; onTime?: (t: number) => void; /** Not cut into clips: does nothing. */ off?: boolean;
 }): Cuts {
   const time = useSharedValue(0); const within = useSharedValue(0); const [index, setIndex] = useState(0);
-  const me = useRef({ i: 0, held: 0, last: 0, target: -1, until: 0, t: 0, moved: 0, rate: 0, volume: -1 }).current;
+  const me = useRef({ i: 0, was: -1, held: 0, last: 0, target: -1, until: 0, t: 0, moved: 0, rate: 0, volume: -1 }).current;
   const live = useRef({ clips, volume, muted, rate, sound, soundStart, soundOn, onRound, onTime, on }); live.current = { clips, volume, muted, rate, sound, soundStart, soundOn, onRound, onTime, on };
   const show = (t: number, into: number, smooth: boolean) => {
     me.t = t; time.value = smooth ? withTiming(t, linear) : t; within.value = smooth ? withTiming(into, linear) : into;
@@ -24,7 +24,7 @@ export function useCuts(player: any, clips: Clip[], { on, volume = 1, muted = fa
   const song = (t: number) => { const l = live.current; if (!l.sound) return; try { l.sound.seekTo(l.soundStart + t); me.moved = Date.now(); } catch { /* not ready */ } };
   /** Onto this clip, at this moment of the file. */
   const go = (i: number, src: number, into: number, jump: boolean) => {
-    me.i = i; me.held = live.current.clips[i]?.hold ? into : 0; me.last = Date.now(); setIndex(i);
+    me.i = i; me.was = -1; me.held = live.current.clips[i]?.hold ? into : 0; me.last = Date.now(); setIndex(i);
     if (jump) { me.target = src; me.until = Date.now() + 900; try { player.currentTime = src; } catch { /* gone */ } }
   };
   const fit = () => {
@@ -54,7 +54,8 @@ export function useCuts(player: any, clips: Clip[], { on, volume = 1, muted = fa
         const at = Number(player.currentTime) || 0;
         // Just sent somewhere: where it was before that doesn't count.
         if (me.target >= 0) { if (Math.abs(at - me.target) < 0.6 || Date.now() > me.until) me.target = -1; else return; }
-        if (at >= c.b - 0.03 || at < c.a - 0.4 || player.over) { next(); return; }
+        const was = me.was; me.was = at;
+        if (at >= c.b - 0.03 || at < c.a - 0.4 || player.over || wentRound(c, was, at, me.rate)) { next(); return; }
         fit(); const into = intoClip(c, at); show(start + into, into, true);
       }
       if (l.sound && l.soundOn) {

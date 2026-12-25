@@ -1,5 +1,6 @@
 // Edit post, like TikTok: change the title, description, cover, location, who can view and the
 // other options of a wave already posted, then Save.
+import { spanOf } from '../lib/waveClips';
 import { AltField } from '../components/AltField';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -123,7 +124,7 @@ export default function WaveEdit() {
           {saving ? <ActivityIndicator color={colors.brandText} /> : <T weight="bold" size={16} style={{ color: colors.brandText }}>{t('save')}</T>}
         </Press>
       </View>
-      {wave.kind !== 'photo' ? <CoverPicker open={covering} uri={wave.video} player={player} from={wave.edits?.trimStart || 0} to={wave.edits?.trimEnd || wave.duration * (wave.edits?.speed || 1)} ratio={wave.height && wave.width ? wave.height / wave.width : 16 / 9} onClose={() => setCovering(false)} onGallery={pickCover} onDone={(uri) => setCover(uri)} /> : null}
+      {wave.kind !== 'photo' ? <CoverPicker open={covering} uri={wave.video} player={player} {...spanOf(wave.duration, wave.edits)} ratio={wave.height && wave.width ? wave.height / wave.width : 16 / 9} onClose={() => setCovering(false)} onGallery={pickCover} onDone={(uri) => setCover(uri)} /> : null}
       <Sheet open={sheet === 'people'} onClose={() => setSheet('')} title={t('tagPeople')}>
         <TagPeople value={tagged} onChange={setTagged} onDone={() => setSheet('')} />
       </Sheet>
