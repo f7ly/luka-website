@@ -27,6 +27,7 @@ import { useSettings } from '../lib/settings';
 import { setOpenLink } from '../lib/notifications';
 import { oneWave, type Wave } from '../lib/waves';
 import { liveOn, onLive, subscribeLive } from '../lib/live';
+import { bringAhead } from '../lib/momentAhead';
 import { activeLine, chatNow, inboxNow, loadInbox, refreshUnread, setChat, setInbox, withWaiting, type Conversation, type Msg, type StoryRef } from '../lib/social';
 import { handStories, oneStory, storiesOf } from '../lib/stories';
 import { ChatBar } from '../components/ChatBar';
@@ -115,6 +116,8 @@ export default function Chat() {
     if (foundAt && far.current < 1000 && r.messages.length > 150 && !r.messages.some((m) => String(m.id) === foundAt)) { far.current = 1000; setTimeout(() => load(), 0); }
     if (pending.current) return; // a message on its way: keep it on screen until it lands
     update(withWaiting(other, r)); setLoaded(true); refreshUnread();
+    // The camera's photos and videos of this chat come onto the phone before they're touched.
+    if (!r.request) bringAhead(other, r.messages.filter((m) => !m.mine && (m.media?.once ? !m.media.opened : isMade(m.media) && ['photo', 'video'].includes(m.media!.kind))).slice(-5).reverse(), account.token).catch(() => {});
   }).catch(() => setLoaded(true)), [other, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   // New messages, "Seen" and typing come live the moment they happen; the chat also checks every
   // 2 seconds when the live connection is down (every 20 when it is up, just in case).

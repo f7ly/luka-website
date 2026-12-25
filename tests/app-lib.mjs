@@ -13,7 +13,7 @@ const FAKE = {
   expo: 'export const requireOptionalNativeModule = () => null;',
   'expo-constants': 'export default { expoConfig: { version: "1" } };',
   'expo-localization': 'export const getLocales = () => [{ languageCode: "en" }];',
-  'expo-image': 'export const Image = { prefetch: async () => {} };',
+  'expo-image': 'const S = globalThis.__phone; export const Image = { prefetch: async (l) => { (S().pictures ||= []).push(...[l].flat()); } };',
 };
 const LIBS = {
   storage: 'const S = globalThis.__phone; const kv = () => S().kv; const Storage = { getItem: async (k) => kv().get(k) ?? null, setItem: async (k, v) => { kv().set(k, String(v)); }, removeItem: async (k) => { kv().delete(k); }, getAllKeys: async () => [...kv().keys()] }; export default Storage; export const readNow = (k) => kv().get(k) ?? null;',
@@ -21,7 +21,7 @@ const LIBS = {
   errors: 'export const reportError = () => {};',
   waves: 'const S = globalThis.__phone; export const patchWave = (id, p) => { S().waves.set(id, { ...(S().waves.get(id) || {}), ...p }); };',
   wavesDb: 'const S = globalThis.__phone; export const forgetWaves = () => {}; export const keepWaves = () => {}; export const dropWave = (id) => { S().dropped.push(id); };',
-  mediaCache: 'export const adoptMedia = async () => {}; export const keepAhead = () => {};',
+  mediaCache: 'const S = globalThis.__phone; export const adoptMedia = async () => {}; export const keepAhead = async (l) => { (S().ahead ||= []).push(...l.map((x) => x.url)); }; export const forgetFile = (u) => { (S().forgot ||= []).push(u); };',
   db: 'const S = globalThis.__phone; export const sqliteReady = true; export const database = () => S().db; export const quietly = (f) => { if (!S().db) return false; try { f(S().db); return true; } catch { return false; } };',
   secure: 'export const getItemAsync = async () => null; export const setItemAsync = async () => {};',
   messagesDb: 'export const forgetLines = () => {};', metrics: 'export const timeRequest = () => () => {};',

@@ -83,7 +83,9 @@ export async function handleChatMore({ path, method, request, env, ctx, db, me, 
     else return fail('Not found.', 404);
     return reply({ ok: true });
   }
-  if (method !== 'POST') return fail('Not found.', 404);
+  // One made in the camera, brought to the phone ahead of time: its files are given, and it isn't opened by that.
+  const ahead = method === 'GET' && what === 'open';
+  if (method !== 'POST' && !ahead) return fail('Not found.', 404);
   if (!group && Number(m.from_id) !== me && await stillAsking(db, me, id)) return fail(ACCEPT_FIRST, 403);
   if (what === 'vote') {
     const option = Number((await body(request)).option);
@@ -92,17 +94,21 @@ export async function handleChatMore({ path, method, request, env, ctx, db, me, 
     await db.upsert('app_message_votes', [{ kind, message_id: target, account_id: me, option }], { onConflict: 'kind,message_id,account_id', returning: false });
     ring(); return reply({ ok: true });
   }
-  // Looked at once: its address is given a single time, and the file goes a few minutes after.
+  // Looked at once: after its last look its address isn't given again, and the file goes a few minutes after.
   if (group || !m.media?.once || Number(m.from_id) === me) return fail('Not found.', 404);
   // One that may be played again: the first look is noted, the second is the last.
   const mark = m.media.again && !m.media.first ? 'first' : 'opened';
   const had = m.media.kind === 'video' ? 'This video was already opened.' : 'This photo was already opened.';
   if (m.media.opened) return fail(had, 410);
+  const origin = new URL(request.url).origin; const link = (p) => origin + '/media/' + String(p).split('/').map(encodeURIComponent).join('/');
+  const files = { url: link(m.media.path), kind: m.media.kind, w: m.media.w || 0, h: m.media.h || 0, seconds: m.media.seconds || 0, ...(m.media.poster ? { poster: link(m.media.poster) } : {}), ...madeOut(m.media, origin) };
+  if (ahead) return reply({ ...files, first: Boolean(m.media.first) });
+  // The first look told again, because its answer was lost: not a second one.
+  if (m.media.first && (await body(request).catch(() => ({})))?.first) return reply({ ...files, last: false });
   const now = await db.update('app_messages', 'id=eq.' + target + '&media-%3E%3E' + mark + '=is.null', { media: { ...m.media, [mark]: new Date().toISOString() } });
   if (!now?.length) return fail(had, 410);
   ring();
-  const origin = new URL(request.url).origin; const link = (p) => origin + '/media/' + String(p).split('/').map(encodeURIComponent).join('/');
-  return reply({ url: link(m.media.path), kind: m.media.kind, w: m.media.w || 0, h: m.media.h || 0, seconds: m.media.seconds || 0, ...(m.media.poster ? { poster: link(m.media.poster) } : {}), ...madeOut(m.media, origin) });
+  return reply({ ...files, last: mark === 'opened' });
 }
 
 /** Every 5 minutes: what was to be sent by now goes, what has run out goes, and photos looked at once lose their file. */

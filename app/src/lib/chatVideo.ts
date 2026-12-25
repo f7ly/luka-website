@@ -3,6 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
 import { api } from './api';
 import { sizeOf, UPLOAD_LIMIT } from './videoShrink';
+import { frontOf } from './videoFront';
 import { stillOf } from './videoStill';
 import { put } from './waveUpload';
 
@@ -19,7 +20,7 @@ export async function pickChatVideo(tooBig: string): Promise<ChatVideo | null> {
 /** Sends it up; what the message carries. */
 export async function sendChatVideo(v: ChatVideo, token: string | null, onPart: (p: number) => void = () => {}) {
   const slot = (ext: string) => api<{ url: string; path: string }>('/api/app/s/message-upload', { method: 'POST', body: { ext }, token });
-  const [film, face] = await Promise.all([slot(v.ext), v.poster ? slot('jpg') : null]);
-  await Promise.all([put(film.url, { uri: v.uri, type: v.ext === 'mov' ? 'video/quicktime' : 'video/mp4' }, onPart), face ? put(face.url, { uri: v.poster, type: 'image/jpeg' }, () => {}) : null]);
+  const [film, face, ready] = await Promise.all([slot(v.ext), v.poster ? slot('jpg') : null, frontOf(v.uri)]);
+  try { await Promise.all([put(film.url, { uri: ready.uri, type: v.ext === 'mov' ? 'video/quicktime' : 'video/mp4' }, onPart), face ? put(face.url, { uri: v.poster, type: 'image/jpeg' }, () => {}) : null]); } finally { ready.done(); }
   return { kind: 'video', path: film.path, ...(face ? { poster: face.path } : {}), w: v.w, h: v.h, seconds: v.seconds };
 }

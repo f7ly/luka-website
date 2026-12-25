@@ -13,6 +13,8 @@ import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useQuietAway } from '../lib/awake';
 import { useCatalog } from '../lib/catalog';
+import { cachedFile, forgetFile } from '../lib/mediaCache';
+import { aheadOf, bringAhead, openShot, shotClosed } from '../lib/momentAhead';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { ago, type Msg } from '../lib/social';
@@ -43,7 +45,7 @@ export function MomentView({ run, onClose, onCamera }: { run: Run | null; onClos
 function Player({ run, onClose, onCamera }: { run: Run; onClose: () => void; onCamera?: (p: Who) => void }) {
   const insets = useSafeAreaInsets(); const win = useWindowDimensions(); const frame = storyFrame(win.width, win.height, insets); const below = win.height - frame.top - frame.h;
   const { t, rtl, font, colors } = useSettings(); const { token } = useAccount(); const music = usePlayer(); const dir = rtl ? 'row-reverse' as const : 'row' as const;
-  const [i, setI] = useState(0); const shot = run.shots[i]; const [got, setGot] = useState<Record<number, Made>>({}); const made = shot.made || got[shot.id];
+  const [i, setI] = useState(0); const shot = run.shots[i]; const [got, setGot] = useState<Record<number, Made>>({}); const made = shot.made || got[shot.id] || aheadOf(shot.id);
   const [held, setHeld] = useState(false); const [typing, setTyping] = useState(false); const [more, setMore] = useState(false); const [words, setWords] = useState('');
   const [flying, setFlying] = useState<{ e: string; n: number } | null>(null);
   const part = useSharedValue(0); const y = useSharedValue(win.height); const leaving = useRef(false); const here = useRef(true);
@@ -53,13 +55,16 @@ function Player({ run, onClose, onCamera }: { run: Run; onClose: () => void; onC
     y.value = withTiming(win.height, { duration: 220, easing: Easing.in(Easing.quad) }, (done) => { if (done) runOnJS(over)(); });
   };
   const go = (n: number) => { if (n >= run.shots.length) { leave(); return; } cancelAnimation(part); part.value = 0; setMore(false); setI(n); };
-  useEffect(() => { if (music.playing) music.hush(); y.value = withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) }); return () => { here.current = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  // One that can be looked at once: its file is given now, a single time.
+  useEffect(() => { if (music.playing) music.hush(); y.value = withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) }); return () => { here.current = false; run.shots.forEach((x) => { if (x.once) shotClosed(x.id); }); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // One that can be looked at once: here at once when it was brought ahead, and whose it is is told it's being looked at.
   const asked = useRef(new Set<number>()); const now = useRef(i); now.current = i;
   useEffect(() => {
-    if (made || !run.person || asked.current.has(shot.id)) return;
-    asked.current.add(shot.id);
-    api<Made>(`/api/app/s/more/chat/${run.person.id}/open/${shot.id}`, { method: 'POST', token }).then((r) => { if (here.current) setGot((l) => ({ ...l, [shot.id]: { ...r, kind: r.kind || 'photo' } })); })
+    if (!run.person) return;
+    // The next ones come while this one plays.
+    bringAhead(run.person.id, run.shots.slice(i + 1, i + 3).map((x) => ({ id: x.id, media: x.made })), token).catch(() => {});
+    if (shot.made || asked.current.has(shot.id)) return;
+    asked.current.add(shot.id); const ahead = aheadOf(shot.id);
+    openShot(run.person.id, shot.id, token).then((r) => { const x = ahead || r; if (here.current && x) setGot((l) => ({ ...l, [shot.id]: x })); })
       .catch((e: any) => { if (!here.current || now.current !== i) return; if (run.shots.length > 1 && i + 1 < run.shots.length) go(i + 1); else { toast(e?.message || t('somethingWrong')); setTimeout(() => { if (here.current) leave(); }, 1200); } });
   }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -143,10 +148,15 @@ function Line({ part, state }: { part: SharedValue<number>; /** Null: the one pl
 function Moment({ made, w, h, part, still, round, onEnd }: { made: Made; w: number; h: number; part: SharedValue<number>; /** Held, or something is over it. */ still: boolean; round?: boolean; onEnd: () => void }) {
   const catalog = useCatalog(); const film = made.kind === 'video'; const from = made.layout?.trim?.from || 0; const to = made.layout?.trim?.to || 0;
   const audio = (made.track ? catalog.byId(made.track) : undefined)?.audioUrl || null;
-  const video = useVideoPlayer(film ? made.url : null, (p) => { p.loop = false; p.muted = Boolean(made.muted || audio); p.timeUpdateEventInterval = 0.1; if (!from) p.play(); });
+  // From the phone when it was brought ahead; if not, it plays while it's coming.
+  const [src] = useState<any>(() => (!film ? null : cachedFile(made.url) || (Platform.OS !== 'web' && /^https?:/.test(made.url) ? { uri: made.url, useCaching: true } : made.url)));
+  const video = useVideoPlayer(src, (p) => { p.loop = false; p.muted = Boolean(made.muted || audio); p.timeUpdateEventInterval = 0.1; if (!from) p.play(); });
   const song = useAudioPlayer(audio ? { uri: audio } : null); useQuietAway(song);
   const [seen, setSeen] = useState(false); const done = useRef(false); const end = useRef(onEnd); end.current = onEnd; const stop = useRef(still); stop.current = still;
-  useEffect(() => { if (!film) part.value = 1; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Nothing of it on the screen yet: a small wheel, unless it comes right away. A photo that didn't come is asked for again.
+  const [wait, setWait] = useState(false); const [again, setAgain] = useState(0); const later = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => { const id = setTimeout(() => setWait(true), 350); return () => { clearTimeout(id); if (later.current) clearTimeout(later.current); }; }, []);
+  const shown = () => { setSeen(true); if (!film) part.value = 1; };
   useEffect(() => { try { if (audio) { song.loop = true; if (!stop.current) song.play(); } } catch { /* not ready */ } return () => { try { song.pause(); } catch { /* gone */ } }; }, [audio]); // eslint-disable-line react-hooks/exhaustive-deps
   const was = useRef(still);
   useEffect(() => {
@@ -160,7 +170,9 @@ function Moment({ made, w, h, part, still, round, onEnd }: { made: Made; w: numb
     const b = video.addListener('playToEnd', over);
     // Its part starts where it was chosen, once the file is there to be moved in.
     let ready = false; const begin = () => { if (ready) return; ready = true; try { if (from) video.currentTime = from; if (!stop.current) video.play(); } catch { /* gone */ } };
-    const c = video.addListener('statusChange', (e: any) => { if (e.status === 'readyToPlay') begin(); }); if (video.status === 'readyToPlay') begin();
+    // The phone's copy didn't play, or the network dropped: from its address, a few times.
+    let tries = 0; const redo = () => { if (tries > 3) return; const own = typeof src === 'string' && tries === 0; tries += 1; if (own) forgetFile(made.url); later.current = setTimeout(() => { ready = false; try { video.replaceAsync(made.url).catch(() => {}); } catch { /* gone */ } }, own ? 0 : 1500 * tries); };
+    const c = video.addListener('statusChange', (e: any) => { if (e.status === 'readyToPlay') begin(); else if (e.status === 'error') redo(); }); if (video.status === 'readyToPlay') begin();
     return () => { a.remove(); b.remove(); c.remove(); };
   }, [video]); // eslint-disable-line react-hooks/exhaustive-deps
   const box = made.layout ? placedBox(made.layout, w, h) : { position: 'absolute' as const, top: 0, left: 0, width: w, height: h };
@@ -169,12 +181,13 @@ function Moment({ made, w, h, part, still, round, onEnd }: { made: Made; w: numb
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       {made.layout ? <StoryBackdrop layout={made.layout} still={made.poster || null} /> : null}
       <View style={box}>
-        {film ? <><VideoView allowsVideoFrameAnalysis={false} player={video} style={{ flex: 1 }} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} onFirstFrameRender={() => setSeen(true)} />
-          {made.poster && !seen ? <Image source={{ uri: made.poster }} style={FILL} contentFit={fit} /> : null}</>
-          : <Image source={{ uri: made.url }} style={{ flex: 1 }} contentFit={fit} />}
+        {film ? <><VideoView allowsVideoFrameAnalysis={false} player={video} style={{ flex: 1 }} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} onFirstFrameRender={shown} />
+          {made.poster && !seen ? <Image source={{ uri: made.poster }} style={FILL} contentFit={fit} cachePolicy="memory-disk" /> : null}</>
+          : <Image key={again} source={{ uri: made.url }} style={{ flex: 1 }} contentFit={fit} cachePolicy="memory-disk" onLoad={shown} onError={() => { if (again < 4) later.current = setTimeout(() => setAgain(again + 1), 1500 * (again + 1)); }} />}
       </View>
       <FilterTint filter={made.filter} />
-      {made.over ? <Image source={{ uri: made.over }} style={{ position: 'absolute', top: 0, left: 0, width: w, height: h }} contentFit="fill" /> : null}
+      {made.over ? <Image source={{ uri: made.over }} style={{ position: 'absolute', top: 0, left: 0, width: w, height: h }} contentFit="fill" cachePolicy="memory-disk" /> : null}
+      {wait && !seen ? <View style={[FILL, { alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color="#fff" /></View> : null}
     </View>
   );
 }
