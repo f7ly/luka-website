@@ -1,5 +1,6 @@
 // Waves' own bottom bar and its page talk through this: which feed is on, and a tap on one.
 import { useSyncExternalStore } from 'react';
+import { makeMutable } from 'react-native-reanimated';
 import type { FeedTab } from './waves';
 
 let on: FeedTab = 'foryou';
@@ -18,3 +19,6 @@ let place: WavesPlace = 'feed';
 export const goWaves = (to: WavesPlace) => { if (place === to) return; place = to; watchers.forEach((w) => w()); };
 export const placeNow = () => place;
 export const useWavesPlace = () => useSyncExternalStore((w) => { watchers.add(w); return () => { watchers.delete(w); }; }, placeNow, placeNow);
+
+/** How far a wave's maker has come in over the feed (0 to 1): the bar goes down with it. */
+export const sideAt = makeMutable(0);

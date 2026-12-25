@@ -77,6 +77,7 @@ const words = {
   darkMode: ['Dark', 'داكن'],
   lightMode: ['Light', 'فاتح'],
   lookRow: ['Appearance', 'المظهر'],
+  justWatched: ['Just watched', 'شفته الحين'],
   appThemes: ['App Themes', 'ثيمات التطبيق'],
   themesOfColour: ['Color Themes', 'ثيمات الألوان'],
   themesOfSeason: ['Season Themes', 'ثيمات المواسم'],

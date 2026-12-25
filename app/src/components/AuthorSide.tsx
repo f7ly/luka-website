@@ -1,0 +1,43 @@
+// Who made a wave, beside it: the wave drawn to the left brings their profile in with the finger, and drawn back to the
+// right it's the same wave, at the same second. (It stands `at` screens along the row `slide` moves.)
+import { useEffect, useState } from 'react';
+import { BackHandler } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { Easing, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import WaveProfile, { ProfileFace } from '../app/wave-profile';
+import { sideAt } from '../lib/wavesNav';
+import type { Wave } from '../lib/waves';
+import { Ground } from './Backdrop';
+
+const SMOOTH = { duration: 260, easing: Easing.out(Easing.cubic) };
+export function AuthorSide({ at, slide, width, wave, open, onClosed, bar }: { at: number; slide: SharedValue<number>; width: number; /** The one on screen. */ wave?: Wave; open: boolean; onClosed: () => void; /** Waves' own bar steps aside with it. */ bar?: boolean }) {
+  // Whose page it is stays the same from the first touch until it's shut.
+  const [held, setHeld] = useState<Wave | null>(null);
+  const near = useSharedValue(0);
+  const begin = () => setHeld((h) => h || wave || null);
+  const shut = () => { setHeld(null); onClosed(); };
+  useAnimatedReaction(() => Math.max(0, Math.min(1, slide.value / width - at + 1)), (now, was) => {
+    near.value = now; if (bar) sideAt.value = now;
+    if (now > 0 && !was) runOnJS(begin)();
+    if (!now && was) runOnJS(shut)();
+  }, [at, width, wave?.id, bar]);
+  useEffect(() => () => { if (bar) sideAt.value = 0; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const back = () => { slide.value = withTiming((at - 1) * width, SMOOTH); };
+  useEffect(() => { if (!open) return; const sub = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; }); return () => sub.remove(); }, [open, at, width]); // eslint-disable-line react-hooks/exhaustive-deps
+  const began = useSharedValue(0);
+  const home = Gesture.Pan().activeOffsetX(18).failOffsetX(-18).failOffsetY([-14, 14]).maxPointers(1).enabled(open)
+    .onStart((e) => { began.value = e.translationX; })
+    .onUpdate((e) => { slide.value = at * width - Math.max(0, e.translationX - began.value); })
+    .onEnd((e) => { const x = e.translationX - began.value; slide.value = withTiming((x > width * 0.28 || (e.velocityX > 700 && x > 0) ? at - 1 : at) * width, SMOOTH); });
+  const look = useAnimatedStyle(() => ({ transform: [{ translateX: at * width - slide.value }], display: near.value > 0 ? 'flex' : 'none' }));
+  const shown = held || wave;
+  if (!shown) return null;
+  const a = shown.author;
+  return (
+    <GestureDetector gesture={home}>
+      <Animated.View pointerEvents={open ? 'auto' : 'none'} style={[{ position: 'absolute', top: 0, bottom: 0, left: 0, width }, look]}>
+        {held ? <WaveProfile key={held.id} who={a.artistId ? { kind: 'artist', id: String(a.artistId) } : { kind: 'person', id: String(a.id) }} side={{ wave: held, back }} /> : <Ground><ProfileFace wave={shown} /></Ground>}
+      </Animated.View>
+    </GestureDetector>
+  );
+}

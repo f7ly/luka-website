@@ -15,6 +15,7 @@ import type { IconName } from './icons';
 import { TabIcon } from './Moving';
 import { MiniPlayer } from './MiniPlayer';
 import { WavesBar } from './WavesBar';
+import { sideAt } from '../lib/wavesNav';
 import { Glass, Icon, liquid, Press, T } from './ui';
 import { clear } from '../lib/themes';
 
@@ -31,6 +32,7 @@ export const wavesOn = true;
 
 export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
+  const aside = useAnimatedStyle(() => ({ transform: [{ translateY: sideAt.value * (insets.bottom + 90) }] }));
   const { colors, rtl, t, flags } = useSettings();
   const account = useAccount();
   const artistMode = account.asArtist && Boolean(account.listener?.artist);
@@ -58,7 +60,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
   // Beside the side menu (tablet or computer, in the browser) only the playing song stays down here.
   if (fit.rail && !onWaves) return <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 10 }}><MiniPlayer /></View>;
   // Waves has its own bar (the way back to the music is at its top corner).
-  if (onWaves) return <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}><WavesBar inset={insets.bottom} /></View>;
+  if (onWaves) return <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0 }, aside]}><WavesBar inset={insets.bottom} /></Animated.View>;
   return (
     <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }} pointerEvents="box-none">
       {onWaves ? null : <LinearGradient
