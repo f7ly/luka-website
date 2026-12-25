@@ -20,5 +20,7 @@ export const goWaves = (to: WavesPlace) => { if (place === to) return; place = t
 export const placeNow = () => place;
 export const useWavesPlace = () => useSyncExternalStore((w) => { watchers.add(w); return () => { watchers.delete(w); }; }, placeNow, placeNow);
 
-/** How far a wave's maker has come in over the feed (0 to 1): the bar goes down with it. */
+/** How far a wave's maker has come in over the feed (0 to 1): the page under it, its bar too, moves a little the same way and is covered. */
 export const sideAt = makeMutable(0);
+/** How much of the way the page underneath goes. */
+export const UNDER = 0.3;

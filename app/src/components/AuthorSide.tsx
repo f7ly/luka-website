@@ -1,12 +1,12 @@
-// Who made a wave, beside it: the wave drawn to the left brings their profile in with the finger, and drawn back to the
+// Who made a wave, beside it: the wave drawn to the left brings their profile in over it with the finger, and drawn back to the
 // right it's the same wave, at the same second. (It stands `at` screens along the row `slide` moves.)
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Platform, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import WaveProfile, { ProfileFace } from '../app/wave-profile';
-import { sideAt } from '../lib/wavesNav';
-import { useLastPhoto, useSeeking } from '../lib/seeking';
+import { sideAt, UNDER } from '../lib/wavesNav';
+import { SIDE_FROM, SIDE_LOST, setSideways, useLastPhoto, useSeeking } from '../lib/seeking';
 import type { Wave } from '../lib/waves';
 import { Ground } from './Backdrop';
 
@@ -22,12 +22,12 @@ export function AuthorSide({ at, slide, width, wave, open, onClosed, bar }: { at
     if (now > 0 && !was) runOnJS(begin)();
     if (!now && was) runOnJS(shut)();
   }, [at, width, wave?.id, bar]);
-  useEffect(() => () => { if (bar) sideAt.value = 0; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { setSideways(false); if (bar) sideAt.value = 0; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const back = () => { slide.value = withTiming((at - 1) * width, SMOOTH); };
   useEffect(() => { if (!open) return; const sub = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; }); return () => sub.remove(); }, [open, at, width]); // eslint-disable-line react-hooks/exhaustive-deps
   const began = useSharedValue(0);
-  const home = Gesture.Pan().activeOffsetX(18).failOffsetX(-18).failOffsetY([-14, 14]).maxPointers(1).enabled(open)
-    .onStart((e) => { began.value = e.translationX; })
+  const home = Gesture.Pan().activeOffsetX(SIDE_FROM).failOffsetX(-SIDE_FROM).failOffsetY([-SIDE_LOST, SIDE_LOST]).maxPointers(1).enabled(open)
+    .onStart((e) => { began.value = e.translationX; runOnJS(setSideways)(true); }).onFinalize(() => { runOnJS(setSideways)(false); })
     .onUpdate((e) => { slide.value = at * width - Math.max(0, e.translationX - began.value); })
     .onEnd((e) => { const x = e.translationX - began.value; slide.value = withTiming((x > width * 0.28 || (e.velocityX > 700 && x > 0) ? at - 1 : at) * width, SMOOTH); });
   const look = useAnimatedStyle(() => ({ transform: [{ translateX: at * width - slide.value }], display: near.value > 0 ? 'flex' : 'none' }));
@@ -49,14 +49,14 @@ export function useAuthorSide({ wave, on, bottom, bar }: { wave?: Wave; on: bool
   const slide = useSharedValue(0); const began = useSharedValue(0);
   const came = () => { if (Platform.OS !== 'web') require('expo-haptics').selectionAsync().catch(() => {}); setOpen(true); };
   const last = useLastPhoto();
-  const gesture = Gesture.Pan().withRef(across).activeOffsetX([-22, 9999]).failOffsetX(12).failOffsetY([-14, 14]).maxPointers(1).hitSlop({ bottom: -bottom })
+  const gesture = Gesture.Pan().withRef(across).activeOffsetX([-SIDE_FROM, 9999]).failOffsetX(12).failOffsetY([-SIDE_LOST, SIDE_LOST]).maxPointers(1).hitSlop({ bottom: -bottom })
     .enabled(on && !seeking && !open && Boolean(wave?.author) && (last || !(wave?.kind === 'photo' && (wave.photos?.length || 0) > 1)))
-    .onStart((e) => { began.value = e.translationX; })
+    .onStart((e) => { began.value = e.translationX; runOnJS(setSideways)(true); }).onFinalize(() => { runOnJS(setSideways)(false); })
     .onUpdate((e) => { slide.value = Math.min(width, Math.max(0, began.value - e.translationX)); })
     .onEnd((e) => {
       const x = began.value - e.translationX; const go = x > width * 0.28 || (e.velocityX < -700 && x > 0);
       slide.value = withTiming(go ? width : 0, { duration: 240, easing: Easing.out(Easing.cubic) }, (done) => { if (done && go) runOnJS(came)(); });
     });
-  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: -slide.value }] }));
+  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: -slide.value * UNDER }] }));
   return { gesture, moved, open, across, page: <AuthorSide at={1} slide={slide} width={width} wave={wave} open={open} onClosed={() => setOpen(false)} bar={bar} /> };
 }

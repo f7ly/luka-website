@@ -26,7 +26,7 @@ import { useCatalog } from '../lib/catalog';
 import { onChange } from '../lib/fresh';
 import { useFit } from '../lib/screenFit';
 import { BAR_LIFT, OverPicture, SHADE } from '../lib/onPicture';
-import { calmly, FeedAcross, FeedScroll, setLastPhoto, setSeeking, useSeeking } from '../lib/seeking';
+import { calmly, FeedAcross, FeedScroll, setLastPhoto, setSeeking, useSeeking, useSideways } from '../lib/seeking';
 import { useSettings } from '../lib/settings';
 import { isPosted, posted } from '../lib/justPosted';
 import { clock, patchWave, setViewing, showsWords, stashWave, reportView, setMark, setRepost, short, subscribeWaves, useViewing, wavesVersion, withChanges, type Said, type Wave } from '../lib/waves';
@@ -154,6 +154,9 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
     const first = viewableItems.find((v) => v.isViewable);
     if (first?.index != null) setActive(first.index);
   }).current;
+  const sideways = useSideways();
+  // Caught just as it began to move: the wave goes back to its place, and stays there while the page goes sideways.
+  useEffect(() => { if (sideways) listRef.current?.scrollToOffset({ offset: now.current.active * now.current.height, animated: true }); }, [sideways]);
   const seeking = useSeeking(); // (The page's own swipe sideways goes on working over the list.)
   const native = useMemo(() => (across ? Gesture.Native().simultaneousWithExternalGesture(across) : Gesture.Native()), [across]);
   const list = useMemo(() => waves.map(withChanges), [waves, wavesVersion()]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -207,7 +210,7 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
       <GestureDetector gesture={native}>
       <FlatList
         ref={listRef}
-        scrollEnabled={!seeking}
+        scrollEnabled={!seeking && !sideways}
         data={list}
         keyExtractor={(w) => String(w.id)}
         renderItem={renderItem}
