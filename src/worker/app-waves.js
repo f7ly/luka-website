@@ -44,6 +44,7 @@ import { handleRestricts, isRestricted, restrictedBy } from './restricts.js';
 import { handleTranslate } from './translate.js';
 import { profileLook } from './judge.js';
 import { isOfficial, labelsOf, specialOnes } from './labels.js';
+import { noticeOf, takersOf } from './requests.js';
 
 // A heavy video goes up in at most this many pieces (40 MB each).
 const BIG_PARTS = 16;
@@ -414,7 +415,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const shownToAll = 'status=eq.live&explore=is.true';
   // Privacy, like TikTok: each account's settings, who the viewer follows, and whether a wave may be
   // shown to them (everyone / followers / only me, and private accounts for their followers only).
-  const DEFAULTS = { private: false, comments: 'everyone', mentions: 'everyone', messages: 'everyone', duets: 'everyone', story_replies: 'everyone', downloads: true, show_liked: false, show_likes: true, filter_words: [], filter_spam: true, show_following: true, viewer_history: false, read_status: true, show_active: true, safe_mode: true, two_step: false, feed_words: [], suggest_me: true };
+  const DEFAULTS = { private: false, comments: 'everyone', mentions: 'everyone', messages: 'everyone', duets: 'everyone', story_replies: 'everyone', downloads: true, show_liked: false, show_likes: true, filter_words: [], filter_spam: true, show_following: true, viewer_history: false, read_status: true, show_active: true, safe_mode: true, group_adds: 'everyone', hide_unwanted: true, two_step: false, feed_words: [], suggest_me: true };
   const settingsOf = async (ids) => {
     const list = [...new Set(ids.map(Number).filter(Boolean))];
     const rows = list.length ? ((await sure(() => db.select('app_wave_settings', 'select=*&account_id=in.(' + list.join(',') + ')'))) || []) : [];
@@ -1525,19 +1526,19 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const sendStoryTo = async (storyId, toList, grant) => {
     const ids = [...new Set((Array.isArray(toList) ? toList : []).map(Number).filter((x) => x > 0 && x !== me))].slice(0, 32);
     if (!ids.length) return 0;
-    const [blocks, rules, followsMe] = await Promise.all([
+    const [blocks, takers] = await Promise.all([
       sure(() => db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(and(blocker_id.eq.' + me + ',blocked_id.in.(' + ids.join(',') + ')),and(blocked_id.eq.' + me + ',blocker_id.in.(' + ids.join(',') + ')))')).then((r) => r || []),
-      sure(() => db.select('app_wave_settings', 'select=account_id,messages&account_id=in.(' + ids.join(',') + ')')).then((r) => new Map((r || []).map((x) => [Number(x.account_id), x.messages || 'everyone']))),
-      followersAmong(db, me, ids).catch(() => new Set()),
+      sure(() => takersOf(db, me, ids)),
     ]);
     const off = new Set(blocks.flatMap((b) => [Number(b.blocker_id), Number(b.blocked_id)]));
-    const ok = ids.filter((to) => !off.has(to) && rules.get(to) !== 'none' && (rules.get(to) !== 'followers' || followsMe.has(to)));
+    const ok = ids.filter((to) => !off.has(to) && takers.has(to));
     if (!ok.length) return 0;
     if (grant) await db.upsert('app_story_recipients', ok.map((to) => ({ story_id: storyId, account_id: to, sent_by: me })), { onConflict: 'story_id,account_id', ignoreDuplicates: true, returning: false }).catch(() => {});
     await db.insert('app_messages', ok.map((to) => ({ from_id: me, to_id: to, body: '', track_id: null, story_id: storyId, story_note: 'share' })), { returning: false });
     for (const to of ok) {
       tellLive(env, ctx, to, { t: 'message', from: me });
-      await db.insert('app_alerts', { title: viewer?.name || 'LuKa', body: 'Sent you a story', listener_id: to, link: '/chat?id=' + me }, { returning: false }).catch(() => {});
+      const say = await noticeOf(db, to, me, '', 'Sent you a story');
+      if (say) await db.insert('app_alerts', { title: viewer?.name || 'LuKa', body: say.body, listener_id: to, link: say.link }, { returning: false }).catch(() => {});
     }
     return ok.length;
   };
@@ -2051,6 +2052,9 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       if (data.suggest_me !== undefined) row.suggest_me = Boolean(data.suggest_me);
       if (Array.isArray(data.feed_words)) row.feed_words = [...new Set(data.feed_words.map((w) => text(w, 30).toLowerCase()).filter(Boolean))].slice(0, 100);
       if (data.feed_reset) row.feed_reset_at = new Date().toISOString();
+      { const v = pick(data.messages, ['fans']); if (v) row.messages = v; }
+      { const v = pick(data.group_adds, ['everyone', 'known']); if (v) row.group_adds = v; }
+      if (data.hide_unwanted !== undefined) row.hide_unwanted = Boolean(data.hide_unwanted);
       for (const k of ['comments', 'mentions', 'messages', 'duets']) { const v = pick(data[k], ['everyone', 'followers', 'none', 'off']); if (v) row[k] = v === 'none' && k === 'comments' ? 'off' : v; }
       if (data.downloads !== undefined) row.downloads = Boolean(data.downloads);
       { const v = pick(data.story_replies, ['everyone', 'followers', 'off']); if (v) row.story_replies = v; }

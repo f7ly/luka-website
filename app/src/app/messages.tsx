@@ -21,7 +21,7 @@ import { useDrafts } from '../lib/drafts';
 import { GroupFace } from '../components/GroupFace';
 import { groupNote, groupTitle, loadGroups, patchGroup, useGroups, type GroupRow } from '../lib/groups';
 import { useSettings } from '../lib/settings';
-import { activeLine, ago, loadInbox, refreshUnread, searchChats, setInbox, useInbox, useInboxLost, useWriting, warmChat, type Person, type Thread } from '../lib/social';
+import { activeLine, ago, loadInbox, refreshUnread, searchChats, setInbox, useAsking, useInbox, useInboxLost, useWriting, warmChat, type Person, type Thread } from '../lib/social';
 import { MenuSheet, toast } from '../components/WaveSheets';
 import { apart } from '../lib/words';
 import { arrive, reflow } from '../lib/motion';
@@ -65,7 +65,7 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
         : (x.mine ? t('youRepliedStory') : t('repliedYourStory')) + ': ' + x.body;
   const insets = useSafeAreaInsets();
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
-  const threads = useInbox();
+  const threads = useInbox(); const asks = useAsking();
   const account = useAccount();
   const groups = useGroups();
   const { system } = useBadge();
@@ -160,6 +160,12 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
       </View>
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" onScrollBeginDrag={() => setMenu(false)} contentContainerStyle={{ padding: 16, paddingTop: waves ? 0 : 8, paddingBottom: insets.bottom + 120 }}>
         {waves && !needle ? <InboxTop /> : null}
+        {!needle ? (
+          <View style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between', height: 40 }}>
+            <T weight="bold" size={16}>{t('messages')}</T>
+            <Press onPress={() => router.push('/message-requests' as any)} hitSlop={10}><T weight="bold" size={14.5} style={{ color: asks ? colors.brandInk : colors.muted }}>{t('requestsWord')}{asks ? ` (${asks})` : ''}</T></Press>
+          </View>
+        ) : null}
         {sysRow}
         {!threads && !lost ? <InboxShapes /> : !threads ? (
           <Empty icon="cloud-offline-outline" title={t('inboxLost')} action={t('tryAgain')} onPress={() => { loadInbox(); loadGroups(account.token); }} />

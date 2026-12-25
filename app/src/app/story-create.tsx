@@ -40,6 +40,7 @@ import { inWaves, useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
+import { readAlbums, readPhotos } from '../lib/phonePhotos';
 import { useSettings } from '../lib/settings';
 import { postStories } from '../lib/stories';
 import { stillOf } from '../lib/videoStill';
@@ -94,13 +95,13 @@ function StoryPicker({ onPick, onDraft, chat, onClose }: { /** For a chat: only 
   const [selecting, setSelecting] = useState(false);
   const [chosen, setChosen] = useState<any[]>([]);
 
-  const turns = useRef(pageTurns()).current;
+  const turns = useRef(pageTurns()).current; const from = useRef('');
   const load = useCallback(async (fresh: boolean) => {
     if (!ML || !perm?.granted) return;
     const mine = turns.begin(fresh); if (!mine) return;
     try {
-      const page = await ML.getAssetsAsync({ first: 60, after: fresh ? undefined : after, album: album?.id, mediaType: ['photo', 'video'], sortBy: [[ML.SortBy.creationTime, false]] });
-      if (!turns.now(mine)) return;
+      const page = await readPhotos(ML, { first: 60, after: fresh ? undefined : after, album: album?.id, from: fresh ? undefined : from.current });
+      if (!turns.now(mine)) return; from.current = page.from;
       setAssets((list) => (fresh ? page.assets : [...list, ...page.assets]));
       setAfter(page.endCursor); setMore(page.hasNextPage);
     } catch { if (turns.now(mine)) setMore(false); } finally { turns.end(mine); }
@@ -108,7 +109,7 @@ function StoryPicker({ onPick, onDraft, chat, onClose }: { /** For a chat: only 
   useEffect(() => { setAssets([]); setAfter(undefined); setMore(true); load(true); }, [perm?.granted, album?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!ML || !perm?.granted) return;
-    ML.getAlbumsAsync({ includeSmartAlbums: true }).then((list: Album[]) => setAlbums(list.filter((a) => a.assetCount > 0).sort((a, b) => b.assetCount - a.assetCount))).catch(() => {});
+    readAlbums(ML).then(setAlbums).catch(() => {});
   }, [perm?.granted]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Any quality goes in (4K, 120 fps, long ones): the phone makes it 1080p as it's picked once more.

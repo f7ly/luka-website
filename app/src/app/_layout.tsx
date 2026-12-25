@@ -95,7 +95,7 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
 
 /** In the browser, the link being opened, kept for after signing in. */
 /** Under every screen but the tabs (each has its own) and those with a ground of their own: videos, stories, the player. */
-const ground = ({ children, route, options }: any) => <Ground own={route.name === '(tabs)' || route.name === 'wave-gallery' || Boolean(options.contentStyle && ['#000', 'transparent'].includes(options.contentStyle.backgroundColor))}>{children}</Ground>;
+const ground = ({ children, route, options }: any) => <Ground own={route.name === '(tabs)' || Boolean(options.contentStyle && ['#000', 'transparent'].includes(options.contentStyle.backgroundColor))}>{children}</Ground>;
 
 function webNext() {
   if (Platform.OS !== 'web') return '';
@@ -106,7 +106,7 @@ function webNext() {
 }
 
 // Always black, whatever the look: the clock and battery stay white over them.
-const BLACK = /^\/(wave|story|story-create|wave-post|wave-create|wave-stitch|wave-text|wave-layout|wrapped)$/;
+const BLACK = /^\/(wave|story|story-create|wave-post|wave-create|wave-stitch|wave-text|wave-layout|wave-gallery|wrapped)$/;
 function Bar() {
   const { colors } = useSettings(); const at = usePathname(); const place = useWavesPlace();
   return <StatusBar style={colors.dark || BLACK.test(at) || (at === '/waves' && place === 'feed') ? 'light' : 'dark'} />;
@@ -217,6 +217,7 @@ if (back?.waves) {
         <Stack.Screen name="messages" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="chat" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="wave-words" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="message-requests" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="chat-info" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="new-message" options={{ presentation: 'modal' }} />
         <Stack.Screen name="wave" options={{ animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />
@@ -227,7 +228,7 @@ if (back?.waves) {
         <Stack.Screen name="wave-stitch" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
         <Stack.Screen name="wave-text" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
         <Stack.Screen name="wave-layout" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
-        <Stack.Screen name="wave-gallery" dangerouslySingular options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="wave-gallery" dangerouslySingular options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
         <Stack.Screen name="wave-edit" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="featured-wave" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="sound" options={{ animation: 'slide_from_right' }} />

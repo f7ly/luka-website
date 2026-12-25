@@ -36,7 +36,7 @@ const check = () => {
 };
 setInterval(() => { if (AppState.currentState === 'active' && !liveOn()) check(); }, 20000);
 onLive((note) => { if (note.t === 'message' || note.t === 'read' || note.t === 'group') { check(); loadInbox(); } });
-export const syncUnread = (next: string | null) => { if (next !== token) { inbox = null; chats.clear(); } token = next; setLiveToken(next); check(); loadInbox(); here(); };
+export const syncUnread = (next: string | null) => { if (next !== token) { inbox = null; asking = 0; chats.clear(); } token = next; setLiveToken(next); check(); loadInbox(); here(); };
 export const refreshUnread = check;
 export const useUnread = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => unread, () => unread);
 
@@ -97,14 +97,14 @@ export type Msg = { /** Kept in your starred ones. */ starred?: boolean; /** Its
   media?: { kind: 'photo' | 'voice' | 'sticker' | 'video' | 'poll'; /** A poll: what's asked, the answers, how many each has, and yours. */ question?: string; options?: string[]; results?: number[]; total?: number; voted?: number | null; /** Can be looked at once (again: played one more time; first: already looked at). */ once?: boolean; opened?: boolean; again?: boolean; first?: boolean; /** Made in the chat's camera: what's over it, its look, where it sits, its song, and no sound of its own. */ over?: string; filter?: string; layout?: import('../components/StoryLayers').StoryLayout; track?: number; muted?: boolean; url: string; /** A video's first picture. */ poster?: string; w: number; h: number; seconds: number; /** A sticker's own file, to keep it. */ path?: string } | null;
   /** The message it answers (gone: taken back). */ replyTo?: { id: number; mine: boolean; gone: boolean; body: string; trackId: number | null; media: string } | null;
   reactions?: { emoji: string; mine: boolean }[] };
-export type Conversation = { /** Hours until messages here go by themselves (0: they stay). */ timer?: number; streak?: StreakNow | null; active?: Active | null; person: Person | null; messages: Msg[]; blocked: boolean; blockedBy: boolean; seenAt?: string | null; safeMode?: boolean; trusted?: boolean; pinned?: boolean; muted?: boolean };
-let inbox: Thread[] | null = null;
+export type Conversation = { /** Still a request: read without them knowing, until it's accepted. */ request?: boolean; /** Hours until messages here go by themselves (0: they stay). */ timer?: number; streak?: StreakNow | null; active?: Active | null; person: Person | null; messages: Msg[]; blocked: boolean; blockedBy: boolean; seenAt?: string | null; safeMode?: boolean; trusted?: boolean; pinned?: boolean; muted?: boolean };
+let inbox: Thread[] | null = null; let asking = 0;
 const inboxWatchers = new Set<() => void>();
 const chats = new Map<number, Conversation>();
 // The phone's own copy (its database keeps the server's last answer): Messages and each chat open at
 // once, also after a restart and with no connection; the server's answer replaces it a moment later.
 export const inboxNow = () => {
-  if (!inbox && token) { const kept = peek<{ threads: Thread[] }>('/api/app/s/inbox', token); if (kept?.threads) inbox = kept.threads.map((x) => ({ ...x, person: orGone(x.person) })); }
+  if (!inbox && token) { const kept = peek<{ threads: Thread[]; requests?: number }>('/api/app/s/inbox', token); if (kept?.threads) asking = kept.requests || 0; if (kept?.threads) inbox = kept.threads.map((x) => ({ ...x, person: orGone(x.person) })); }
   return inbox;
 };
 export const setInbox = (next: Thread[]) => { inbox = next.map((x) => (x.person?.gone ? { ...x, person: orGone(x.person) } : x)); inboxWatchers.forEach((f) => f()); };
@@ -113,9 +113,11 @@ let inboxLost = false;
 export const useInboxLost = () => useSyncExternalStore((l) => { inboxWatchers.add(l); return () => { inboxWatchers.delete(l); }; }, () => inboxLost, () => inboxLost);
 export function loadInbox() {
   if (!token) return Promise.resolve();
-  return api<{ threads: Thread[] }>('/api/app/s/inbox', { token }).then((r) => { inboxLost = false; setInbox(r.threads); }).catch(() => { if (!inboxNow()) { inboxLost = true; inboxWatchers.forEach((l) => l()); } });
+  return api<{ threads: Thread[]; requests?: number }>('/api/app/s/inbox', { token }).then((r) => { inboxLost = false; asking = r.requests || 0; setInbox(r.threads); }).catch(() => { if (!inboxNow()) { inboxLost = true; inboxWatchers.forEach((l) => l()); } });
 }
 export const useInbox = () => useSyncExternalStore((l) => { inboxWatchers.add(l); return () => { inboxWatchers.delete(l); }; }, inboxNow, inboxNow);
+/** How many message requests wait. */
+export const useAsking = () => useSyncExternalStore((l) => { inboxWatchers.add(l); return () => { inboxWatchers.delete(l); }; }, () => asking, () => asking);
 export const chatNow = (id: number) => {
   const had = chats.get(id);
   if (had) return had;

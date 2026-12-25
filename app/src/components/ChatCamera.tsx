@@ -9,6 +9,7 @@ import Animated, { FadeIn, runOnJS } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LAYOUTS } from '../app/wave-layout';
 import { usePlayer } from '../lib/player';
+import { readPhotos } from '../lib/phonePhotos';
 import { useSettings } from '../lib/settings';
 import { shotOf } from '../lib/shot';
 import { EditIcon, SHADE, W, type EditIconName } from './EditorSheets';
@@ -28,7 +29,7 @@ export function ChatCamera({ name, onShot, onGallery }: { name: string; onShot: 
   const [filming, setFilming] = useState(false); const [mode, setMode] = useState<'picture' | 'video'>('picture'); const [gone, setGone] = useState(0);
   const [names, setNames] = useState(true); const [cells, setCells] = useState(0); const [choosing, setChoosing] = useState(false); const [shots, setShots] = useState<string[]>([]);
   const [newest, setNewest] = useState('');
-  useEffect(() => { if (music.playing) music.hush(); (async () => { const ML = require('expo-media-library/legacy'); if (!(await ML.getPermissionsAsync(false, ['photo', 'video']))?.granted) return; setNewest((await ML.getAssetsAsync({ first: 1, mediaType: ['photo', 'video'], sortBy: [[ML.SortBy.creationTime, false]] })).assets?.[0]?.uri || ''); })().catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (music.playing) music.hush(); (async () => { const ML = require('expo-media-library/legacy'); if (!(await ML.getPermissionsAsync(false, ['photo', 'video']))?.granted) return; setNewest((await readPhotos(ML, { first: 1 })).assets?.[0]?.uri || ''); })().catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (cam && !cam.granted && cam.canAskAgain) askCam(); else if (cam?.granted && mic && !mic.granted && mic.canAskAgain) askMic(); }, [cam?.granted, mic?.granted]); // eslint-disable-line react-hooks/exhaustive-deps
   const closed = useRef(false); useEffect(() => { closed.current = false; return () => { closed.current = true; try { ref.current?.stopRecording(); } catch { /* gone */ } }; }, []);
   const zoomNow = useRef(0); const zoomFrom = useRef(0); const zoomTo = (z: number) => { zoomNow.current = z; setZoom(z); };

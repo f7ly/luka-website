@@ -16,14 +16,15 @@ async function mayAdd(db, me, ids) {
   const list = ids.join(',');
   const [blocks, rules, followMe, threads] = await Promise.all([
     db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(and(blocker_id.eq.' + me + ',blocked_id.in.(' + list + ')),and(blocked_id.eq.' + me + ',blocker_id.in.(' + list + ')))'),
-    db.select('app_wave_settings', 'select=account_id,messages&account_id=in.(' + list + ')'),
+    db.select('app_wave_settings', 'select=account_id,messages,group_adds&account_id=in.(' + list + ')'),
     followersAmong(db, me, ids),
     db.select('app_messages', 'select=from_id&to_id=eq.' + me + '&from_id=in.(' + list + ')&limit=2000'),
   ]);
   const off = new Set((blocks || []).flatMap((b) => [Number(b.blocker_id), Number(b.blocked_id)]));
-  const rule = new Map((rules || []).map((r) => [Number(r.account_id), r.messages || 'everyone']));
+  // Who can add you to groups; taking no messages at all means no groups either.
+  const rule = new Map((rules || []).map((r) => [Number(r.account_id), r.messages === 'none' ? 'none' : r.group_adds || 'everyone']));
   const known = new Set([...followMe, ...nums(threads, 'from_id')]);
-  return ids.filter((x) => !off.has(x) && rule.get(x) !== 'none' && (rule.get(x) !== 'followers' || known.has(x)));
+  return ids.filter((x) => !off.has(x) && rule.get(x) !== 'none' && (rule.get(x) !== 'known' || known.has(x)));
 }
 
 /** How many things in your groups you haven't read (muted groups don't count). */

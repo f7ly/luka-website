@@ -22,6 +22,7 @@ import { GlassIcon, Icon, Press, T } from '../components/ui';
 import { FilterTint } from '../components/WaveLook';
 import { MenuSheet } from '../components/WaveSheets';
 import { usePlayer } from '../lib/player';
+import { readPhotos } from '../lib/phonePhotos';
 import { useSettings } from '../lib/settings';
 import { cameraReady, handOver, hasHandOver, type Media } from '../lib/waveDraft';
 import { useCatalog, type Track } from '../lib/catalog';
@@ -73,7 +74,7 @@ function Camera({ t }: { t: (k: any, v?: any) => string }) {
   const [cells, setCells] = useState(0); const [choosing, setChoosing] = useState(false); const [shots, setShots] = useState<Media[]>([]);
   const [discard, setDiscard] = useState(false);
   const [newest, setNewest] = useState('');
-  useFocusEffect(useCallback(() => { (async () => { const ML = require('expo-media-library/legacy'); if (!(await ML.getPermissionsAsync(false, ['photo', 'video']))?.granted) return; setNewest((await ML.getAssetsAsync({ first: 1, mediaType: ['photo', 'video'], sortBy: [[ML.SortBy.creationTime, false]] })).assets?.[0]?.uri || ''); })().catch(() => {}); }, []));
+  useFocusEffect(useCallback(() => { (async () => { const ML = require('expo-media-library/legacy'); if (!(await ML.getPermissionsAsync(false, ['photo', 'video']))?.granted) return; setNewest((await readPhotos(ML, { first: 1 })).assets?.[0]?.uri || ''); })().catch(() => {}); }, []));
   const canHold = () => { try { return Boolean(ref.current?.getSupportedFeatures?.().toggleRecordingAsyncAvailable); } catch { return false; } };
   // The sound plays along while filming (from its start, as the editor will line it up).
   const along = useAudioPlayer(sound?.audioUrl ? { uri: sound.audioUrl } : null);

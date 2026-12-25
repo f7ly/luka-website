@@ -1,5 +1,6 @@
 // The same in a chat of two and a group: polls, starred messages, messages sent later, messages that go by themselves
 // after a while, and a photo that can be looked at once (between two people only).
+import { noticeOf, notTaken } from './requests.js';
 import { tellLive } from './live-notes.js';
 import { filesOf, madeOut } from './messages-more.js';
 
@@ -66,6 +67,7 @@ export async function handleChatMore({ path, method, request, env, ctx, db, me, 
     if (!words && !track) return fail('Write a message.');
     if (!(at > Date.now() + 60e3) || at > Date.now() + 90 * 864e5) return fail('Pick a time within the next 90 days.');
     if (await blocked()) return fail('You can\'t send messages to this account.', 403);
+    if (!group) { const no = await notTaken(db, me, id); if (no) return fail(no, 403); }
     if (!(await allowed('later', 50, 1440))) return fail('Slow down a little.', 429);
     await db.insert('app_messages_later', { account_id: me, kind, to_id: id, body: words, track_id: track, send_at: new Date(at).toISOString(), state: 'waiting' }, { returning: false });
     return reply({ ok: true });
@@ -121,10 +123,11 @@ export async function chatClock(db, env, ctx) {
       people.forEach((p) => tellLive(env, ctx, Number(p.account_id), { t: 'group', id: to, from }));
     } else {
       const off = ((await db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + from + ',blocked_id.eq.' + to + '),and(blocker_id.eq.' + to + ',blocked_id.eq.' + from + '))&limit=1')) || []).length;
-      if (off) continue;
+      if (off || (await notTaken(db, from, to))) continue;
       await db.insert('app_messages', { from_id: from, to_id: to, body: d.body, track_id: d.track_id, ...ends }, { returning: false });
       const quiet = await Promise.all([db.select('app_message_marks', 'select=muted&listener_id=eq.' + to + '&other_id=eq.' + from + '&muted=eq.true&limit=1'), db.select('app_restricts', 'select=other_id&account_id=eq.' + to + '&other_id=eq.' + from + '&limit=1')]).then((r) => r.some((l) => l?.length)).catch(() => false);
-      if (!quiet) await db.insert('app_alerts', { title: name.slice(0, 80), body: (d.body || '🎵').slice(0, 140), listener_id: to, link: '/chat?id=' + from }, { returning: false }).catch(() => {});
+      const say = quiet ? null : await noticeOf(db, to, from, d.body, d.body || '🎵');
+      if (say) await db.insert('app_alerts', { title: name.slice(0, 80), body: say.body.slice(0, 140), listener_id: to, link: say.link }, { returning: false }).catch(() => {});
       tellLive(env, ctx, to, { t: 'message', from }); tellLive(env, ctx, from, { t: 'message', from, to });
     }
     done += 1;

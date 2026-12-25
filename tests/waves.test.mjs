@@ -321,7 +321,7 @@ test('Live: a message rings both people at once, typing stays away from blocked 
   try {
     const pushes = [];
     s.env.LIVE = { idFromName: (n) => n, get: (id) => ({ fetch: async (_u, init) => { pushes.push([id, JSON.parse(init.body)]); return new Response('ok'); } }) };
-    const a = await s.person(1); const b = await s.person(2); await s.person(3);
+    const a = await s.person(1); const b = await s.person(2); await s.person(3); s.db.seed('app_people_follows', [{ follower_id: 2, followee_id: 1 }]);
     assert.equal((await s.call('POST', '/api/app/s/messages/2', { token: a, body: { body: 'hello' } })).status, 200);
     assert.ok(pushes.some(([id, n]) => id === 'a2' && n.t === 'message' && n.from === 1), 'the other person is told');
     assert.ok(pushes.some(([id, n]) => id === 'a1' && n.t === 'message'), 'my other phones are told');

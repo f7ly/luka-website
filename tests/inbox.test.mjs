@@ -6,6 +6,7 @@ const run = (name, fn) => test(name, async () => { const s = setup(); try { awai
 run('unread: not from muted, archived or blocked chats', async (s) => {
   const a = await s.person(1); const b = await s.person(2); const c = await s.person(3); const d = await s.person(4);
   const n = async () => (await s.call('GET', '/api/app/s/unread', { token: a })).data.unread; const box = async () => (await s.call('GET', '/api/app/s/inbox', { token: a })).data;
+  s.db.seed('app_people_follows', [{ follower_id: 1, followee_id: 2 }, { follower_id: 1, followee_id: 3 }, { follower_id: 1, followee_id: 4 }]);
   for (const token of [b, c, d]) await s.call('POST', '/api/app/s/messages/1', { token, body: { body: 'hi' } });
   assert.equal(await n(), 3); await s.call('POST', '/api/app/s/messages/2/mute', { token: a }); assert.equal(await n(), 2);
   await new Promise((r) => setTimeout(r, 5)); await s.call('POST', '/api/app/s/messages/3/archive', { token: a }); assert.equal(await n(), 1);
