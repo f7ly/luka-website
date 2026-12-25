@@ -1,27 +1,17 @@
-// Language and light/dark on the sign-in screens. Until someone picks, both follow the phone.
+// Language and light/dark before anyone is signed in: the other language's name, and the sun or the moon. Until someone picks,
+// both follow the phone.
 import { View } from 'react-native';
 import { useWear } from '../lib/myTheme';
 import { useSettings } from '../lib/settings';
 import { Icon, Press, T } from './ui';
 
-export function LookSwitch() {
-  const { lang, setLang, colors, phone } = useSettings(); const wear = useWear();
-  const pill = { height: 36, borderRadius: 18, backgroundColor: colors.raised, flexDirection: 'row' as const, alignItems: 'center' as const, padding: 3 };
-  const seg = (on: boolean) => ({ height: 30, paddingHorizontal: 12, borderRadius: 15, justifyContent: 'center' as const, backgroundColor: on ? colors.accent : 'transparent' });
+export function LookSwitch({ over, dark }: { /** On pictures. */ over?: boolean; /** What the app wears, where the page itself is always black. */ dark?: boolean }) {
+  const { t, lang, setLang, colors, phone } = useSettings(); const wear = useWear(); const night = dark ?? colors.dark;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-      <View style={pill}>
-        <Press onPress={() => setLang('ar')} scaleTo={0.94} style={seg(lang === 'ar')}>
-          <T weight="bold" size={13} style={{ color: lang === 'ar' ? colors.accentText : colors.text }}>عربي</T>
-        </Press>
-        <Press onPress={() => setLang('en')} scaleTo={0.94} style={seg(lang === 'en')}>
-          <T weight="bold" size={13} style={{ color: lang === 'en' ? colors.accentText : colors.text }}>English</T>
-        </Press>
-      </View>
-      <Press onPress={() => { const next = colors.dark ? 'light' : 'dark'; wear(next === phone ? 'system' : next); }} scaleTo={0.9}
-        style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name={colors.dark ? 'sunny-outline' : 'moon-outline'} size={18} />
-      </Press>
+    <View style={{ height: 42, borderRadius: 21, flexDirection: 'row', alignItems: 'center', backgroundColor: over ? 'rgba(16,17,20,0.75)' : colors.raised }}>
+      <Press onPress={() => setLang(lang === 'ar' ? 'en' : 'ar')} scaleTo={0.94} accessibilityLabel={t('language')} style={{ height: 42, justifyContent: 'center', paddingLeft: 16, paddingRight: 14 }}><T weight="bold" size={15.5} maxFontSizeMultiplier={1.15}>{lang === 'ar' ? 'English' : 'عربي'}</T></Press>
+      <View style={{ width: 1, height: 18, backgroundColor: over ? 'rgba(255,255,255,0.25)' : colors.faint }} />
+      <Press onPress={() => { const next = night ? 'light' : 'dark'; wear(next === phone ? 'system' : next); }} scaleTo={0.9} accessibilityLabel={t(night ? 'lightMode' : 'darkMode')} style={{ height: 42, justifyContent: 'center', paddingLeft: 14, paddingRight: 16 }}><Icon name={night ? 'w-sun' : 'w-moon'} size={20} /></Press>
     </View>
   );
 }

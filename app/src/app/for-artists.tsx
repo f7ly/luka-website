@@ -2,11 +2,13 @@
 // then links it to their account (signed in already, or log in / sign up right here).
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import Animated, { FadeInRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LookSwitch } from '../components/LookSwitch';
-import { Avatar, GlassIcon, Press, T, VerifiedBadge } from '../components/ui';
+import { SignHead } from '../components/BigField';
+import { MainButton } from '../components/kit';
+import { Avatar, T, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useSettings } from '../lib/settings';
@@ -71,34 +73,25 @@ export default function ForArtists() {
 
   const field = (value: string, onChange: (v: string) => void, extra: object = {}) => (
     <TextInput value={value} onChangeText={onChange} placeholderTextColor={colors.faint} autoCapitalize="none" autoCorrect={false}
-      style={{ height: 50, borderRadius: 4, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.faint, color: colors.text, ...font.medium, fontSize: 16, textAlign: rtl ? 'right' : 'left' }} {...extra} />
+      style={{ height: 54, borderRadius: 27, paddingHorizontal: 20, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 17, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} {...extra} />
   );
-  const mainButton = (label: string, onPress: () => void, enabled = true) => (
-    <Press onPress={onPress} disabled={busy || !enabled} scaleTo={0.96}
-      style={{ alignSelf: 'center', minWidth: 160, height: 50, paddingHorizontal: 34, borderRadius: 25, backgroundColor: enabled ? colors.accent : colors.raised, alignItems: 'center', justifyContent: 'center' }}>
-      {busy ? <ActivityIndicator color={colors.accentText} /> : <T weight="bold" size={16} style={{ textAlign: 'center', color: enabled ? colors.accentText : colors.faint }}>{label}</T>}
-    </Press>
-  );
+  const mainButton = (label: string, onPress: () => void, enabled = true) => <MainButton label={label} onPress={onPress} busy={busy} disabled={!enabled} />;
 
   const back = () => (artist && haveAccount !== null ? (setHaveAccount(null), setError('')) : artist ? (setArtist(null), setError('')) : router.canGoBack() ? router.back() : router.replace('/welcome'));
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page }}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 22, paddingBottom: insets.bottom + 30, gap: 18, flexGrow: 1 }} keyboardShouldPersistTaps="handled">
-        <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', justifyContent: 'space-between', alignItems: 'center', height: 44 }}>
-          <GlassIcon icon="chevron-back" flip onPress={back} label={t('back')} />
-          {!account.listener ? <LookSwitch /> : null}
-        </View>
-
+      <SignHead onBack={back} end={!account.listener ? <LookSwitch /> : null} />
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 22, paddingBottom: insets.bottom + 30, gap: 18, flexGrow: 1 }} keyboardShouldPersistTaps="handled">
         {!artist ? (
           <Animated.View entering={FadeInRight.duration(250)} style={{ gap: 18, marginTop: 24 }}>
-            <T weight="bold" size={28}>{t('forArtistsTitle')}</T>
+            <T weight="bold" size={26}>{t('forArtistsTitle')}</T>
             <T muted size={15}>{t('forArtistsHint')}</T>
             <View style={{ gap: 8, marginTop: 8 }}>
               <T weight="bold" size={15}>{t('inviteCode')}</T>
               <TextInput value={code} onChangeText={(v) => setCode(v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12))}
                 autoCapitalize="characters" autoCorrect={false} autoFocus returnKeyType="go" onSubmitEditing={check}
-                style={{ height: 58, borderRadius: 4, borderWidth: 1, borderColor: colors.faint, color: colors.text, ...font.bold, fontSize: 24, letterSpacing: 4, textAlign: 'center', direction: 'ltr' } as any} />
+                style={{ height: 60, borderRadius: 30, backgroundColor: colors.raised, color: colors.text, ...font.bold, fontSize: 24, letterSpacing: 4, textAlign: 'center', direction: 'ltr', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
             </View>
             {error ? <T size={14} style={{ color: colors.danger, textAlign: 'center' }}>{error}</T> : null}
             {mainButton(t('continue'), check, code.length >= 6)}
@@ -118,9 +111,7 @@ export default function ForArtists() {
             {haveAccount === null ? (
               <View style={{ gap: 12, marginTop: 10 }}>
                 {mainButton(t('logIn'), () => setHaveAccount(true))}
-                <Press onPress={() => setHaveAccount(false)} scaleTo={0.96} style={{ alignSelf: 'center', minWidth: 160, height: 50, paddingHorizontal: 34, borderRadius: 25, borderWidth: 1, borderColor: colors.faint, alignItems: 'center', justifyContent: 'center' }}>
-                  <T weight="bold" size={16}>{t('signUpShort')}</T>
-                </Press>
+                <MainButton quiet label={t('signUpShort')} onPress={() => setHaveAccount(false)} />
               </View>
             ) : (
               <View style={{ gap: 14, marginTop: 6 }}>

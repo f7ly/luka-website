@@ -121,7 +121,7 @@ const making = (animation: 'slide_from_right' | 'slide_from_bottom') => ({ route
   }
   return { presentation: over ? 'fullScreenModal' : 'card', animation, animationDuration: 300, gestureEnabled: false, contentStyle: { backgroundColor: '#000' } } as const;
 };
-const BLACK = /^\/(wave|story|story-create|wave-post|wave-create|wave-stitch|wave-text|wave-layout|wave-more|wrapped)$/;
+const BLACK = /^\/(wave|story|story-create|wave-post|wave-create|wave-stitch|wave-text|wave-layout|wave-more|wrapped|welcome)$/;
 function Bar() {
   const { colors } = useSettings(); const at = usePathname(); const place = useWavesPlace();
   return <StatusBar style={colors.dark || BLACK.test(at) || (at === '/waves' && place === 'feed') ? 'light' : 'dark'} />;

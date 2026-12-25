@@ -1,54 +1,43 @@
-// The first screen for anyone not signed in: the app's logo, two lines, sign up or log in.
+// The first page for anyone not signed in: waves drifting behind, the logo, two lines, sign up or log in. Always black.
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, useIsFocused } from 'expo-router';
-import { View } from 'react-native';
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import { useWindowDimensions, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MainButton } from '../components/kit';
 import { LookSwitch } from '../components/LookSwitch';
 import { MovingLogo } from '../components/MovingLogo';
-import { GlassIcon, Icon, Press, T } from '../components/ui';
+import { Icon, Press, T } from '../components/ui';
+import { StartColumns } from '../components/StartColumns';
+import { BOX, DISC } from '../lib/logoWave';
 import { useAccount } from '../lib/account';
-import { useSettings } from '../lib/settings';
+import { Night, useSettings } from '../lib/settings';
 
-export default function Welcome() {
-  const { t, colors, rtl } = useSettings();
-  const account = useAccount();
-  // Back arrow while signed in (adding another account), or to "Who's listening?" when accounts are saved.
-  const signedIn = Boolean(account.listener) || account.saved.length > 0;
-  const insets = useSafeAreaInsets();
-  const focused = useIsFocused();
+export default function Welcome() { const { colors } = useSettings(); return <Night><Start dark={colors.dark} /></Night>; }
+
+function Start({ dark }: { /** What the app itself wears. */ dark: boolean }) {
+  const { t, rtl } = useSettings(); const account = useAccount(); const insets = useSafeAreaInsets(); const { height } = useWindowDimensions();
+  // An ✕ while signed in (adding another account), or back to the accounts saved here.
+  const signedIn = Boolean(account.listener) || account.saved.length > 0; const focused = useIsFocused(); const size = height < 700 ? 64 : 80; const disc = (size * DISC.radius * 2) / BOX.size;
   return (
-    <View style={{ flex: 1, backgroundColor: colors.page, paddingHorizontal: 28, paddingBottom: insets.bottom + 26 }}>
-      {/* Back on one side, language and light/dark on the other (like the log-in screen). */}
-      <Animated.View entering={FadeIn.duration(700)} style={{ paddingTop: insets.top + 10, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: signedIn ? 'space-between' : 'flex-end', height: insets.top + 54 }}>
-        {signedIn ? (
-          <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace(account.listener ? '/' : '/who'))} label={t('back')} />
-        ) : null}
-        <LookSwitch />
-      </Animated.View>
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 26, paddingTop: 40 }}>
-        <Animated.View entering={FadeIn.duration(600)} style={{ alignItems: 'center', gap: 14 }}>
-          <MovingLogo size={120} back={colors.bg} sway={focused} />
-          <T weight="bold" size={22} style={{ textAlign: 'center' }}>LuKaWaves</T>
-        </Animated.View>
-        <Animated.View entering={FadeInDown.delay(150).duration(500)}>
-          <T weight="bold" size={32} style={{ textAlign: 'center', lineHeight: 42 }}>{t('welcomeLine1')}</T>
-          <T weight="bold" size={32} style={{ textAlign: 'center', lineHeight: 42 }}>{t('welcomeLine2')}</T>
-        </Animated.View>
+    <View style={{ flex: 1, backgroundColor: '#000', paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, 20) + 10 }}>
+      <StartColumns on={focused} />
+      <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.72)', 'rgba(0,0,0,0.12)', 'rgba(0,0,0,0.2)', '#000']} locations={[0, 0.24, 0.36, 0.58]} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
+      <View style={{ paddingTop: insets.top + 6, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: signedIn ? 'space-between' : 'flex-end' }}>
+        {signedIn ? <Press onPress={() => (router.canGoBack() ? router.back() : router.replace(account.listener ? '/' : '/who'))} scaleTo={0.92} accessibilityLabel={t('closeWord')} style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(16,17,20,0.75)', alignItems: 'center', justifyContent: 'center' }}><Icon name="w-close" size={22} /></Press> : null}
+        <LookSwitch over dark={dark} />
       </View>
-      <Animated.View entering={FadeInDown.delay(300).duration(500)} style={{ gap: 12 }}>
-        <Press onPress={() => router.push({ pathname: '/account', params: { mode: 'signup' } })} scaleTo={0.96}
-          style={{ height: 54, borderRadius: 27, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
-          <T weight="bold" size={16} style={{ color: colors.accentText, textAlign: 'center' }}>{t('signUpFree')}</T>
-        </Press>
-        <Press onPress={() => router.push('/account')} scaleTo={0.96}
-          style={{ height: 54, borderRadius: 27, borderWidth: 1, borderColor: colors.faint, alignItems: 'center', justifyContent: 'center' }}>
-          <T weight="bold" size={16} style={{ textAlign: 'center' }}>{t('logIn')}</T>
-        </Press>
-        {/* LuKa for Artists: artists open their own page with the code from LuKa Studio. */}
-        <Press onPress={() => router.push('/for-artists')} scaleTo={0.96} hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 16, marginTop: 4 }}>
-          <T weight="bold" size={14} muted style={{ textAlign: 'center' }}>{t('forArtists')}</T>
-        </Press>
+      <View style={{ flex: 1 }} />
+      <Animated.View entering={FadeIn.duration(500)} style={{ alignItems: 'center' }}>
+        {/* Its cuts are drawn in black, so it's kept to its own circle over the pictures. */}
+        <View style={{ width: disc, height: disc, borderRadius: disc / 2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}><MovingLogo size={size} back="#000" sway={focused} /></View>
+        <T weight="bold" size={34} maxFontSizeMultiplier={1.15} style={{ marginTop: 12, letterSpacing: -1.3 }}>LuKaWaves</T>
+        <T size={17} maxFontSizeMultiplier={1.3} style={{ marginTop: 7, marginBottom: 24, lineHeight: 25, textAlign: 'center', color: '#B9BCC4' }}>{t('welcomeLine1') + '\n' + t('welcomeLine2')}</T>
       </Animated.View>
+      <MainButton label={t('signUpFree')} onPress={() => router.push({ pathname: '/account', params: { mode: 'signup' } })} />
+      <MainButton quiet label={t('logIn')} onPress={() => router.push('/account')} style={{ marginTop: 10 }} />
+      {/* For Artists: artists open their own page with the code from the Studio. */}
+      <Press onPress={() => router.push('/for-artists')} scaleTo={0.96} hitSlop={6} style={{ alignSelf: 'center', paddingTop: 16, paddingBottom: 6, paddingHorizontal: 16 }}><T weight="semi" size={15} muted>{t('forArtists')}</T></Press>
     </View>
   );
 }
