@@ -44,6 +44,10 @@ import { ToastHost } from '../components/WaveSheets';
 import { feedAt, feedKept, fillFeeds, primeFeed } from '../lib/waves';
 import { warmSearch } from '../lib/searchIndex';
 import { startConfig } from '../lib/config';
+import { shownLang, translate } from '../lib/i18n';
+import { readNow } from '../lib/storage';
+import { whyStopped } from '../lib/whyStopped';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { light } from '../lib/theme';
 import { BirthdayGate } from '../components/BirthdayGate';
 import { Ground } from '../components/Backdrop';
@@ -65,13 +69,25 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
   const [reopening] = useState(() => reopenFor(error));
   useEffect(() => { if (!reopening) reportError(error); }, [error]); // eslint-disable-line react-hooks/exhaustive-deps
   if (reopening) return <View style={{ flex: 1, backgroundColor: '#000' }} />;
+  // (Drawn by itself: whatever stopped may be what gives the other pages their colours and words.)
+  const kept = readNow('luka.lang'); const lang = kept === 'ar' || kept === 'en' ? kept : shownLang(); const dark = startsDark(); const ink = dark ? '#fff' : '#111';
+  const why = whyStopped(error, Platform.OS !== 'web' || navigator.onLine !== false);
+  const [icon, title, hint] = ({ net: ['cloud-offline-outline', 'stoppedNet', 'stoppedNetHint'], update: ['sparkles-outline', 'stoppedUpdate', 'stoppedUpdateHint'], ours: ['cafe-outline', 'stoppedOurs', 'stoppedOursHint'] } as const)[why];
+  const again = () => { if (why === 'update' && Platform.OS === 'web') { location.reload(); return; } retry().catch(() => {}); };
+  const home = () => { if (Platform.OS === 'web') { location.href = '/'; return; } try { router.replace('/'); } catch { /* not up yet */ } setTimeout(() => retry().catch(() => {}), 60); };
+  const button = (label: string, onPress: () => void, filled: boolean) => (
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => ({ alignSelf: 'stretch', height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.75 : 1, backgroundColor: filled ? ink : dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)' })}>
+      <Text style={{ color: filled ? (dark ? '#000' : '#fff') : ink, fontSize: 16, fontWeight: '700' }}>{label}</Text>
+    </Pressable>
+  );
   return (
-    <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', padding: 32, gap: 18 }}>
-      <Text style={{ color: '#fff', fontSize: 20, fontWeight: '700', textAlign: 'center' }}>صار خلل بسيط</Text>
-      <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 15, textAlign: 'center' }}>Something went wrong. Try again.</Text>
-      <Pressable onPress={() => { retry().catch(() => {}); }} style={{ marginTop: 8, paddingHorizontal: 28, height: 46, borderRadius: 23, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ color: '#000', fontSize: 15, fontWeight: '700' }}>حاول مرة ثانية</Text>
-      </Pressable>
+    <View style={{ flex: 1, backgroundColor: dark ? '#000' : '#fff', alignItems: 'center', justifyContent: 'center', padding: 28 }}>
+      <View style={{ width: '100%', maxWidth: 360, alignItems: 'center' }}>
+        <View style={{ width: 92, height: 92, borderRadius: 46, alignItems: 'center', justifyContent: 'center', backgroundColor: dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)' }}><Ionicons name={icon} size={42} color={ink} /></View>
+        <Text style={{ color: ink, fontSize: 22, lineHeight: 32, fontWeight: '700', textAlign: 'center', marginTop: 22 }}>{translate(lang, title)}</Text>
+        <Text style={{ color: dark ? 'rgba(255,255,255,0.62)' : 'rgba(0,0,0,0.58)', fontSize: 15.5, lineHeight: 25, textAlign: 'center', marginTop: 8, marginBottom: 28, writingDirection: lang === 'ar' ? 'rtl' : 'ltr' }}>{translate(lang, hint)}</Text>
+        <View style={{ alignSelf: 'stretch', gap: 10 }}>{button(translate(lang, 'tryAgain'), again, true)}{button(translate(lang, 'goHome'), home, false)}</View>
+      </View>
     </View>
   );
 }

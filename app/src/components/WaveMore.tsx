@@ -97,7 +97,7 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
     }, '#f5d800'],
     ['chatbubble', 'SMS', () => { close(); Linking.openURL(`sms:&body=${text}`).then(counted).catch(() => {}); }, '#34c759'],
     ...(account.listener && (!wave.visibility || wave.visibility === 'everyone') && (wave.mine || wave.allowReuse !== false) ? [['add-circle-outline', t('addToStory'), () => { close(); setTimeout(() => router.push({ pathname: '/story-create', params: { wave: String(wave.id), cover: wave.poster || '', by: wave.author?.username || wave.author?.name || '' } }), 250); }] as [any, string, () => void]] : []),
-    ...(account.listener && wave.kind !== 'photo' && !wave.state && (!wave.visibility || wave.visibility === 'everyone') && (wave.mine || wave.allowReuse !== false) ? [['cut', t('stitchWord'), () => { stashWave(wave); close(); setTimeout(() => router.push({ pathname: '/wave-stitch' as any, params: { id: String(wave.id) } }), 240); }, '#7a3cff'] as [any, string, () => void, string]] : []),
+    ...(account.listener && wave.kind !== 'photo' && !wave.state && (!wave.visibility || wave.visibility === 'everyone') && (wave.mine || wave.allowReuse !== false) && !((wave.edits?.clips?.length || 0) > 1) ? [['cut', t('stitchWord'), () => { stashWave(wave); close(); setTimeout(() => router.push({ pathname: '/wave-stitch' as any, params: { id: String(wave.id) } }), 240); }, '#7a3cff'] as [any, string, () => void, string]] : []),
     ['share-outline', t('moreOptions'), () => { close(); Share.share({ message: (wave.caption ? wave.caption + '\n' : '') + link, url: link }).then((r) => { if ((r as any)?.action !== 'dismissedAction') counted(); }).catch(() => {}); }],
   ];
   const download = async () => {

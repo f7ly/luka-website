@@ -4,8 +4,10 @@ const LONGEST = 5;
 /** What a new wave keeps: which wave, from where, how long; null when it isn't allowed. */
 export async function stitchIn(data, { db, num, canSee, mayReuse }) {
   const id = Number(data?.id); if (!id || !(await canSee(id))) return null;
-  const w = ((await db.select('app_waves', 'select=id,kind,account_id,artist_id,status,visibility,allow_reuse,duration&id=eq.' + id + '&limit=1')) || [])[0];
+  const w = ((await db.select('app_waves', 'select=id,kind,account_id,artist_id,status,visibility,allow_reuse,duration,edits&id=eq.' + id + '&limit=1')) || [])[0];
   if (!w || w.kind === 'photo' || w.status !== 'live' || (w.visibility && w.visibility !== 'everyone') || !(await mayReuse(w))) return null;
+  // Cut into several clips: what its maker took out would show.
+  if (w.edits?.clips?.length > 1) return null;
   const from = num(data.from, 0, 600, 0); const seconds = Math.max(1, num(data.seconds, 1, LONGEST, LONGEST));
   return { id, from: Math.max(0, Math.min(from, Math.max(0, (Number(w.duration) || 0) - 1))), seconds };
 }

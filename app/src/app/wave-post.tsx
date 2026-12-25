@@ -21,14 +21,17 @@ import { SoundPicker } from '../components/SoundPicker';
 import { SoundTrim } from '../components/SoundTrim';
 import { Placed, StoryBin } from '../components/StoryLayers';
 import { NEW_WORDS, StoryTextTool } from '../components/StoryMaker';
-import { StoryTrim } from '../components/StoryTrim';
+import { Timeline, timelineStage } from '../components/Timeline';
+import { ClipFrame, useCuts } from '../components/ClipPlayer';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { WaveVoice } from '../components/VoiceOver';
 import { PollCard, PollMaker, type PollDraft } from '../components/WavePoll';
 import { TagPeople, type Tagged } from '../components/TagPeople';
 import { ReplyCard } from '../components/WaveFeed';
 import { MenuSheet, toast } from '../components/WaveSheets';
 import { Avatar, Cover, GlassIcon, Icon, Press, T } from '../components/ui';
-import { openTrim, playedSeconds, retime, stillAt, voiceWithin } from '../lib/waveEdit';
+import { stillAt, voiceWithin } from '../lib/waveEdit';
+import { type Clip, noSteps, opened, packed, stepBack, stepOn, stepped, totalSeconds } from '../lib/waveClips';
 import { MovingWords, OverlayText, showsAt } from '../components/WaveOverlays';
 import { TextTiming } from '../components/TextTiming';
 import { FILTERS, FilterTint, fitFor, MovingPhoto, type Edits } from '../components/WaveLook';
@@ -74,6 +77,9 @@ export default function WavePost() {
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const [first] = useState(() => ({ draft: takeDraft(), media: takeHandOver(), edits: takeEdits() }));
   const d = first.draft;
+  // A video is always clips here, and its words' times are as it plays.
+  const [begun] = useState(() => { const m = (d?.media || first.media || [])[0]; return m?.type === 'video' ? opened(d?.edits || first.edits, d?.overlays || [], m.duration) : null; });
+  const [clips, setClips] = useState<Clip[]>(begun?.clips || []);
   // Answering a comment: it shows on the wave.
   const [replyTo, setReplyTo] = useState(d?.replyTo || (params.replyTo ? { id: Number(params.replyTo), name: params.replyName || '', avatar: params.replyAvatar || '', text: params.replyText || '' } : null));
   const [draftId] = useState(() => d?.id || Date.now().toString(36));
@@ -108,7 +114,7 @@ export default function WavePost() {
   const [stitch] = useState<{ id: number; from: number; seconds: number; name: string } | null>(() => { if (d) return (d as any).stitch || null; try { return params.stitch ? JSON.parse(params.stitch) : null; } catch { return null; } });
   const [downloads, setDownloads] = useState(d?.allowDownload ?? true);
   const [ai, setAi] = useState(d?.ai ?? false);
-  const [overlays, setOverlays] = useState<Overlay[]>(d?.overlays || []);
+  const [overlays, setOverlays] = useState<Overlay[]>(begun?.words || d?.overlays || []);
   const [poll, setPoll] = useState<PollDraft | null>(d?.poll || null);
   const [polling, setPolling] = useState(false);
   const [tagged, setTagged] = useState<Tagged[]>(d?.people || []);
@@ -132,12 +138,12 @@ export default function WavePost() {
   const [thumb, setThumb] = useState<any>(null);
   const captionRef = useRef<any>(null);
   const [slide, setSlide] = useState(0);
-  const [edits, setEdits] = useState<Edits>(d?.edits || first.edits || {});
+  const [edits, setEdits] = useState<Edits>(() => { const { clips: _c, trimStart: _a, trimEnd: _b, speed: _s, ...rest } = (d?.edits || first.edits || {}) as Edits; return rest; });
   const [cropping, setCropping] = useState(false);
   // Paused by a tap on the picture (TikTok: tap to pause, tap again to play).
   const [held, setHeld] = useState(false);
   const [shareTo, setShareTo] = useState<'whatsapp' | 'telegram' | null>(d?.shareTo || null);
-  const [panel, setPanel] = useState<'' | 'volume' | 'filters' | 'speed' | 'trim' | 'stickers' | 'sound' | 'timing'>('');
+  const [panel, setPanel] = useState<'' | 'volume' | 'filters' | 'stickers' | 'sound' | 'timing'>('');
   // Words whose menu is open, words having their time set, and where the video is.
   const [wordsMenu, setWordsMenu] = useState<number | null>(null);
   const [words, setWords] = useState<number | null>(null);
@@ -146,14 +152,17 @@ export default function WavePost() {
   const coverAt = useRef<number | undefined>(undefined);
   const [dragging, setDragging] = useState(false);
   const [over, setOver] = useState(false);
-  const trimming = panel === 'trim';
+  // The timeline is open; `full`: the picture fills the screen for a look, from there.
+  const [timeline, setTimeline] = useState(false); const [full, setFull] = useState(false);
 
   const video = media[0] && media[0].type === 'video' ? media[0] : null;
   const photos = media.filter((m) => m.type === 'photo');
   const isPhoto = !video && photos.length > 0;
-  const trimFrom = video && edits.trimEnd ? edits.trimStart || 0 : 0;
-  const trimTo = video && edits.trimEnd ? edits.trimEnd : video ? video.duration : 0;
-  const length = video ? playedSeconds(video.duration, edits) : slideLength(photos.length);
+  const trimFrom = video && clips.length ? Math.min(...clips.map((c) => c.a)) : 0;
+  const trimTo = video ? (clips.length ? Math.max(...clips.map((c) => c.b)) : video.duration) : 0;
+  const length = video ? (clips.length ? totalSeconds(clips) : video.duration) : slideLength(photos.length);
+  /** The edits as they're kept and sent. */
+  const editsOut: Edits = video && clips.length ? { ...edits, ...packed(clips, video.duration) } : edits;
 
   useEffect(() => { AsyncStorage.getItem(LOCATIONS).then((v) => setRecentPlaces(JSON.parse(v || '[]'))).catch(() => {}); }, []);
 
@@ -178,7 +187,7 @@ export default function WavePost() {
     if (v) {
       const seconds = Platform.OS === 'web' ? (v.duration || 0) : (v.duration || 0) / 1000;
       if (seconds > MAX_WAVE_SECONDS + 1) { Alert.alert(t('waveTooLong')); return; }
-      setMedia([{ uri: v.uri, type: 'video', width: v.width || 0, height: v.height || 0, duration: seconds }]);
+      setClips([{ a: 0, b: seconds }]); setMedia([{ uri: v.uri, type: 'video', width: v.width || 0, height: v.height || 0, duration: seconds }]);
       return;
     }
     setMedia(await Promise.all(result.assets.map(asJpeg)));
@@ -202,21 +211,11 @@ export default function WavePost() {
   const sound = useAudioPlayer(track?.audioUrl ? { uri: track.audioUrl } : null);
   // The trdd plays to its end and again (photos turn over on top of it), like TikTok.
   useEffect(() => { try { sound.loop = !video; } catch { /* gone */ } }, [sound, video?.uri]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Preview: the video and the sound together, from the chosen start.
+  // Photos: the sound from the chosen start. (A video's clips and its sound are played together, below.)
   useEffect(() => {
-    if (!media.length) return;
+    if (!media.length || video) return;
     try { if (track?.audioUrl) { sound.volume = soundVol; sound.seekTo(start); sound.play(); } } catch { /* not ready */ }
-    try { if (video) { player.volume = videoVol; player.muted = videoVol <= 0.01; player.playbackRate = edits.speed || 1; player.currentTime = trimFrom; player.play(); } } catch { /* not ready */ }
-  }, [media[0]?.uri, track?.id, start, length, edits.speed, trimFrom]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The trim plays only its part, over and over.
-  useEffect(() => {
-    if (!video || !edits.trimEnd || trimming || covering) return;
-    const id = setInterval(() => {
-      try { if (player.currentTime >= trimTo || player.currentTime < trimFrom - 0.3) { player.currentTime = trimFrom; if (track?.audioUrl) sound.seekTo(start); } } catch { /* gone */ }
-    }, 150);
-    return () => clearInterval(id);
-  }, [video?.uri, trimFrom, trimTo, track?.id, start, trimming, covering]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { try { player.volume = videoVol; player.muted = videoVol <= 0.01; } catch { /* gone */ } }, [videoVol]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [media[0]?.uri, track?.id, start]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { try { sound.volume = soundVol; } catch { /* gone */ } }, [soundVol]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { try { player.pause(); sound.pause(); } catch { /* gone */ } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Sound and video play only while editing: Next (the post screen), cropping or a tap pauses them, and
@@ -224,23 +223,34 @@ export default function WavePost() {
   const awake = useAwake();
   const playingNow = awake && step === 'edit' && !held && !cropping && !posting && !covering;
   useEffect(() => {
-    try {
-      if (playingNow) { if (track?.audioUrl) sound.play(); if (video) player.play(); }
-      else { sound.pause(); if (video) player.pause(); }
-    } catch { /* not ready */ }
+    if (video) return;
+    try { if (playingNow) { if (track?.audioUrl) sound.play(); } else sound.pause(); } catch { /* not ready */ }
   }, [playingNow]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    const sub = player.addListener('playToEnd', () => { if (track?.audioUrl) { try { sound.seekTo(start); } catch { /* gone */ } } });
-    return () => sub.remove();
-  }, [player, track?.id, start]); // eslint-disable-line react-hooks/exhaustive-deps
-  // While some words have their own time (or it's being set), the editor follows the video closely.
+  // The editor follows the video closely only while something on it has its own time.
   const following = Boolean(video) && step === 'edit' && (panel === 'timing' || Boolean(edits.voice) || overlays.some((o) => Number(o.to) > 0));
-  useEffect(() => {
-    if (!following) return;
-    const id = setInterval(() => { try { const n = Math.max(0, player.currentTime - trimFrom); setAt((v) => (Math.abs(v - n) > 0.04 ? n : v)); } catch { /* gone */ } }, 80);
-    return () => clearInterval(id);
-  }, [following, trimFrom, player]); // eslint-disable-line react-hooks/exhaustive-deps
-  const span = Math.max(0, trimTo - trimFrom);
+  const follow = useRef(following); follow.current = following; const [seeking, setSeeking] = useState(false);
+  const cuts = useCuts(player, clips, { off: !video || !clips.length, on: playingNow && !seeking, volume: videoVol, muted: videoVol <= 0.01, sound: track?.audioUrl ? sound : undefined, soundStart: start,
+    onTime: (n) => { if (follow.current) setAt((v) => (Math.abs(v - n) > 0.04 ? n : v)); } });
+  // Another sound, or another part of it: from the start again.
+  useEffect(() => { if (video && clips.length) cuts.seek(0); }, [video?.uri, track?.id, start]); // eslint-disable-line react-hooks/exhaustive-deps
+  const span = length;
+  // Every change on the timeline can be taken back.
+  type Look = { clips: Clip[]; overlays: Overlay[]; videoVol: number; filter?: string; back?: string };
+  const [steps, setSteps] = useState(() => noSteps<Look>()); const [note, setNote] = useState('');
+  const look = (): Look => ({ clips, overlays, videoVol, filter: edits.filter, back: edits.back });
+  const record = (what: string) => { setSteps((x) => stepped(x, look(), what)); setNote(''); };
+  const walk = (to: ReturnType<typeof stepBack<Look>>, word: 'undidWhat' | 'redidWhat') => {
+    if (!to) return; const n = to.now;
+    setSteps(to.steps); setClips(n.clips); setOverlays(n.overlays); setVideoVol(n.videoVol); setEdits((e) => ({ ...e, filter: n.filter, back: n.back })); setNote(t(word, { what: to.said }));
+    setTimeout(() => cuts.seek(Math.min(cuts.now(), Math.max(0, totalSeconds(n.clips) - 0.05))), 30);
+  };
+  useEffect(() => { if (!note) return; const id = setTimeout(() => setNote(''), 1800); return () => clearTimeout(id); }, [note, steps]);
+  const cutTo = (next: Clip[], what: string) => {
+    record(what); setClips(next); const long = totalSeconds(next);
+    // Words and the voice stay inside what's left.
+    setOverlays((l) => l.map((o) => (Number(o.to) > long ? ((o.from || 0) < long - 0.5 ? { ...o, to: long } : { ...o, from: undefined, to: undefined }) : o)));
+    setEdits((e) => ({ ...e, voice: voiceWithin(e.voice, long) }));
+  };
   const setTiming = (from: number, to: number) => setOverlays((l) => l.map((v, j) => (j !== words ? v : from <= 0.05 && to >= span - 0.05 ? { ...v, from: undefined, to: undefined } : { ...v, from, to })));
   const photoPager = useRef<any>(null);
   // On the beat: they turn by themselves here too.
@@ -250,20 +260,20 @@ export default function WavePost() {
   useEffect(() => {
     if (!video || Platform.OS === 'web') return;
     let on = true;
-    (player as any).generateThumbnailsAsync?.([stillAt(trimFrom, trimTo)]).then((list: any[]) => { if (on) setThumb(list?.[0] || null); }).catch(() => {});
+    (player as any).generateThumbnailsAsync?.([stillAt(clips[0]?.a || 0, clips[0]?.b || trimTo)]).then((list: any[]) => { if (on) setThumb(list?.[0] || null); }).catch(() => {});
     return () => { on = false; };
-  }, [video?.uri, trimFrom]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [video?.uri, clips[0]?.a]); // eslint-disable-line react-hooks/exhaustive-deps
 
 
   const draftNow = () => ({
     id: draftId, media, trackId: track?.id || null, soundStart: start, soundVolume: soundVol, videoVolume: videoVol,
-    alt, stitch, title, caption, location, visibility, allowComments: comments, allowDownload: downloads, ai, overlays, cover, edits, replyTo, poll, people: tagged, partners, savedAt: '',
+    alt, stitch, title, caption, location, visibility, allowComments: comments, allowDownload: downloads, ai, overlays, cover, edits: editsOut, replyTo, poll, people: tagged, partners, savedAt: '',
     publishAt: publishAt?.toISOString() || null, asArtist, shareTo,
   });
   const [leaving, setLeaving] = useState(false);
   // Written down as it changes; gone once it's posted, kept as a draft or thrown away (leaving the page).
   const now = useRef(draftNow); now.current = draftNow;
-  useEffect(() => { if (!media.length) return; const id = setTimeout(() => noteUnsaved(now.current()), 1200); return () => clearTimeout(id); }, [media, track?.id, start, title, caption, location, visibility, overlays, cover, edits, poll, tagged, partners, publishAt, asArtist, shareTo]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!media.length) return; const id = setTimeout(() => noteUnsaved(now.current()), 1200); return () => clearTimeout(id); }, [media, track?.id, start, title, caption, location, visibility, overlays, cover, edits, clips, poll, tagged, partners, publishAt, asArtist, shareTo]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { setTimeout(() => noteUnsaved(null), 50); }, []);
   const keepDraft = async () => {
     try { player.pause(); sound.pause(); } catch { /* gone */ }
@@ -284,7 +294,7 @@ export default function WavePost() {
         const el = document.createElement('video');
         el.src = video!.uri; el.muted = true; el.playsInline = true; el.crossOrigin = 'anonymous';
         await new Promise<void>((done, fail) => { el.onloadeddata = () => done(); el.onerror = () => fail(new Error('x')); });
-        el.currentTime = stillAt(trimFrom, edits.trimEnd ? trimTo : el.duration || 1);
+        el.currentTime = stillAt(clips[0]?.a || 0, clips[0]?.b || el.duration || 1);
         await new Promise<void>((done) => { el.onseeked = () => done(); });
         const canvas = document.createElement('canvas');
         const scale = Math.min(1, 720 / Math.max(el.videoWidth, 1));
@@ -320,14 +330,14 @@ export default function WavePost() {
     // For the same people as the wave would be.
     const audience = storyAudience(visibility);
     if (!audience) { Alert.alert(t('storyOnlyMe'), t('storyOnlyMeHint')); return; }
-    const lost = [edits.voice ? t('voiceOver') : '', video && edits.speed && edits.speed !== 1 ? t('speedWord') : '', photos.length > 10 ? t('photosPastTen') : ''].filter(Boolean);
+    const lost = [edits.voice ? t('voiceOver') : '', video && clips.some((c) => c.speed || c.curve) ? t('speedWord') : '', video && (clips.length > 1 || edits.back || clips.some((c) => c.crop || c.turn || c.opacity !== undefined || c.volume !== undefined || c.in || c.out || c.combo)) ? t('cutsWord') : '', photos.length > 10 ? t('photosPastTen') : ''].filter(Boolean);
     if (lost.length && !(await new Promise<boolean>((ok) => Alert.alert(t('storyWithout', { what: lost.join('، ') }), undefined, [{ text: t('cancel'), style: 'cancel', onPress: () => ok(false) }, { text: t('postStoryAnyway'), onPress: () => ok(true) }])))) return;
     setPosting(t('postingWave'));
     try {
       try { player.pause(); sound.pause(); } catch { /* gone */ }
       const poster = video ? await makePoster() : null; const page = Boolean(asArtist && artist); const l = account.listener;
       const list = (video ? [video] : photos.slice(0, 10)).map((m, i) => {
-        const ext = m.type === 'photo' ? 'jpg' : /\.mov$/i.test(m.uri) ? 'mov' : 'mp4'; const long = m.type === 'video' && (trimTo - trimFrom > 60 || trimFrom > 0 || (edits.trimEnd && edits.trimEnd < m.duration));
+        const ext = m.type === 'photo' ? 'jpg' : /\.mov$/i.test(m.uri) ? 'mov' : 'mp4'; const long = m.type === 'video' && (trimTo - trimFrom > 60 || trimFrom > 0 || trimTo < m.duration - 0.05);
         const trim = long ? { from: trimFrom, to: Math.min(trimTo, trimFrom + 60) } : undefined;
         return {
           main: { uri: m.uri, type: m.type === 'photo' ? 'image/jpeg' : ext === 'mov' ? 'video/quicktime' : 'video/mp4' }, ext, poster: poster?.uri ? { uri: poster.uri, type: 'image/jpeg' } : null,
@@ -376,7 +386,7 @@ export default function WavePost() {
         body: {
           ...(stitch && video ? { stitch } : {}), alt: alt.trim(), title: title.trim(), caption: caption.trim(), location: location.trim(), trackId: track?.id || null, soundStart: start,
           soundVolume: track ? soundVol : 0, videoVolume: videoVol, duration: length, width: main.width, height: main.height,
-          allowComments: comments, allowDownload: downloads, ai, asArtist, visibility, overlays, edits, replyTo: replyTo?.id, poll, people: tagged.map((p) => p.id), partners: visibility === 'everyone' ? partners.map((p) => p.id) : [],
+          allowComments: comments, allowDownload: downloads, ai, asArtist, visibility, overlays, edits: editsOut, replyTo: replyTo?.id, poll, people: tagged.map((p) => p.id), partners: visibility === 'everyone' ? partners.map((p) => p.id) : [],
           ...(publishAt && publishAt.getTime() > Date.now() + 5 * 60e3 ? { publishAt: publishAt.toISOString() } : {}),
         },
       });
@@ -392,6 +402,15 @@ export default function WavePost() {
       Alert.alert(problem?.message || t('somethingWrong'));
     }
   };
+
+  // The picture stands on a card with round corners; the buttons are on the black under it. On the timeline the same card
+  // goes small at the top, and back.
+  const cardTop = insets.top; const cardH = screen.height - cardTop - insets.bottom - 74;
+  const stage = timelineStage(screen.height, insets); const shrink = Math.min(stage.height / cardH, 0.8);
+  const smaller = useSharedValue(0); useEffect(() => { smaller.value = withTiming(timeline && !full ? 1 : 0, { duration: 260, easing: Easing.out(Easing.cubic) }); }, [timeline, full]); // eslint-disable-line react-hooks/exhaustive-deps
+  const down = stage.top + stage.height / 2 - (cardTop + cardH / 2);
+  const small = useAnimatedStyle(() => { const k = 1 - (1 - shrink) * smaller.value; return { borderRadius: 14 / k, transform: [{ translateY: down * smaller.value }, { scale: k }] as any }; }, [down, shrink]);
+  const closeTimeline = () => { setTimeline(false); setFull(false); setPanel(''); setHeld(false); };
 
   if (!media.length) {
     return (
@@ -590,16 +609,36 @@ export default function WavePost() {
     </Press>
   );
   const EMOJI = ['😂', '🔥', '❤️', '😍', '😎', '🥹', '👏', '💯', '✨', '🎶', '🎧', '🚗', '🌙', '⭐', '😭', '🙏', '👀', '💔', '🤍', '🇸🇦'];
-  // The picture stands on a card with round corners; the buttons are on the black under it.
-  const cardTop = insets.top; const cardH = screen.height - cardTop - insets.bottom - 74;
-  const bare = dragging || trimming || previewing;
+  const bare = dragging || previewing || timeline;
   const fit = fitFor(shape.width, shape.height, screen.width, cardH);
   const still = isPhoto ? photos[Math.min(slide, photos.length - 1)].uri : cover || (thumb?.uri ?? null);
+  const filterRow = (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16 }}>
+              {FILTERS.map((f) => (
+                <Press key={f.key || 'none'} onPress={() => { if (timeline) record(t('filters')); setEdits((e) => ({ ...e, filter: f.key || undefined })); }} style={{ alignItems: 'center', gap: 5 }}>
+                  <View style={{ width: 58, height: 76, borderRadius: 8, overflow: 'hidden', borderWidth: 2, borderColor: (edits.filter || '') === f.key ? colors.brandOver : 'transparent' }}>
+                    {still ? <Image source={{ uri: still }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <View style={{ flex: 1, backgroundColor: '#333' }} />}
+                    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: f.tint, ...(f.mode ? { mixBlendMode: f.mode } : {}) } as any} />
+                  </View>
+                  <T size={11} weight="bold" style={{ color: '#fff' }}>{t(f.word)}</T>
+                </Press>
+              ))}
+            </ScrollView>
+  );
+  const emojiRow = (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, paddingHorizontal: 12 }}>
+              {EMOJI.map((e) => (
+                <Press key={e} onPress={() => { if (timeline) record(t('stickers')); setOverlays((l) => [...l, { text: e, x: 0.5, y: 0.45, color: '#ffffff', style: 'emoji' as const, size: 64 }].slice(0, 10)); setPanel(''); }} style={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center' }}>
+                  <T style={{ fontSize: 34 }}>{e}</T>
+                </Press>
+              ))}
+            </View>
+  );
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
-      <View style={{ position: 'absolute', top: cardTop, left: 0, width: screen.width, height: cardH, borderRadius: 14, overflow: 'hidden', backgroundColor: '#0c0c0d' }}>
+      <Animated.View style={[{ position: 'absolute', top: cardTop, left: 0, width: screen.width, height: cardH, borderRadius: 14, overflow: 'hidden', backgroundColor: '#0c0c0d' }, small]}>
       {video
-        ? <VideoView allowsVideoFrameAnalysis={false} player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} nativeControls={false} />
+        ? <ClipFrame clip={clips[cuts.index]} within={cuts.within} width={screen.width} height={cardH} shape={shape} fill={fit === 'cover'} back={edits.back}><VideoView allowsVideoFrameAnalysis={false} player={player} style={{ width: '100%', height: '100%' }} contentFit="fill" nativeControls={false} /></ClipFrame>
         : photos.length > 1 ? (
           // Several photos: swipe through them, like TikTok's editor.
           <ScrollView ref={photoPager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ position: 'absolute', top: 0, left: 0, width: screen.width, height: cardH }}
@@ -607,15 +646,15 @@ export default function WavePost() {
             {photos.map((p, i) => <Pressable key={p.uri + i} onPress={() => (panel ? setPanel('') : setHeld((h) => !h))}><View style={{ width: screen.width, height: cardH, overflow: 'hidden' }}><MovingPhoto motion={edits.motion} on={playingNow && i === slide} show={i === slide} seconds={edits.pace || 6}><Image source={{ uri: p.uri }} style={{ width: '100%', height: '100%' }} contentFit={fitFor(p.width, p.height, screen.width, cardH)} /></MovingPhoto></View></Pressable>)}
           </ScrollView>
         ) : <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' }}><MovingPhoto key={edits.motion || ''} motion={edits.motion} on={playingNow} seconds={6}><Image source={{ uri: photos[0].uri }} transition={250} style={{ width: '100%', height: '100%' }} contentFit={fit} /></MovingPhoto></View>}
-      <FilterSwipe filter={edits.filter} width={screen.width} off={photos.length > 1 || Boolean(panel) || previewing} onTap={() => setHeld((h) => !h)} onPick={(k) => setEdits((e) => ({ ...e, filter: k || undefined }))} />
-      {edits.voice ? <WaveVoice key={edits.voice.uri} voice={edits.voice} on={playingNow} at={video ? at / (edits.speed || 1) : undefined} /> : null}
+      <FilterSwipe filter={edits.filter} width={screen.width} off={photos.length > 1 || Boolean(panel) || previewing || timeline} onTap={() => setHeld((h) => !h)} onPick={(k) => setEdits((e) => ({ ...e, filter: k || undefined }))} />
+      {edits.voice ? <WaveVoice key={edits.voice.uri} voice={edits.voice} on={playingNow} at={video ? at : undefined} /> : null}
       {panel ? <Pressable onPress={() => setPanel('')} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
         : previewing ? <Pressable onPress={() => setHeld((h) => !h)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} /> : null}
-      {held ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={72} color="rgba(255,255,255,0.8)" /></View> : null}
+      {held && !timeline ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={72} color="rgba(255,255,255,0.8)" /></View> : null}
       {/* Words and emoji: drag, pinch and turn them; a tap changes the words, the bin takes them off. */}
       {overlays.map((o, i) => (editing?.index === i || (following && !dragging && !showsAt(o, at)) ? null : (
         <Placed key={i} x={o.x} y={o.y} w={screen.width} h={cardH} scale={o.size / 30} rotate={o.rotate}
-          move={{ top: cardTop, onDrag: setDragging, off: Boolean(panel) || trimming || previewing,
+          move={{ top: cardTop, onDrag: setDragging, off: Boolean(panel) || previewing || timeline,
             onOver: (on) => { setOver(on); if (on && Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); },
             onMove: (p) => setOverlays((l) => l.map((v, j) => (j === i ? { ...v, x: p.x, y: p.y, size: Math.round(p.scale * 30), rotate: p.rotate } : v))),
             onTap: () => { if (video) setWordsMenu(i); else if (o.style !== 'emoji') setEditing({ index: i, o }); },
@@ -624,7 +663,7 @@ export default function WavePost() {
         </Placed>
       )))}
       {poll ? (
-        <Placed x={poll.x} y={poll.y} w={screen.width} h={cardH} scale={1} move={{ top: cardTop, min: 1, max: 1, onDrag: setDragging, off: Boolean(panel) || trimming || previewing, onOver: setOver,
+        <Placed x={poll.x} y={poll.y} w={screen.width} h={cardH} scale={1} move={{ top: cardTop, min: 1, max: 1, onDrag: setDragging, off: Boolean(panel) || previewing || timeline, onOver: setOver,
           onMove: (p) => setPoll((v) => (v ? { ...v, x: p.x, y: p.y } : v)), onTap: () => setPolling(true), onDrop: () => setPoll(null) }}>
           <PollCard poll={poll} width={Math.min(260, screen.width * 0.66)} />
         </Placed>
@@ -637,7 +676,7 @@ export default function WavePost() {
         </>
       ) : null}
       {dragging ? <StoryBin over={over} w={screen.width} h={cardH} /> : null}
-      </View>
+      </Animated.View>
       {previewing ? <View style={{ position: 'absolute', top: insets.top + 6, left: 12, right: 12 }}><GlassIcon icon="chevron-back" flip onPress={() => { setPreviewing(false); setStep('details'); }} label={t('back')} /></View> : null}
       {bare ? null : <>
       <View style={{ position: 'absolute', top: insets.top + 6, left: 12, right: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -652,12 +691,11 @@ export default function WavePost() {
       {/* Tools down the side, like TikTok */}
       <ScrollView showsVerticalScrollIndicator={false} style={{ position: 'absolute', top: insets.top + 62, right: 4, width: 60, maxHeight: screen.height - insets.top - insets.bottom - (isPhoto ? 210 : 150) }} contentContainerStyle={{ gap: 15, alignItems: 'center', paddingBottom: 10 }}>
         {track ? tool('cut-outline', t('soundPart'), () => togglePanel('sound'), panel === 'sound' || start > 0) : null}
+        {video ? tool('film-outline', t('editWord'), () => { setPanel(''); setHeld(true); setTimeline(true); }, clips.length > 1) : null}
         {tool('', t('text'), () => setEditing({ index: -1, o: { ...NEW_WORDS } }), false, <T weight="bold" size={24} style={{ color: '#fff' }}>Aa</T>)}
         {tool('happy-outline', t('stickers'), () => togglePanel('stickers'), panel === 'stickers')}
         {tool('stats-chart-outline', t('pollWord'), () => { setPanel(''); setPolling(true); }, Boolean(poll))}
         {tool('color-filter-outline', t('filters'), () => togglePanel('filters'), panel === 'filters' || Boolean(edits.filter))}
-        {video ? tool('speedometer-outline', t('speed'), () => togglePanel('speed'), panel === 'speed' || Boolean(edits.speed)) : null}
-        {video ? tool('film-outline', t('trim'), () => { setHeld(false); togglePanel('trim'); }, Boolean(edits.trimEnd)) : null}
         {video ? tool('volume-high-outline', t('volume'), () => togglePanel('volume'), panel === 'volume') : null}
         {isPhoto ? tool('crop-outline', t('crop'), () => { setPanel(''); setCropping(true); }) : null}
       </ScrollView>
@@ -671,35 +709,15 @@ export default function WavePost() {
               {track ? <Level label={t('soundVolume')} value={soundVol} onChange={setSoundVol} icon={<Cover uri={track.cover} size={22} radius={4} />} /> : null}
             </View>
           ) : panel === 'filters' ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16 }}>
-              {FILTERS.map((f) => (
-                <Press key={f.key || 'none'} onPress={() => setEdits((e) => ({ ...e, filter: f.key || undefined }))} style={{ alignItems: 'center', gap: 5 }}>
-                  <View style={{ width: 58, height: 76, borderRadius: 8, overflow: 'hidden', borderWidth: 2, borderColor: (edits.filter || '') === f.key ? colors.brandOver : 'transparent' }}>
-                    {still ? <Image source={{ uri: still }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <View style={{ flex: 1, backgroundColor: '#333' }} />}
-                    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: f.tint, ...(f.mode ? { mixBlendMode: f.mode } : {}) } as any} />
-                  </View>
-                  <T size={11} weight="bold" style={{ color: '#fff' }}>{t(f.word)}</T>
-                </Press>
-              ))}
-            </ScrollView>
-          ) : panel === 'speed' ? (
-            <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
-              {[0.5, 0.75, 1, 1.5, 2].map((x) => chip(x + 'x', (edits.speed || 1) === x, () => setEdits((e) => { const n = { ...e, speed: x === 1 ? undefined : x }; return { ...n, voice: voiceWithin(n.voice, playedSeconds(video?.duration || 0, n)) }; })))}
-            </View>
+            filterRow
           ) : panel === 'sound' && track ? (
             <SoundTrim key={track.id} duration={Number(sound.duration) || 0} length={length} start={start} seed={track.id} onChange={setStart} onDone={() => setPanel('')} />
           ) : panel === 'timing' && words !== null && overlays[words] ? (
             <TextTiming length={span} from={overlays[words].from || 0} to={Math.min(span, overlays[words].to || span)} at={at} onChange={setTiming}
-              onSeek={(s) => { try { player.currentTime = trimFrom + Math.min(s, span - 0.1); } catch { /* gone */ } setAt(s); }}
-              onHold={(on) => { try { if (on) { player.pause(); sound.pause(); } else { player.play(); if (track?.audioUrl) { sound.seekTo(start + Math.max(0, player.currentTime - trimFrom) / (edits.speed || 1)); sound.play(); } } } catch { /* gone */ } }} onDone={() => { setPanel(''); setWords(null); }} />
+              onSeek={(s) => { cuts.seek(Math.min(s, span - 0.1)); setAt(s); }}
+              onHold={setSeeking} onDone={() => { setPanel(''); setWords(null); }} />
           ) : panel === 'stickers' ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, paddingHorizontal: 12 }}>
-              {EMOJI.map((e) => (
-                <Press key={e} onPress={() => { setOverlays((l) => [...l, { text: e, x: 0.5, y: 0.45, color: '#ffffff', style: 'emoji' as const, size: 64 }].slice(0, 10)); setPanel(''); }} style={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center' }}>
-                  <T style={{ fontSize: 34 }}>{e}</T>
-                </Press>
-              ))}
-            </View>
+            emojiRow
           ) : null}
         </View>
       ) : null}
@@ -723,14 +741,23 @@ export default function WavePost() {
       <WaveCrop photos={cropping ? photos.map((p) => ({ uri: p.uri, width: p.width, height: p.height })) : null} start={Math.min(slide, photos.length - 1)} onCancel={() => setCropping(false)}
         onSave={(i, out) => { setMedia((m) => m.map((x, j) => (j === i ? { ...x, uri: out.uri, width: out.width, height: out.height } : x))); setCropping(false); setTimeout(() => goPhoto(i), 50); }} />
       </>}
-      {trimming && video ? (
-        <StoryTrim player={player} duration={video.duration} max={MAX_WAVE_SECONDS * (edits.speed || 1)} start={openTrim(trimFrom, trimTo, video.duration, MAX_WAVE_SECONDS * (edits.speed || 1))} top={screen.height - insets.bottom - 104}
-          onBack={() => setPanel('')}
-          onDone={(x) => {
-            const all = x.from < 0.1 && x.to > video.duration - 0.1; const from = all ? 0 : Math.round(x.from * 10) / 10; const to = all ? video.duration : Math.round(x.to * 10) / 10;
-            if (from !== trimFrom || to !== trimTo) setOverlays((l) => retime(l, from - trimFrom, to - from));
-            setEdits((e) => { const n = { ...e, trimStart: all ? undefined : from, trimEnd: all ? undefined : to }; return { ...n, voice: voiceWithin(n.voice, playedSeconds(video.duration, n)) }; }); setPanel('');
-          }} />
+      {timeline && video ? (full ? <Pressable onPress={() => setFull(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}><View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 18, flexDirection: 'row', justifyContent: 'center', gap: 60 }}><Press onPress={() => setHeld((h) => !h)} hitSlop={12}><Icon name={held ? 'play' : 'pause'} size={28} color="#fff" /></Press><Press onPress={() => setFull(false)} hitSlop={12} accessibilityLabel={t('closeWord')}><Icon name="contract-outline" size={26} color="#fff" /></Press></View></Pressable> : (
+        <Timeline player={player} uri={video.uri} shape={shape} duration={video.duration} clips={clips} onClips={cutTo} cuts={cuts} playing={playingNow} onPlay={(on) => setHeld(!on)}
+          words={overlays} onWords={(l, what) => { record(what); setOverlays(l.slice(0, 10)); }} onEditWords={(i) => setEditing({ index: i, o: overlays[i] })} sound={track ? track.title : ''} onSound={() => setPicker(true)}
+          onText={() => { setHeld(true); setEditing({ index: -1, o: { ...NEW_WORDS } }); }} onStickers={() => setPanel('stickers')} onFilters={() => setPanel('filters')}
+          muted={videoVol <= 0.01} onMute={() => { const on = videoVol <= 0.01; record(t(on ? 'videoSoundOn' : 'videoSoundOff')); setVideoVol(on ? 1 : 0); }}
+          back={edits.back} onBack={(c) => { record(t('backgroundWord')); setEdits((e) => ({ ...e, back: c || undefined })); }}
+          undo={steps.past.length ? () => walk(stepBack(steps, look()), 'undidWhat') : undefined} redo={steps.next.length ? () => walk(stepOn(steps, look()), 'redidWhat') : undefined}
+          onClose={closeTimeline} onNext={() => { closeTimeline(); setEditing(null); setStep('details'); }} onFull={() => setFull(true)} note={note} />
+      )) : null}
+      {timeline && (panel === 'filters' || panel === 'stickers') ? (
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+          <Pressable onPress={() => setPanel('')} style={{ flex: 1 }} />
+          <View style={{ paddingBottom: Math.max(insets.bottom, 14) + 6, borderTopLeftRadius: 16, borderTopRightRadius: 16, backgroundColor: '#1c1c1e' }}>
+            <View style={{ height: 52, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={14.5} style={{ color: '#fff' }}>{t(panel)}</T><Press onPress={() => setPanel('')} hitSlop={12} accessibilityLabel={t('done')} style={{ position: 'absolute', right: 16 }}><Icon name="checkmark" size={24} color="#fff" /></Press></View>
+            {panel === 'filters' ? filterRow : emojiRow}
+          </View>
+        </View>
       ) : null}
       <MenuSheet open={wordsMenu !== null && Boolean(overlays[wordsMenu])} onClose={() => setWordsMenu(null)} items={wordsMenu === null || !overlays[wordsMenu] ? [] : [
         ...(overlays[wordsMenu].style !== 'emoji' ? [{ icon: 'text-outline', label: t('editWords'), onPress: () => setEditing({ index: wordsMenu, o: overlays[wordsMenu] }) }] : []),
@@ -747,6 +774,7 @@ export default function WavePost() {
       {editing ? (
         <StoryTextTool moves start={editing.o} k={1}
           onDone={(o) => {
+            if (timeline && (o.text.trim() || editing.index >= 0)) record(t('text'));
             setOverlays((l) => (!o.text.trim() ? l.filter((_, j) => j !== editing.index) : editing.index < 0 ? [...l, o].slice(0, 10) : l.map((v, j) => (j === editing.index ? o : v))));
             setEditing(null);
           }} />

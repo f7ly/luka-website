@@ -33,9 +33,37 @@ export function extraEdits(e, { num, me }) {
   if (['zoom', 'out', 'drift'].includes(e?.motion)) out.motion = e.motion;
   // Photos turning on the beat: how long each stays.
   if ([0.5, 0.75, 1, 1.5, 2.5].includes(Number(e?.pace))) out.pace = Number(e.pace);
+  const clips = clipsOf(e?.clips); if (clips) out.clips = clips;
+  // What's behind a video that doesn't fill the screen.
+  if (/^#[0-9a-f]{6}$/i.test(String(e?.back || ''))) out.back = String(e.back).toLowerCase();
   const v = e?.voice;
   if (v && new RegExp('^waves/' + me + '/c[a-z0-9]+\\.(m4a|aac|mp4)$').test(String(v.path || ''))) out.voice = { path: String(v.path), from: num(v.from, 0, 60, 0), seconds: num(v.seconds, 0, 60, 0), volume: num(v.volume, 0, 1, 1), ...(['deep', 'giant', 'high', 'tiny'].includes(v.effect) ? { effect: v.effect } : {}) };
   return out;
+}
+
+export const CLIP_MOVES = ['fade', 'slide', 'rise', 'drop', 'zoom', 'spin', 'swoosh', 'shake', 'fold'];
+export const CLIP_LOOPS = ['pulse', 'sway', 'tremble', 'drift', 'flash', 'breathe'];
+/** A video cut into clips: each its own part of the file, speed, loudness and look. Null when there's nothing usable. */
+export function clipsOf(list) {
+  if (!Array.isArray(list)) return null;
+  // (Rounded finely: a cut has to meet the next one.)
+  const fine = (v, min, max, or) => { const n = Number(v); return v !== null && v !== undefined && Number.isFinite(n) ? Math.round(Math.max(min, Math.min(max, n)) * 1000) / 1000 : or; };
+  const out = list.slice(0, 30).map((c) => {
+    if (!c || typeof c !== 'object') return null;
+    const a = fine(c.a, 0, 600, 0); const b = fine(c.b, 0, 600, 0); const hold = fine(c.hold, 0.3, 10, 0);
+    if (!hold && b < a + 0.02) return null;
+    const x = { a, b: hold ? a : b };
+    if (hold) x.hold = hold;
+    else if (Array.isArray(c.curve) && c.curve.length) x.curve = c.curve.slice(0, 10).map((v) => fine(v, 0.1, 10, 1));
+    else if (fine(c.speed, 0.1, 10, 1) !== 1) x.speed = fine(c.speed, 0.1, 10, 1);
+    if (fine(c.volume, 0, 1, 1) !== 1) x.volume = fine(c.volume, 0, 1, 1);
+    if ([90, 180, 270].includes(Number(c.turn))) x.turn = Number(c.turn);
+    if (fine(c.opacity, 0, 1, 1) !== 1) x.opacity = fine(c.opacity, 0, 1, 1);
+    if (c.crop && typeof c.crop === 'object') { const w = fine(c.crop.w, 0.05, 1, 1); const h = fine(c.crop.h, 0.05, 1, 1); if (w < 1 || h < 1) x.crop = { x: fine(c.crop.x, 0, 1 - w, 0), y: fine(c.crop.y, 0, 1 - h, 0), w, h }; }
+    if (CLIP_MOVES.includes(c.in)) x.in = c.in; if (CLIP_MOVES.includes(c.out)) x.out = c.out; if (CLIP_LOOPS.includes(c.combo)) x.combo = c.combo;
+    return x;
+  }).filter(Boolean);
+  return out.length ? out : null;
 }
 
 /** Added to waves as they go out: the poll with its votes, who's tagged, and the playlist each is in. */
