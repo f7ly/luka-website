@@ -5,11 +5,12 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, type ReactNode, useState } from 'react';
 import { Platform, View } from 'react-native';
+import type { Clip } from '../lib/waveClips';
 import { dropPosted, isPosted, posted } from '../lib/justPosted';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 export type VoiceEffect = 'deep' | 'giant' | 'high' | 'tiny';
-export type Edits = { filter?: string; speed?: number; trimStart?: number; trimEnd?: number; /** Photos turn on the beat: seconds each stays. */ pace?: number; /** How photos move while they show. */ motion?: 'zoom' | 'out' | 'drift'; /** A voice recorded over it: `uri` while it's being made, `url` once posted. */ voice?: { uri?: string; url?: string; path?: string; from: number; seconds: number; volume: number; effect?: VoiceEffect } };
+export type Edits = { filter?: string; /** A video cut into clips (they come before the trim and the speed). */ clips?: Clip[]; /** The colour behind a video that doesn't fill the screen. */ back?: string; speed?: number; trimStart?: number; trimEnd?: number; /** Photos turn on the beat: seconds each stays. */ pace?: number; /** How photos move while they show. */ motion?: 'zoom' | 'out' | 'drift'; /** A voice recorded over it: `uri` while it's being made, `url` once posted. */ voice?: { uri?: string; url?: string; path?: string; from: number; seconds: number; volume: number; effect?: VoiceEffect } };
 
 /** Fill the screen only when the picture is within a few percent of the screen's own shape. A phone's browser has bars of its
  *  own over and under the page: what fills the app's screen fills what they leave, with no strips down its sides. */

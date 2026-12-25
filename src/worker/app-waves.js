@@ -2265,7 +2265,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       // Edits applied when the wave plays (the file stays as it was): a colour filter, speed and a trim.
       edits: (() => { const e = data.edits || {}; const out = {};
         if (FILTER_KEYS.includes(e.filter)) out.filter = e.filter;
-        if ([0.5, 0.75, 1.5, 2].includes(Number(e.speed))) out.speed = Number(e.speed);
+        const pace = Math.round((Number(e.speed) || 1) * 100) / 100; if (pace >= 0.1 && pace <= 10 && pace !== 1) out.speed = pace;
         const a = num(e.trimStart, 0, 600, 0); const b = num(e.trimEnd, 0, 600, 0);
         if (b > a + 0.5) { out.trimStart = a; out.trimEnd = b; }
         return { ...out, ...extraEdits(e, { num, me }) }; })(),

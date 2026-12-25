@@ -1,0 +1,337 @@
+// The timeline of a video wave: the picture small on top, its clips along a line that runs under a mark that stays in
+// the middle, the sound and the words under them, and the tools along the foot. Tap a clip for what can be done to it.
+import { Image } from 'expo-image';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { PanResponder, Platform, Pressable, useWindowDimensions, View } from 'react-native';
+import { Gesture, GestureDetector, ScrollView } from 'react-native-gesture-handler';
+import Animated, { Easing, FadeIn, FadeOut, scrollTo, SlideInDown, SlideOutDown, useAnimatedRef, useAnimatedStyle, useDerivedValue, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
+import type { EdgeInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { WordKey } from '../lib/i18n';
+import { useSettings } from '../lib/settings';
+import { framesOf } from '../lib/videoStill';
+import { change, clipSeconds, type Clip, type Crop, cropTo, CURVES, doubled, frozen, placeAt, pulled, speedFrom, speedPlace, splitAt, srcAt, startOf, totalSeconds, without } from '../lib/waveClips';
+import type { Overlay } from '../lib/waveDraft';
+import { type Cuts, loopStyle, moveStyle } from './ClipPlayer';
+import { Icon, Press, T } from './ui';
+
+const PX = 43; // one second along the line
+const STRIP = 58; const ROW = 42; const TOOLS = 67;
+const TILE = '#1f1f21';
+const said = (s: number) => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+const tick = () => { if (Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); };
+/** Where the small picture stands. */
+export function timelineStage(height: number, insets: EdgeInsets) {
+  const foot = height - Math.max(8, insets.bottom - 12) - TOOLS; const area = Math.min(253, Math.max(170, height * 0.297));
+  const top = Math.max(insets.top, 12) + 4; return { top, height: foot - area - 54 - top, line: foot - area, foot };
+}
+
+export const MOVE_WORDS: [string, WordKey][] = [['fade', 'wordsFade'], ['slide', 'moveSlide'], ['rise', 'wordsRise'], ['drop', 'moveDrop'], ['zoom', 'moveZoom'], ['spin', 'moveSpin'], ['swoosh', 'moveSwoosh'], ['shake', 'moveShake'], ['fold', 'moveFold']];
+export const LOOP_WORDS: [string, WordKey][] = [['pulse', 'wordsBeat'], ['sway', 'wordsSwing'], ['tremble', 'moveShake'], ['drift', 'moveDrift'], ['flash', 'moveFlash'], ['breathe', 'moveBreathe']];
+const CURVE_WORDS: Record<string, WordKey> = { montage: 'curveMontage', hero: 'curveHero', bullet: 'curveBullet', jump: 'curveJump', flashIn: 'curveFlashIn', flashOut: 'curveFlashOut' };
+const RATIOS: [string, number][] = [['9:16', 9 / 16], ['1:1', 1], ['3:4', 3 / 4], ['4:3', 4 / 3], ['16:9', 16 / 9]];
+const BACKS = ['', '#ffffff', '#3a3a3c', '#fe2c55', '#ff8a00', '#facd00', '#20d56b', '#19b7c9', '#3b82f6', '#a855f7', '#f472b6'];
+
+type Panel = '' | 'speed' | 'moves' | 'volume' | 'opacity' | 'crop' | 'back';
+export function Timeline({ player, uri, shape, duration, clips, onClips, cuts, playing, onPlay, words, onWords, onEditWords, sound, onSound, onText, onStickers, onFilters, muted, onMute, back, onBack, undo, redo, onClose, onNext, onFull, note }: {
+  player: any; uri: string; shape: { width: number; height: number }; duration: number; clips: Clip[]; onClips: (next: Clip[], what: string) => void; cuts: Cuts; playing: boolean; onPlay: (on: boolean) => void;
+  words: Overlay[]; onWords: (next: Overlay[], what: string) => void; onEditWords: (i: number) => void; sound: string; onSound: () => void; onText: () => void; onStickers: () => void; onFilters: () => void;
+  muted: boolean; onMute: () => void; back?: string; onBack: (color: string) => void; undo?: () => void; redo?: () => void; onClose: () => void; onNext: () => void; onFull: () => void; /** What a step back just undid. */ note: string;
+}) {
+  const { t, colors } = useSettings(); const insets = useSafeAreaInsets(); const { width, height } = useWindowDimensions();
+  const stage = timelineStage(height, insets); const half = width / 2; const total = totalSeconds(clips);
+  const [picked, setPicked] = useState<number | null>(null); const [word, setWord] = useState<number | null>(null); const [panel, setPanel] = useState<Panel>('');
+  const [at, setAt] = useState(0);
+  useEffect(() => { const id = setInterval(() => { const n = Math.floor(cuts.now() * 10) / 10; setAt((v) => (v === n ? v : n)); }, 100); return () => clearInterval(id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (picked !== null && picked >= clips.length) { setPicked(null); setPanel(''); } }, [clips.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (word !== null && word >= words.length) setWord(null); }, [words.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // One small picture for each second of the file.
+  const [frames, setFrames] = useState<Record<number, any>>({}); const count = Math.max(1, Math.min(120, Math.ceil(duration)));
+  useEffect(() => { setFrames({}); return framesOf(player, uri, Array.from({ length: count }, (_, i) => Math.min(Math.max(0, duration - 0.05), i + 0.4)), (i, p) => setFrames((f) => ({ ...f, [i]: p }))); }, [uri]); // eslint-disable-line react-hooks/exhaustive-deps
+  const frameAt = (src: number) => { const i = Math.max(0, Math.min(count - 1, Math.floor(src))); return frames[i] || frames[i - 1] || null; };
+
+  // The line runs with the video; a finger on it moves the video.
+  const line = useAnimatedRef<Animated.ScrollView>(); const hand = useRef(false); const held = useSharedValue(false);
+  useDerivedValue(() => { if (!held.value) scrollTo(line, cuts.time.value * PX, 0, false); });
+  const letGo = () => { hand.current = false; held.value = false; };
+  const seekTo = (s: number) => cuts.seek(Math.max(0, Math.min(total - 0.02, s)));
+  const scrolled = (x: number) => { if (!hand.current) return; seekTo(x / PX); };
+
+  // An end of a clip being pulled: the line stays still under the finger until it's let go.
+  const [pull, setPull] = useState<{ i: number; side: 'a' | 'b'; clip: Clip } | null>(null);
+  const shown = pull ? clips.map((c, i) => (i === pull.i ? pull.clip : c)) : clips;
+  const shift = pull?.side === 'a' ? (clipSeconds(clips[pull.i]) - clipSeconds(pull.clip)) * PX : 0;
+  const puller = (i: number, side: 'a' | 'b') => Gesture.Pan().runOnJS(true).minDistance(0).hitSlop(12)
+    .onBegin(() => { onPlay(false); tick(); setPull({ i, side, clip: clips[i] }); })
+    .onUpdate((e) => { const c = pulled(clips[i], side, e.translationX / PX, duration); setPull({ i, side, clip: c }); try { if (!c.hold) player.currentTime = side === 'a' ? c.a : Math.max(c.a, c.b - 0.05); } catch { /* gone */ } })
+    .onFinalize((e) => {
+      const c = pulled(clips[i], side, (e.translationX || 0) / PX, duration); setPull(null); if (c.a === clips[i].a && c.b === clips[i].b && c.hold === clips[i].hold) return;
+      const next = change(clips, i, c); onClips(next, t('trim')); const s = startOf(next, i); setTimeout(() => cuts.seek(side === 'a' ? s : Math.max(s, s + clipSeconds(next[i]) - 0.05)), 30);
+    });
+  // The same for when words come on and go.
+  const [timing, setTiming] = useState<{ i: number; from: number; to: number } | null>(null);
+  const span = (o: Overlay, i: number) => (timing?.i === i ? timing : Number(o.to) > 0 ? { from: Math.min(o.from || 0, total - 0.3), to: Math.min(Number(o.to), total) } : { from: 0, to: total });
+  const wordPuller = (i: number, side: 'from' | 'to') => {
+    const was = span(words[i], -1); const now = (dx: number) => { const by = dx / PX; const r = (n: number) => Math.round(n * 10) / 10; return side === 'from' ? { i, to: was.to, from: r(Math.max(0, Math.min(was.to - 0.5, was.from + by))) } : { i, from: was.from, to: r(Math.min(total, Math.max(was.from + 0.5, was.to + by))) }; };
+    return Gesture.Pan().runOnJS(true).minDistance(0).hitSlop(12).onBegin(() => { onPlay(false); tick(); setTiming({ i, ...was }); }).onUpdate((e) => setTiming(now(e.translationX)))
+      .onFinalize((e) => { const n = now(e.translationX || 0); setTiming(null); if (n.from === was.from && n.to === was.to) return; const all = n.from <= 0.05 && n.to >= total - 0.05; onWords(words.map((o, k) => (k === i ? { ...o, from: all ? undefined : n.from, to: all ? undefined : n.to } : o)), t('textDuration')); });
+  };
+
+  const clip = picked !== null ? clips[picked] : null;
+  const pick = (i: number | null) => { setPicked(i); setWord(null); setPanel(''); };
+  const edit = () => pick(placeAt(clips, cuts.now()).i);
+  const set = (by: Partial<Clip>, what: string) => { if (picked !== null) onClips(change(clips, picked, by), what); };
+  /** From the clip's start, to see what changed. */
+  const replay = () => { const i = picked ?? 0; setTimeout(() => { cuts.seek(startOf(clipsNow.current, i)); onPlay(true); }, 60); };
+  const clipsNow = useRef(clips); clipsNow.current = clips;
+  const cut = () => { const next = splitAt(clips, cuts.now()); if (next === clips) return; tick(); onClips(next, t('splitWord')); setPicked(placeAt(next, cuts.now() + 0.05).i); };
+  const open = (p: Panel) => { onPlay(false); setPanel(p); };
+
+  const button = (icon: any, label: string, onPress: () => void, o: { off?: boolean; dot?: boolean; node?: React.ReactNode } = {}) => (
+    <Press key={label} onPress={onPress} disabled={o.off} scaleTo={0.94} accessibilityLabel={label} style={{ minWidth: 64, height: TOOLS, paddingHorizontal: 7, borderRadius: 10, backgroundColor: TILE, alignItems: 'center', justifyContent: 'center', gap: 5, opacity: o.off ? 0.4 : 1 }}>
+      {o.node || <Icon name={icon} size={21} color="#fff" />}
+      <T weight="medium" size={11.5} numberOfLines={1} style={{ color: '#e8e8ea' }}>{label}</T>
+      {o.dot ? <View style={{ position: 'absolute', bottom: 4, width: 4, height: 4, borderRadius: 2, backgroundColor: colors.brandOver }} /> : null}
+    </Press>
+  );
+  const closer = <Press onPress={() => pick(null)} scaleTo={0.94} accessibilityLabel={t('closeWord')} style={{ width: 36, height: TOOLS, borderRadius: 10, backgroundColor: TILE, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-down" size={20} color="#fff" /></Press>;
+  const long = clip ? clipSeconds(clip) : 0;
+  const tools = clip && picked !== null ? [
+    ...(clips.length < 30 ? [button('git-commit-outline', t('splitWord'), cut, { off: splitAt(clips, at) === clips })] : []),
+    button('trash-outline', t('delete'), () => { const s = startOf(clips, picked); onClips(without(clips, picked), t('delete')); setPicked(null); setTimeout(() => cuts.seek(Math.max(0, s - 0.01)), 30); }, { off: clips.length < 2 }),
+    ...(clip.hold ? [] : [button('speedometer-outline', t('speedWord'), () => open('speed'), { dot: Boolean(clip.speed || clip.curve) })]),
+    button('crop-outline', t('crop'), () => open('crop'), { dot: Boolean(clip.crop) }),
+    button('sparkles-outline', t('moveWord'), () => open('moves'), { dot: Boolean(clip.in || clip.out || clip.combo) }),
+    button('color-fill-outline', t('backgroundWord'), () => open('back'), { dot: Boolean(back) }),
+    ...(clip.hold ? [] : [button(clip.volume === 0 ? 'volume-mute-outline' : 'volume-high-outline', t('volume'), () => open('volume'), { dot: clip.volume !== undefined })]),
+    button('refresh-outline', t('rotateWord'), () => set({ turn: (((clip.turn || 0) + 90) % 360) as Clip['turn'] }, t('rotateWord')), { dot: Boolean(clip.turn) }),
+    button('color-filter-outline', t('filters'), onFilters),
+    button('copy-outline', t('copyWord'), () => { onClips(doubled(clips, picked), t('copyWord')); setPicked(picked + 1); setTimeout(() => cuts.seek(startOf(clips, picked) + long), 30); }, { off: clips.length >= 30 }),
+    ...(clip.hold ? [] : [button('snow-outline', t('freezeWord'), () => { const s = cuts.now(); const next = frozen(clips, s); onClips(next, t('freezeWord')); const i = next.findIndex((c, k) => c.hold && !clips[k]?.hold); setPicked(i < 0 ? null : i); if (i >= 0) setTimeout(() => cuts.seek(startOf(next, i)), 30); }, { off: clips.length > 28 })]),
+    button('contrast-outline', t('opacityWord'), () => open('opacity'), { dot: clip.opacity !== undefined }),
+  ] : word !== null && words[word] ? [
+    ...(words[word].style !== 'emoji' ? [button('create-outline', t('editWord'), () => onEditWords(word))] : []),
+    button('copy-outline', t('copyWord'), () => onWords([...words, { ...words[word], y: Math.min(0.9, words[word].y + 0.08) }], t('copyWord')), { off: words.length >= 10 }),
+    button('trash-outline', t('delete'), () => { onWords(words.filter((_, k) => k !== word), t('delete')); setWord(null); }),
+  ] : [
+    button('cut-outline', t('editWord'), edit), button('musical-notes-outline', t('soundWord'), onSound),
+    button('', t('text'), onText, { node: <T weight="medium" size={18} style={{ color: '#fff', lineHeight: 23 }}>Aa</T> }),
+    button('happy-outline', t('stickers'), onStickers), button('color-filter-outline', t('filters'), onFilters),
+  ];
+
+  const grip = (side: 'a' | 'b') => ({ width: 17, height: STRIP + 4, backgroundColor: '#f1f1f2', alignItems: 'center' as const, justifyContent: 'center' as const, ...(side === 'a' ? { borderTopLeftRadius: 9, borderBottomLeftRadius: 9 } : { borderTopRightRadius: 9, borderBottomRightRadius: 9 }) });
+  const small = (icon: any, label: string, onPress: (() => void) | undefined) => <Press onPress={onPress} disabled={!onPress} hitSlop={9} accessibilityLabel={label} style={{ opacity: onPress ? 1 : 0.35 }}><Icon name={icon} size={20} color="#fff" /></Press>;
+  return (
+    <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+      {panel ? null : (
+        <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={{ position: 'absolute', top: stage.top, left: 12, right: 12, flexDirection: 'row', justifyContent: 'space-between' }}>
+          <Press onPress={onClose} accessibilityLabel={t('back')} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#2f2f31', alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={21} color="#fff" /></Press>
+          <Press onPress={onNext} accessibilityLabel={t('next')} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><Icon name="arrow-forward" size={21} color="#fff" /></Press>
+        </Animated.View>
+      )}
+      {note ? <Animated.View key={note} entering={FadeIn.duration(120)} exiting={FadeOut.duration(200)} pointerEvents="none" style={{ position: 'absolute', top: stage.top + stage.height - 46, left: 0, right: 0, alignItems: 'center' }}><View style={{ paddingHorizontal: 14, height: 34, borderRadius: 8, justifyContent: 'center', backgroundColor: 'rgba(66,66,68,0.94)' }}><T weight="medium" size={12.5} style={{ color: '#fff' }}>{note}</T></View></Animated.View> : null}
+      {/* Where it is, play, and back and forward through the changes. */}
+      <View style={{ position: 'absolute', top: stage.line - 48, left: 16, right: 16, height: 40, justifyContent: 'center' }}>
+        <T size={12} style={{ position: 'absolute', left: 0, color: '#fff', fontVariant: ['tabular-nums'] }}>{said(at)}<T size={12} style={{ color: '#8a8a8e' }}>/{said(total)}</T></T>
+        <Press onPress={() => onPlay(!playing)} hitSlop={12} accessibilityLabel={t(playing ? 'pauseWord' : 'playWord')} style={{ alignSelf: 'center' }}><Icon name={playing ? 'pause' : 'play'} size={24} color="#fff" /></Press>
+        <View style={{ position: 'absolute', right: 0, flexDirection: 'row', gap: 17, alignItems: 'center' }}>{small('arrow-undo-outline', t('undoWord'), undo)}{small('arrow-redo-outline', t('redoWord'), redo)}{small('expand-outline', t('fullScreen'), onFull)}</View>
+      </View>
+      <View style={{ position: 'absolute', top: stage.line, left: 0, right: 0, height: stage.foot - stage.line - 8 }}>
+        <Animated.ScrollView ref={line} horizontal showsHorizontalScrollIndicator={false} scrollEventThrottle={16} scrollEnabled={!pull && !timing} bounces={false} decelerationRate="fast"
+          onScrollBeginDrag={() => { hand.current = true; held.value = true; onPlay(false); }} onScrollEndDrag={(e) => { if (Math.abs(e.nativeEvent.velocity?.x || 0) < 0.05) letGo(); }} onMomentumScrollEnd={letGo}
+          onScroll={(e) => scrolled(e.nativeEvent.contentOffset.x)} contentContainerStyle={{ paddingHorizontal: half }}>
+          <Pressable onPress={() => pick(null)} style={{ width: total * PX, height: stage.foot - stage.line - 8 }}>
+            <View pointerEvents="none" style={{ height: 24 }}>{Array.from({ length: Math.floor(total / 2) + 1 }, (_, i) => <T key={i} size={10.5} style={{ position: 'absolute', left: i * 2 * PX - 20, width: 40, textAlign: 'center', color: '#8a8a8e' }}>{said(i * 2)}</T>)}</View>
+            <View style={{ height: STRIP + 4, marginTop: 4 }}>
+              {shown.map((c, i) => {
+                const left = startOf(shown, i) * PX + (pull && i >= pull.i ? (pull.side === 'a' ? shift : 0) : 0); const wide = clipSeconds(c) * PX; const on = picked === i;
+                return (
+                  <View key={i} style={{ position: 'absolute', left, top: 0, width: Math.max(2, wide - (i < shown.length - 1 ? 2 : 0)), height: STRIP + 4, zIndex: on ? 2 : 1 }}>
+                    <Pressable onPress={() => pick(on ? null : i)} accessibilityLabel={t('clipWord') + ' ' + (i + 1)} style={{ flex: 1, marginVertical: on ? 0 : 2, borderRadius: on ? 0 : 5, overflow: 'hidden', flexDirection: 'row', backgroundColor: '#2a2a2c', borderTopWidth: on ? 2.5 : 0, borderBottomWidth: on ? 2.5 : 0, borderColor: '#f1f1f2' }}>
+                      {Array.from({ length: Math.min(200, Math.ceil(wide / PX)) }, (_, k) => <Image key={k} source={frameAt(srcAt(c, Math.min(clipSeconds(c), k + 0.4)))} style={{ width: PX, height: '100%' }} contentFit="cover" />)}
+                      <View pointerEvents="none" style={{ position: 'absolute', top: 3, left: 5, flexDirection: 'row', gap: 6 }}>
+                        {on || pull?.i === i ? <T weight="medium" size={10} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 2 }}>{clipSeconds(c).toFixed(1)}s</T> : null}
+                        {c.hold ? <Icon name="snow" size={11} color="#fff" /> : c.curve || c.speed ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}><Icon name="speedometer" size={11} color="#fff" />{c.speed ? <T weight="medium" size={10} style={{ color: '#fff' }}>{c.speed}x</T> : null}</View> : null}
+                        {muted || c.volume === 0 ? <Icon name="volume-mute" size={11} color="#fff" /> : null}
+                      </View>
+                    </Pressable>
+                    {on ? <>
+                      <GestureDetector gesture={puller(i, 'a')}><View collapsable={false} accessibilityLabel={t('textStarts')} style={[grip('a'), { position: 'absolute', left: -17, top: 0 }]}><Icon name="chevron-back" size={14} color="#333" /></View></GestureDetector>
+                      <GestureDetector gesture={puller(i, 'b')}><View collapsable={false} accessibilityLabel={t('textEnds')} style={[grip('b'), { position: 'absolute', right: -17, top: 0 }]}><Icon name="chevron-forward" size={14} color="#333" /></View></GestureDetector>
+                    </> : null}
+                  </View>
+                );
+              })}
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1, marginTop: 5, overflow: 'visible' }} contentContainerStyle={{ gap: 4 }} nestedScrollEnabled>
+              {words.map((o, i) => { const s = span(o, i); const on = word === i; return (
+                <View key={'w' + i} style={{ height: ROW - 4 }}>
+                  <View style={{ position: 'absolute', left: s.from * PX, width: Math.max(4, (s.to - s.from) * PX), top: 0, bottom: 0 }}>
+                    <Pressable onPress={() => { setPicked(null); setPanel(''); setWord(on ? null : i); }} style={{ flex: 1, borderRadius: on ? 0 : 6, paddingHorizontal: 10, justifyContent: 'center', overflow: 'hidden', backgroundColor: '#c98bd6', borderTopWidth: on ? 2 : 0, borderBottomWidth: on ? 2 : 0, borderColor: '#f1f1f2' }}><T weight="medium" size={12} numberOfLines={1} style={{ color: '#4a1457', textAlign: 'left' }}>{o.text}</T></Pressable>
+                    {on ? <>
+                      <GestureDetector gesture={wordPuller(i, 'from')}><View collapsable={false} style={[grip('a'), { position: 'absolute', left: -17, top: 0, bottom: 0, height: undefined }]}><Icon name="chevron-back" size={13} color="#333" /></View></GestureDetector>
+                      <GestureDetector gesture={wordPuller(i, 'to')}><View collapsable={false} style={[grip('b'), { position: 'absolute', right: -17, top: 0, bottom: 0, height: undefined }]}><Icon name="chevron-forward" size={13} color="#333" /></View></GestureDetector>
+                    </> : null}
+                  </View>
+                </View>
+              ); })}
+              {!words.length || sound ? <Pressable onPress={onSound} style={{ height: ROW, borderRadius: 7, overflow: 'hidden', backgroundColor: sound ? '#1f5f63' : '#242426' }}><SoundWord time={cuts.time} text={sound || t('addSound')} /></Pressable> : null}
+            </ScrollView>
+          </Pressable>
+          {/* The video's own sound, on or off, before its first clip. */}
+          <Press onPress={onMute} hitSlop={10} accessibilityLabel={t(muted ? 'videoSoundOn' : 'videoSoundOff')} style={{ position: 'absolute', left: half - 66, top: 28 + STRIP / 2 - 9 }}><Icon name={muted ? 'volume-mute-outline' : 'volume-medium-outline'} size={20} color="#9a9a9e" /></Press>
+        </Animated.ScrollView>
+        <View pointerEvents="none" style={{ position: 'absolute', left: half - 1, top: 16, bottom: 6, width: 2, borderRadius: 1, backgroundColor: '#fff' }} />
+      </View>
+      {panel ? null : (
+        <Animated.View key={clip ? 'clip' : word !== null ? 'word' : 'all'} entering={SlideInDown.duration(220)} style={{ position: 'absolute', left: 0, right: 0, top: stage.foot, flexDirection: 'row', paddingLeft: 8, gap: 5 }}>
+          {clip || word !== null ? closer : null}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 5, paddingRight: 10 }}>{tools}</ScrollView>
+        </Animated.View>
+      )}
+      {panel && clip && picked !== null ? (
+        panel === 'crop' ? <CropScreen clip={clip} shape={shape} picture={(ready) => framesOf(player, uri, [placeAt(clips, cuts.now()).src], (_i, p) => ready(p), 900)} onCancel={() => setPanel('')} onDone={(crop) => { set({ crop }, t('crop')); setPanel(''); }} /> : (
+          <Animated.View entering={SlideInDown.duration(240)} exiting={SlideOutDown.duration(180)} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: Math.max(insets.bottom, 14), borderTopLeftRadius: 16, borderTopRightRadius: 16, backgroundColor: '#1c1c1e' }}>
+            {panel === 'speed' ? <SpeedPanel clip={clip} onSet={(by) => { set(by, t('speedWord')); replay(); }} onDone={() => setPanel('')} />
+              : panel === 'moves' ? <MovesPanel clip={clip} picture={frameAt(clip.a)} onSet={(by) => { set(by, t('moveWord')); replay(); }} onDone={() => setPanel('')} />
+              : panel === 'back' ? <Head title={t('backgroundWord')} onDone={() => setPanel('')}><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, padding: 16 }}>{BACKS.map((c) => <Press key={c} onPress={() => onBack(c)} accessibilityLabel={t('backgroundWord') + ' ' + c} style={{ width: 38, height: 38, borderRadius: 19, borderWidth: (back || '') === c ? 3 : 1, borderColor: (back || '') === c ? colors.brandOver : 'rgba(255,255,255,0.35)', backgroundColor: c || '#000', alignItems: 'center', justifyContent: 'center' }}>{c ? null : <Icon name="ban-outline" size={18} color="#fff" />}</Press>)}</ScrollView></Head>
+              : <Head title={t(panel === 'volume' ? 'volume' : 'opacityWord')} onDone={() => setPanel('')}><Bar value={(panel === 'volume' ? clip.volume : clip.opacity) ?? 1} say={(v) => Math.round(v * 100) + '%'} onEnd={(v) => { set(panel === 'volume' ? { volume: Math.round(v * 100) / 100 } : { opacity: Math.round(v * 100) / 100 }, t(panel === 'volume' ? 'volume' : 'opacityWord')); }} /></Head>}
+          </Animated.View>
+        )
+      ) : null}
+    </View>
+  );
+}
+
+/** The sound's name stays by the mark as the line runs. */
+function SoundWord({ time, text }: { time: SharedValue<number>; text: string }) {
+  const look = useAnimatedStyle(() => ({ transform: [{ translateX: Math.max(0, time.value * PX) + 13 }] }));
+  return <Animated.View pointerEvents="none" style={[{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 }, look]}><Icon name="musical-note" size={14} color="#fff" /><T weight="medium" size={12.5} numberOfLines={1} style={{ color: '#fff', maxWidth: 240 }}>{text}</T></Animated.View>;
+}
+
+function Head({ title, onDone, children, tabs }: { title?: string; tabs?: React.ReactNode; onDone: () => void; children: React.ReactNode }) {
+  const { t } = useSettings();
+  return <View><View style={{ height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>{tabs || <T weight="bold" size={14.5} style={{ color: '#fff' }}>{title}</T>}<Press onPress={onDone} hitSlop={12} accessibilityLabel={t('done')} style={{ position: 'absolute', right: 16 }}><Icon name="checkmark" size={24} color="#fff" /></Press></View>{children}</View>;
+}
+
+/** A bar to drag along; what it says stands over the finger, and it's set when let go. */
+function Bar({ value, say, onEnd, marks }: { value: number; say: (v: number) => string; onEnd: (v: number) => void; marks?: string[] }) {
+  const wide = useRef(1); const [now, setNow] = useState<number | null>(null); const v = now ?? value; const live = useRef(onEnd); live.current = onEnd; const begin = useRef(0); const last = useRef(0);
+  const pan = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: (e) => { begin.current = Math.max(0, Math.min(1, e.nativeEvent.locationX / wide.current)); last.current = begin.current; setNow(begin.current); tick(); },
+    onPanResponderMove: (_e, g) => { last.current = Math.max(0, Math.min(1, begin.current + g.dx / wide.current)); setNow(last.current); },
+    onPanResponderRelease: () => { setNow(null); live.current(last.current); }, onPanResponderTerminate: () => setNow(null),
+  }), []);
+  return (
+    <View style={{ paddingHorizontal: 28, paddingTop: 30, paddingBottom: 26 }}>
+      <View {...pan.panHandlers} onLayout={(e) => { wide.current = e.nativeEvent.layout.width || 1; }} style={{ height: 40, justifyContent: 'center' }}>
+        <View pointerEvents="none" style={{ height: 4, borderRadius: 2, backgroundColor: '#48484a' }}><View style={{ width: `${v * 100}%`, height: 4, borderRadius: 2, backgroundColor: '#fff' }} /></View>
+        {marks?.map((_, i) => <View key={i} pointerEvents="none" style={{ position: 'absolute', left: `${(i / (marks.length - 1)) * 100}%`, marginLeft: -1, width: 2, height: 10, backgroundColor: '#8a8a8e' }} />)}
+        <View pointerEvents="none" style={{ position: 'absolute', left: `${v * 100}%`, marginLeft: -12, width: 24, height: 24, borderRadius: 12, backgroundColor: '#fff' }} />
+        <View pointerEvents="none" style={{ position: 'absolute', left: `${v * 100}%`, marginLeft: -28, width: 56, top: -20, alignItems: 'center' }}><T weight="bold" size={13} style={{ color: '#fff' }}>{say(v)}</T></View>
+      </View>
+      {marks ? <View pointerEvents="none" style={{ height: 18 }}>{marks.map((m, i) => <T key={m} size={11} style={{ position: 'absolute', left: `${(i / (marks.length - 1)) * 100}%`, marginLeft: -20, width: 40, textAlign: 'center', color: '#8a8a8e' }}>{m}</T>)}</View> : null}
+    </View>
+  );
+}
+
+const level = (s: number) => (Math.log10(s) + 1) / 2; // 0.1x → 0, 1x → 0.5, 10x → 1
+function SpeedPanel({ clip, onSet, onDone }: { clip: Clip; onSet: (by: Partial<Clip>) => void; onDone: () => void }) {
+  const { t, colors } = useSettings(); const [tab, setTab] = useState<'one' | 'curve'>(clip.curve ? 'curve' : 'one');
+  const is = clip.curve ? Object.keys(CURVES).find((k) => CURVES[k].join() === clip.curve!.join()) || 'own' : ''; const [own, setOwn] = useState(is === 'own' ? clip.curve! : [1, 1, 1, 1, 1]);
+  const tile = (key: string, label: string, onPress: () => void, node: React.ReactNode) => (
+    <Press key={key || 'none'} onPress={onPress} style={{ width: 66, alignItems: 'center', gap: 6 }}>
+      <View style={{ width: 60, height: 60, borderRadius: 10, backgroundColor: '#2c2c2e', borderWidth: 2, borderColor: is === key ? colors.brandOver : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{node}</View><T size={11} numberOfLines={1} style={{ color: '#e8e8ea' }}>{label}</T>
+    </Press>
+  );
+  const shape = (list: number[]) => <View style={{ width: 40, height: 32, flexDirection: 'row', alignItems: 'flex-end', gap: 2 }}>{list.map((s, i) => <View key={i} style={{ flex: 1, height: 4 + level(s) * 28, borderRadius: 2, backgroundColor: '#fff' }} />)}</View>;
+  const area = useRef({ w: 1, h: 1 }); const drag = (x: number, y: number) => { const i = Math.max(0, Math.min(own.length - 1, Math.floor((x / area.current.w) * own.length))); const s = Math.max(0.1, Math.min(10, Math.round(10 ** ((1 - y / area.current.h) * 2 - 1) * 10) / 10)); setOwn((l) => (l[i] === s ? l : l.map((v, k) => (k === i ? s : v)))); };
+  return (
+    <Head onDone={onDone} tabs={<View style={{ flexDirection: 'row', padding: 3, borderRadius: 9, backgroundColor: '#2c2c2e' }}>{(['one', 'curve'] as const).map((k) => <Press key={k} onPress={() => setTab(k)} style={{ width: 92, height: 30, borderRadius: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: tab === k ? '#5a5a5e' : 'transparent' }}><T weight="bold" size={13} style={{ color: '#fff' }}>{t(k === 'one' ? 'sizeNormal' : 'curveWord')}</T></Press>)}</View>}>
+      {tab === 'one' ? <Bar value={speedPlace(clip.curve ? 1 : clip.speed || 1)} say={(v) => speedFrom(v).toFixed(1) + 'x'} marks={['0.1x', '1x', '2x', '5x', '10x']} onEnd={(v) => onSet({ speed: speedFrom(v), curve: undefined })} /> : (
+        <View>
+          {is === 'own' ? (
+            <View onLayout={(e) => { area.current = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }; }} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false} onResponderGrant={(e) => drag(e.nativeEvent.locationX, e.nativeEvent.locationY)} onResponderMove={(e) => drag(e.nativeEvent.locationX, e.nativeEvent.locationY)} onResponderRelease={() => onSet({ curve: own, speed: undefined })}
+              style={{ marginHorizontal: 20, height: 96, borderRadius: 10, backgroundColor: '#2c2c2e', flexDirection: 'row' }}>
+              <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: '50%', height: 1, backgroundColor: '#48484a' }} />
+              {own.map((s, i) => <View key={i} pointerEvents="none" style={{ flex: 1, alignItems: 'center' }}><View style={{ position: 'absolute', top: `${(1 - level(s)) * 78 + 2}%`, alignItems: 'center' }}><View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: '#fff' }} /><T size={9.5} style={{ color: '#c8c8cc' }}>{s}x</T></View></View>)}
+            </View>
+          ) : null}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: 14, paddingVertical: 16 }}>
+            {tile('', t('noneWord'), () => onSet({ curve: undefined, speed: undefined }), <Icon name="ban-outline" size={24} color="#fff" />)}
+            {tile('own', t('customWord'), () => { const flat = [1, 1, 1, 1, 1.1]; setOwn(flat); onSet({ curve: flat, speed: undefined }); }, <Icon name="options-outline" size={24} color="#fff" />)}
+            {Object.keys(CURVES).map((k) => tile(k, t(CURVE_WORDS[k]), () => onSet({ curve: CURVES[k], speed: undefined }), shape(CURVES[k])))}
+          </ScrollView>
+        </View>
+      )}
+    </Head>
+  );
+}
+
+function MoveTile({ kind, loop, run, picture }: { kind: string; loop: boolean; run: SharedValue<number>; picture: any }) {
+  const look = useAnimatedStyle(() => {
+    if (loop) { const l = loopStyle(kind, run.value * 1.8, 1.8, 62); return { opacity: l.o, transform: [{ translateX: l.x * 2 }, { translateY: l.y * 2 }, { rotate: l.r + 'deg' }, { scale: l.s }] as any }; }
+    const a = moveStyle(kind, Math.min(1, run.value * 1.9), 62, 62); return { opacity: a.o, transform: [{ perspective: 300 }, { translateX: a.x }, { translateY: a.y }, { rotateY: a.f + 'deg' }, { rotate: a.r + 'deg' }, { scale: a.s }] as any };
+  });
+  return <Animated.View style={[{ width: '100%', height: '100%', backgroundColor: '#48484a' }, look]}><Image source={picture} style={{ width: '100%', height: '100%' }} contentFit="cover" /></Animated.View>;
+}
+function MovesPanel({ clip, picture, onSet, onDone }: { clip: Clip; picture: any; onSet: (by: Partial<Clip>) => void; onDone: () => void }) {
+  const { t, colors } = useSettings(); const [tab, setTab] = useState<'in' | 'out' | 'combo'>(clip.combo ? 'combo' : clip.out && !clip.in ? 'out' : 'in'); const { width } = useWindowDimensions();
+  const run = useSharedValue(0); useEffect(() => { run.value = withRepeat(withTiming(1, { duration: 1500, easing: Easing.linear }), -1); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = tab === 'combo' ? LOOP_WORDS : MOVE_WORDS; const has = clip[tab] || ''; const size = (width - 32 - 36) / 4;
+  return (
+    <Head onDone={onDone} tabs={<View style={{ flexDirection: 'row', gap: 26 }}>{([['in', 'moveIn'], ['out', 'moveOut'], ['combo', 'moveCombo']] as const).map(([k, word]) => <Press key={k} onPress={() => setTab(k)} style={{ height: 44, justifyContent: 'center', borderBottomWidth: 2, borderColor: tab === k ? '#fff' : 'transparent' }}><T weight="bold" size={14} style={{ color: tab === k ? '#fff' : '#8a8a8e' }}>{t(word)}</T></Press>)}</View>}>
+      <ScrollView showsVerticalScrollIndicator={false} style={{ height: size * 2 + 78 }} contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 16, paddingVertical: 14 }}>
+        {([['', 'noneWord'], ...list] as [string, WordKey][]).map(([k, word]) => (
+          <Press key={k || 'none'} onPress={() => onSet({ [tab]: k || undefined })} style={{ width: size, alignItems: 'center', gap: 5 }}>
+            <View style={{ width: size - 8, height: size - 8, borderRadius: 10, overflow: 'hidden', backgroundColor: '#2c2c2e', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: has === k ? colors.brandOver : 'transparent' }}>{k ? <MoveTile kind={k} loop={tab === 'combo'} run={run} picture={picture} /> : <Icon name="ban-outline" size={24} color="#fff" />}</View>
+            <T size={11} numberOfLines={1} style={{ color: '#e8e8ea' }}>{t(word)}</T>
+          </Press>
+        ))}
+      </ScrollView>
+    </Head>
+  );
+}
+
+/** Which part of the picture shows: drag the window, or pull it by a corner. */
+function CropScreen({ clip, shape, picture, onCancel, onDone }: { clip: Clip; shape: { width: number; height: number }; picture: (ready: (p: any) => void) => () => void; onCancel: () => void; onDone: (c: Crop | undefined) => void }) {
+  const { t, colors } = useSettings(); const insets = useSafeAreaInsets(); const { width, height } = useWindowDimensions();
+  const [still, setStill] = useState<any>(null); useEffect(() => picture(setStill), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [crop, setCrop] = useState<Crop>(clip.crop || { x: 0, y: 0, w: 1, h: 1 }); const [ratio, setRatio] = useState(0);
+  const k = Math.min((width - 40) / (shape.width || 9), (height - insets.top - insets.bottom - 210) / (shape.height || 16)); const W = (shape.width || 9) * k; const H = (shape.height || 16) * k;
+  const live = useRef({ crop, ratio }); live.current = { crop, ratio };
+  const mover = (cx: 0 | 1 | null, cy: 0 | 1 | null) => { let was = live.current.crop; return PanResponder.create({
+    onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, onPanResponderTerminationRequest: () => false, onPanResponderGrant: () => { was = live.current.crop; tick(); },
+    onPanResponderMove: (_e, g) => {
+      const dx = g.dx / W; const dy = g.dy / H;
+      if (cx === null || cy === null) { setCrop({ ...was, x: Math.max(0, Math.min(1 - was.w, was.x + dx)), y: Math.max(0, Math.min(1 - was.h, was.y + dy)) }); return; }
+      const fx = cx ? was.x : was.x + was.w; const fy = cy ? was.y : was.y + was.h; // the corner across stays put
+      let w = Math.max(0.15, Math.min(cx ? 1 - fx : fx, was.w + (cx ? dx : -dx))); let h = Math.max(0.15, Math.min(cy ? 1 - fy : fy, was.h + (cy ? dy : -dy)));
+      if (live.current.ratio) { const r = was.h / was.w; h = w * r; const most = cy ? 1 - fy : fy; if (h > most) { h = most; w = h / r; } }
+      setCrop({ x: cx ? fx : fx - w, y: cy ? fy : fy - h, w, h });
+    },
+  }); };
+  const pans = useMemo(() => ({ all: mover(null, null), tl: mover(0, 0), tr: mover(1, 0), bl: mover(0, 1), br: mover(1, 1) }), [W, H]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chip = (label: string, r: number) => <Press key={label} onPress={() => { setRatio(r); setCrop((c) => cropTo(r, shape, c)); }} style={{ paddingHorizontal: 15, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: ratio === r ? '#fff' : '#2c2c2e' }}><T weight="bold" size={13} style={{ color: ratio === r ? '#000' : '#fff' }}>{label}</T></Press>;
+  const box = { left: crop.x * W, top: crop.y * H, width: crop.w * W, height: crop.h * H }; const dim = { position: 'absolute' as const, backgroundColor: 'rgba(0,0,0,0.62)' };
+  return (
+    <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(150)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000', paddingTop: insets.top + 10, paddingBottom: insets.bottom + 14 }}>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: W, height: H }}>
+          <Image source={still} style={{ width: W, height: H, backgroundColor: '#1c1c1e' }} contentFit="fill" />
+          <View pointerEvents="none" style={[dim, { left: 0, right: 0, top: 0, height: box.top }]} /><View pointerEvents="none" style={[dim, { left: 0, right: 0, top: box.top + box.height, bottom: 0 }]} />
+          <View pointerEvents="none" style={[dim, { left: 0, top: box.top, width: box.left, height: box.height }]} /><View pointerEvents="none" style={[dim, { left: box.left + box.width, right: 0, top: box.top, height: box.height }]} />
+          <View {...pans.all.panHandlers} style={{ position: 'absolute', ...box, borderWidth: 1.5, borderColor: '#fff' }} />
+          {(['tl', 'tr', 'bl', 'br'] as const).map((c) => <View key={c} {...pans[c].panHandlers} style={{ position: 'absolute', width: 40, height: 40, left: (c[1] === 'l' ? box.left : box.left + box.width) - 20, top: (c[0] === 't' ? box.top : box.top + box.height) - 20, alignItems: 'center', justifyContent: 'center' }}><View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: '#fff' }} /></View>)}
+        </View>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 14, flexGrow: 1, justifyContent: 'center' }}>{chip(t('originalSize'), 0)}{RATIOS.map(([l, r]) => chip(l, r))}</ScrollView>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20 }}>
+        <Press onPress={onCancel} hitSlop={12} accessibilityLabel={t('cancel')}><Icon name="close" size={28} color="#fff" /></Press>
+        <Press onPress={() => onDone(crop.w > 0.995 && crop.h > 0.995 ? undefined : crop)} hitSlop={12} accessibilityLabel={t('done')}><Icon name="checkmark" size={28} color={colors.brandOver} /></Press>
+      </View>
+    </Animated.View>
+  );
+}

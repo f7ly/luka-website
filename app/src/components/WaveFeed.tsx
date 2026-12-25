@@ -2,6 +2,8 @@
 // likes (a heart pops where you tapped). On the right: who posted it (with a + to follow), like,
 // comments, save, share, and the trdd's spinning disc (opens the sound). Bottom left: the name, the
 // caption and the sound. The trdd plays from its own file in step with the video, never burnt in.
+import { ClipFrame, useCuts } from './ClipPlayer';
+import { placeAt, totalSeconds } from '../lib/waveClips';
 import { StitchIntro } from './StitchIntro';
 import { Translated } from './Translated';
 import { useAwake } from '../lib/awake';
@@ -600,8 +602,61 @@ export function ReplyCard({ reply, top, size = 1 }: { reply: NonNullable<Wave['r
   );
 }
 
+type VideoProps = Parameters<typeof WholeVideo>[0];
+/** The video of a wave: cut into clips, or playing straight through. */
+export function WaveVideo(props: VideoProps) { return props.wave.edits?.clips?.length ? <CutVideo {...props} /> : <WholeVideo {...props} />; }
+
+/** A video its maker cut into clips: each with its own part, speed, loudness and look. */
+function CutVideo({ wave, track, active, paused, fit, barBottom, under = 0, fast, onEnded, onWords, saidBottom, bare }: VideoProps) {
+  const account = useAccount(); const heard = useSoundOn(); const seeing = useViewing(); const { width, height } = useWindowDimensions();
+  const clips = wave.edits!.clips!; const length = totalSeconds(clips);
+  const soundFrom = useMemo(() => (track?.audioUrl ? localSong(track.audioUrl) || track.audioUrl : ''), [track?.audioUrl]);
+  const sound = useAudioPlayer(soundFrom ? { uri: soundFrom } : null);
+  const player = useVideoPlayer((isPosted(wave.video) ? { uri: posted(wave.video) } : waveSource(wave.video)) as any, (p) => {
+    p.loop = true; p.volume = wave.videoVolume; p.muted = !soundOn || wave.videoVolume <= 0.01; p.audioMixingMode = 'mixWithOthers'; p.currentTime = clips[0].a;
+    try { if (Platform.OS === 'ios') p.bufferOptions = { ...p.bufferOptions, waitsToMinimizeStalling: false }; } catch { /* older player */ }
+  });
+  const [scrub, setScrub] = useState<number | null>(null); const [at, setAt] = useState(0); const rate = seeing.speed * (fast ? 2 : 1);
+  const watched = useRef({ seconds: 0, done: false, last: 0 }); const said = useRef(0);
+  useEffect(() => { try { sound.volume = wave.soundVolume; (sound as any).setPlaybackRate?.(rate); } catch { /* gone */ } }, [sound, rate]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cuts = useCuts(player, clips, { on: active && !paused && scrub === null, volume: wave.videoVolume, muted: !heard, rate, sound: track?.audioUrl && heard ? sound : undefined, soundStart: wave.soundStart,
+    onRound: () => { watched.current.done = true; watched.current.last = 0; if (seeing.auto) onEnded?.(wave.id); },
+    onTime: (t) => {
+      const w = watched.current; if (t > w.last) w.seconds += Math.min(1, t - w.last); w.last = t; if (t >= length - 0.6) w.done = true;
+      onWords?.(onNow(wave.overlays, t)); if (Math.abs(t - said.current) >= 0.2 || t < said.current) { said.current = t; setAt(t); }
+    } });
+  useEffect(() => { try { if (Platform.OS === 'ios') player.bufferOptions = { ...player.bufferOptions, preferredForwardBufferDuration: active ? 0 : 3 }; if (!heard) sound.pause(); } catch { /* gone */ } }, [active, heard]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (active) return;
+    const w = watched.current; if (w.seconds > 0.5) reportView(wave.id, w.seconds, w.done, account.token);
+    watched.current = { seconds: 0, done: false, last: 0 }; const id = setTimeout(() => cuts.seek(0), GONE); return () => clearTimeout(id);
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { const w = watched.current; if (w.seconds > 0.5) reportView(wave.id, w.seconds, w.done, account.token); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const status = useEvent(player, 'statusChange', { status: player.status } as any); const waiting = active && !paused && status?.status === 'loading';
+  const [box, setBox] = useState({ width, height: height - under });
+  // Its cover is under it: a clip that moves or doesn't fill the box has plain black behind it instead.
+  const looks = Boolean(wave.edits?.back) || clips.some((c) => c.crop || c.turn || c.opacity !== undefined || c.in || c.out || c.combo);
+  const place = placeAt(clips, scrub ?? at);
+  return (
+    <>
+      {wave.poster && !bare ? <Image source={{ uri: posted(wave.poster) }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fit} /> : null}
+      <View onLayout={(e) => { const l = e.nativeEvent.layout; setBox((b) => (Math.abs(b.width - l.width) + Math.abs(b.height - l.height) > 1 ? { width: l.width, height: l.height } : b)); }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }}>
+        <ClipFrame clip={clips[cuts.index]} within={cuts.within} width={box.width} height={box.height} shape={wave} fill={fit === 'cover'} back={looks ? wave.edits?.back || '#000000' : undefined}>
+          <VideoView allowsVideoFrameAnalysis={false} player={player} style={{ width: '100%', height: '100%' }} contentFit="fill" nativeControls={false} allowsPictureInPicture={false} />
+        </ClipFrame>
+      </View>
+      {active && wave.edits?.voice ? <WaveVoice voice={wave.edits.voice} on={!paused && heard && scrub === null} at={at} /> : null}
+      {active && saidBottom && showsWords(wave, seeing) ? <SaidLine lines={wave.words!} at={place.src} bottom={saidBottom} /> : null}
+      {waiting ? <BufferLine bottom={barBottom} /> : null}
+      {active && length ? (
+        <SeekBar bottom={barBottom} quiet={!paused} length={length} at={scrub ?? at} onStart={() => setScrub(cuts.now())} onMove={(sec) => { setScrub(sec); cuts.seek(sec); }} onEnd={(sec) => { cuts.seek(sec); setScrub(null); }} />
+      ) : null}
+    </>
+  );
+}
+
 /** The video, and the trdd it plays, in step. Mounted only for the wave on screen and its neighbours. */
-export function WaveVideo({ wave, track, active, paused, fit, barBottom, under = 0, fast, onEnded, onWords, saidBottom, bare }: { /** Its cover is already under it. */ bare?: boolean; /** Where what's said is written, from the page's foot. */ saidBottom?: number; /** The picture stops this far from the bottom (the bar under it). */ under?: number; /** Told which timed words are on as the video plays. */ onWords?: (key: string) => void; wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain'; barBottom: number; /** Held: twice as fast. */ fast?: boolean; onEnded?: (id: number) => void }) {
+function WholeVideo({ wave, track, active, paused, fit, barBottom, under = 0, fast, onEnded, onWords, saidBottom, bare }: { /** Its cover is already under it. */ bare?: boolean; /** Where what's said is written, from the page's foot. */ saidBottom?: number; /** The picture stops this far from the bottom (the bar under it). */ under?: number; /** Told which timed words are on as the video plays. */ onWords?: (key: string) => void; wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain'; barBottom: number; /** Held: twice as fast. */ fast?: boolean; onEnded?: (id: number) => void }) {
   const account = useAccount();
   const heard = useSoundOn();
   // The sound from the phone when it is kept there (starts at once), else from the network.
