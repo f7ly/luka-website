@@ -86,7 +86,7 @@ export function paletteOf(worn: string): Palette | null {
   const p: Palette = {
     dark: s.dark, theme: worn, bg: s.bg, surface: s.surface, raised: s.raised, text: s.text,
     muted: readable(mix(s.text, s.bg, 0.34), grounds), faint: readable(mix(s.text, s.bg, 0.5), grounds, 4.5),
-    line: clear(s.text, 0.12), glass: clear(s.dark ? s.raised : s.surface, 0.62), glassEdge: s.dark ? clear(s.text, 0.16) : 'rgba(255,255,255,0.9)',
+    line: clear(s.text, 0.12), veil: clear(s.dark ? s.bg : s.surface, 0.68), glass: clear(s.dark ? s.raised : s.surface, 0.62), glassEdge: s.dark ? clear(s.text, 0.16) : 'rgba(255,255,255,0.9)',
     accent: brand, accentText: '#ffffff', danger: readable(brand, grounds),
     brand, brandInk: readable(brand, grounds), brandOver: readable(brand, ['#000000', '#1c1c1e']), brandSoft: clear(brand, 0.16), brandText: '#ffffff', over: brand, overText: '#ffffff',
     red: readable(brand, grounds), blue: brand, blueInk: readable(brand, grounds), mine: brand, mineText: '#ffffff', solid: brand, solidText: '#ffffff', solidInk: readable(brand, grounds), on: brand, onDot: '#ffffff', off: mix(s.raised, s.text, 0.16),

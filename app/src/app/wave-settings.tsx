@@ -347,8 +347,8 @@ export default function WaveSettings() {
           </>)}
         </>;
         case 'info': return group('', <>
-          {row('', t('name'), () => router.push({ pathname: '/wave-name', params: { what: 'name' } }), (account.listener?.artist ? inWaves(account.listener.artist).name : account.listener?.name) || '')}
-          {row('', t('usernameLabel'), () => router.push({ pathname: '/wave-name', params: { what: 'username' } }), ((u) => (u ? '@' + u : ''))(account.listener?.artist ? inWaves(account.listener.artist).username : account.listener?.username))}
+          {row('', t('name'), () => router.push({ pathname: '/wave-edit-profile', params: { what: 'name' } }), (account.listener?.artist ? inWaves(account.listener.artist).name : account.listener?.name) || '')}
+          {row('', t('usernameLabel'), () => router.push({ pathname: '/wave-edit-profile', params: { what: 'username' } }), ((u) => (u ? '@' + u : ''))(account.listener?.artist ? inWaves(account.listener.artist).username : account.listener?.username))}
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 14, paddingHorizontal: 16, minHeight: 54 }}><T weight="medium" size={16} style={{ flex: 1 }}>{t('emailLabel')}</T><T muted size={14} numberOfLines={1} style={{ flexShrink: 1 }}>{account.listener?.email || ''}</T></View>
         </>);
         case 'security': case 'security-log': return <SecurityPage part={page} ui={{ group, row, toggleRow, when, open }} />;

@@ -1,4 +1,4 @@
-// Edit profile, like Spotify's: the picture on top with "Change photo", the name under it, Save.
+// Edit profile (the music's): the picture on top with "Change photo", then the name, @username, city and bio, and Save.
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -6,13 +6,12 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, T
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { pickPicture } from '../lib/pictureFile';
 import { PhotoCropper, type Picked } from '../components/PhotoCropper';
-import { Avatar, GlassIcon, GlassText, Press, T, useRow } from '../components/ui';
+import { Avatar, GlassIcon, GlassText, Icon, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { cleanUsername, USERNAME_RULE } from '../lib/usernameCheck';
 import { patchProfile, profileNow } from '../components/ProfileExtras';
 import { useSettings } from '../lib/settings';
-import { ink } from '../lib/themes';
 
 export default function EditProfile() {
   const { t, colors, font } = useSettings();
@@ -96,8 +95,13 @@ export default function EditProfile() {
     }
   };
 
-
-
+  const box = { color: colors.text, ...font.semi, fontSize: 16.5, paddingVertical: 0, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) };
+  const field = (label: string, inside: React.ReactNode) => (
+    <View style={{ gap: 7, marginTop: 8 }}>
+      <T muted size={14} style={{ paddingHorizontal: 18 }}>{label}</T>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 54, borderRadius: 27, paddingHorizontal: 18, backgroundColor: colors.raised }}>{inside}</View>
+    </View>
+  );
   const shown = photo === null ? me.avatar : photo;
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page }}>
@@ -116,42 +120,17 @@ export default function EditProfile() {
         <Press onPress={changePhoto} hitSlop={8}><T weight="bold" size={14}>{t('changePhoto')}</T></Press>
       </View>
 
-      <View style={{ marginTop: 34, marginHorizontal: 20, gap: 8 }}>
-        <T muted size={13}>{t('nameLabel')}</T>
-        <TextInput
-          value={name}
-          onChangeText={setName}
-          maxLength={60}
-          autoCorrect={false}
-          returnKeyType="done"
-          onSubmitEditing={save}
-          style={{ ...font.bold, fontSize: 22, color: colors.text, borderBottomWidth: 1, borderBottomColor: colors.line, paddingVertical: 10, writingDirection: 'auto' as any }}
-        />
+      <View style={{ marginTop: 26, marginHorizontal: 16, gap: 7 }}>
+        {field(t('nameLabel'), <TextInput value={name} onChangeText={setName} maxLength={60} autoCorrect={false} returnKeyType="done" onSubmitEditing={save} accessibilityLabel={t('nameLabel')} style={{ ...box, flex: 1, writingDirection: 'auto' } as any} />)}
         {/* @username: how people find you in search. */}
-        <T muted size={13} style={{ marginTop: 18 }}>{t('usernameLabel')}</T>
-        <View style={{ flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: colors.line }}>
-          <T muted size={18}>@</T>
-          <TextInput
-            value={handle}
-            onChangeText={(v) => { setTouched(true); setHandle(cleanUsername(v)); }}
-            maxLength={10}
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="done"
-            onSubmitEditing={save}
-            style={{ flex: 1, ...font.medium, fontSize: 18, color: colors.text, paddingVertical: 10, paddingHorizontal: 4, textAlign: 'left' }}
-          />
-          {check === 'checking' ? <ActivityIndicator size="small" color={colors.muted} /> : null}
-        </View>
-        {check === 'free' ? <T size={13} weight="bold" style={{ color: ink(colors, '#1ed760') }}>{'✓ ' + t('usernameFree')}</T> : null}
-        {check === 'taken' ? <T size={13} weight="bold" style={{ color: colors.red }}>{'✕ ' + t('usernameTaken')}</T> : null}
-        {check === 'invalid' ? <T size={13} muted>{t('usernameRules')}</T> : null}
-        <T muted size={13} style={{ marginTop: 18 }}>{t('cityLabel')}</T>
-        <TextInput value={city ?? ''} onChangeText={setCity} placeholder={t('cityPlaceholder')} placeholderTextColor={colors.faint} maxLength={60}
-          style={{ ...font.medium, fontSize: 17, color: colors.text, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line, writingDirection: 'auto' } as any} />
-        <T muted size={13} style={{ marginTop: 18 }}>{t('bio')}</T>
-        <TextInput value={bio ?? ''} onChangeText={setBio} placeholder={t('bioPlaceholder')} placeholderTextColor={colors.faint} maxLength={300} multiline
-          style={{ ...font.medium, fontSize: 16, color: colors.text, paddingVertical: 10, minHeight: 70, borderBottomWidth: 1, borderBottomColor: colors.line, textAlignVertical: 'top', writingDirection: 'auto' } as any} />
+        {field(t('usernameLabel'), <>
+          <T muted weight="semi" size={16.5}>@</T>
+          <TextInput value={handle} onChangeText={(v) => { setTouched(true); setHandle(cleanUsername(v)); }} maxLength={10} autoCapitalize="none" autoCorrect={false} returnKeyType="done" onSubmitEditing={save} accessibilityLabel={t('usernameLabel')} style={{ ...box, flex: 1, textAlign: 'left' } as any} />
+          {check === 'checking' ? <ActivityIndicator size="small" color={colors.muted} /> : check === 'free' ? <Icon name="w-check-b" size={18} /> : null}
+        </>)}
+        {check === 'free' || check === 'taken' || check === 'invalid' ? <T size={13} weight="semi" muted={check !== 'taken'} style={{ paddingHorizontal: 18, ...(check === 'taken' ? { color: colors.red } : {}) }}>{t(check === 'free' ? 'usernameFree' : check === 'taken' ? 'usernameTaken' : 'usernameRules')}</T> : null}
+        {field(t('cityLabel'), <TextInput value={city ?? ''} onChangeText={setCity} placeholder={t('cityPlaceholder')} placeholderTextColor={colors.muted} maxLength={60} accessibilityLabel={t('cityLabel')} style={{ ...box, flex: 1, writingDirection: 'auto' } as any} />)}
+        {field(t('bio'), <TextInput value={bio ?? ''} onChangeText={setBio} placeholder={t('bioPlaceholder')} placeholderTextColor={colors.muted} maxLength={300} multiline accessibilityLabel={t('bio')} style={{ ...box, flex: 1, minHeight: 84, lineHeight: 23, paddingVertical: 14, textAlignVertical: 'top', writingDirection: 'auto' } as any} />)}
       </View>
       </ScrollView>
     </KeyboardAvoidingView>

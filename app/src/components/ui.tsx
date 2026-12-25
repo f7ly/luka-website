@@ -17,6 +17,8 @@ import { clear } from '../lib/themes';
 const ARABIC = /[\u0600-\u06ff]/;
 /** Letters stand a little closer together: names and titles more, small words less (never Arabic ones: their letters are joined). */
 const closer = (size: number, words: ReactNode) => { const by = size >= 22 ? -0.022 : size >= 16 ? -0.02 : -0.012; return !(Array.isArray(words) ? words : [words]).some((w) => typeof w === 'string' && ARABIC.test(w)) ? { letterSpacing: size * by } : null; };
+/** The same for a very large name, by as much as it asks; nothing for Arabic. */
+export const tight = (words: string, by: number) => (ARABIC.test(words) ? undefined : by);
 import { Icon, type IconName } from './icons';
 import { absolute as absoluteUrl } from '../lib/api';
 

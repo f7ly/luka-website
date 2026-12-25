@@ -50,11 +50,11 @@ export function MenuRow({ icon, label, value, hint, end, on, onSwitch, onPress, 
 export function Band() { const { colors } = useSettings(); return <View style={{ height: 7, marginVertical: 7, backgroundColor: colors.band }} />; }
 
 /** The main button of a page. `quiet`: the second one beside it. */
-export function MainButton({ label, icon, onPress, busy, disabled, quiet, style }: { label: string; icon?: IconName; onPress: () => void; busy?: boolean; disabled?: boolean; quiet?: boolean; style?: StyleProp<ViewStyle> }) {
+export function MainButton({ label, icon, onPress, busy, disabled, quiet, end, style }: { label: string; icon?: IconName; /** A small one after the word. */ end?: IconName; onPress: () => void; busy?: boolean; disabled?: boolean; quiet?: boolean; style?: StyleProp<ViewStyle> }) {
   const { colors, rtl } = useSettings(); const ink = quiet ? colors.text : colors.solidText;
   return (
     <Press haptic onPress={onPress} disabled={disabled || busy} scaleTo={0.97} accessibilityLabel={label} style={[{ height: 58, borderRadius: 29, paddingHorizontal: 22, gap: 9, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: quiet ? colors.raised : colors.solid, opacity: disabled ? 0.4 : 1 }, style]}>
-      {busy ? <ActivityIndicator color={ink} /> : <>{icon ? <Icon name={icon} size={23} color={ink} /> : null}<T weight="bold" size={16.5} numberOfLines={1} style={{ color: ink }}>{label}</T></>}
+      {busy ? <ActivityIndicator color={ink} /> : <>{icon ? <Icon name={icon} size={23} color={ink} /> : null}<T weight="bold" size={16.5} numberOfLines={1} style={{ color: ink, flexShrink: 1 }}>{label}</T>{end ? <Icon name={end} size={15} color={ink} /> : null}</>}
     </Press>
   );
 }

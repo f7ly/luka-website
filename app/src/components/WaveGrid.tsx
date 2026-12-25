@@ -1,6 +1,7 @@
 // Waves as a grid of tall tiles (three across) with the views on each, like a TikTok profile.
 // Tapping one opens the list from that wave.
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
@@ -13,6 +14,7 @@ import { Icon, Press, T } from './ui';
 // A long grid holds only the rows on screen and two screens either side: hundreds of pictures at once made the
 // phone heavy. Where it is on the screen is looked at a few times a second, so it works inside any page.
 const LONG = 36;
+/** How tall a tile is for its width. */ export const SHAPE = 1.364;
 function useRows(count: number, row: number, on: boolean) {
   const box = useRef<any>(null); const { height } = useWindowDimensions();
   const some = Math.ceil((height * 3) / row) + 1;
@@ -32,18 +34,18 @@ function useRows(count: number, row: number, on: boolean) {
   const last = Math.min(count, Math.max(to, 0)); return { box, from: Math.min(from, Math.max(0, count - some)), to: last };
 }
 
-export function WaveTiles({ waves, list, width, columns = 3, open, gap = 2, first, tag, watched }: { /** The one they've just come from. */ watched?: number; gap?: number; /** A cell before them all. */ first?: React.ReactNode; /** A word on one of them; `onEdit` changes which. */ tag?: { id: number; label: string; onEdit?: () => void }; waves: Wave[]; list: string; width: number; columns?: number; /** Instead of opening the wave. */ open?: (w: Wave) => void }) {
+export function WaveTiles({ waves, list, width, columns = 3, open, gap = 3, first, tag, watched }: { /** The one they've just come from. */ watched?: number; gap?: number; /** A cell before them all. */ first?: React.ReactNode; /** A word on one of them; `onEdit` changes which. */ tag?: { id: number; label: string; onEdit?: () => void }; waves: Wave[]; list: string; width: number; columns?: number; /** Instead of opening the wave. */ open?: (w: Wave) => void }) {
   const { colors, t } = useSettings();
   const pinned = t('pinnedWord');
   const w = (width - gap * (columns - 1)) / columns;
-  const row = w * 1.33 + gap; const cells: (Wave | null)[] = first ? [null, ...waves] : waves; const rows = Math.ceil(cells.length / columns); const long = waves.length > LONG;
+  const row = w * SHAPE + gap; const cells: (Wave | null)[] = first ? [null, ...waves] : waves; const rows = Math.ceil(cells.length / columns); const long = waves.length > LONG;
   const { box, from, to } = useRows(rows, row, long);
   return (
     <View ref={box} collapsable={false} style={{ flexDirection: 'row', flexWrap: 'wrap', gap, ...(long ? { alignContent: 'flex-start', height: rows * row - gap, paddingTop: from * row } : {}) }}>
       {(long ? cells.slice(from * columns, to * columns) : cells).map((x) => (!x ? <Fragment key="first">{first}</Fragment> :
-        <Press key={x.id} onPress={() => (open ? open(x) : router.push({ pathname: '/wave', params: { id: String(x.id), list: list || 'hand:' + handWaves(waves) } }))} scaleTo={0.97} style={{ width: w, height: w * 1.33, backgroundColor: colors.raised }}>
+        <Press key={x.id} onPress={() => (open ? open(x) : router.push({ pathname: '/wave', params: { id: String(x.id), list: list || 'hand:' + handWaves(waves) } }))} scaleTo={0.97} style={{ width: w, height: w * SHAPE, backgroundColor: colors.raised }}>
           {(x.poster || (x.kind === 'photo' ? x.video : '')) ? <Image source={{ uri: x.poster || x.video }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={180} /> : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={26} color={colors.muted} /></View>}
-          {x.kind === 'photo' ? <View style={{ position: 'absolute', right: 6, top: 6 }}><Icon name="images" size={15} color="#fff" /></View> : null}
+          {x.kind === 'photo' ? <View style={{ position: 'absolute', right: 7, top: 7 }}><Icon name="w-photos-on" size={19} color="#fff" /></View> : null}
           {/* Pinned to the top of the profile, like TikTok. */}
           {tag?.id === x.id ? <View style={{ position: 'absolute', left: 6, top: 6, paddingHorizontal: 6, height: 20, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center' }}><T weight="bold" size={11} style={{ color: '#fff' }}>{tag.label}</T></View> : null}
           {tag?.id === x.id && tag.onEdit ? <Press onPress={tag.onEdit} hitSlop={8} accessibilityLabel={t('edit')} style={{ position: 'absolute', right: 6, bottom: 5, width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' }}><Icon name="pencil" size={13} color="#fff" /></Press> : null}
@@ -52,9 +54,10 @@ export function WaveTiles({ waves, list, width, columns = 3, open, gap = 2, firs
               <T weight="bold" size={11} style={{ color: colors.overText }}>{pinned}</T>
             </View>
           ) : null}
-          <View style={{ position: 'absolute', left: 6, bottom: 5, flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+          <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.45)']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: '35%' }} />
+          <View pointerEvents="none" style={{ position: 'absolute', left: 8, bottom: 7, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <Icon name="play-outline" size={13} color="#fff" />
-            <T weight="bold" size={12} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{short(x.views)}</T>
+            <T weight="semi" size={13} maxFontSizeMultiplier={1.2} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{short(x.views)}</T>
           </View>
           {watched === x.id ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', gap: 4 }}><Icon name="play" size={20} color="#fff" /><T weight="bold" size={13} style={{ color: '#fff', textAlign: 'center' }}>{t('justWatched')}</T></View> : null}
           {x.state === 'hidden' || x.state === 'banned' ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}><Icon name={x.state === 'banned' ? 'hand-left-outline' : 'eye-off-outline'} size={26} color="#fff" /></View> : null}
@@ -69,7 +72,7 @@ export function WaveTiles({ waves, list, width, columns = 3, open, gap = 2, firs
 }
 
 /** How tall a row of three is, its gap included. */
-export const tileRow = (width: number, columns = 3, gap = 2) => ((width - gap * (columns - 1)) / columns) * 1.33 + gap;
+export const tileRow = (width: number, columns = 3, gap = 3) => ((width - gap * (columns - 1)) / columns) * SHAPE + gap;
 
 /** A profile's Waves section (a person or an artist page). Shows nothing when there are none. */
 export function ProfileWaves({ kind, id, title }: { kind: 'person' | 'artist'; id: number; title?: string }) {
