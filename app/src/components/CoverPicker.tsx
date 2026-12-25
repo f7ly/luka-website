@@ -7,30 +7,35 @@ import { ActivityIndicator, Modal, Platform, useWindowDimensions, View } from 'r
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useSettings } from '../lib/settings';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Night, useSettings } from '../lib/settings';
+import { Main, Round } from './EditorParts';
 import { toast } from './WaveSheets';
 import { webFrames } from '../lib/webFrames';
 import { Icon, Press, T } from './ui';
 
-const FRAMES = 9;
+const FRAMES = 7;
 
 export function CoverPicker({ open, uri, player, from, to, start, ratio, onDone, onGallery, onClose }: {
   open: boolean; /** The video itself (a browser draws from it). */ uri: string; player: any; /** The part of the video that plays (seconds). */ from: number; to: number; start?: number; /** height / width */ ratio: number;
   onDone: (uri: string, at: number) => void; onGallery: () => void; onClose: () => void;
 }) {
-  const { t, colors } = useSettings();
+  const { t, colors, rtl } = useSettings();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const W = width - 32, w = W / FRAMES, tall = 64;
+  const gap = 3, W = width - 28, one = (W - gap * (FRAMES - 1)) / FRAMES, w = one * 1.5, tall = 84;
   const length = Math.max(0.1, to - from);
   const [frames, setFrames] = useState<any[]>([]);
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<any>(null);
   const shot = useRef<any>(null);
   const at = useRef(start ?? from);
+  // Which of the frames is the nearest: it's the one in the window.
+  const [near, setNear] = useState(0);
   const x = useSharedValue(0); const begin = useSharedValue(0);
   const last = useRef(0);
   const seek = (part: number, force = false) => {
+    setNear(Math.max(0, Math.min(FRAMES - 1, Math.floor(part * FRAMES))));
     at.current = from + Math.max(0, Math.min(1, part)) * Math.max(0, length - 0.05);
     // The phone draws a frame at a time: asked at most every 60 ms while sliding.
     if (!force && Date.now() - last.current < 60) return;
@@ -80,32 +85,29 @@ export function CoverPicker({ open, uri, player, from, to, start, ratio, onDone,
   };
   // Given a moment to be drawn, then saved.
   useEffect(() => { if (!picked) return; const id = setTimeout(drawn, 220); return () => clearTimeout(id); }, [picked]); // eslint-disable-line react-hooks/exhaustive-deps
-  const roomH = height - insets.top - insets.bottom - 60 - tall - 110;
-  const boxW = Math.min(width - 60, roomH / ratio);
+  const dir = rtl ? 'row-reverse' as const : 'row' as const; const foot = Math.max(insets.bottom + 8, 20);
   return (
-    <Modal visible={open} animationType="slide" onRequestClose={onClose}>
-      <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#000' }}>
-        <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', height: insets.top + 56 }}>
-          <Press onPress={onClose} hitSlop={10} style={{ flex: 1, alignItems: 'flex-start' }}><T weight="medium" size={16} style={{ color: '#fff' }}>{t('cancel')}</T></Press>
-          <T weight="bold" size={16} style={{ color: '#fff' }}>{t('coverWord')}</T>
-          <Press onPress={save} hitSlop={10} style={{ flex: 1, alignItems: 'flex-end' }}>{busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" size={16} style={{ color: colors.brandOver }}>{t('save')}</T>}</Press>
+    <Modal visible={open} animationType="fade" onRequestClose={onClose}>
+      <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#000' }}><Night>
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+          {open ? <VideoView allowsVideoFrameAnalysis={false} player={player} style={{ width: '100%', height: '100%' }} contentFit={ratio >= 1.5 ? 'cover' : 'contain'} nativeControls={false} /> : null}
+          <LinearGradient colors={['rgba(0,0,0,0.4)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.8)']} locations={[0, 0.2, 0.66, 1]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
         </View>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <View style={{ width: boxW, height: boxW * ratio, borderRadius: 10, overflow: 'hidden', backgroundColor: '#111' }}>
-            {open ? <VideoView allowsVideoFrameAnalysis={false} player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls={false} /> : null}
-          </View>
+        <View style={{ position: 'absolute', top: insets.top + 6, left: 16, right: 16, height: 42, flexDirection: dir, alignItems: 'center', justifyContent: 'space-between' }}>
+          <Round icon="w-close-b" label={t('cancel')} onPress={onClose} />
+          <Main label={t('save')} onPress={save}>{busy ? <ActivityIndicator color={colors.overText} /> : null}</Main>
         </View>
-        <View style={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 14, gap: 16 }}>
+        <View style={{ position: 'absolute', left: 14, right: 14, bottom: foot + 48 + 26 }}>
           <GestureDetector gesture={pan}>
-            <View collapsable={false} style={{ height: tall }}>
-              <View style={{ height: tall, borderRadius: 6, overflow: 'hidden', flexDirection: 'row', backgroundColor: '#222', opacity: 0.55 }}>{frames.map((f, i) => <Image key={i} source={f} style={{ width: w, height: tall }} contentFit="cover" />)}</View>
-              <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: -4, left: 0, width: w, height: tall + 8, borderRadius: 6, borderWidth: 3, borderColor: '#fff' }, window]} />
+            <View collapsable={false} accessibilityLabel={t('coverWord')} style={{ height: tall, justifyContent: 'center' }}>
+              <View style={{ height: 62, flexDirection: 'row', gap, opacity: 0.6 }}>{Array.from({ length: FRAMES }, (_, i) => <View key={i} style={{ width: one, height: 62, borderRadius: 10, overflow: 'hidden', backgroundColor: '#2a2c32' }}>{frames[i] ? <Image source={frames[i]} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}</View>)}</View>
+              <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, width: w, height: tall, borderRadius: 16, borderWidth: 3, borderColor: '#fff', overflow: 'hidden', backgroundColor: '#2a2c32' }, window]}>{frames[near] ? <Image source={frames[near]} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}</Animated.View>
             </View>
           </GestureDetector>
-          <Press onPress={() => { onClose(); setTimeout(onGallery, 350); }} style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.14)' }}>
-            <Icon name="images-outline" size={17} color="#fff" /><T weight="bold" size={14} style={{ color: '#fff' }}>{t('coverFromPhotos')}</T>
-          </Press>
         </View>
+        <Press onPress={() => { onClose(); setTimeout(onGallery, 350); }} scaleTo={0.96} accessibilityLabel={t('coverFromPhotos')} style={{ position: 'absolute', bottom: foot, alignSelf: 'center', height: 48, borderRadius: 24, paddingHorizontal: 19, gap: 8, flexDirection: dir, alignItems: 'center', backgroundColor: 'rgba(18,19,22,0.72)' }}>
+          <Icon name="w-picture" size={21} color="#fff" /><T weight="semi" size={15.5} style={{ color: '#fff' }}>{t('coverFromPhotos')}</T>
+        </Press></Night>
         {picked ? <View ref={shot} collapsable={false} style={{ position: 'absolute', left: -3000, width: 540, height: Math.round(540 * ratio) }}><Image source={picked} style={{ width: '100%', height: '100%' }} contentFit="cover" /></View> : null}
       </GestureHandlerRootView>
     </Modal>

@@ -13,7 +13,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CaptionHelp } from '../components/CaptionHelp';
 import { TagPeople, type Tagged } from '../components/TagPeople';
 import { CoverPicker } from '../components/CoverPicker';
-import { LocationPicker, Sheet, VisibilityChoices, toast } from '../components/WaveSheets';
+import { LocationPicker, WhoTiles } from '../components/PublishSheets';
+import { Sheet, toast } from '../components/WaveSheets';
 import { Icon, Press, T } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
@@ -126,14 +127,14 @@ export default function WaveEdit() {
         </Press>
       </View>
       {wave.kind !== 'photo' ? <CoverPicker open={covering} uri={wave.video} player={player} {...spanOf(wave.duration, wave.edits)} ratio={wave.height && wave.width ? wave.height / wave.width : 16 / 9} onClose={() => setCovering(false)} onGallery={pickCover} onDone={(uri) => setCover(uri)} /> : null}
-      <Sheet open={sheet === 'people'} onClose={() => setSheet('')} title={t('tagPeople')}>
+      <Sheet flush open={sheet === 'people'} onClose={() => setSheet('')} title={t('tagPeople')}>
         <TagPeople value={tagged} onChange={setTagged} onDone={() => setSheet('')} />
       </Sheet>
-      <Sheet open={sheet === 'location'} onClose={() => setSheet('')} title={t('location')}>
+      <Sheet flush open={sheet === 'location'} onClose={() => setSheet('')} title={t('location')}>
         <LocationPicker value={location} recent={[]} onPick={(v) => { setLocation(v); setSheet(''); }} />
       </Sheet>
-      <Sheet open={sheet === 'visibility'} onClose={() => setSheet('')} title={t('whoCanWatch')}>
-        <VisibilityChoices value={visibility} onPick={(v) => { setVisibility(v); setSheet(''); }} />
+      <Sheet flush open={sheet === 'visibility'} onClose={() => setSheet('')} title={t('whoCanWatch')}>
+        <WhoTiles value={visibility} onPick={(v) => { setVisibility(v); setSheet(''); }} />
       </Sheet>
       <Sheet open={sheet === 'more'} onClose={() => setSheet('')} title={t('waveMoreOptions')}>
         <AltField value={alt} onChange={setAlt} />

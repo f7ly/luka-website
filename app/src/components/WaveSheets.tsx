@@ -11,45 +11,13 @@ import { InSheet, useSettings } from '../lib/settings';
 import { Handle, Panel, SHADE, SHEET_ROUND } from './Panel';
 import { Icon, Press, T } from './ui';
 
-type Vis = 'everyone' | 'followers' | 'friends' | 'me';
+export type Vis = 'everyone' | 'followers' | 'friends' | 'me';
 
-export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
+export function Sheet({ open, onClose, title, children, flush }: { /** What's in it keeps its own sides. */ flush?: boolean; open: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
   return (
     <Panel open={open} onClose={onClose} over={open ? <ToastHost /> : null} head={<T weight="bold" size={18} numberOfLines={2} style={{ textAlign: 'center', paddingTop: 13, paddingBottom: 10, paddingHorizontal: 24 }}>{title}</T>}>
-      <View style={{ flexShrink: 1, paddingHorizontal: 18 }}>{children}</View>
+      <View style={{ flexShrink: 1, paddingHorizontal: flush ? 0 : 18 }}>{children}</View>
     </Panel>
-  );
-}
-
-export function LocationPicker({ value, recent, onPick }: { value: string; recent: string[]; onPick: (v: string) => void }) {
-  const { t, colors, font } = useSettings();
-  const [q, setQ] = useState(value);
-  const { token } = useAccount(); const [near, setNear] = useState<{ here: string[]; places: { name: string; n: number }[] }>({ here: [], places: [] });
-  useEffect(() => { const id = setTimeout(() => { api<typeof near>('/api/app/w/places?q=' + encodeURIComponent(q.trim()), { token }).then(setNear).catch(() => {}); }, q ? 260 : 0); return () => clearTimeout(id); }, [q, token]);
-  return (
-    <View style={{ gap: 10 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, height: 42, borderRadius: 8, backgroundColor: colors.surface }}>
-        <Icon name="search" size={16} color={colors.faint} />
-        <TextInput autoFocus value={q} onChangeText={setQ} placeholder={t('searchLocation')} placeholderTextColor={colors.faint} returnKeyType="done" onSubmitEditing={() => onPick(q.trim())}
-          style={{ flex: 1, color: colors.text, ...font.medium, fontSize: 15 } as any} />
-      </View>
-      {q.trim() ? (
-        <Press onPress={() => onPick(q.trim())} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 }}>
-          <Icon name="location" size={18} color={colors.brandInk} /><T weight="bold" size={15}>{q.trim()}</T>
-        </Press>
-      ) : null}
-      {recent.filter((p) => !q || p.toLowerCase().includes(q.toLowerCase())).map((p) => (
-        <Press key={p} onPress={() => onPick(p)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 }}>
-          <Icon name="time-outline" size={18} /><T size={15}>{p}</T>
-        </Press>
-      ))}
-      {near.here.concat(near.places.map((p) => p.name)).filter((p) => !recent.includes(p) && p !== q.trim()).slice(0, 10).map((p) => (
-        <Press key={'n' + p} onPress={() => onPick(p)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 }}>
-          <Icon name={near.here.includes(p) ? 'navigate-outline' : 'location-outline'} size={18} /><T size={15} style={{ flex: 1 }}>{p}</T>
-        </Press>
-      ))}
-      {value ? <Press onPress={() => onPick('')} style={{ paddingVertical: 10 }}><T weight="bold" size={14} style={{ color: colors.red }}>{t('removeLocation')}</T></Press> : null}
-    </View>
   );
 }
 
