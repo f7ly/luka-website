@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openApp } from './app-lib.mjs';
 
-const { lib } = await openApp(); const { dashAt, placesOf, shadeAt, solidOf, RING_TIME, DASHES } = await lib('ring');
+const { lib } = await openApp(); const { dashAt, placesOf, shadeAt, solidOf, RING_TIME, DASHES, ringTurn, ringDrawn } = await lib('ring');
 
 test('ring: wiped clockwise, dots behind it, closed at the end', () => {
   for (const at of [0.01, 0.5, 0.99]) { assert.equal(dashAt(0, at, false), 1); assert.equal(dashAt(0, at, true), 0); assert.equal(dashAt(RING_TIME, at, false), 1); assert.equal(dashAt(RING_TIME, at, true), 1); }
@@ -21,4 +21,8 @@ test('ring: places run clockwise from the top, on the line, round or square', ()
 test('ring: colours', () => {
   assert.equal(shadeAt(['#ffffff', '#000000'], 0, 120, 120), 'rgb(255,255,255)'); assert.equal(shadeAt(['#ffffff', '#000000'], 120, 0, 120), 'rgb(0,0,0)');
   assert.deepEqual(solidOf('rgba(255,255,255,0.38)'), { color: '#ffffff', opacity: 0.38 }); assert.deepEqual(solidOf('#123456'), { color: '#123456', opacity: 1 });
+});
+test('ring: draws itself once for a story, again only for a newer one', () => {
+  const a = '2026-12-25T10:00:00Z'; const b = '2026-12-25T11:00:00Z';
+  assert.equal(ringTurn('p7', undefined), 0); assert.ok(ringTurn('p7', a) > 0); ringDrawn('p7', a); assert.equal(ringTurn('p7', a), 0); assert.ok(ringTurn('p8', a) > 0); assert.ok(ringTurn('p7', b) > 0);
 });

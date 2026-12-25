@@ -35,6 +35,12 @@ export function shadeAt(shades: readonly string[], x: number, y: number, box: nu
   return 'rgb(' + a.map((v, k) => Math.round(v + (b[k] - v) * (p - i))).join(',') + ')';
 }
 
+// Whose ring has drawn itself, and for which story: once for each new one, then it only stands there.
+const drawnFor = new Map<string, string>();
+/** What to draw the ring for: a number for a story not drawn yet, 0 for one that has been (or isn't known yet). */
+export const ringTurn = (who: string, latest?: string) => (!latest || drawnFor.get(who) === latest ? 0 : Date.parse(latest) || 1);
+export const ringDrawn = (who: string, latest?: string) => { if (latest) drawnFor.set(who, latest); };
+
 /** A see-through colour as a solid one and how much of it shows (so dashes that touch don't darken each other). */
 export function solidOf(color: string) {
   const m = /^rgba?\(([^)]+)\)$/.exec(color); if (!m) return { color, opacity: 1 };

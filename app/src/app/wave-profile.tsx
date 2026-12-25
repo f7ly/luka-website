@@ -47,6 +47,7 @@ import { Ground } from '../components/Backdrop';
 import { short, type Wave, type WaveAuthor } from '../lib/waves';
 import { FACE_BOX, FACE_EDGE, ProfilePicture, type FaceRing } from '../components/StoryTray';
 import { ProfileNote } from '../components/Notes';
+import { ringDrawn, ringTurn } from '../lib/ring';
 import { useSideways } from '../lib/seeking';
 import { handStories, storiesOf, type StoryGroup } from '../lib/stories';
 import { listDrafts } from '../lib/waveDraft';
@@ -162,7 +163,6 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   // Their stories: a ring around the picture, tap to watch (like Instagram).
   const [stories, setStories] = useState<StoryGroup[]>(() => knownStories.get(which + id + (account.token || '')) || []); const [asked1, setAsked1] = useState(false);
   // Asked again each time the profile is back on screen, so the ring goes grey once you've watched.
-  const [turn, setTurn] = useState(0); useFocusEffect(useCallback(() => { setTurn((n) => n + 1); }, [])); // The ring draws itself when the profile comes on screen.
   useFocusEffect(useCallback(() => { if (account.token && id) storiesOf(which, Number(id), account.token).then((l) => { knownStories.set(which + id + (account.token || ''), l); setStories(l); setAsked1(true); }); }, [which, id, account.token])); // eslint-disable-line react-hooks/exhaustive-deps
   // Yours: drafts on this phone and waves waiting for their time, like TikTok's Drafts tile.
   const [waiting, setWaiting] = useState({ drafts: 0, scheduled: 0 });
@@ -259,7 +259,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const theirs = useAffiliates(Number(a?.id) || 0); const four = theirs.length > 0;
   const toMain = (m: Tied) => router.push({ pathname: '/wave-profile', params: m.artistId ? { kind: 'artist', id: String(m.artistId) } : { kind: 'person', id: String(m.id) } });
   const ringed: FaceRing = stories.length ? { fresh: !stories[0].allSeen, close: stories[0].closeFriends } : !asked1 && came?.author.story ? { fresh: came.author.story === 'new', close: false } : null;
-  const watch = data?.locked ? null : ringed;
+  const watch = data?.locked ? null : ringed; const ringKey = which + id + (account.token || ''); const latest = stories[0]?.latest;
   const stat = (n: number, label: string, onPress?: () => void) => (
     <Press onPress={onPress} disabled={!onPress} style={{ gap: 2 }}>
       {n < 0 ? <T weight="bold" size={19}>-</T> : !data?.mine ? <T weight="bold" size={19}>{short(n)}</T> : <Count value={n} format={short} weight="bold" size={19} />}
@@ -377,7 +377,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
           </View>
           <View ref={faceRef} collapsable={false}>
             {/* (One button either way, so the picture isn't put up again when a story turns out to be there.) */}
-            <Press onPress={watch ? watchStories : openFace} onLongPress={watch ? openFace : undefined} disabled={!watch && data?.author.gone} scaleTo={0.96} accessibilityLabel={t(watch ? 'yourStory' : 'profilePhoto')}><ProfilePicture uri={a?.avatar || undefined} name={a?.name || ''} ring={watch} turn={turn} /></Press>
+            <Press onPress={watch ? watchStories : openFace} onLongPress={watch ? openFace : undefined} disabled={!watch && data?.author.gone} scaleTo={0.96} accessibilityLabel={t(watch ? 'yourStory' : 'profilePhoto')}><ProfilePicture uri={a?.avatar || undefined} name={a?.name || ''} ring={watch} turn={ringTurn(ringKey, latest)} onDrawn={() => ringDrawn(ringKey, latest)} /></Press>
             {a?.id && !a.gone && !data?.blocked && !data?.locked && account.token ? <View pointerEvents="box-none" style={{ position: 'absolute', top: -10, left: -10, right: -10, alignItems: 'center' }}><ProfileNote account={a.id} name={a.name} mine={Boolean(data?.mine)} /></View> : null}
             {data?.mine ? (
               <Press onPress={() => startWave(router.push)} style={{ position: 'absolute', right: 0, bottom: 4, width: 32, height: 32, borderRadius: 16, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center' }}>
