@@ -64,13 +64,13 @@ export default function WaveName() {
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 8, paddingHorizontal: 16 }}>
       <View style={{ flexDirection: dir, justifyContent: 'space-between', alignItems: 'center', height: 40 }}>
         <Press onPress={() => router.back()} hitSlop={10}><T size={16}>{t('cancel')}</T></Press>
-        <Press onPress={save} disabled={!ready} hitSlop={10}>{saving ? <ActivityIndicator size="small" /> : <T weight="bold" size={16} style={{ color: '#fe2c55', opacity: ready ? 1 : 0.4 }}>{t('save')}</T>}</Press>
+        <Press onPress={save} disabled={!ready} hitSlop={10}>{saving ? <ActivityIndicator size="small" /> : <T weight="bold" size={16} style={{ color: colors.brandInk, opacity: ready ? 1 : 0.4 }}>{t('save')}</T>}</Press>
       </View>
       <T weight="bold" size={24} style={{ marginTop: 22, textAlign: start }}>{handle ? t('usernameLabel') : t('name')}</T>
       <T muted size={14.5} style={{ marginTop: 10, lineHeight: 21, textAlign: start }}>{waiting ? t(handle ? 'usernameWait' : 'nameWait', { date }) : t(handle ? 'usernameRule30' : 'nameRules')}</T>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18, height: 50, borderRadius: 10, paddingHorizontal: 14, backgroundColor: colors.raised, borderWidth: 1, borderColor: problem ? '#fe2c55' : 'transparent' }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18, height: 50, borderRadius: 10, paddingHorizontal: 14, backgroundColor: colors.raised, borderWidth: 1, borderColor: problem ? colors.red : 'transparent' }}>
         <TextInput autoFocus={!waiting} editable={!waiting} value={text} onChangeText={(v) => setText(handle ? cleanUsername(v, max) : v.slice(0, max))} autoCapitalize={handle ? 'none' : 'sentences'} autoCorrect={false} spellCheck={false} returnKeyType="done" onSubmitEditing={save}
-          accessibilityLabel={handle ? t('usernameLabel') : t('name')} selectionColor="#fe2c55"
+          accessibilityLabel={handle ? t('usernameLabel') : t('name')} selectionColor={colors.brandInk}
           style={{ flex: 1, color: waiting ? colors.muted : colors.text, fontFamily: font.medium, fontSize: 16.5, paddingVertical: 0, textAlign: handle ? 'left' : start, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
         {state === 'checking' ? <ActivityIndicator size="small" color={colors.muted} /> : state === 'free' ? <Icon name="checkmark" size={20} color="#20c55e" /> : null}
         {text && !waiting ? <Press onPress={() => setText('')} hitSlop={10} accessibilityLabel={t('clear')}><Icon name="close-circle" size={20} color={colors.muted} /></Press> : null}
@@ -79,7 +79,7 @@ export default function WaveName() {
         {handle ? <T muted weight="bold" size={13}>{value ? '@' + value : ''}</T> : <View />}
         <T muted size={13}>{text.length}/{max}</T>
       </View>
-      {problem ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 6, marginTop: 14 }}><Icon name="warning" size={15} color="#fe2c55" /><T size={14} style={{ color: '#fe2c55', flex: 1, textAlign: start }}>{problem}</T></View> : null}
+      {problem ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 6, marginTop: 14 }}><Icon name="warning" size={15} color={colors.red} /><T size={14} style={{ color: colors.red, flex: 1, textAlign: start }}>{problem}</T></View> : null}
     </View>
   );
 }

@@ -32,7 +32,7 @@ export function saidLine(t: (k: WordKey, v?: any) => string, body: string) {
 }
 
 export function MessageBanner() {
-  const { t, rtl } = useSettings();
+  const { t, rtl, colors } = useSettings();
   const insets = useSafeAreaInsets();
   const catalog = useCatalog();
   const [said, setSaid] = useState<Said | null>(null);
@@ -76,7 +76,7 @@ export function MessageBanner() {
           <Press onPress={open} scaleTo={0.985} accessibilityLabel={`${name}. ${saidLine(t, said.body)}`} style={{ height: TALL, flexDirection: row, alignItems: 'center', gap: 11, paddingHorizontal: 11 }}>
             <View>
               <Avatar name={said.person?.name || name} uri={said.person?.avatar || undefined} size={48} />
-              <View style={{ position: 'absolute', right: -3, bottom: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: '#fe2c55', borderWidth: 2, borderColor: '#28282a', alignItems: 'center', justifyContent: 'center' }}><Icon name="paper-plane" size={9} color="#fff" /></View>
+              <View style={{ position: 'absolute', right: -3, bottom: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.brand, borderWidth: 2, borderColor: '#28282a', alignItems: 'center', justifyContent: 'center' }}><Icon name="paper-plane" size={9} color="#fff" /></View>
             </View>
             <View style={{ flex: 1, gap: 2 }}>
               <View style={{ flexDirection: row, alignItems: 'center', gap: 5 }}>

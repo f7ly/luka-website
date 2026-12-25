@@ -110,7 +110,7 @@ async function listenerFrom(request, db) {
   if (!token || token.length > 200) return null;
   const hash = encodeURIComponent(await sha256(token));
   // One trip: the session with its listener joined in (every signed-in request starts here).
-  const joined = await db.select('app_sessions', 'select=listener_id,expires_at,app_listeners(id,email,name,username,avatar_url,verified,born,locked)&token_hash=eq.' + hash + '&limit=1').catch(() => null);
+  const joined = await db.select('app_sessions', 'select=listener_id,expires_at,app_listeners(id,email,name,username,avatar_url,verified,born,locked,theme)&token_hash=eq.' + hash + '&limit=1').catch(() => null);
   // Someone who keeps using the app stays signed in (like big apps): a session used in its last
   // month gets another 90 days.
   const renew = async (session) => {
@@ -126,7 +126,7 @@ async function listenerFrom(request, db) {
   const rows = await db.select('app_sessions', 'select=listener_id,expires_at&token_hash=eq.' + hash + '&limit=1');
   const session = rows?.[0];
   if (!session || new Date(session.expires_at).getTime() < Date.now()) return null;
-  const people = await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified,born,locked&id=eq.' + Number(session.listener_id) + '&limit=1');
+  const people = await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified,born,locked,theme&id=eq.' + Number(session.listener_id) + '&limit=1');
   if (!people?.[0] || people[0].locked) return null;
   await renew(session);
   return people[0];
@@ -141,7 +141,7 @@ async function firstOn(db, began, people) {
   const one = it || [...people].sort((a, b) => a.id - b.id)[0];
   return one ? { id: Number(one.id), since: one.created_at || '' } : null;
 }
-const publicListener = (listener) => ({ id: listener.id, email: listener.email, name: listener.name, username: listener.username || '', avatar: listener.avatar_url || '', verified: badge(listener), ...(listener.born !== undefined ? { born: Boolean(listener.born) } : {}) });
+const publicListener = (listener) => ({ id: listener.id, email: listener.email, name: listener.name, username: listener.username || '', avatar: listener.avatar_url || '', verified: badge(listener), ...(listener.born !== undefined ? { born: Boolean(listener.born) } : {}), ...(listener.theme !== undefined ? { theme: listener.theme || null } : {}) });
 
 // @usernames like Snapchat/Instagram: 1 to 10 letters or numbers, dot and _ allowed inside; one name for one listener or artist.
 const USERNAME_MAX = 10;
@@ -1802,6 +1802,13 @@ async function appApi(request, env, url, ctx) {
         later(ctx, dropPictures(db, env, [artist[field]]));
         return reply({ url: mediaUrl(env, url, `/media/${key}`) });
       }
+    }
+    // The app theme this account wears: its name (the app knows its colours).
+    if (path === '/api/app/me/theme' && method === 'PUT') {
+      const id = String((await body(request))?.theme?.id || '');
+      if (!/^[a-z][a-z0-9-]{1,23}$/.test(id)) return fail('That theme isn’t available.');
+      await db.update('app_listeners', 'id=eq.' + me, { theme: { id } }, { returning: false });
+      return reply({ theme: { id } });
     }
     if (path === '/api/app/me' && method === 'PATCH') {
       const data = await body(request);

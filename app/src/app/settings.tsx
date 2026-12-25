@@ -81,7 +81,7 @@ export default function SettingsScreen() {
   );
 
   const toggle = (on: boolean, onChange: (v: boolean) => void) => (
-    <Switch value={on} onValueChange={onChange} trackColor={{ true: colors.dark ? '#8e9198' : '#3a3d44', false: colors.raised }} thumbColor="#fff" />
+    <Switch value={on} onValueChange={onChange} trackColor={{ true: colors.on, false: colors.raised }} thumbColor="#fff" />
   );
 
   const parts: { key: Part; icon: IconName; label: string; hint: string; needsAccount?: boolean }[] = [
@@ -149,10 +149,6 @@ export default function SettingsScreen() {
             <Choice value={settings.lang} options={[['ar', 'العربية'], ['en', 'English']]} onChange={settings.setLang} />
           </View>
           <View style={{ gap: 8, paddingVertical: 10 }}>
-            <T weight="medium" size={16}>{t('appearance')}</T>
-            <Choice value={settings.appearance} options={[['system', t('system')], ['dark', t('darkMode')], ['light', t('lightMode')]]} onChange={settings.setAppearance} />
-          </View>
-          <View style={{ gap: 8, paddingVertical: 10 }}>
             <T weight="medium" size={16}>{t('textSizeWord')}</T>
             <Choice value={String(settings.bigger)} options={[['1', t('sizeNormal')], ['1.12', t('sizeBig')], ['1.25', t('sizeBigger')]]} onChange={(v) => settings.setBigger(Number(v))} />
           </View>
@@ -190,8 +186,8 @@ export default function SettingsScreen() {
             <View style={[row, { gap: 8, flexWrap: 'wrap' }]}>
               {[0, 2, 4, 6, 8, 12].map((n) => (
                 <Press key={n} onPress={() => player.setCrossfade(n)} scaleTo={0.94} accessibilityState={{ selected: player.crossfade === n }}
-                  style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: player.crossfade === n ? colors.text : colors.raised }}>
-                  <T weight="bold" size={13} style={{ color: player.crossfade === n ? colors.bg : colors.text }}>{n ? t('secondsShort', { n }) : t('offWord')}</T>
+                  style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: player.crossfade === n ? colors.solid : colors.raised }}>
+                  <T weight="bold" size={13} style={{ color: player.crossfade === n ? colors.solidText : colors.text }}>{n ? t('secondsShort', { n }) : t('offWord')}</T>
                 </Press>
               ))}
             </View>
@@ -221,8 +217,8 @@ export default function SettingsScreen() {
                   const on = h === 0 ? !pausedNow : pausedNow && left <= h + 0.01 && [1, 8, 24].filter((x) => left <= x + 0.01)[0] === h;
                   return (
                     <Press key={h} onPress={() => pauseFor(h)} scaleTo={0.94} accessibilityState={{ selected: on }}
-                      style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: on ? colors.text : colors.raised }}>
-                      <T weight="bold" size={13} style={{ color: on ? colors.bg : colors.text }}>{label}</T>
+                      style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: on ? colors.solid : colors.raised }}>
+                      <T weight="bold" size={13} style={{ color: on ? colors.solidText : colors.text }}>{label}</T>
                     </Press>
                   );
                 })}
@@ -290,7 +286,8 @@ export default function SettingsScreen() {
   const both = (key: WordKey) => t(key) + ' ' + translate(other, key);
   const openPart = (p: Part) => () => router.push({ pathname: '/settings', params: { part: p } });
   const wave = (page: string) => () => router.push({ pathname: '/wave-settings', params: { page } });
-  const appearanceLabel = settings.appearance === 'dark' ? t('darkMode') : settings.appearance === 'light' ? t('lightMode') : t('system');
+  const plainThemes = { system: 'system', dark: 'darkMode', light: 'lightMode' } as Record<string, WordKey>;
+  const themeWord = t(plainThemes[settings.theme] || (`theme_${settings.theme}` as WordKey));
   const alertsOn = settings.flags.releaseAlerts !== false;
   const notifValue = paused > Date.now() ? t('pausedUntil', { time: new Date(paused).toLocaleTimeString(settings.lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-US', { hour: 'numeric', minute: '2-digit' }) }) : alertsOn ? t('on') : t('off');
 
@@ -312,7 +309,8 @@ export default function SettingsScreen() {
     { title: t('musicWord'), rows: [
       { key: 'playback', icon: 'volume-medium', label: t('playback'), find: both('playback') + both('crossfade') + both('autoplay') + both('blackPlayer'), value: player.crossfade ? t('crossfade') + ' · ' + t('secondsShort', { n: player.crossfade }) : undefined, go: openPart('playback') },
       { key: 'equalizer', icon: 'options', label: t('equalizer'), find: both('equalizer') + ' eq bass', go: () => router.push('/equalizer') },
-      { key: 'content', icon: 'color-palette', label: t('contentDisplay'), find: both('contentDisplay') + both('language') + both('appearance') + ' dark light', value: (settings.lang === 'ar' ? 'العربية' : 'English') + ' · ' + appearanceLabel, go: openPart('content') },
+      { key: 'look', icon: 'color-palette', label: t('lookRow'), find: both('lookRow') + ' ' + both('appThemes') + ' ' + both('darkMode') + ' ' + both('lightMode') + ' theme', value: themeWord, go: () => router.push('/app-themes' as any) },
+      { key: 'content', icon: 'language', label: t('contentDisplay'), find: both('contentDisplay') + both('language') + both('textSizeWord'), value: (settings.lang === 'ar' ? 'العربية' : 'English'), go: openPart('content') },
       { key: 'storage', icon: 'download', label: t('dataStorage'), find: both('dataStorage') + both('dataSaver') + both('clearCache') + both('removeAllDownloads') + ' downloads cache', value: settings.flags.dataSaver ? t('dataSaver') : undefined, go: openPart('storage') },
     ] },
     { title: t('supportAbout'), rows: [

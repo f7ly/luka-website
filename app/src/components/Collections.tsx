@@ -46,7 +46,7 @@ export function CollectionForm({ open, onClose, start, onSave }: { open: boolean
             <View style={{ flex: 1, gap: 2 }}><T weight="medium" size={15}>{t('publicCollection')}</T><T muted size={12}>{t('publicCollectionHint')}</T></View>
             <Switch value={open2} onValueChange={setOpen2} />
           </View>
-          <Press onPress={save} disabled={!name.trim() || busy} style={{ height: 48, borderRadius: 10, backgroundColor: name.trim() ? '#fe2c55' : colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+          <Press onPress={save} disabled={!name.trim() || busy} style={{ height: 48, borderRadius: 10, backgroundColor: name.trim() ? colors.brand : colors.raised, alignItems: 'center', justifyContent: 'center' }}>
             {busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" style={{ color: name.trim() ? '#fff' : colors.muted }}>{t('save')}</T>}
           </Press>
         </View>
@@ -79,7 +79,7 @@ export function CollectionPicker({ wave, onClose }: { wave: Wave | null; onClose
       <View style={{ maxHeight: '60%', backgroundColor: colors.bg, borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingTop: 14, paddingBottom: insets.bottom + 10, shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 20 }}>
         <View style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 18, paddingBottom: 10 }}>
           <T weight="bold" size={16} style={{ flex: 1 }}>{t('addToCollection')}</T>
-          <Press onPress={onClose} hitSlop={10}><T weight="bold" size={15} style={{ color: '#fe2c55' }}>{t('done')}</T></Press>
+          <Press onPress={onClose} hitSlop={10}><T weight="bold" size={15} style={{ color: colors.brandInk }}>{t('done')}</T></Press>
         </View>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18 }}>
           <Press onPress={() => setMaking(true)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
@@ -90,7 +90,7 @@ export function CollectionPicker({ wave, onClose }: { wave: Wave | null; onClose
             <Press key={c.id} onPress={() => flip(c)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
               <CollectionCover covers={c.covers} size={52} />
               <View style={{ flex: 1, gap: 2 }}><T weight="bold" size={15} numberOfLines={1}>{c.name}</T><T muted size={12}>{c.count} {t('wavesWord')}{c.public ? '' : ' · ' + t('onlyMe')}</T></View>
-              <Icon name={c.has ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={c.has ? '#fe2c55' : colors.faint} />
+              <Icon name={c.has ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={c.has ? colors.brandInk : colors.faint} />
             </Press>
           ))}
         </ScrollView>

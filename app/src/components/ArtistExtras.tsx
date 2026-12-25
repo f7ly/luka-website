@@ -77,8 +77,8 @@ export function ArtistTop({ artistId, extras }: { artistId: number; extras: Retu
           </View>
           <View style={[row, { alignItems: 'center', justifyContent: 'space-between' }]}>
             <Countdown at={p.releaseAt} />
-            <Press onPress={() => toggleSave(p)} scaleTo={0.94} style={{ paddingHorizontal: 18, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: p.saved ? 'transparent' : colors.text, borderWidth: 1, borderColor: colors.text }}>
-              <T weight="bold" size={14} style={{ color: p.saved ? colors.text : colors.bg }}>{p.saved ? t('presaved') : t('presave')}</T>
+            <Press onPress={() => toggleSave(p)} scaleTo={0.94} style={{ paddingHorizontal: 18, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: p.saved ? 'transparent' : colors.solid, borderWidth: 1, borderColor: colors.text }}>
+              <T weight="bold" size={14} style={{ color: p.saved ? colors.text : colors.solidText }}>{p.saved ? t('presaved') : t('presave')}</T>
             </Press>
           </View>
           <T muted size={12}>{t('presaveHint')}{p.count ? '  ·  ' + t('savers', { n: p.count }) : ''}</T>
@@ -157,8 +157,8 @@ export function ArtistBottom({ artistId, extras }: { artistId: number; extras: R
           <View style={{ gap: 8 }}>
             <TextInput value={question} onChangeText={setQuestion} placeholder={t('askPlaceholder')} placeholderTextColor={colors.faint} multiline maxLength={300} autoFocus
               style={{ minHeight: 70, padding: 12, borderRadius: 12, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlignVertical: 'top', writingDirection: 'auto' as any }} />
-            <Press onPress={send} disabled={sending || question.trim().length < 3} scaleTo={0.95} style={{ alignSelf: 'flex-end', paddingHorizontal: 20, height: 36, borderRadius: 18, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center', opacity: question.trim().length < 3 ? 0.4 : 1 }}>
-              <T weight="bold" size={14} style={{ color: colors.bg }}>{t('send')}</T>
+            <Press onPress={send} disabled={sending || question.trim().length < 3} scaleTo={0.95} style={{ alignSelf: 'flex-end', paddingHorizontal: 20, height: 36, borderRadius: 18, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center', opacity: question.trim().length < 3 ? 0.4 : 1 }}>
+              <T weight="bold" size={14} style={{ color: colors.solidText }}>{t('send')}</T>
             </Press>
           </View>
         ) : null}

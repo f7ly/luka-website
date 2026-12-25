@@ -122,7 +122,7 @@ export default function WaveSettings() {
       <Switch value={value} onValueChange={onChange} />
     </View>
   );
-  const radio = (on: boolean) => <Icon name={on ? 'radio-button-on' : 'radio-button-off'} size={24} color={on ? '#fe2c55' : colors.faint} />;
+  const radio = (on: boolean) => <Icon name={on ? 'radio-button-on' : 'radio-button-off'} size={24} color={on ? colors.brandInk : colors.faint} />;
   const choices = (title: string, value: string, options: [string, string, string?][], pick: (k: string) => void) => (
     group(title, options.map(([k, label, hint]) => (
       <Press key={k} onPress={() => pick(k)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 }}>
@@ -200,7 +200,7 @@ export default function WaveSettings() {
               <View style={{ flexDirection: dir, gap: 8 }}>
                 <TextInput value={word} onChangeText={setWord} placeholder={t('addWord')} placeholderTextColor={colors.faint} maxLength={30} onSubmitEditing={addWord}
                   style={{ flex: 1, height: 40, paddingHorizontal: 12, borderRadius: 8, backgroundColor: colors.bg, color: colors.text, fontFamily: font.medium, fontSize: 14, outlineStyle: 'none' } as any} />
-                <Press onPress={addWord} style={{ paddingHorizontal: 14, height: 40, borderRadius: 8, backgroundColor: colors.text, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: colors.bg }}>{t('add')}</T></Press>
+                <Press onPress={addWord} style={{ paddingHorizontal: 14, height: 40, borderRadius: 8, backgroundColor: colors.solid, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: colors.solidText }}>{t('add')}</T></Press>
               </View>
               <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 6 }}>
                 {words.map((w) => (
@@ -263,7 +263,7 @@ export default function WaveSettings() {
             setData({ ...data, people: on ? [p, ...hidden] : hidden.filter((x) => x.id !== p.id) });
             send(`/api/app/w/stories/hidden/${p.id}`, on ? 'POST' : 'DELETE');
           };
-          const tick = (on: boolean, p: Person) => <Press onPress={() => set(p, !on)} hitSlop={8}><Icon name={on ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={on ? '#fe2c55' : colors.faint} /></Press>;
+          const tick = (on: boolean, p: Person) => <Press onPress={() => set(p, !on)} hitSlop={8}><Icon name={on ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={on ? colors.brandInk : colors.faint} /></Press>;
           const found: Person[] = (data.found || []).filter((p: Person) => !hidden.some((h) => h.id === p.id));
           const search = (q: string) => {
             setWord(q);
@@ -317,7 +317,7 @@ export default function WaveSettings() {
               } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
             }, '', null, undefined, t('getACopyOfYour'))}
             {row('', t('pauseAccount'), () => Alert.alert(t('pauseAccount'), t('pauseAccountAsk'), [{ text: t('cancel'), style: 'cancel' }, { text: t('pauseWord'), style: 'destructive', onPress: async () => { try { await api('/api/app/w/pause', { method: 'POST', token: account.token }); await account.signOut(); router.replace('/'); } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); } } }]), '', null, undefined, t('pauseAccountHint'))}
-            {row('', t('deleteAccount'), () => setLeaving(true), '', null, '#fe2c55')}
+            {row('', t('deleteAccount'), () => setLeaving(true), '', null, colors.red)}
           </>)}
         </>;
         case 'info': return group('', <>
@@ -337,10 +337,10 @@ export default function WaveSettings() {
                   <T weight="medium" size={15}>{x.current ? t('thisDevice') : x.phone === 'Browser' ? t('browser') : x.phone || t('signedInDevice')}</T>
                   <T muted size={12}>{[x.place, when(x.at), x.by === 'code' ? t('withACode') : x.by === 'password' ? t('withThePassword') : ''].filter(Boolean).join(' · ')}</T>
                 </View>
-                {!x.current ? <Press onPress={() => { setData({ sessions: data.sessions.filter((y: any) => y.id !== x.id) }); api('/api/app/w/history/account/' + x.id, { method: 'DELETE', token: account.token }).catch((e: any) => { toast(e?.message || t('somethingWrong')); load(); }); }} style={{ paddingHorizontal: 14, height: 34, borderRadius: 8, backgroundColor: colors.bg, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: '#fe2c55' }}>{t('signOut')}</T></Press> : null}
+                {!x.current ? <Press onPress={() => { setData({ sessions: data.sessions.filter((y: any) => y.id !== x.id) }); api('/api/app/w/history/account/' + x.id, { method: 'DELETE', token: account.token }).catch((e: any) => { toast(e?.message || t('somethingWrong')); load(); }); }} style={{ paddingHorizontal: 14, height: 34, borderRadius: 8, backgroundColor: colors.bg, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: colors.red }}>{t('signOut')}</T></Press> : null}
               </View>
             )))}
-            {list.length > 1 ? group('', row('', t('logOutOfOtherDevices'), () => Alert.alert(t('logOutOfOtherDevices2'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'destructive', onPress: async () => { await send('/api/app/w/history/account', 'DELETE'); load(); } }]), '', null, '#fe2c55')) : null}
+            {list.length > 1 ? group('', row('', t('logOutOfOtherDevices'), () => Alert.alert(t('logOutOfOtherDevices2'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'destructive', onPress: async () => { await send('/api/app/w/history/account', 'DELETE'); load(); } }]), '', null, colors.red)) : null}
           </>;
         }
         case 'activity': return group('', <>
@@ -435,7 +435,7 @@ export default function WaveSettings() {
         {word.trim() && !matches ? empty(t('noSettingFound')) : null}
         {me && !word.trim() ? group(t('login'), <>
           {row('swap-horizontal', t('switchAccount'), () => setSwitcher(true), '', <Avatar name={(me.artist && inWaves(me.artist))?.name || me.name} uri={(me.artist ? inWaves(me.artist).avatar : me.avatar) || undefined} size={30} />)}
-          {row('log-out', t('signOut'), signOut, '', null, '#fe2c55')}
+          {row('log-out', t('signOut'), signOut, '', null, colors.red)}
         </>) : null}
         <T muted size={13} style={{ textAlign: 'center', marginTop: 28 }}>v{Constants.expoConfig?.version || ''}</T>
       </ScrollView>
@@ -475,8 +475,8 @@ function ManagePosts({ kind, data, reload, visOptions }: { kind: 'manage-visibil
       {kind === 'manage-visibility' ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 12 }}>
           {[['all', t('all')], ...visOptions].map(([k, l]) => (
-            <Press key={k} onPress={() => setFilter(k)} style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, backgroundColor: filter === k ? colors.text : colors.surface, justifyContent: 'center' }}>
-              <T weight="bold" size={13} style={{ color: filter === k ? colors.bg : colors.text }}>{l}</T>
+            <Press key={k} onPress={() => setFilter(k)} style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, backgroundColor: filter === k ? colors.solid : colors.surface, justifyContent: 'center' }}>
+              <T weight="bold" size={13} style={{ color: filter === k ? colors.solidText : colors.text }}>{l}</T>
             </Press>
           ))}
         </ScrollView>
@@ -490,13 +490,13 @@ function ManagePosts({ kind, data, reload, visOptions }: { kind: 'manage-visibil
               <T weight="medium" size={14} numberOfLines={2}>{w.caption || '—'}</T>
               <T muted size={12}>{status(w)} · {new Date(w.at).toLocaleDateString()}</T>
             </View>
-            <Icon name={on ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={on ? '#fe2c55' : colors.faint} />
+            <Icon name={on ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={on ? colors.brandInk : colors.faint} />
           </Press>
         );
       })}
       {picked.length ? (
         <View style={{ marginTop: 16, paddingHorizontal: 16, paddingBottom: insets.bottom }}>
-          <Press onPress={ask} disabled={busy} style={{ height: 48, borderRadius: 8, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
+          <Press onPress={ask} disabled={busy} style={{ height: 48, borderRadius: 8, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>
             {busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" style={{ color: '#fff' }}>{t('changeN', { n: picked.length })}</T>}
           </Press>
         </View>

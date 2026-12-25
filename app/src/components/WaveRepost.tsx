@@ -63,7 +63,7 @@ export function RepostNudge({ wave, active, onRepost }: { wave: Wave; active: bo
 /** Your words with it: a card over the keyboard with your face, a name (@) or an emoji to put in, and Add. */
 export function NoteCard({ wave, me, onClose }: { wave: Wave; me: { name: string; avatar: string }; onClose: () => void }) {
   const { token } = useAccount();
-  const { t, rtl, font } = useSettings();
+  const { t, rtl, font, colors } = useSettings();
   const insets = useSafeAreaInsets();
   const was = wave.myNote || '';
   const [text, setText] = useState(was); const [faces, setFaces] = useState(false);
@@ -84,14 +84,14 @@ export function NoteCard({ wave, me, onClose }: { wave: Wave; me: { name: string
         <View style={{ width: '84%', maxWidth: 420, minHeight: 122, borderRadius: 20, padding: 12, backgroundColor: '#3a3a3c', justifyContent: 'space-between' }}>
           <View style={{ flexDirection: dir, gap: 10 }}>
             <Avatar name={me.name} uri={me.avatar || undefined} size={40} />
-            <TextInput ref={input} autoFocus value={text} onChangeText={setText} maxLength={80} multiline placeholder={t('saySomethingDots')} placeholderTextColor="rgba(255,255,255,0.45)" selectionColor="#fe2c55"
+            <TextInput ref={input} autoFocus value={text} onChangeText={setText} maxLength={80} multiline placeholder={t('saySomethingDots')} placeholderTextColor="rgba(255,255,255,0.45)" selectionColor={colors.brandOver}
               style={{ flex: 1, color: '#fff', fontSize: 16, fontFamily: font.regular, paddingTop: 9, paddingBottom: 0, maxHeight: 92, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
           </View>
           {faces ? <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 }}>{EMOJI.map((e) => <Press key={e} onPress={() => put(e)} hitSlop={4} accessibilityLabel={e}><T size={24} style={{ lineHeight: 30 }}>{e}</T></Press>)}</View> : null}
           <View style={{ flexDirection: dir, justifyContent: 'flex-end', alignItems: 'center', gap: 18, marginTop: 10 }}>
             <Press onPress={() => put('@')} hitSlop={8} accessibilityLabel={t('mentionWord')}><Icon name="at" size={24} color="#fff" /></Press>
             <Press onPress={() => setFaces((x) => !x)} hitSlop={8} accessibilityLabel="Emoji"><Icon name="happy-outline" size={24} color="#fff" /></Press>
-            <Press haptic onPress={save} disabled={!can} scaleTo={0.95} accessibilityState={{ disabled: !can }} style={{ height: 38, minWidth: 68, paddingHorizontal: 18, borderRadius: 19, backgroundColor: '#fe2c55', opacity: can ? 1 : 0.45, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: '#fff' }}>{t(was ? 'save' : 'addShort')}</T></Press>
+            <Press haptic onPress={save} disabled={!can} scaleTo={0.95} accessibilityState={{ disabled: !can }} style={{ height: 38, minWidth: 68, paddingHorizontal: 18, borderRadius: 19, backgroundColor: colors.brand, opacity: can ? 1 : 0.45, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: '#fff' }}>{t(was ? 'save' : 'addShort')}</T></Press>
           </View>
         </View>
         <Press onPress={onClose} hitSlop={10} accessibilityLabel={t('closeWord')} style={{ marginTop: 16, marginBottom: 52, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(58,58,60,0.95)', alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={20} color="#fff" /></Press>
@@ -104,7 +104,7 @@ export function NoteCard({ wave, me, onClose }: { wave: Wave; me: { name: string
  *  stay here, apart from the wave's comments); yours to delete. */
 export function Reposts({ wave, me, onClose }: { wave: Wave; me: { name: string; avatar: string }; onClose: () => void }) {
   const { token } = useAccount();
-  const { t, rtl, font } = useSettings();
+  const { t, rtl, font, colors } = useSettings();
   const insets = useSafeAreaInsets();
   const dir = rtl ? 'row-reverse' as const : 'row' as const; const align = rtl ? 'right' as const : 'left' as const;
   const [r, setR] = useState<List | null>(null);
@@ -233,16 +233,16 @@ export function Reposts({ wave, me, onClose }: { wave: Wave; me: { name: string;
               <View style={{ flexDirection: dir, alignItems: 'center', gap: 9, paddingHorizontal: 12 }}>
                 <Avatar name={me.name} uri={me.avatar || undefined} size={34} />
                 <View style={{ flex: 1, minHeight: 40, borderRadius: 20, backgroundColor: '#38383b', flexDirection: dir, alignItems: 'center', paddingHorizontal: 14, gap: 13 }}>
-                  <TextInput ref={input} autoFocus={own} value={text} onChangeText={setText} maxLength={to ? 300 : 80} onFocus={() => setWriting(true)} onBlur={() => { setWriting(false); if (!text.trim()) setTo(null); }} onSubmitEditing={send} returnKeyType="send" placeholder={to ? t('replyingToName', { name: to.person.name }) : t('addToRepost')} placeholderTextColor={soft} selectionColor="#fe2c55" accessibilityLabel={to ? t('reply') : t('addToRepost')}
+                  <TextInput ref={input} autoFocus={own} value={text} onChangeText={setText} maxLength={to ? 300 : 80} onFocus={() => setWriting(true)} onBlur={() => { setWriting(false); if (!text.trim()) setTo(null); }} onSubmitEditing={send} returnKeyType="send" placeholder={to ? t('replyingToName', { name: to.person.name }) : t('addToRepost')} placeholderTextColor={soft} selectionColor={colors.brandOver} accessibilityLabel={to ? t('reply') : t('addToRepost')}
                     style={{ flex: 1, minWidth: 0, color: '#fff', fontSize: 14.5, fontFamily: font.medium, textAlign: align, paddingVertical: 0, height: 40, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
                   {writing ? null : [at, <Press key="face" onPress={() => input.current?.focus()} hitSlop={8} accessibilityLabel="Emoji"><Icon name="happy-outline" size={21} color="#fff" /></Press>]}
                 </View>
-                {!writing && can ? <Press onPress={send} scaleTo={0.95} style={{ height: 36, borderRadius: 18, paddingHorizontal: 16, justifyContent: 'center', backgroundColor: '#fe2c55' }}><T weight="bold" size={14} style={{ color: '#fff' }}>{wave.reposted || to ? t('send') : t('repostWave')}</T></Press> : null}
+                {!writing && can ? <Press onPress={send} scaleTo={0.95} style={{ height: 36, borderRadius: 18, paddingHorizontal: 16, justifyContent: 'center', backgroundColor: colors.brand }}><T weight="bold" size={14} style={{ color: '#fff' }}>{wave.reposted || to ? t('send') : t('repostWave')}</T></Press> : null}
               </View>
               {writing ? (
                 <View style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'flex-end', gap: 20, paddingHorizontal: 14 }}>
                   {at}
-                  <Press onPress={send} disabled={!can} scaleTo={0.94} accessibilityLabel={t('send')} accessibilityState={{ disabled: !can }} style={{ width: 46, height: 28, borderRadius: 14, backgroundColor: '#fe2c55', opacity: can ? 1 : 0.4, alignItems: 'center', justifyContent: 'center' }}><Icon name="arrow-up" size={18} color="#fff" /></Press>
+                  <Press onPress={send} disabled={!can} scaleTo={0.94} accessibilityLabel={t('send')} accessibilityState={{ disabled: !can }} style={{ width: 46, height: 28, borderRadius: 14, backgroundColor: colors.brand, opacity: can ? 1 : 0.4, alignItems: 'center', justifyContent: 'center' }}><Icon name="arrow-up" size={18} color="#fff" /></Press>
                 </View>
               ) : null}
             </View>

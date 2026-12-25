@@ -34,8 +34,8 @@ export function Chips<K extends string | number>({ items, value, onPick }: { ite
   return (
     <RowScroll contentContainerStyle={{ gap: 8, flexDirection: rtl ? 'row-reverse' : 'row', flexGrow: 1 }}>
       {items.map(([k, label]) => (
-        <Press key={String(k)} onPress={() => onPick(k)} scaleTo={0.95} accessibilityState={{ selected: k === value }} style={{ paddingHorizontal: 15, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: k === value ? colors.text : colors.raised }}>
-          <T weight="bold" size={13} style={{ color: k === value ? colors.bg : colors.text }}>{label}</T>
+        <Press key={String(k)} onPress={() => onPick(k)} scaleTo={0.95} accessibilityState={{ selected: k === value }} style={{ paddingHorizontal: 15, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: k === value ? colors.solid : colors.raised }}>
+          <T weight="bold" size={13} style={{ color: k === value ? colors.solidText : colors.text }}>{label}</T>
         </Press>
       ))}
     </RowScroll>
@@ -83,7 +83,7 @@ export function StudioNumbers({ songs, metric, onMetric }: { songs: Song[]; metr
           {head(t('newAndBack'), t('newAndBackHint'))}
           <View style={{ borderRadius: 16, backgroundColor: colors.raised, padding: 16, gap: 12 }}>
             <View style={{ height: 12, borderRadius: 6, overflow: 'hidden', flexDirection: dir, gap: 2 }}>
-              {fresh ? <View style={{ flex: fresh, backgroundColor: colors.text }} /> : null}{back ? <View style={{ flex: back, backgroundColor: colors.muted }} /> : null}
+              {fresh ? <View style={{ flex: fresh, backgroundColor: colors.solid }} /> : null}{back ? <View style={{ flex: back, backgroundColor: colors.muted }} /> : null}
             </View>
             {([[fresh, 'newOnes', colors.text], [back, 'cameBack', colors.muted]] as const).map(([n, label, color]) => (
               <View key={label} style={{ flexDirection: dir, alignItems: 'center', gap: 8 }}>
@@ -104,7 +104,7 @@ export function StudioNumbers({ songs, metric, onMetric }: { songs: Song[]; metr
             <Image source={{ uri: x.artwork }} style={{ width: 46, height: 46, borderRadius: 7, backgroundColor: colors.raised }} contentFit="cover" />
             <View style={{ flex: 1, gap: 6 }}>
               <T size={14} weight="medium" numberOfLines={1} style={side}>{x.title}</T>
-              <View style={{ height: 4, flexDirection: dir }}><View style={{ width: `${Math.max(3, (100 * s.plays) / most)}%`, borderRadius: 2, backgroundColor: colors.text }} /></View>
+              <View style={{ height: 4, flexDirection: dir }}><View style={{ width: `${Math.max(3, (100 * s.plays) / most)}%`, borderRadius: 2, backgroundColor: colors.solid }} /></View>
             </View>
             <View style={{ alignItems: 'center', minWidth: 48, gap: 1 }}><T weight="bold" size={14}>{s.plays.toLocaleString('en-US')}</T><Change now={s.plays} was={s.was} size={11} /></View>
           </Press>
@@ -115,7 +115,7 @@ export function StudioNumbers({ songs, metric, onMetric }: { songs: Song[]; metr
       {data.cities.map((c) => (
         <View key={c.city + c.country} style={{ gap: 5 }}>
           <View style={{ flexDirection: dir, justifyContent: 'space-between' }}><T size={14}>{c.city || '—'}</T><T weight="bold" size={14}>{c.plays.toLocaleString('en-US')}</T></View>
-          <View style={{ height: 5, borderRadius: 3, backgroundColor: colors.raised, flexDirection: dir, overflow: 'hidden' }}><View style={{ width: `${(100 * c.plays) / top}%`, backgroundColor: colors.text, borderRadius: 3 }} /></View>
+          <View style={{ height: 5, borderRadius: 3, backgroundColor: colors.raised, flexDirection: dir, overflow: 'hidden' }}><View style={{ width: `${(100 * c.plays) / top}%`, backgroundColor: colors.solid, borderRadius: 3 }} /></View>
         </View>
       ))}
     </View>

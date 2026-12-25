@@ -44,14 +44,14 @@ export default function FanSpotlight() {
       <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', height: 44, paddingHorizontal: 16 }}>
         <Press onPress={() => router.back()} hitSlop={10} accessibilityLabel={t('back')} style={{ width: 60 }}><Icon name="chevron-back" size={28} flip /></Press>
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('fanSpotlight')}</T>
-        <Press onPress={save} disabled={busy || !waves} hitSlop={10} style={{ width: 60, alignItems: rtl ? 'flex-start' : 'flex-end' }}>{busy ? <ActivityIndicator color={colors.muted} /> : <T weight="bold" size={16} style={{ color: '#fe2c55', opacity: waves ? 1 : 0.4 }}>{t('save')}</T>}</Press>
+        <Press onPress={save} disabled={busy || !waves} hitSlop={10} style={{ width: 60, alignItems: rtl ? 'flex-start' : 'flex-end' }}>{busy ? <ActivityIndicator color={colors.muted} /> : <T weight="bold" size={16} style={{ color: colors.brandInk, opacity: waves ? 1 : 0.4 }}>{t('save')}</T>}</Press>
       </View>
       {!waves ? <ActivityIndicator color={colors.muted} style={{ marginTop: 60 }} /> : !waves.length ? <T muted style={{ textAlign: 'center', marginTop: 80, paddingHorizontal: 40 }}>{t('fanSpotlightNone')}</T> : (
         <ScrollView contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', gap: 2, paddingTop: 8, paddingBottom: insets.bottom + 30 }}>
           {waves.map((x) => { const at = picked.indexOf(x.id); return (
             <Press key={x.id} onPress={() => tap(x.id)} scaleTo={0.97} style={{ width: w, height: w * 1.33, backgroundColor: colors.raised }}>
               <Image source={{ uri: x.poster || (x.kind === 'photo' ? x.video : '') }} style={{ width: '100%', height: '100%', opacity: at < 0 ? 1 : 0.6 }} contentFit="cover" />
-              <View style={{ position: 'absolute', right: 6, top: 6, width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: '#fff', backgroundColor: at < 0 ? 'rgba(0,0,0,0.25)' : '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>{at < 0 ? null : <T weight="bold" size={13} style={{ color: '#fff' }}>{at + 1}</T>}</View>
+              <View style={{ position: 'absolute', right: 6, top: 6, width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: '#fff', backgroundColor: at < 0 ? 'rgba(0,0,0,0.25)' : colors.brand, alignItems: 'center', justifyContent: 'center' }}>{at < 0 ? null : <T weight="bold" size={13} style={{ color: '#fff' }}>{at + 1}</T>}</View>
               <View style={{ position: 'absolute', left: 6, bottom: 5 }}><T weight="bold" size={12} numberOfLines={1} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>▷ {short(x.views)}</T></View>
             </Press>
           ); })}

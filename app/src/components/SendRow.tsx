@@ -63,7 +63,7 @@ export function SendRow({ what, onSent, sheet, onClose, off }: { what: { body?: 
                 <Press key={x.key} haptic onPress={() => send(x)} scaleTo={0.92} accessibilityLabel={x.name} style={{ width: 68, alignItems: 'center' }}>
                   <View>
                     {x.faces ? <GroupFace faces={x.faces} size={48} /> : <Avatar name={x.name} uri={x.person?.avatar || undefined} size={48} />}
-                    {sent.includes(x.key) ? <Animated.View entering={ZoomIn.springify().damping(12)} style={{ position: 'absolute', right: -2, bottom: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: '#fe2c55', borderWidth: 2, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><Icon name="checkmark" size={11} color="#fff" /></Animated.View>
+                    {sent.includes(x.key) ? <Animated.View entering={ZoomIn.springify().damping(12)} style={{ position: 'absolute', right: -2, bottom: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.brand, borderWidth: 2, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><Icon name="checkmark" size={11} color="#fff" /></Animated.View>
                       : x.here ? <View style={{ position: 'absolute', right: -2, bottom: -2, width: 16, height: 16, borderRadius: 8, borderWidth: 2.5, borderColor: colors.bg, backgroundColor: '#35c46a' }} /> : null}
                   </View>
                   <T size={12} numberOfLines={1} style={{ textAlign: 'center', marginTop: 7, maxWidth: 64 }}>{sent.includes(x.key) ? t('sentWord') : x.name}</T>
@@ -86,7 +86,7 @@ export function SendRow({ what, onSent, sheet, onClose, off }: { what: { body?: 
             <Press haptic onPress={() => send(x)} scaleTo={0.92} style={{ width: 72, alignItems: 'center', gap: 6 }}>
               <View>
                 {x.faces ? <GroupFace faces={x.faces} size={50} /> : <Avatar name={x.name} uri={x.person?.avatar || undefined} size={50} />}
-                {sent.includes(x.key) ? <Animated.View entering={ZoomIn.springify().damping(12)} style={{ position: 'absolute', right: -2, bottom: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: '#fe2c55', borderWidth: 2, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><Icon name="checkmark" size={11} color="#fff" /></Animated.View> : null}
+                {sent.includes(x.key) ? <Animated.View entering={ZoomIn.springify().damping(12)} style={{ position: 'absolute', right: -2, bottom: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.brand, borderWidth: 2, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><Icon name="checkmark" size={11} color="#fff" /></Animated.View> : null}
               </View>
               <T size={11} numberOfLines={1} style={{ textAlign: 'center' }}>{sent.includes(x.key) ? t('sentWord') : x.name}</T>
             </Press>

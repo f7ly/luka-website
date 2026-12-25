@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { PanResponder, View } from 'react-native';
 import { useSettings } from '../lib/settings';
 import { T } from './ui';
+import { ink } from '../lib/themes';
 
 export type Point = { day: string; n: number };
 const H = 132;
@@ -38,7 +39,7 @@ export function StudioChart({ points, unit }: { points: Point[]; unit: string })
       </View>
       <View {...pan.panHandlers} onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height: H, direction: 'ltr' } as any} accessibilityLabel={t('chartHint')}>
         <View pointerEvents="none" style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap }}>
-          {bars.map((x, i) => <View key={x.from} style={{ flex: 1, height: x.n ? Math.max(4, (x.n / top) * H) : 2, borderTopLeftRadius: 3, borderTopRightRadius: 3, backgroundColor: x.n ? colors.text : colors.line, opacity: at === null || at === i ? 1 : 0.28 }} />)}
+          {bars.map((x, i) => <View key={x.from} style={{ flex: 1, height: x.n ? Math.max(4, (x.n / top) * H) : 2, borderTopLeftRadius: 3, borderTopRightRadius: 3, backgroundColor: x.n ? colors.solid : colors.line, opacity: at === null || at === i ? 1 : 0.28 }} />)}
         </View>
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', direction: 'ltr', borderTopWidth: 0.5, borderTopColor: colors.line, paddingTop: 6 } as any}>
@@ -52,7 +53,7 @@ export function StudioChart({ points, unit }: { points: Point[]; unit: string })
 /** "+12%" against the same length before (or "new" when there was nothing). */
 export function Change({ now, was, size = 13 }: { now: number; was: number; size?: number }) {
   const { t, colors } = useSettings();
-  if (!was) return now ? <T weight="bold" size={size} style={{ color: '#30a14e' }}>{t('changeNew')}</T> : <T muted size={size}>—</T>;
+  if (!was) return now ? <T weight="bold" size={size} style={{ color: ink(colors, '#30a14e') }}>{t('changeNew')}</T> : <T muted size={size}>—</T>;
   const p = Math.round(((now - was) / was) * 100);
-  return <T weight="bold" size={size} style={{ color: p > 0 ? '#30a14e' : p < 0 ? '#e5484d' : colors.muted, writingDirection: 'ltr' } as any}>{p > 0 ? '▲ ' : p < 0 ? '▼ ' : ''}{Math.abs(p)}%</T>;
+  return <T weight="bold" size={size} style={{ color: p > 0 ? ink(colors, '#30a14e') : p < 0 ? ink(colors, '#e5484d') : colors.muted, writingDirection: 'ltr' } as any}>{p > 0 ? '▲ ' : p < 0 ? '▼ ' : ''}{Math.abs(p)}%</T>;
 }

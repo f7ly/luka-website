@@ -53,7 +53,7 @@ export default function CommentsInbox() {
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('commentsInbox')}</T><View style={{ width: 44 }} />
       </View>
       <RowScroll style={{ flexGrow: 0, marginVertical: 10 }} contentContainerStyle={{ paddingHorizontal: 12, gap: 8, flexDirection: dir }}>
-        {([['open', 'notAnswered'], ['asks', 'questionsWord'], ['all', 'allActivity']] as [typeof filter, any][]).map(([k, l]) => <Press key={k} onPress={() => setFilter(k)} style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, backgroundColor: filter === k ? colors.text : colors.raised, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: filter === k ? colors.bg : colors.text }}>{t(l)}</T></Press>)}
+        {([['open', 'notAnswered'], ['asks', 'questionsWord'], ['all', 'allActivity']] as [typeof filter, any][]).map(([k, l]) => <Press key={k} onPress={() => setFilter(k)} style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, backgroundColor: filter === k ? colors.solid : colors.raised, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: filter === k ? colors.solidText : colors.text }}>{t(l)}</T></Press>)}
       </RowScroll>
       {!list && failed ? <LoadFailed again={load} /> : !list ? <ActivityIndicator color={colors.muted} style={{ marginTop: 40 }} /> : (
         <FlatList showsVerticalScrollIndicator={false} data={shown} keyExtractor={(c) => String(c.id)} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" refreshing={again} onRefresh={() => { setAgain(true); load().finally(() => setAgain(false)); }} contentContainerStyle={{ paddingBottom: insets.bottom + 30 }}
@@ -66,7 +66,7 @@ export default function CommentsInbox() {
                   <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T muted weight="bold" size={13} numberOfLines={1} style={{ flexShrink: 1 }}>{c.person.name}</T>{c.person.verified ? <VerifiedBadge tone={c.person.verified} size={12} owner={c.person.owner} /> : null}<T muted size={12}>· {ago(c.at)}</T></View>
                   <T size={15} numberOfLines={4} style={{ textAlign: rtl ? 'right' : 'left' }}>{c.body || t(c.media === 'voice' ? 'voiceNoteWord' : c.media === 'sticker' ? 'stickerWord' : 'photoWord')}</T>
                   <View style={{ flexDirection: dir, alignItems: 'center', gap: 18, marginTop: 2 }}>
-                    <Press onPress={() => like(c)} hitSlop={8} style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><Pop on={c.liked}><Icon name={c.liked ? 'heart' : 'heart-outline'} size={18} color={c.liked ? '#fe2c55' : colors.muted} /></Pop>{c.likes ? <T muted size={12}>{c.likes}</T> : null}</Press>
+                    <Press onPress={() => like(c)} hitSlop={8} style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><Pop on={c.liked}><Icon name={c.liked ? 'heart' : 'heart-outline'} size={18} color={c.liked ? colors.red : colors.muted} /></Pop>{c.likes ? <T muted size={12}>{c.likes}</T> : null}</Press>
                     <Press onPress={() => setTo(c)} hitSlop={8}><T muted weight="bold" size={13}>{t('reply')}</T></Press>
                     {c.answered ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 3 }}><Icon name="checkmark-done" size={15} color="#20b46a" /><T size={12} style={{ color: '#20b46a' }}>{t('answeredWord')}</T></View> : null}
                   </View>
@@ -81,7 +81,7 @@ export default function CommentsInbox() {
           <View style={{ flexDirection: dir, alignItems: 'center' }}><T muted size={12} numberOfLines={1} style={{ flex: 1, textAlign: rtl ? 'right' : 'left' }}>{t('replyToComment', { name: to.person.name })}</T><Press onPress={() => { setTo(null); setDraft(''); }} hitSlop={10}><Icon name="close" size={17} color={colors.muted} /></Press></View>
           <View style={{ flexDirection: dir, alignItems: 'flex-end', gap: 8 }}>
             <TextInput autoFocus multiline maxLength={500} value={draft} onChangeText={setDraft} placeholder={t('addComment')} placeholderTextColor={colors.faint} style={{ flex: 1, minWidth: 0, minHeight: 42, maxHeight: 110, borderRadius: 21, paddingHorizontal: 16, paddingVertical: 11, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
-            <Press onPress={send} disabled={!draft.trim() || busy} style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: draft.trim() ? '#fe2c55' : colors.raised, alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color="#fff" /> : <Icon name="arrow-up" size={20} color={draft.trim() ? '#fff' : colors.muted} />}</Press>
+            <Press onPress={send} disabled={!draft.trim() || busy} style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: draft.trim() ? colors.brand : colors.raised, alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color="#fff" /> : <Icon name="arrow-up" size={20} color={draft.trim() ? '#fff' : colors.muted} />}</Press>
           </View>
         </View>
       ) : null}

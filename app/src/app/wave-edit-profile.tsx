@@ -77,9 +77,9 @@ export default function WaveEditProfile() {
           <Press onPress={editPhoto} disabled={photoBusy} scaleTo={0.97} accessibilityLabel={t('editPhoto')} style={{ padding: 4, borderRadius: 60, backgroundColor: colors.bg }}>
             <Avatar name={face.name} uri={face.avatar || undefined} size={108} />
             {photoBusy ? <View style={{ position: 'absolute', top: 4, left: 4, width: 108, height: 108, borderRadius: 54, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color="#fff" /></View> : null}
-            <View style={{ position: 'absolute', right: 4, bottom: 4, width: 34, height: 34, borderRadius: 17, borderWidth: 3, borderColor: colors.bg, backgroundColor: '#20b8f0', alignItems: 'center', justifyContent: 'center' }}><Icon name="camera" size={15} color="#fff" /></View>
+            <View style={{ position: 'absolute', right: 4, bottom: 4, width: 34, height: 34, borderRadius: 17, borderWidth: 3, borderColor: colors.bg, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center' }}><Icon name="camera" size={15} color="#fff" /></View>
           </Press>
-          <Press onPress={editPhoto} disabled={photoBusy} hitSlop={8} style={{ marginTop: 6 }}><T weight="bold" size={15} style={{ color: '#20b8f0' }}>{t('editPhoto')}</T></Press>
+          <Press onPress={editPhoto} disabled={photoBusy} hitSlop={8} style={{ marginTop: 6 }}><T weight="bold" size={15} style={{ color: colors.blueInk }}>{t('editPhoto')}</T></Press>
         </View>
         <View style={{ ...card, marginTop: 20 }}>
           {row(t('name'), face.name, () => router.push({ pathname: '/wave-name', params: { what: 'name' } }))}<View style={line} />

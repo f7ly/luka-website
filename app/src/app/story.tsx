@@ -791,16 +791,16 @@ export default function StoryScreen() {
       ) : null}
       <DragSheet visible={mentionOpen} onClose={() => setMentionOpen(false)} header={<T weight="bold" size={16} style={{ textAlign: 'center', paddingBottom: 10, paddingTop: 4 }}>{t('mentionWord')}</T>}>
         {mentionOpen ? <SendToPeople chosen={[]} onToggle={(p) => mentionSomeone(p)} action={(p) => (
-          <Press onPress={() => mentionSomeone(p)} scaleTo={0.94} style={{ height: 32, paddingHorizontal: 14, borderRadius: 9, justifyContent: 'center', backgroundColor: colors.text }}>
-            <T weight="bold" size={13} style={{ color: colors.bg }}>@</T>
+          <Press onPress={() => mentionSomeone(p)} scaleTo={0.94} style={{ height: 32, paddingHorizontal: 14, borderRadius: 9, justifyContent: 'center', backgroundColor: colors.solid }}>
+            <T weight="bold" size={13} style={{ color: colors.solidText }}>@</T>
           </Press>
         )} /> : null}
       </DragSheet>
       <DragSheet visible={sendOpen} onClose={() => { setSendOpen(false); setSendTo([]); }} header={(
         <View style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 20, paddingTop: 8, paddingBottom: 10 }}>
           <T weight="bold" size={16} style={{ flex: 1 }}>{t('sendStoryTo')}</T>
-          <Press onPress={sendNow} disabled={!sendTo.length} scaleTo={0.94} style={{ paddingHorizontal: 18, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: colors.text, opacity: sendTo.length ? 1 : 0.35 }}>
-            <T weight="bold" size={14} style={{ color: colors.bg }}>{sendTo.length > 1 ? t('send') + ' (' + sendTo.length + ')' : t('send')}</T>
+          <Press onPress={sendNow} disabled={!sendTo.length} scaleTo={0.94} style={{ paddingHorizontal: 18, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: colors.solid, opacity: sendTo.length ? 1 : 0.35 }}>
+            <T weight="bold" size={14} style={{ color: colors.solidText }}>{sendTo.length > 1 ? t('send') + ' (' + sendTo.length + ')' : t('send')}</T>
           </Press>
         </View>
       )}>

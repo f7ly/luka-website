@@ -33,6 +33,7 @@ import { RichText } from './RichText';
 import { fullState, useFullMenu, useFullOf } from './FullMenu';
 import { MenuSheet, RowScroll, reportReasons, ToastHost, toast, type MenuItem } from './WaveSheets';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
+import { ink, clear } from '../lib/themes';
 
 type Media = { kind: 'image' | 'sticker' | 'voice'; path?: string; url: string; width: number; height: number; seconds: number };
 type Sticker = { id?: number; path: string; url: string; width: number; height: number };
@@ -427,7 +428,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
 
   const row = (c: C, small = false) => (
     <Pressable key={c.id} disabled={c.id < 0} onLongPress={() => menu(c)} delayLongPress={350} style={{ opacity: c.id < 0 ? 0.55 : 1, flexDirection: dir, gap: 10, paddingVertical: 7 }}>
-      {focus === c.id ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, bottom: 0, left: -16, right: -16, backgroundColor: '#fe2c55' }, litStyle]} /> : null}
+      {focus === c.id ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, bottom: 0, left: -16, right: -16, backgroundColor: colors.brand }, litStyle]} /> : null}
       <Press onPress={() => { close(); router.push({ pathname: '/wave-profile', params: (c.person as any).artistId ? { kind: 'artist', id: String((c.person as any).artistId) } : { kind: 'person', id: String(c.person.id) } }); }}>
         <Avatar name={c.person.name} uri={c.person.avatar || undefined} size={small ? 26 : 34} />
       </Press>
@@ -435,7 +436,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
           <T muted weight="bold" size={12} numberOfLines={1} style={{ flexShrink: 1 }}>{c.person.name}</T>
           {c.person.verified ? <VerifiedBadge tone={c.person.verified} size={11} owner={(c.person as any).owner} /> : null}
-          {c.creator ? <T size={12} style={{ color: '#4da3e6' }}>· {t('creator')}</T> : null}
+          {c.creator ? <T size={12} style={{ color: ink(colors, '#4da3e6') }}>· {t('creator')}</T> : null}
           {c.hidden ? <Icon name="eye-off-outline" size={13} color={colors.muted} /> : null}
           {c.pinned ? <T muted size={12}>· {t('pinnedWord')}</T> : null}
         </View>
@@ -453,7 +454,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
               {Array.from({ length: 18 }, (_, i) => {
                 const done = hearing === c.id && c.media!.seconds ? (voiceStatus.currentTime || 0) / c.media!.seconds > i / 18 : false;
-                return <View key={i} style={{ width: 2.5, height: 6 + ((i * 7) % 13), borderRadius: 2, backgroundColor: done ? '#fe2c55' : colors.muted }} />;
+                return <View key={i} style={{ width: 2.5, height: 6 + ((i * 7) % 13), borderRadius: 2, backgroundColor: done ? colors.brand : colors.muted }} />;
               })}
             </View>
             <T muted size={12}>{clock(c.media.seconds)}</T>
@@ -467,13 +468,13 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
             <View>
               <Avatar name={maker?.name || ''} uri={maker?.avatar || undefined} size={20} />
               <View style={{ position: 'absolute', right: -5, bottom: -3, width: 13, height: 13, borderRadius: 7, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
-                <Icon name="heart" size={10} color="#fe2c55" />
+                <Icon name="heart" size={10} color={colors.red} />
               </View>
             </View>
           ) : null}
           <View style={{ flex: 1 }} />
           <Press onPress={() => like(c)} hitSlop={8} style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
-            <Pop on={c.liked}><Icon name={c.liked ? 'heart' : 'heart-outline'} size={17} color={c.liked ? '#fe2c55' : colors.muted} /></Pop>
+            <Pop on={c.liked}><Icon name={c.liked ? 'heart' : 'heart-outline'} size={17} color={c.liked ? colors.red : colors.muted} /></Pop>
             {c.likes ? <T muted size={12}>{short(c.likes)}</T> : null}
           </Press>
           <Press onPress={() => dislike(c)} hitSlop={8}>
@@ -497,7 +498,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
   const small = !writing && !draft && !attach && !panel;
   const tools = [
     <Press key="0" onPress={pickPhoto} hitSlop={6}><Icon name="image-outline" size={22} color={colors.muted} /></Press>,
-    <Press key="1" onPress={() => { if (!account.token) { close(); router.push('/account'); return; } Keyboard.dismiss(); setPanel((p) => !p); if (!stickers) loadStickers(); }} hitSlop={6}><Icon name="happy-outline" size={22} color={panel ? '#fe2c55' : colors.muted} /></Press>,
+    <Press key="1" onPress={() => { if (!account.token) { close(); router.push('/account'); return; } Keyboard.dismiss(); setPanel((p) => !p); if (!stickers) loadStickers(); }} hitSlop={6}><Icon name="happy-outline" size={22} color={panel ? colors.brandInk : colors.muted} /></Press>,
     <Press key="2" onPress={() => { setDraft((d) => (d && !/\s$/.test(d) ? d + ' @' : d + '@')); setPanel(false); input.current?.focus(); }} hitSlop={6}><Icon name="at" size={22} color={colors.muted} /></Press>,
     <Press key="3" onPress={startVoice} hitSlop={6}><Icon name="mic-outline" size={22} color={colors.muted} /></Press>,
   ];
@@ -506,7 +507,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
   const tab = (k: 'comments' | 'likes', label: string) => (
     <Press key={k} onPress={() => turn(k)} accessibilityState={{ selected: page === k }} style={{ height: 44, justifyContent: 'center' }}>
       <T weight="bold" size={14.5} style={{ color: page === k ? colors.text : colors.muted }}>{label}</T>
-      {page === k ? <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, backgroundColor: colors.text }} /> : null}
+      {page === k ? <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, backgroundColor: colors.solid }} /> : null}
     </Press>
   );
   return (
@@ -539,7 +540,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
               <>
                 <RowScroll style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexDirection: dir, gap: 8, flexGrow: 1 }}>
                   {([['top', 'sortTopC'], ['new', 'sortNewC'], ...(list!.some((c) => c.creator || c.replies?.some((r) => r.creator)) ? [['creator', 'fromCreator']] : []), ...(list!.some((c) => c.media) ? [['media', 'withMediaC']] : [])] as [typeof sort, any][]).map(([k, label]) => (
-                    <Press key={k} onPress={() => setSort(k)} style={{ paddingHorizontal: 12, height: 30, borderRadius: 15, backgroundColor: sort === k ? colors.text : colors.raised, justifyContent: 'center' }}><T weight="bold" size={12} style={{ color: sort === k ? colors.bg : colors.text }}>{t(label)}</T></Press>
+                    <Press key={k} onPress={() => setSort(k)} style={{ paddingHorizontal: 12, height: 30, borderRadius: 15, backgroundColor: sort === k ? colors.solid : colors.raised, justifyContent: 'center' }}><T weight="bold" size={12} style={{ color: sort === k ? colors.solidText : colors.text }}>{t(label)}</T></Press>
                   ))}
                 </RowScroll>
                 <Press onPress={() => setFinding('')} hitSlop={10} accessibilityLabel={t('searchComments')}><Icon name="search" size={20} /></Press>
@@ -559,7 +560,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
             <View style={{ flexDirection: dir, gap: 9, paddingTop: 15, paddingBottom: 14, marginHorizontal: -4, borderBottomWidth: 0.5, borderBottomColor: colors.line, marginBottom: 8 }}>
               <Avatar name={wave.author.name} uri={wave.author.avatar || undefined} size={36} />
               <View style={{ flex: 1, gap: 2 }}>
-                <T size={13} muted numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left' }}>{wave.author.name} · <T size={13} style={{ color: '#20a9c4' }}>{t('creator')}</T></T>
+                <T size={13} muted numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left' }}>{wave.author.name} · <T size={13} style={{ color: ink(colors, '#20a9c4') }}>{t('creator')}</T></T>
                 <T size={15} style={{ textAlign: rtl ? 'right' : 'left', writingDirection: 'auto' as any }}>{wave.caption || t(wave.kind === 'photo' ? 'postedPhoto' : 'postedVideo')} <T size={13} muted>{ago(wave.at)}</T></T>
               </View>
             </View>
@@ -626,9 +627,9 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
             // Recording a voice note.
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 10, height: 52 }}>
               <Press onPress={() => endVoice(false)} hitSlop={8}><Icon name="trash-outline" size={22} color={colors.muted} /></Press>
-              <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: '#fe2c55' }} />
+              <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.brand }} />
               <T weight="bold" size={15} style={{ flex: 1 }}>{clock(recSec)} / 1:00</T>
-              <Press onPress={() => endVoice(true)} hitSlop={8}><Icon name="arrow-up-circle" size={36} color="#fe2c55" /></Press>
+              <Press onPress={() => endVoice(true)} hitSlop={8}><Icon name="arrow-up-circle" size={36} color={colors.brandInk} /></Press>
             </View>
           ) : (
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingTop: 8 }}>
@@ -640,7 +641,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
               style={{ height: 40, paddingHorizontal: 14, [rtl ? 'paddingLeft' : 'paddingRight']: small ? 122 : 14, borderRadius: 20, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 14, writingDirection: 'auto', textAlign: rtl ? 'right' : 'left', outlineStyle: 'none' } as any} />
             {small ? <View style={{ position: 'absolute', [rtl ? 'left' : 'right']: 12, flexDirection: dir, gap: 14 } as any}>{tools.slice(0, 3)}</View> : null}
             </View>
-            {busy ? <ActivityIndicator color={colors.muted} /> : draft.trim() || attach ? <Press onPress={send} hitSlop={8}><Icon name="arrow-up-circle" size={34} color="#fe2c55" /></Press> : null}
+            {busy ? <ActivityIndicator color={colors.muted} /> : draft.trim() || attach ? <Press onPress={send} hitSlop={8}><Icon name="arrow-up-circle" size={34} color={colors.brandInk} /></Press> : null}
           </View>
           )}
           {/* Photo, sticker, mention and voice, like TikTok's comment tools. */}

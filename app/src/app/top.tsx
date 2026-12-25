@@ -12,6 +12,7 @@ import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { useFresh } from '../lib/fresh';
+import { ink } from '../lib/themes';
 
 type Place = { id: number; listeners: number; was?: number | null; best?: number; days?: number };
 
@@ -19,13 +20,13 @@ type Place = { id: number; listeners: number; was?: number | null; best?: number
 function Move({ was, now }: { was?: number | null; now: number }) {
   const { t, colors } = useSettings();
   if (was === undefined) return null;
-  if (was === null) return <T weight="bold" size={9} style={{ color: '#3d8bff' }}>{t('chartNew')}</T>;
+  if (was === null) return <T weight="bold" size={9} style={{ color: ink(colors, '#3d8bff') }}>{t('chartNew')}</T>;
   if (was === now) return <View style={{ width: 8, height: 2, borderRadius: 1, marginVertical: 5, backgroundColor: colors.faint }} />;
   const up = was > now;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <Icon name={up ? 'caret-up' : 'caret-down'} size={10} color={up ? '#1db954' : '#e5484d'} />
-      <T size={10} style={{ color: up ? '#1db954' : '#e5484d' }}>{Math.abs(was - now)}</T>
+      <Icon name={up ? 'caret-up' : 'caret-down'} size={10} color={ink(colors, up ? '#1db954' : '#e5484d')} />
+      <T size={10} style={{ color: ink(colors, up ? '#1db954' : '#e5484d') }}>{Math.abs(was - now)}</T>
     </View>
   );
 }

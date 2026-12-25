@@ -25,6 +25,7 @@ import { MenuSheet, toast } from '../components/WaveSheets';
 import { apart } from '../lib/words';
 import { arrive, reflow } from '../lib/motion';
 import Animated from 'react-native-reanimated';
+import { ink } from '../lib/themes';
 
 /** Over the chats in Waves' Inbox: the stories, then new followers and everything else that happened. */
 function InboxTop() {
@@ -68,9 +69,9 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
   const groups = useGroups();
   const { system } = useBadge();
   const writing = useWriting();
-  const typingLine = (words: string) => <T weight="bold" size={14} numberOfLines={1} style={{ color: '#30a14e', textAlign: rtl ? 'right' : 'left' }}>{words}</T>;
+  const typingLine = (words: string) => <T weight="bold" size={14} numberOfLines={1} style={{ color: ink(colors, '#30a14e'), textAlign: rtl ? 'right' : 'left' }}>{words}</T>;
   // What you'd begun writing there.
-  const draftLine = (key: string) => (drafts[key] ? <T muted size={14} numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left' }}><T weight="bold" size={14} style={{ color: '#fe2c55' }}>{t('draft')}: </T>{drafts[key]}</T> : null);
+  const draftLine = (key: string) => (drafts[key] ? <T muted size={14} numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left' }}><T weight="bold" size={14} style={{ color: colors.brandInk }}>{t('draft')}: </T>{drafts[key]}</T> : null);
   const [q, setQ] = useState('');
   const [onlyUnread, setOnlyUnread] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -125,7 +126,7 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, gap: 12, zIndex: 2 }}>
         {waves ? (
           <View style={{ flexDirection: dir, alignItems: 'center', height: 40 }}>
-            <Press onPress={() => router.push({ pathname: '/new-message', params: { many: '1' } })} hitSlop={8} accessibilityLabel={t('createGroupChat')} style={{ width: 44, height: 40, justifyContent: 'center', alignItems: rtl ? 'flex-end' : 'flex-start' }}><View style={{ width: 31, height: 28, justifyContent: 'center' }}><Icon name="people-outline" size={27} /><View style={{ position: 'absolute', right: -1, bottom: -1, width: 15, height: 15, borderRadius: 8, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><View style={{ position: 'absolute', width: 11, height: 2.2, borderRadius: 1, backgroundColor: colors.text }} /><View style={{ position: 'absolute', width: 2.2, height: 11, borderRadius: 1, backgroundColor: colors.text }} /></View></View></Press>
+            <Press onPress={() => router.push({ pathname: '/new-message', params: { many: '1' } })} hitSlop={8} accessibilityLabel={t('createGroupChat')} style={{ width: 44, height: 40, justifyContent: 'center', alignItems: rtl ? 'flex-end' : 'flex-start' }}><View style={{ width: 31, height: 28, justifyContent: 'center' }}><Icon name="people-outline" size={27} /><View style={{ position: 'absolute', right: -1, bottom: -1, width: 15, height: 15, borderRadius: 8, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><View style={{ position: 'absolute', width: 11, height: 2.2, borderRadius: 1, backgroundColor: colors.solid }} /><View style={{ position: 'absolute', width: 2.2, height: 11, borderRadius: 1, backgroundColor: colors.solid }} /></View></View></Press>
             <T weight="bold" size={18} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{t('inboxWord')}</T>
             <View style={{ width: 44, flexDirection: dir, justifyContent: 'flex-end' }}>
               <Press onPress={() => { setSearching((x) => !x); setQ(''); }} hitSlop={8} accessibilityLabel={t(searching ? 'cancel' : 'searchMessages')} style={{ height: 40, justifyContent: 'center' }}><Icon name={searching ? 'close' : 'search'} size={24} /></Press>
@@ -179,7 +180,7 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
             ) : <View><Avatar name={x.person.name} uri={x.person.avatar || undefined} size={FACE} />{x.active?.now ? <View style={{ position: 'absolute', right: 0, bottom: 0, width: 15, height: 15, borderRadius: 8, backgroundColor: '#30d158', borderWidth: 2.5, borderColor: colors.bg }} /> : null}</View>}
             marks={<>{x.person.verified ? <VerifiedBadge tone={x.person.verified} size={14} owner={x.person.owner} /> : null}<Streak s={x.streak} name={x.person.name} size={13} still />{x.pinned ? <View style={{ transform: [{ rotate: '40deg' }] }}><Icon name="pin" size={16} color={colors.muted} /></View> : null}{x.muted ? <Icon name="notifications-off" size={13} color={colors.muted} /> : null}</>}
             line={writing.has('p' + x.person.id) ? typingLine(t('typingWord')) : draftLine(mineIs + ':p' + x.person.id) || <T muted={!x.unread || x.muted} weight={x.unread && !x.muted ? 'bold' : 'regular'} size={14} numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left' }}>{statusOf(x) || <>{x.story ? storyLine(x) : x.media ? (x.media === 'photo' ? '📷 ' + t('photoOne') : x.media === 'video' ? '🎥 ' + t('videoOne') : x.media === 'poll' ? '📊 ' + t('pollWord') : x.media === 'sticker' ? '🌟 ' + t('stickerWord') : '🎤 ' + t('voiceNoteWord')) : /\/wave\?id=\d+\s*$/.test(x.body || '') ? '🎬 ' + t('sentAWave') : apart(x.body || '🎵')} · {ago(x.at)}</>}</T>}
-            end={x.unread ? <Count n={x.unread} quiet={x.muted} /> : x.flagged ? <View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: '#fe2c55' }} /> : waves ? <Press onPress={() => router.push({ pathname: '/chat', params: { id: String(x.person.id), photo: '1' } })} hitSlop={12} accessibilityLabel={t('photoOne')}><Icon name="camera-outline" size={24} color={colors.muted} /></Press> : null} />
+            end={x.unread ? <Count n={x.unread} quiet={x.muted} /> : x.flagged ? <View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: colors.brand }} /> : waves ? <Press onPress={() => router.push({ pathname: '/chat', params: { id: String(x.person.id), photo: '1' } })} hitSlop={12} accessibilityLabel={t('photoOne')}><Icon name="camera-outline" size={24} color={colors.muted} /></Press> : null} />
           </Animated.View>
         )))}
         {found.length ? <T weight="bold" size={16} style={{ marginTop: 14, marginBottom: 2 }}>{t('accountsWord')}</T> : null}

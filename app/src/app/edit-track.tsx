@@ -63,7 +63,7 @@ export default function EditTrack() {
   const toggle = (label: string, hint: string, on: boolean, onChange: (v: boolean) => void) => (
     <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
       <View style={{ flex: 1, gap: 3 }}><T weight="bold" size={15}>{label}</T><T muted size={12}>{hint}</T></View>
-      <Switch value={on} onValueChange={onChange} trackColor={{ true: '#8e9198', false: colors.raised }} thumbColor="#fff" />
+      <Switch value={on} onValueChange={onChange} trackColor={{ true: colors.on, false: colors.raised }} thumbColor="#fff" />
     </View>
   );
   const choice = (label: string, hint: string, on: boolean, onPress: () => void) => (
@@ -103,8 +103,8 @@ export default function EditTrack() {
               <T muted size={13}>{t('genre')}</T>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
                 {GENRES.filter(Boolean).map((g) => (
-                  <Press key={g} onPress={() => set({ genre: data.genre === g ? '' : g })} style={{ paddingHorizontal: 12, height: 32, borderRadius: 16, justifyContent: 'center', borderWidth: 1, borderColor: data.genre === g ? colors.text : colors.line, backgroundColor: data.genre === g ? colors.text : 'transparent' }}>
-                    <T size={13} style={{ color: data.genre === g ? colors.bg : colors.text }}>{g}</T>
+                  <Press key={g} onPress={() => set({ genre: data.genre === g ? '' : g })} style={{ paddingHorizontal: 12, height: 32, borderRadius: 16, justifyContent: 'center', borderWidth: 1, borderColor: data.genre === g ? colors.text : colors.line, backgroundColor: data.genre === g ? colors.solid : 'transparent' }}>
+                    <T size={13} style={{ color: data.genre === g ? colors.solidText : colors.text }}>{g}</T>
                   </Press>
                 ))}
               </ScrollView>
@@ -139,8 +139,8 @@ export default function EditTrack() {
       </ScrollView>
 
       <View style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 12 }}>
-        <Press onPress={save} disabled={busy} style={{ height: 50, borderRadius: 25, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' }}>
-          {busy ? <ActivityIndicator color={colors.bg} /> : <T weight="bold" size={16} style={{ color: colors.bg }}>{t('save')}</T>}
+        <Press onPress={save} disabled={busy} style={{ height: 50, borderRadius: 25, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}>
+          {busy ? <ActivityIndicator color={colors.solidText} /> : <T weight="bold" size={16} style={{ color: colors.solidText }}>{t('save')}</T>}
         </Press>
       </View>
     </KeyboardAvoidingView>

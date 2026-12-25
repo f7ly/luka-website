@@ -60,9 +60,9 @@ export function Comments({ trackId }: { trackId: number }) {
           </View>
         ))}
         <View style={{ flex: 1 }} />
-        <Press onPress={repost} scaleTo={0.94} style={{ flexDirection: dir, alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 32, borderRadius: 16, backgroundColor: stats?.reposted ? colors.text : colors.raised }}>
-          <Icon name="repeat" size={16} color={stats?.reposted ? colors.bg : colors.text} />
-          <T weight="bold" size={13} style={{ color: stats?.reposted ? colors.bg : colors.text }}>{compact(stats?.reposts || 0)}</T>
+        <Press onPress={repost} scaleTo={0.94} style={{ flexDirection: dir, alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 32, borderRadius: 16, backgroundColor: stats?.reposted ? colors.solid : colors.raised }}>
+          <Icon name="repeat" size={16} color={stats?.reposted ? colors.solidText : colors.text} />
+          <T weight="bold" size={13} style={{ color: stats?.reposted ? colors.solidText : colors.text }}>{compact(stats?.reposts || 0)}</T>
         </Press>
       </View>
 

@@ -11,6 +11,7 @@ import { startWave } from '../lib/waveDraft';
 import { useBadge } from '../lib/waves';
 import { goWaves, tapWaves, useWavesPlace, useWavesTab } from '../lib/wavesNav';
 import { Glass, Icon, Press, T } from './ui';
+import { clear } from '../lib/themes';
 
 const TALL = 60, SIDE = 18, OVAL = 73;
 /** From the screen's bottom: where the bar begins to float, and where its top is. */
@@ -26,7 +27,8 @@ export function WavesBar({ inset }: { inset: number }) {
   const home = place === 'feed' && tab !== 'friends', friends = place === 'feed' && tab === 'friends';
   // Over the videos it's always dark; over the Inbox and your profile it follows the app.
   const dark = place === 'feed' || colors.dark;
-  const ink = dark ? '#fff' : '#111';
+  const themed = place !== 'feed' && Boolean(colors.theme);
+  const ink = themed ? colors.text : dark ? '#fff' : '#111';
   // From the Inbox or your profile, Home and Friends only go back to where they were.
   const feed = (to: 'foryou' | 'friends') => { if (place !== 'feed') { goWaves('feed'); if ((to === 'friends') !== (tab === 'friends')) tapWaves(to); } else tapWaves(to); };
   const badge = useBadge();
@@ -60,7 +62,7 @@ export function WavesBar({ inset }: { inset: number }) {
       <View>
         <Icon name={icon} size={25} color={ink} />
         {count > 0 ? (
-          <View style={{ position: 'absolute', top: -7, left: 14, minWidth: 19, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ position: 'absolute', top: -7, left: 14, minWidth: 19, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>
             <T weight="bold" size={11.5} style={{ color: '#fff', lineHeight: 15 }}>{count > 99 ? '99+' : count}</T>
           </View>
         ) : null}
@@ -69,14 +71,14 @@ export function WavesBar({ inset }: { inset: number }) {
   );
   return (
     <View pointerEvents="box-none" style={{ height: wavesBarTop(inset), alignItems: 'center' }}>
-      <Glass radius={TALL / 2} interactive scheme={dark ? 'dark' : 'light'} intensity={55} style={{ width: wide, height: TALL }}>
-        <View style={{ height: TALL, paddingHorizontal: 6, flexDirection: rtl ? 'row-reverse' : 'row', backgroundColor: dark ? 'rgba(28,28,30,0.55)' : 'rgba(255,255,255,0.35)' }}>
-          <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 4, width: Math.min(OVAL, step), height: TALL - 8, borderRadius: (TALL - 8) / 2, backgroundColor: dark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.09)' }, oval]} />
+      <Glass radius={TALL / 2} interactive scheme={themed ? undefined : dark ? 'dark' : 'light'} intensity={55} style={{ width: wide, height: TALL }}>
+        <View style={{ height: TALL, paddingHorizontal: 6, flexDirection: rtl ? 'row-reverse' : 'row', backgroundColor: themed ? clear(colors.raised, 0.45) : dark ? 'rgba(28,28,30,0.55)' : 'rgba(255,255,255,0.35)' }}>
+          <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 4, width: Math.min(OVAL, step), height: TALL - 8, borderRadius: (TALL - 8) / 2, backgroundColor: themed ? clear(colors.text, 0.13) : dark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.09)' }, oval]} />
           {item('home', home ? 'home' : 'home-outline', t('home'), home, () => feed('foryou'))}
           {item('friends', friends ? 'people' : 'people-outline', t('friends'), friends, () => feed('friends'))}
           <View style={{ width: step, height: TALL, alignItems: 'center', justifyContent: 'center' }}>
-            <Press haptic onPress={() => (me ? startWave(router.push) : signIn())} hitSlop={12} scaleTo={0.9} accessibilityLabel={t('postWave')} style={{ width: 23, height: 25, borderRadius: 7.5, backgroundColor: dark ? '#fff' : '#111', alignItems: 'center', justifyContent: 'center' }}>
-              <View style={{ position: 'absolute', width: 11.5, height: 2.2, borderRadius: 1.1, backgroundColor: dark ? '#000' : '#fff' }} /><View style={{ position: 'absolute', width: 2.2, height: 11.5, borderRadius: 1.1, backgroundColor: dark ? '#000' : '#fff' }} />
+            <Press haptic onPress={() => (me ? startWave(router.push) : signIn())} hitSlop={12} scaleTo={0.9} accessibilityLabel={t('postWave')} style={{ width: 23, height: 25, borderRadius: 7.5, backgroundColor: colors.theme ? colors.brand : dark ? '#fff' : '#111', alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ position: 'absolute', width: 11.5, height: 2.2, borderRadius: 1.1, backgroundColor: colors.theme ? '#fff' : dark ? '#000' : '#fff' }} /><View style={{ position: 'absolute', width: 2.2, height: 11.5, borderRadius: 1.1, backgroundColor: colors.theme ? '#fff' : dark ? '#000' : '#fff' }} />
             </Press>
           </View>
           {item('inbox', place === 'inbox' ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline', t('inboxWord'), place === 'inbox', () => (me ? goWaves('inbox') : signIn()), talks ? 0 : waiting)}
@@ -86,10 +88,10 @@ export function WavesBar({ inset }: { inset: number }) {
       {talks ? (
         <Animated.View entering={ZoomIn.duration(200)} exiting={FadeOut.duration(180)} style={{ position: 'absolute', top: -44, left: wideAt - 70, width: 140, alignItems: 'center' }}>
           <Press onPress={() => goWaves('inbox')} accessibilityLabel={`${t('inboxWord')}, ${total}`} style={{ alignItems: 'center' }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9, height: 36, paddingHorizontal: 13, borderRadius: 11, backgroundColor: '#fe2c55' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9, height: 36, paddingHorizontal: 13, borderRadius: 11, backgroundColor: colors.brand }}>
               {news.map(([icon, n]) => <View key={icon} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Icon name={icon} size={15} color="#fff" /><T weight="bold" size={14} style={{ color: '#fff' }}>{n > 99 ? '99+' : n}</T></View>)}
             </View>
-            <View style={{ width: 11, height: 11, marginTop: -6, backgroundColor: '#fe2c55', transform: [{ rotate: '45deg' }], borderRadius: 2 }} />
+            <View style={{ width: 11, height: 11, marginTop: -6, backgroundColor: colors.brand, transform: [{ rotate: '45deg' }], borderRadius: 2 }} />
           </Press>
         </Animated.View>
       ) : null}

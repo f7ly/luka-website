@@ -25,8 +25,8 @@ export default function WaveTop() {
   useEffect(() => { let old = false; api<Data>(path, { token: account.token }).then((r) => { if (!old) setAll((a) => ({ ...a, [days]: r })); }).catch(() => { if (!old) setAll((a) => (a[days] ? a : { ...a, [days]: { days, waves: [], people: [] } })); }); return () => { old = true; }; }, [path, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const data = all[days];
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
-  const chip = (on: boolean, label: string, go: () => void) => <Press key={label} onPress={go} style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, backgroundColor: on ? colors.text : colors.raised, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: on ? colors.bg : colors.text }}>{label}</T></Press>;
-  const place = (i: number) => <T weight="bold" size={i < 3 ? 26 : 17} style={{ width: 36, textAlign: 'center', color: i < 3 ? '#fe2c55' : colors.muted }}>{i + 1}</T>;
+  const chip = (on: boolean, label: string, go: () => void) => <Press key={label} onPress={go} style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, backgroundColor: on ? colors.solid : colors.raised, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: on ? colors.solidText : colors.text }}>{label}</T></Press>;
+  const place = (i: number) => <T weight="bold" size={i < 3 ? 26 : 17} style={{ width: 36, textAlign: 'center', color: i < 3 ? colors.brandInk : colors.muted }}>{i + 1}</T>;
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, flexDirection: dir, alignItems: 'center' }}>

@@ -19,6 +19,7 @@ import { router } from 'expo-router';
 import { useSettings } from '../lib/settings';
 import type { IconName } from './icons';
 import { Cover, Glass, Icon, liquid, Press, T } from './ui';
+import { ground } from '../lib/themes';
 
 // Pictures of the song card (its own type files don't build with this project's checks).
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -161,7 +162,7 @@ export function ShareSheetHost() {
       <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)' }, dim]}>
         <Pressable style={{ flex: 1 }} onPress={() => close()} />
       </Animated.View>
-      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 26, borderTopRightRadius: 26, overflow: 'hidden', backgroundColor: liquid ? 'transparent' : colors.dark ? '#242528' : '#f1f1f3', paddingBottom: insets.bottom + 14 }, up]}>
+      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 26, borderTopRightRadius: 26, overflow: 'hidden', backgroundColor: liquid ? 'transparent' : ground(colors, '#242528', '#f1f1f3', 'surface'), paddingBottom: insets.bottom + 14 }, up]}>
         {/* Apple's Liquid Glass behind the sheet on iOS 26. */}
         {liquid ? <Glass radius={26} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} /> : null}
         <View style={{ alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: colors.faint, marginTop: 10 }} />

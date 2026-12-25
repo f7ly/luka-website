@@ -48,7 +48,7 @@ export default function ChangeEmail() {
         <T muted size={14.5} style={{ textAlign: start, lineHeight: 21 }}>{t('changeEmailNote', { email: account.listener?.email || '' })}</T>
         <TextInput value={email} onChangeText={setEmail} autoFocus autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress" placeholder={t('newEmail')} placeholderTextColor={colors.muted} maxLength={254} onSubmitEditing={() => { if (ok) setAsk(true); }}
           style={{ height: 50, borderRadius: 10, paddingHorizontal: 14, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 16, textAlign: 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
-        <Press onPress={() => setAsk(true)} disabled={!ok} style={{ height: 48, borderRadius: 10, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center', opacity: ok ? 1 : 0.4 }}><T weight="bold" style={{ color: colors.bg }}>{t('continue')}</T></Press>
+        <Press onPress={() => setAsk(true)} disabled={!ok} style={{ height: 48, borderRadius: 10, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center', opacity: ok ? 1 : 0.4 }}><T weight="bold" style={{ color: colors.solidText }}>{t('continue')}</T></Press>
       </>}
       {error ? <T size={14} style={{ color: colors.danger, textAlign: start }}>{error}</T> : null}
       <ProveSheet open={ask} onClose={() => setAsk(false)} onProof={proved} title={t('proveTitle')} note={t('proveEmailNote')} action={t('continue')} />

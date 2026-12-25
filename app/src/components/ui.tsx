@@ -10,6 +10,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-na
 import { usePagePull } from '../lib/pageScroll';
 import { useSettings } from '../lib/settings';
 import { spring } from '../lib/theme';
+import { clear } from '../lib/themes';
 import { Icon, type IconName } from './icons';
 import { absolute as absoluteUrl } from '../lib/api';
 
@@ -89,9 +90,11 @@ export const liquid = Platform.OS === 'ios' && (() => { try { return isLiquidGla
 export function Glass({ children, style, radius = 22, intensity = 40, tint, interactive, scheme, light }: { /** Barely there: what's behind stays clear. */ light?: boolean; children?: ReactNode; style?: StyleProp<ViewStyle>; radius?: number; intensity?: number; tint?: string; interactive?: boolean; /** Dark or light whatever the app's look (e.g. over a story: dark). */ scheme?: 'dark' | 'light' }) {
   const settings = useSettings();
   const colors = scheme ? { ...settings.colors, dark: scheme === 'dark', glass: scheme === 'dark' ? 'rgba(30,30,34,0.35)' : 'rgba(255,255,255,0.35)', glassEdge: scheme === 'dark' ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.08)' } : settings.colors;
+  // On a page of the app's the glass takes a little of the theme.
+  const hue = tint ?? (!scheme && colors.theme ? clear(colors.raised, 0.55) : undefined);
   if (liquid) {
     return (
-      <GlassView glassEffectStyle={light ? 'clear' : 'regular'} isInteractive={interactive} tintColor={tint} colorScheme={colors.dark ? 'dark' : 'light'} style={[{ borderRadius: radius, overflow: 'hidden' }, style]}>
+      <GlassView glassEffectStyle={light ? 'clear' : 'regular'} isInteractive={interactive} tintColor={hue} colorScheme={colors.dark ? 'dark' : 'light'} style={[{ borderRadius: radius, overflow: 'hidden' }, style]}>
         {children}
       </GlassView>
     );

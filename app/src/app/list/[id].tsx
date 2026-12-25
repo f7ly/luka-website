@@ -14,6 +14,7 @@ import { api } from '../../lib/api';
 import { useCatalog, type Track } from '../../lib/catalog';
 import { usePlayer } from '../../lib/player';
 import { useSettings } from '../../lib/settings';
+import { ground } from '../../lib/themes';
 
 type Owner = { id: number; name: string; username: string; avatar: string; verified: boolean };
 type List = { id: number; name: string; owner: Owner; items: number[] };
@@ -41,7 +42,7 @@ export default function PublicPlaylist() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}>
-        <LinearGradient colors={[colors.dark ? '#3d3f46' : '#d6d7dc', colors.bg]} style={{ paddingTop: insets.top + 60, paddingHorizontal: 16, paddingBottom: 14, alignItems: 'center' }}>
+        <LinearGradient colors={[ground(colors, '#3d3f46', '#d6d7dc'), colors.bg]} style={{ paddingTop: insets.top + 60, paddingHorizontal: 16, paddingBottom: 14, alignItems: 'center' }}>
           {list ? <PlaylistArt items={list.items} size={230} /> : <View style={{ width: 230, height: 230 }} />}
         </LinearGradient>
         {!list && !failed ? <ActivityIndicator color={colors.muted} style={{ marginTop: 20 }} /> : null}

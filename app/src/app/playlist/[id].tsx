@@ -15,6 +15,7 @@ import { useFresh } from '../../lib/fresh';
 import { useSettings } from '../../lib/settings';
 import { plain } from '../../lib/wavesDb';
 import { MenuSheet } from '../../components/WaveSheets';
+import { ground } from '../../lib/themes';
 
 export default function PlaylistScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -86,7 +87,7 @@ export default function PlaylistScreen() {
   };
 
   return (
-    <Page inTabs={false} top={false} pullColor={colors.dark ? '#2a2c31' : '#dcdde1'} onNearEnd={grow.more}>
+    <Page inTabs={false} top={false} pullColor={ground(colors, '#2a2c31', '#dcdde1')} onNearEnd={grow.more}>
       <ListHeader
         title={liked ? t('liked') : playlist?.name ?? ''}
         subtitle={[playlist?.mine === false && playlist.owner ? t('collabBy', { name: playlist.owner.name || '@' + playlist.owner.username }) : '', playlist?.collab ? t('collabPeople', { n: playlist.people || 1 }) : '', t('tracks', { n: list.length })].filter(Boolean).join(' · ')}

@@ -24,8 +24,8 @@ export default function Equalizer() {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {Object.keys(EQ_PRESETS).map((k) => (
             <Press key={k} onPress={() => setEqGains(EQ_PRESETS[k])} scaleTo={0.95}
-              style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', borderWidth: 1, borderColor: preset === k ? colors.text : colors.line, backgroundColor: preset === k ? colors.text : 'transparent' }}>
-              <T weight="bold" size={13} style={{ color: preset === k ? colors.bg : colors.text }}>{t(('eq_' + k) as any)}</T>
+              style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', borderWidth: 1, borderColor: preset === k ? colors.text : colors.line, backgroundColor: preset === k ? colors.solid : 'transparent' }}>
+              <T weight="bold" size={13} style={{ color: preset === k ? colors.solidText : colors.text }}>{t(('eq_' + k) as any)}</T>
             </Press>
           ))}
         </View>
@@ -38,8 +38,8 @@ export default function Equalizer() {
               <View key={band} style={{ alignItems: 'center', gap: 8, width: 40 }}>
                 <Press onPress={() => set(1)} hitSlop={8}><Icon name="add" size={20} /></Press>
                 <View style={{ width: 6, height: H, borderRadius: 3, backgroundColor: colors.line, justifyContent: 'center' }}>
-                  <View style={{ position: 'absolute', left: 0, right: 0, height: Math.abs(g) / 12 * (H / 2), top: g >= 0 ? H / 2 - Math.abs(g) / 12 * (H / 2) : H / 2, borderRadius: 3, backgroundColor: colors.text }} />
-                  <View style={{ position: 'absolute', left: -7, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.text, top: H / 2 - (g / 12) * (H / 2) - 10 }} />
+                  <View style={{ position: 'absolute', left: 0, right: 0, height: Math.abs(g) / 12 * (H / 2), top: g >= 0 ? H / 2 - Math.abs(g) / 12 * (H / 2) : H / 2, borderRadius: 3, backgroundColor: colors.solid }} />
+                  <View style={{ position: 'absolute', left: -7, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.solid, top: H / 2 - (g / 12) * (H / 2) - 10 }} />
                 </View>
                 <Press onPress={() => set(-1)} hitSlop={8}><Icon name="remove" size={20} /></Press>
                 <T weight="bold" size={12}>{g > 0 ? '+' + g : g}</T>

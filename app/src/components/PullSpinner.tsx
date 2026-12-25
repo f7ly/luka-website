@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
+import { useSettings } from '../lib/settings';
 
 const PULL = 72; // how far to pull before it refreshes
 const HOLD = 58; // how far the page stays down while it loads
@@ -48,13 +49,14 @@ export function usePullToRefresh(onRefresh?: () => Promise<unknown> | unknown) {
 
 /** The petals in the gap above the page (`top`: where the page starts, under any top bar). */
 export function PullSpinner({ y, hold, busy, refreshing, top, light }: { y: SharedValue<number>; hold?: SharedValue<number>; busy?: SharedValue<number>; refreshing: boolean; top: number; light?: boolean }) {
+  const { colors } = useSettings();
   const place = useAnimatedStyle(() => {
     const gap = Math.max(0, -y.value) + (hold ? hold.value : 0);
     return { opacity: gap > 10 ? 1 : 0, transform: [{ translateY: Math.max(0, (gap - SIZE) / 2) }] };
   });
   return (
     <Animated.View pointerEvents="none" style={[{ position: 'absolute', top, left: 0, right: 0, alignItems: 'center', zIndex: 20 }, place]}>
-      <Petals y={y} busy={busy} spinning={refreshing} color={light ? '#ffffff' : '#9a9aa0'} />
+      <Petals y={y} busy={busy} spinning={refreshing} color={light ? '#ffffff' : colors.theme ? colors.muted : '#9a9aa0'} />
     </Animated.View>
   );
 }

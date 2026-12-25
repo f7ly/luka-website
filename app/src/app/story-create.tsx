@@ -884,8 +884,8 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
               <T weight="bold" size={15} style={{ flex: 1 }}>{t('messageWord')}</T>
               <Icon name={rtl ? 'chevron-back' : 'chevron-forward'} size={18} color={colors.muted} />
             </Press>
-            <Press onPress={() => share(audience)} disabled={!audience} scaleTo={0.97} style={{ marginTop: 14, height: 50, borderRadius: 12, backgroundColor: colors.text, opacity: audience ? 1 : 0.4, alignItems: 'center', justifyContent: 'center' }}>
-              <T weight="bold" size={16} style={{ color: colors.bg }}>{items.length > 1 ? t('shareCount', { n: items.length }) : t('shareWord')}</T>
+            <Press onPress={() => share(audience)} disabled={!audience} scaleTo={0.97} style={{ marginTop: 14, height: 50, borderRadius: 12, backgroundColor: colors.solid, opacity: audience ? 1 : 0.4, alignItems: 'center', justifyContent: 'center' }}>
+              <T weight="bold" size={16} style={{ color: colors.solidText }}>{items.length > 1 ? t('shareCount', { n: items.length }) : t('shareWord')}</T>
             </Press>
           </View>
         ) : (
@@ -894,8 +894,8 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
               const st = sentTo[p.id];
               return (
                 <Press onPress={() => tapSend(p.id)} disabled={st === 'sent'} scaleTo={0.94}
-                  style={{ minWidth: 74, height: 32, paddingHorizontal: 14, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: st ? 'transparent' : colors.text, borderWidth: st === 'undo' ? 1 : 0, borderColor: colors.line }}>
-                  <T weight="bold" size={13} style={{ color: st ? (st === 'sent' ? colors.muted : colors.text) : colors.bg }}>{st === 'undo' ? t('undo') : st === 'sent' ? t('sentWord') : t('send')}</T>
+                  style={{ minWidth: 74, height: 32, paddingHorizontal: 14, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: st ? 'transparent' : colors.solid, borderWidth: st === 'undo' ? 1 : 0, borderColor: colors.line }}>
+                  <T weight="bold" size={13} style={{ color: st ? (st === 'sent' ? colors.muted : colors.text) : colors.solidText }}>{st === 'undo' ? t('undo') : st === 'sent' ? t('sentWord') : t('send')}</T>
                 </Press>
               );
             }} />

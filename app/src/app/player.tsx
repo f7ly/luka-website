@@ -24,7 +24,7 @@ import { useAccount } from '../lib/account';
 import { useCatalog, type Artist, type Track } from '../lib/catalog';
 import { clock, usePlayer, useProgress } from '../lib/player';
 import { useJam } from '../lib/jam';
-import { useSettings } from '../lib/settings';
+import { Still, useSettings } from '../lib/settings';
 import { spring } from '../lib/theme';
 
 /** A rounded box with a title and tall cards you swipe sideways, like Spotify's "Explore" under the player. */
@@ -235,7 +235,7 @@ function PlayerScreenScreen() {
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, direction: 'ltr' }}>
           <Press haptic onPress={() => player.setShuffle(!player.shuffle)} hitSlop={10} accessibilityLabel={t('shuffle')}>
             <Icon name="shuffle" size={26} color={player.shuffle ? colors.text : dim} />
-            {player.shuffle && <View style={{ alignSelf: 'center', width: 4, height: 4, borderRadius: 2, backgroundColor: colors.text, marginTop: 3 }} />}
+            {player.shuffle && <View style={{ alignSelf: 'center', width: 4, height: 4, borderRadius: 2, backgroundColor: colors.solid, marginTop: 3 }} />}
           </Press>
           <Press haptic onPress={player.previous} hitSlop={10} accessibilityLabel={t('previous')}><Icon name="play-skip-back" size={34} /></Press>
           <Press haptic="strong" onPress={player.toggle} scaleTo={0.9} accessibilityLabel={player.playing ? t('pause') : t('play')}
@@ -248,7 +248,7 @@ function PlayerScreenScreen() {
               <Icon name="repeat" size={26} color={player.repeat === 'none' ? dim : colors.text} />
               {player.repeat === 'single' && <T weight="bold" size={9} style={{ position: 'absolute', right: -4, top: -4, textAlign: 'center' }}>1</T>}
             </View>
-            {player.repeat !== 'none' && <View style={{ alignSelf: 'center', width: 4, height: 4, borderRadius: 2, backgroundColor: colors.text, marginTop: 3 }} />}
+            {player.repeat !== 'none' && <View style={{ alignSelf: 'center', width: 4, height: 4, borderRadius: 2, backgroundColor: colors.solid, marginTop: 3 }} />}
           </Press>
         </View>
 
@@ -378,8 +378,8 @@ function ArtistSheet({ artist, track, onClose }: { artist: Artist; track: Track;
                 <T muted size={14}>{t('artistLabel')}</T>
               </View>
               <Press haptic onPress={() => (account.listener ? account.toggleFollow(artist.id) : needAccount())} scaleTo={0.92}
-                style={{ paddingHorizontal: 18, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: following ? 'transparent' : colors.muted, backgroundColor: following ? colors.text : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                <T weight="bold" size={14} style={{ color: following ? colors.bg : colors.text }}>{following ? t('following') : t('followArtist')}</T>
+                style={{ paddingHorizontal: 18, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: following ? 'transparent' : colors.muted, backgroundColor: following ? colors.solid : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                <T weight="bold" size={14} style={{ color: following ? colors.solidText : colors.text }}>{following ? t('following') : t('followArtist')}</T>
               </Press>
             </Press>
             <View style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 8 }]}>
@@ -405,7 +405,7 @@ function ArtistSheet({ artist, track, onClose }: { artist: Artist; track: Track;
 export default function PlayerScreen() {
   return (
     <TrackMenuProvider inPlayer>
-      <PlayerScreenScreen />
+      <Still><PlayerScreenScreen /></Still>
       <ShareSheetHost />
     </TrackMenuProvider>
   );

@@ -5,19 +5,25 @@ import { Appearance as PhoneLook, AppState } from 'react-native';
 import { setShownLang, deviceLang, translate, type Lang, type WordKey } from './i18n';
 import { followPhone, type Look } from './phoneLook';
 import { dark, fonts, light, type Palette } from './theme';
+import { smoothly } from './themeFade';
+import { isTheme, paletteOf, still } from './themes';
 
 type Appearance = 'system' | 'dark' | 'light';
+const plainLook = (id: string): id is Appearance => id === 'system' || id === 'dark' || id === 'light';
 type Settings = {
   lang: Lang;
   rtl: boolean;
-  appearance: Appearance; /** The phone's own light or dark, whatever was picked here. */ phone: Look;
+  /** The theme worn: the phone's look, dark, light, or one of the app's own. */
+  theme: string;
+  /** Changes it. `at once`: with nothing to show for it (another account coming in). */
+  setTheme: (id: string, atOnce?: boolean) => void;
+  /** The phone's own light or dark, whatever was picked here. */ phone: Look;
   /** Text a step larger, for the whole app: 1 is as designed. */
   bigger: number; setBigger: (n: number) => void;
   colors: Palette;
   font: typeof fonts.latin;
   t: (key: WordKey, vars?: Record<string, string | number>) => string;
   setLang: (lang: Lang) => void;
-  setAppearance: (value: Appearance) => void;
   ready: boolean;
   flags: Flags;
   setFlag: (key: FlagKey, on: boolean) => void;
@@ -49,10 +55,12 @@ export type FlagKey = keyof Flags;
 const PRIVATE_HOURS = 6;
 
 // Read at once, so the first thing on screen is already in the look that was picked.
-const savedLook = (): Appearance => { const v = readNow('luka.lookReset') ? readNow('luka.appearance') : null; return v === 'dark' || v === 'light' ? v : 'system'; };
+export const savedLook = (): Appearance => { const v = readNow('luka.lookReset') ? readNow('luka.appearance') : null; return v === 'dark' || v === 'light' ? v : 'system'; };
 
+/** The theme this phone wore last, or the look picked before there were themes. */
+const savedTheme = () => { const v = readNow('luka.theme'); return isTheme(v) ? v : savedLook(); };
 /** Before anything is up: is the first thing on screen dark? */
-export const startsDark = () => { const v = savedLook(); return v === 'system' ? PhoneLook.getColorScheme() !== 'light' : v === 'dark'; };
+export const startsDark = () => { const v = savedTheme(); const own = paletteOf(v); return own ? own.dark : v === 'system' ? PhoneLook.getColorScheme() !== 'light' : v === 'dark'; };
 
 const SettingsContext = createContext<Settings | null>(null);
 
@@ -66,8 +74,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     return () => { f.stop(); back.remove(); };
   }, []);
   const [lang, setLangState] = useState<Lang>(deviceLang());
-  const [appearance, setAppearanceState] = useState<Appearance>(savedLook);
-  useEffect(() => { follow.current?.pick(appearance); }, [appearance]);
+  const [theme, setThemeState] = useState(savedTheme);
+  useEffect(() => { follow.current?.pick(plainLook(theme) ? theme : paletteOf(theme)?.dark ? 'dark' : 'light'); }, [theme]);
   const [ready, setReady] = useState(false);
   const [flags, setFlags] = useState<Flags>(DEFAULT_FLAGS);
   const [bigger, setBiggerNow] = useState(1);
@@ -77,7 +85,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
-    AsyncStorage.multiGet(['luka.lang', 'luka.appearance', 'luka.flags', 'luka.langDevice', 'luka.lookReset', 'luka.privateUntil']).then((pairs) => {
+    AsyncStorage.multiGet(['luka.lang', 'luka.appearance', 'luka.flags', 'luka.langDevice', 'luka.lookReset', 'luka.privateUntil', 'luka.theme']).then((pairs) => {
       const saved = Object.fromEntries(pairs);
       setPrivateUntil(Number(saved['luka.privateUntil']) || 0);
       try { if (saved['luka.flags']) setFlags((f) => ({ ...f, ...JSON.parse(saved['luka.flags'] as string) })); } catch { /* ignore */ }
@@ -87,14 +95,20 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       else if (saved['luka.lang'] === 'ar' || saved['luka.lang'] === 'en') setLangState(saved['luka.lang']);
       AsyncStorage.setItem('luka.langDevice', device);
       // Once: go back to following the phone (older versions saved a fixed look).
-      if (!saved['luka.lookReset']) { AsyncStorage.multiSet([['luka.lookReset', '1'], ['luka.appearance', 'system']]); }
-      else if (['system', 'dark', 'light'].includes(saved['luka.appearance'] ?? '')) setAppearanceState(saved['luka.appearance'] as Appearance);
+      if (isTheme(saved['luka.theme'])) setThemeState(saved['luka.theme']);
+      else if (!saved['luka.lookReset']) { AsyncStorage.multiSet([['luka.lookReset', '1'], ['luka.appearance', 'system']]); }
+      else if (['system', 'dark', 'light'].includes(saved['luka.appearance'] ?? '')) setThemeState(saved['luka.appearance'] as Appearance);
     }).finally(() => setReady(true));
   }, []);
 
   setShownLang(lang);
   const setLang = useCallback((value: Lang) => { setLangState(value); AsyncStorage.setItem('luka.lang', value); }, []);
-  const setAppearance = useCallback((value: Appearance) => { setAppearanceState(value); AsyncStorage.setItem('luka.appearance', value); }, []);
+  const worn = useRef(theme); worn.current = theme;
+  const setTheme = useCallback((id: string, atOnce?: boolean) => {
+    if (!isTheme(id) || id === worn.current) return;
+    worn.current = id; AsyncStorage.setItem('luka.theme', id);
+    if (atOnce) setThemeState(id); else smoothly(() => setThemeState(id));
+  }, []);
 
   // Re-check the private session now and then so it ends on time.
   useEffect(() => {
@@ -114,16 +128,16 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<Settings>(() => {
-    const isDark = appearance === 'system' ? phone !== 'light' : appearance === 'dark';
+    const isDark = theme === 'system' ? phone !== 'light' : theme === 'dark';
     return {
       lang,
       rtl: lang === 'ar',
-      appearance, phone,
-      colors: isDark ? dark : light,
+      theme, phone,
+      colors: paletteOf(theme) || (isDark ? dark : light),
       font: lang === 'ar' ? fonts.arabic : fonts.latin,
       t: (key, vars) => translate(lang, key, vars),
       setLang,
-      setAppearance,
+      setTheme,
       ready,
       flags,
       bigger, setBigger,
@@ -131,10 +145,21 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       privateSession: privateUntil > now,
       setPrivateSession,
     };
-  }, [lang, appearance, phone, setLang, setAppearance, ready, flags, bigger, setBigger, setFlag, privateUntil, now, setPrivateSession]);
+  }, [lang, theme, phone, setLang, setTheme, ready, flags, bigger, setBigger, setFlag, privateUntil, now, setPrivateSession]);
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }
+
+/** What's inside wears these colours, whatever the app is wearing. */
+export function Wearing({ colors, children }: { colors: Palette; children: ReactNode }) {
+  const settings = useSettings();
+  const value = useMemo(() => ({ ...settings, colors }), [settings, colors]);
+  return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
+}
+/** The app's own black or white with only the theme's buttons (the player). */
+export function Still({ children }: { children: ReactNode }) { return <Wearing colors={still(useSettings().colors)}>{children}</Wearing>; }
+/** The colours of a theme on this phone right now. */
+export const coloursOf = (id: string, phone: Look) => paletteOf(id) || ((id === 'system' ? phone !== 'light' : id === 'dark') ? dark : light);
 
 export function useSettings() {
   const value = useContext(SettingsContext);

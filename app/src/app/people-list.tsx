@@ -102,7 +102,7 @@ export default function PeopleList() {
               </Press>
             ))}
           </View>
-          <Animated.View style={[{ width: each, height: 2, alignItems: 'center' }, line]}><View style={{ width: '86%', height: 2, borderRadius: 1, backgroundColor: colors.text }} /></Animated.View>
+          <Animated.View style={[{ width: each, height: 2, alignItems: 'center' }, line]}><View style={{ width: '86%', height: 2, borderRadius: 1, backgroundColor: colors.solid }} /></Animated.View>
         </View>
       )}
       <Animated.ScrollView ref={pages} horizontal pagingEnabled scrollEnabled={order.length > 1} showsHorizontalScrollIndicator={false} bounces={false} scrollEventThrottle={16} onScroll={onScroll} keyboardShouldPersistTaps="handled"
@@ -197,7 +197,7 @@ function ListPage({ kind, only, path, mine, toWaves, data, failed, again, justNo
       <SearchPeople value={q} onChange={setQ} />
       {mine && !needle ? <>
         {kind === 'followers' && asked.length ? <>
-          {special('asked', <TwoFaces people={asked} />, t('followRequests'), others(asked, asked.length), () => router.push('/wave-requests'), <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}><View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: '#fe2c55' }} /><Icon name="chevron-forward" size={18} flip color={colors.muted} /></View>)}
+          {special('asked', <TwoFaces people={asked} />, t('followRequests'), others(asked, asked.length), () => router.push('/wave-requests'), <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}><View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: colors.brand }} /><Icon name="chevron-forward" size={18} flip color={colors.muted} /></View>)}
           {line}
         </> : null}
         {kind === 'following' ? <>
@@ -224,7 +224,7 @@ function ListPage({ kind, only, path, mine, toWaves, data, failed, again, justNo
     const news = kind !== 'followers' && on ? Number(p.fresh) || 0 : 0;
     return (
       <PersonLine person={p} story={ring.get(p.id)} onPress={() => open(p)} under={!p.username && p.artistId ? t('artistLabel') : undefined}
-        extra={news ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}><T muted size={12}>{news === 1 ? t('newWaveOne') : t('newWaves', { n: news })}</T><View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#fe2c55' }} /></View> : null}
+        extra={news ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}><T muted size={12}>{news === 1 ? t('newWaveOne') : t('newWaves', { n: news })}</T><View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.brand }} /></View> : null}
         end={<View style={{ flexDirection: dir, alignItems: 'center', gap: 12 }}>
           {message ? <RowButton label={t('message')} onPress={() => router.push({ pathname: '/chat', params: { id: String(p.id) } })} /> : <FollowButton person={p} back={p.followsMe} />}
           {!mine ? null : kind === 'followers' ? <Press onPress={() => setMenu({ person: p, drop: true })} hitSlop={10} accessibilityLabel={t('removeFollower')}><Icon name="close" size={20} color={colors.muted} /></Press>
@@ -242,9 +242,9 @@ function ListPage({ kind, only, path, mine, toWaves, data, failed, again, justNo
           : <T muted style={{ textAlign: 'center', marginTop: 40, paddingHorizontal: 40 }}>{needle ? t('noResultsFor', { q: q.trim() }) : t(kind === 'followers' ? 'noFollowersYet' : 'noFollowingYet')}</T>}
         ListFooterComponent={far && !needle ? <ActivityIndicator color={colors.muted} style={{ marginVertical: 18 }} /> : mine && kind === 'followers' && base && !needle ? (
           <View style={{ alignItems: 'center', gap: 6, paddingTop: 34, paddingHorizontal: 40 }}>
-            <View style={{ width: 66, height: 66, borderRadius: 33, borderWidth: 2.5, borderColor: '#fe2c55', alignItems: 'center', justifyContent: 'center', marginBottom: 6 }}><Icon name="person-add" size={27} color="#fe2c55" /></View>
+            <View style={{ width: 66, height: 66, borderRadius: 33, borderWidth: 2.5, borderColor: colors.brandInk, alignItems: 'center', justifyContent: 'center', marginBottom: 6 }}><Icon name="person-add" size={27} color={colors.brandInk} /></View>
             <T weight="bold" size={17}>{t('discoverPeople')}</T><T muted size={14} style={{ textAlign: 'center' }}>{t('discoverPeopleHint')}</T>
-            <Press onPress={() => router.push('/find-people' as any)} style={{ alignSelf: 'stretch', marginTop: 10, height: 42, borderRadius: 9, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: '#fff' }}>{t('findToFollow')}</T></Press>
+            <Press onPress={() => router.push('/find-people' as any)} style={{ alignSelf: 'stretch', marginTop: 10, height: 42, borderRadius: 9, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: '#fff' }}>{t('findToFollow')}</T></Press>
           </View>
         ) : null}
         renderItem={({ item }) => row(item)} />

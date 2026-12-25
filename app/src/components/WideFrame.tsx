@@ -24,7 +24,7 @@ function Rail({ width }: { width: number }) {
     <Press key={label} onPress={go} scaleTo={0.97} accessibilityRole="link" accessibilityLabel={n ? `${label}, ${n}` : label} accessibilityState={{ selected: on }}
       style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: wide ? 'flex-start' : 'center', gap: 16, height: 50, paddingHorizontal: wide ? 14 : 0, borderRadius: 12, backgroundColor: on ? colors.raised : 'transparent' }}>
       <View><Icon name={on ? icon : `${icon}-outline`} size={25} />
-        {n ? <View style={{ position: 'absolute', top: -7, left: 14, minWidth: 19, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={11} style={{ color: '#fff', lineHeight: 15 }}>{n > 99 ? '99+' : n}</T></View> : null}
+        {n ? <View style={{ position: 'absolute', top: -7, left: 14, minWidth: 19, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={11} style={{ color: '#fff', lineHeight: 15 }}>{n > 99 ? '99+' : n}</T></View> : null}
       </View>
       {wide ? <T weight={on ? 'bold' : 'medium'} size={16} numberOfLines={1} style={{ flex: 1 }}>{label}</T> : null}
     </Press>
@@ -44,8 +44,8 @@ function Rail({ width }: { width: number }) {
         {account.asArtist && me?.artist ? row('stats-chart', t('studioTab'), at === '/studio', () => open('/studio')) : null}
         {row('settings', t('settings'), at === '/settings', () => open('/settings'))}
       </View>
-      <Press onPress={() => startWave(router.push)} scaleTo={0.97} accessibilityLabel={t('postWave')} style={{ marginTop: 18, height: 46, borderRadius: 23, backgroundColor: colors.text, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-        <Icon name="add" size={23} color={colors.bg} />{wide ? <T weight="bold" size={15} style={{ color: colors.bg }}>{t('postWave')}</T> : null}
+      <Press onPress={() => startWave(router.push)} scaleTo={0.97} accessibilityLabel={t('postWave')} style={{ marginTop: 18, height: 46, borderRadius: 23, backgroundColor: colors.solid, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+        <Icon name="add" size={23} color={colors.solidText} />{wide ? <T weight="bold" size={15} style={{ color: colors.solidText }}>{t('postWave')}</T> : null}
       </Press>
       <View style={{ flex: 1 }} />
       {me ? (

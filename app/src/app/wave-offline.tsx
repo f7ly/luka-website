@@ -46,15 +46,15 @@ export default function WaveOffline() {
           <T muted size={14} style={{ textAlign: rtl ? 'right' : 'left' }}>{offlineReady ? t('offlineHint') : t('offlineAppOnly')}</T>
           {job ? (
             <View style={{ gap: 10 }}>
-              <View style={{ flexDirection: dir, alignItems: 'center' }}><T weight="bold" size={15} style={{ flex: 1 }}>{t('offlineGetting', { a: job.done, b: job.total })}</T><Press onPress={stopOffline} hitSlop={10}><T weight="bold" size={14} style={{ color: '#fe2c55' }}>{t('stopWord')}</T></Press></View>
-              <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.raised, overflow: 'hidden', flexDirection: dir }}><Animated.View style={[{ height: 6, borderRadius: 3, backgroundColor: '#fe2c55' }, bar]} /></View>
+              <View style={{ flexDirection: dir, alignItems: 'center' }}><T weight="bold" size={15} style={{ flex: 1 }}>{t('offlineGetting', { a: job.done, b: job.total })}</T><Press onPress={stopOffline} hitSlop={10}><T weight="bold" size={14} style={{ color: colors.red }}>{t('stopWord')}</T></Press></View>
+              <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.raised, overflow: 'hidden', flexDirection: dir }}><Animated.View style={[{ height: 6, borderRadius: 3, backgroundColor: colors.brand }, bar]} /></View>
             </View>
           ) : offlineReady ? (
             <>
               <View style={{ flexDirection: dir, gap: 8 }}>
-                {CHOICES.map((n) => <Press key={n} onPress={() => setCount(n)} style={{ flex: 1, height: 54, borderRadius: 10, backgroundColor: count === n ? colors.text : colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={17} style={{ color: count === n ? colors.bg : colors.text }}>{n}</T></Press>)}
+                {CHOICES.map((n) => <Press key={n} onPress={() => setCount(n)} style={{ flex: 1, height: 54, borderRadius: 10, backgroundColor: count === n ? colors.solid : colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={17} style={{ color: count === n ? colors.solidText : colors.text }}>{n}</T></Press>)}
               </View>
-              <Press onPress={get} style={{ height: 48, borderRadius: 10, backgroundColor: '#fe2c55', flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' }}><Icon name="download-outline" size={19} color="#fff" /><T weight="bold" style={{ color: '#fff' }}>{t('offlineGet')}</T></Press>
+              <Press onPress={get} style={{ height: 48, borderRadius: 10, backgroundColor: colors.brand, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' }}><Icon name="download-outline" size={19} color="#fff" /><T weight="bold" style={{ color: '#fff' }}>{t('offlineGet')}</T></Press>
             </>
           ) : null}
           {list.length ? (

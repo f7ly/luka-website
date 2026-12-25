@@ -44,7 +44,7 @@ export function LocationPicker({ value, recent, onPick }: { value: string; recen
       </View>
       {q.trim() ? (
         <Press onPress={() => onPick(q.trim())} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 }}>
-          <Icon name="location" size={18} color="#fe2c55" /><T weight="bold" size={15}>{q.trim()}</T>
+          <Icon name="location" size={18} color={colors.brandInk} /><T weight="bold" size={15}>{q.trim()}</T>
         </Press>
       ) : null}
       {recent.filter((p) => !q || p.toLowerCase().includes(q.toLowerCase())).map((p) => (
@@ -57,7 +57,7 @@ export function LocationPicker({ value, recent, onPick }: { value: string; recen
           <Icon name={near.here.includes(p) ? 'navigate-outline' : 'location-outline'} size={18} /><T size={15} style={{ flex: 1 }}>{p}</T>
         </Press>
       ))}
-      {value ? <Press onPress={() => onPick('')} style={{ paddingVertical: 10 }}><T weight="bold" size={14} style={{ color: '#fe2c55' }}>{t('removeLocation')}</T></Press> : null}
+      {value ? <Press onPress={() => onPick('')} style={{ paddingVertical: 10 }}><T weight="bold" size={14} style={{ color: colors.red }}>{t('removeLocation')}</T></Press> : null}
     </View>
   );
 }
@@ -77,7 +77,7 @@ export function VisibilityChoices({ value, onPick }: { value: Vis; onPick: (v: V
         <Press key={k} onPress={() => onPick(k)} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 12, paddingVertical: 13 }}>
           <Icon name={icon} size={21} />
           <View style={{ flex: 1, gap: 2 }}><T weight="medium" size={15}>{label}</T>{hint ? <T muted size={12}>{hint}</T> : null}</View>
-          <Icon name={value === k ? 'radio-button-on' : 'radio-button-off'} size={22} color={value === k ? '#fe2c55' : colors.faint} />
+          <Icon name={value === k ? 'radio-button-on' : 'radio-button-off'} size={22} color={value === k ? colors.brandInk : colors.faint} />
         </Press>
       ))}
     </>
@@ -119,12 +119,12 @@ export function MenuSheet({ open, onClose, title, items, inside, header, radio }
           {header}
           {kept.current.map((x) => (
             <Press key={x.label} scaleTo={0.98} onPress={() => { next.then(x.onPress); onClose(); }} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, minHeight: 52, paddingVertical: 8 }}>
-              {x.icon ? <Icon name={x.icon} size={22} color={x.danger ? '#fe2c55' : colors.text} /> : null}
+              {x.icon ? <Icon name={x.icon} size={22} color={x.danger ? colors.red : colors.text} /> : null}
               <View style={{ flex: 1, gap: 1 }}>
-                <T weight="medium" size={16} style={{ color: x.danger ? '#fe2c55' : colors.text }}>{x.label}</T>
+                <T weight="medium" size={16} style={{ color: x.danger ? colors.red : colors.text }}>{x.label}</T>
                 {x.hint ? <T muted size={12}>{x.hint}</T> : null}
               </View>
-              {radio ? <Icon name={x.on ? 'radio-button-on' : 'radio-button-off'} size={24} color={x.on ? colors.text : colors.muted} /> : x.on ? <Icon name="checkmark" size={20} color="#fe2c55" /> : null}
+              {radio ? <Icon name={x.on ? 'radio-button-on' : 'radio-button-off'} size={24} color={x.on ? colors.text : colors.muted} /> : x.on ? <Icon name="checkmark" size={20} color={colors.brandInk} /> : null}
             </Press>
           ))}
           <Press onPress={close} style={{ marginTop: 6, marginHorizontal: 16, height: 46, borderRadius: 10, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold">{t('cancel')}</T></Press>

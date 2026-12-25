@@ -7,6 +7,7 @@ import { TrackRow } from '../components/TrackRow';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
+import { ground } from '../lib/themes';
 
 export default function Collection() {
   const { kind } = useLocalSearchParams<{ kind: string }>();
@@ -22,7 +23,7 @@ export default function Collection() {
   // Drawn a part at a time (more as you scroll), so long lists open at once instead of freezing.
   const grow = useGrowing(list.length);
   return (
-    <Page inTabs={false} top={false} pullColor={colors.dark ? '#2a2c31' : '#dcdde1'} onNearEnd={grow.more}>
+    <Page inTabs={false} top={false} pullColor={ground(colors, '#2a2c31', '#dcdde1')} onNearEnd={grow.more}>
       <ListHeader title={t(kind === 'recent' ? 'recents' : kind === 'release' ? 'releases' : kind === 'frequency' ? 'frequencies' : 'songs')} subtitle={t('tracks', { n: list.length })} cover={list[0]?.cover} list={list} />
       {list.slice(0, grow.shown).map((track, i) => <TrackRow key={track.id} track={track} list={list} number={i + 1} onMenu={menu.open} />)}
     </Page>

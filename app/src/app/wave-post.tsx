@@ -391,7 +391,7 @@ export default function WavePost() {
     return (
       <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
         {(
-          <Press onPress={pick} style={{ paddingHorizontal: 22, height: 46, borderRadius: 23, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
+          <Press onPress={pick} style={{ paddingHorizontal: 22, height: 46, borderRadius: 23, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>
             <T weight="bold" style={{ color: '#fff' }}>{t('pickVideo')}</T>
           </Press>
         )}
@@ -519,7 +519,7 @@ export default function WavePost() {
             <Icon name="file-tray-outline" size={19} />
             <T weight="bold" size={16}>{t('drafts')}</T>
           </Press>
-          <Press onPress={post} disabled={Boolean(posting)} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}>
+          <Press onPress={post} disabled={Boolean(posting)} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}>
             {posting ? <ActivityIndicator color="#fff" /> : <Icon name="arrow-up-circle" size={20} color="#fff" />}
             <T weight="bold" size={16} numberOfLines={1} style={{ color: '#fff' }}>{posting || (publishAt ? t('scheduleWord') : t('post'))}</T>
           </Press>
@@ -560,8 +560,8 @@ export default function WavePost() {
               <T muted weight="bold" size={13}>{t('postAs')}</T>
               <View style={{ flexDirection: dir, gap: 8 }}>
                 {[false, true].map((a) => (
-                  <Press key={String(a)} onPress={() => setAsArtist(a)} style={{ paddingHorizontal: 14, height: 36, borderRadius: 18, borderWidth: 1, borderColor: asArtist === a ? colors.text : colors.faint, backgroundColor: asArtist === a ? colors.text : 'transparent', justifyContent: 'center' }}>
-                    <T weight="bold" size={13} style={{ color: asArtist === a ? colors.bg : colors.text }}>{a ? artist.name : account.listener?.name}</T>
+                  <Press key={String(a)} onPress={() => setAsArtist(a)} style={{ paddingHorizontal: 14, height: 36, borderRadius: 18, borderWidth: 1, borderColor: asArtist === a ? colors.text : colors.faint, backgroundColor: asArtist === a ? colors.solid : 'transparent', justifyContent: 'center' }}>
+                    <T weight="bold" size={13} style={{ color: asArtist === a ? colors.solidText : colors.text }}>{a ? artist.name : account.listener?.name}</T>
                   </Press>
                 ))}
               </View>
@@ -574,7 +574,7 @@ export default function WavePost() {
 
   const tool = (icon: any, label: string, onPress: () => void, on = false, node?: React.ReactNode) => (
     <Press key={label} onPress={onPress} hitSlop={7} accessibilityLabel={label} style={{ width: 40, height: 30, alignItems: 'center', justifyContent: 'center' }}>
-      {node || <Icon name={icon} size={27} color={on ? '#fe2c55' : '#fff'} />}
+      {node || <Icon name={icon} size={27} color={on ? colors.brandOver : '#fff'} />}
     </Press>
   );
   const togglePanel = (p: typeof panel) => setPanel((x) => (x === p ? '' : p));
@@ -671,7 +671,7 @@ export default function WavePost() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16 }}>
               {FILTERS.map((f) => (
                 <Press key={f.key || 'none'} onPress={() => setEdits((e) => ({ ...e, filter: f.key || undefined }))} style={{ alignItems: 'center', gap: 5 }}>
-                  <View style={{ width: 58, height: 76, borderRadius: 8, overflow: 'hidden', borderWidth: 2, borderColor: (edits.filter || '') === f.key ? '#fe2c55' : 'transparent' }}>
+                  <View style={{ width: 58, height: 76, borderRadius: 8, overflow: 'hidden', borderWidth: 2, borderColor: (edits.filter || '') === f.key ? colors.brandOver : 'transparent' }}>
                     {still ? <Image source={{ uri: still }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <View style={{ flex: 1, backgroundColor: '#333' }} />}
                     <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: f.tint, ...(f.mode ? { mixBlendMode: f.mode } : {}) } as any} />
                   </View>
@@ -718,7 +718,7 @@ export default function WavePost() {
           <View style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 2, borderColor: '#25c8d8', alignItems: 'center', justifyContent: 'center' }}><Avatar name={(asArtist && artist ? artist.name : account.listener?.name) || ''} uri={(asArtist && artist ? artist.avatar : account.listener?.avatar) || undefined} size={27} /></View>
           <T weight="bold" size={15} style={{ color: '#111' }}>{t('yourStory')}</T>
         </Press>
-        <Press onPress={() => { setEditing(null); setPanel(''); setStep('details'); }} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
+        <Press onPress={() => { setEditing(null); setPanel(''); setStep('details'); }} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>
           <T weight="bold" size={15} style={{ color: '#fff' }}>{t('next')}</T>
         </Press>
       </View>

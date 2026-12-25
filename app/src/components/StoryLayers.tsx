@@ -204,7 +204,7 @@ export function StickerLook({ s, k, face, onVote, onAsk, onOpen, editing }: {
 
 /** A quiz, like Instagram's: pick one, then the right one goes green (and yours red when it wasn't). */
 function QuizLook({ s, k, onVote, editing }: { s: Extract<StorySticker, { type: 'quiz' }>; k: number; onVote?: (i: number) => void; editing?: boolean }) {
-  const { font } = useSettings();
+  const { font, colors } = useSettings();
   const f = (n: number) => Math.round(n * k * 10) / 10;
   const open = !editing && s.answer !== undefined && (s.voted != null || Boolean(s.results));
   const shake = useSharedValue(0); const grow = useSharedValue(1);
@@ -219,7 +219,7 @@ function QuizLook({ s, k, onVote, editing }: { s: Extract<StorySticker, { type: 
         {s.options.map((o, i) => {
           const good = open && s.answer === i; const bad = open && s.voted === i && !good;
           return (
-            <Press key={i} disabled={!onVote || open || s.voted != null} onPress={() => onVote?.(i)} scaleTo={0.97} style={{ minHeight: f(42), borderRadius: f(21), borderWidth: f(1.5), borderColor: good ? '#1fbf4f' : bad ? '#fe2c55' : '#dcdce2', backgroundColor: good ? '#1fbf4f' : bad ? '#fe2c55' : '#fff', flexDirection: 'row', alignItems: 'center', gap: f(10), paddingHorizontal: f(10) }}>
+            <Press key={i} disabled={!onVote || open || s.voted != null} onPress={() => onVote?.(i)} scaleTo={0.97} style={{ minHeight: f(42), borderRadius: f(21), borderWidth: f(1.5), borderColor: good ? '#1fbf4f' : bad ? '#fe2c55' : '#dcdce2', backgroundColor: good ? '#1fbf4f' : bad ? colors.brand : '#fff', flexDirection: 'row', alignItems: 'center', gap: f(10), paddingHorizontal: f(10) }}>
               <View style={{ width: f(24), height: f(24), borderRadius: f(12), backgroundColor: good || bad ? 'rgba(255,255,255,0.3)' : '#f0eef9', alignItems: 'center', justifyContent: 'center' }}>{good || bad ? <Icon name={good ? 'checkmark' : 'close'} size={f(15)} color="#fff" /> : <T allowFontScaling={false} style={{ fontFamily: font.bold, fontSize: f(12), color: '#5b51d8' }}>{'ABCD'[i]}</T>}</View>
               <T allowFontScaling={false} numberOfLines={1} style={{ fontFamily: font.bold, fontSize: f(15), color: good || bad ? '#fff' : '#111', flex: 1 }}>{o}</T>
               {open && s.results ? <T allowFontScaling={false} style={{ fontFamily: font.bold, fontSize: f(12), color: good || bad ? '#fff' : '#8e8e8e' }}>{s.results[i] || 0}</T> : null}

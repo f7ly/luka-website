@@ -53,8 +53,8 @@ export function BirthdayGate() {
         <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 8 }}>
           {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
             <Press key={m} onPress={() => setMonth(m)} accessibilityState={{ selected: month === m }} scaleTo={0.95}
-              style={{ width: '22.5%', height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: month === m ? colors.text : colors.raised }}>
-              <T weight="bold" size={14} style={{ color: month === m ? colors.bg : colors.text }}>{monthName(m)}</T>
+              style={{ width: '22.5%', height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: month === m ? colors.solid : colors.raised }}>
+              <T weight="bold" size={14} style={{ color: month === m ? colors.solidText : colors.text }}>{monthName(m)}</T>
             </Press>
           ))}
         </View>
@@ -62,8 +62,8 @@ export function BirthdayGate() {
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 6 }}>
             {years.map((y) => (
               <Press key={y} onPress={() => setYear(y)} accessibilityState={{ selected: year === y }} scaleTo={0.98}
-                style={{ height: 44, marginHorizontal: 6, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: year === y ? colors.text : 'transparent' }}>
-                <T weight={year === y ? 'bold' : 'regular'} size={17} style={{ color: year === y ? colors.bg : colors.text }}>{String(y)}</T>
+                style={{ height: 44, marginHorizontal: 6, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: year === y ? colors.solid : 'transparent' }}>
+                <T weight={year === y ? 'bold' : 'regular'} size={17} style={{ color: year === y ? colors.solidText : colors.text }}>{String(y)}</T>
               </Press>
             ))}
           </ScrollView>

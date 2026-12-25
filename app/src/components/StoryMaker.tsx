@@ -26,7 +26,7 @@ const fold = (v: string) => v.replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أ
 
 /** Writing on a story. Tap Done (or outside) to put it on; empty text takes it off. */
 export function StoryTextTool({ start, k, onDone, moves }: { start: Overlay; k: number; onDone: (o: Overlay) => void; /** Words can move (waves). */ moves?: boolean }) {
-  const { t } = useSettings();
+  const { t, colors: look } = useSettings();
   const insets = useSafeAreaInsets();
   const [o, setO] = useState<Overlay>({ ...NEW_WORDS, ...start });
   const [colors, setColors] = useState(false);
@@ -58,7 +58,7 @@ export function StoryTextTool({ start, k, onDone, moves }: { start: Overlay; k: 
           style={{ width: 30, height: 30, justifyContent: 'center', gap: 4, alignItems: o.align === 'left' ? 'flex-start' : o.align === 'right' ? 'flex-end' : 'center' }}>
           {[22, 14, 22, 14].map((wid, i) => <View key={i} style={{ width: wid, height: 2, borderRadius: 1, backgroundColor: '#fff' }} />)}
         </Press>
-        {moves ? <Press onPress={() => { setColors(false); setMoving(!moving); }} hitSlop={8} accessibilityLabel={t('textMotion')}><Icon name="sparkles" size={24} color={moving || o.move ? '#fe2c55' : '#fff'} /></Press> : null}
+        {moves ? <Press onPress={() => { setColors(false); setMoving(!moving); }} hitSlop={8} accessibilityLabel={t('textMotion')}><Icon name="sparkles" size={24} color={moving || o.move ? look.brandOver : '#fff'} /></Press> : null}
         <View style={{ flex: 1, alignItems: 'flex-end' }}>
           <Press onPress={() => onDone(o)} hitSlop={10}><T weight="bold" size={17} style={{ color: '#fff' }}>{t('done')}</T></Press>
         </View>
@@ -86,7 +86,7 @@ export function StoryTextTool({ start, k, onDone, moves }: { start: Overlay; k: 
         {moving ? (
           <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16, alignItems: 'center' }}>
             {MOVES.map((m) => { const on = (o.move || '') === m.key; return (
-              <Press key={m.key || 'none'} onPress={() => setO({ ...o, move: m.key || undefined })} style={{ minWidth: 74, height: 74, borderRadius: 12, borderWidth: 1.5, borderColor: on ? '#fe2c55' : 'rgba(255,255,255,0.4)', backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 8 }}>
+              <Press key={m.key || 'none'} onPress={() => setO({ ...o, move: m.key || undefined })} style={{ minWidth: 74, height: 74, borderRadius: 12, borderWidth: 1.5, borderColor: on ? look.brandOver : 'rgba(255,255,255,0.4)', backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 8 }}>
                 <MovingWords o={{ ...NEW_WORDS, text: 'Aa', size: 20, color: '#ffffff', style: 'plain', move: m.key || undefined }} run={on} />
                 <T weight="bold" size={11} style={{ color: '#fff' }}>{t(m.word)}</T>
               </Press>

@@ -58,8 +58,8 @@ export default function Playlists() {
             <T muted size={13}>{t('importHint')}</T>
             <TextInput value={link} onChangeText={setLink} placeholder="https://open.spotify.com/playlist/…" placeholderTextColor={colors.faint} autoCapitalize="none" autoCorrect={false}
               style={{ height: 44, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 14, textAlign: 'left', writingDirection: 'ltr' } as any} />
-            <Press onPress={runImport} disabled={busy || !link.trim()} style={{ height: 44, borderRadius: 22, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center', opacity: link.trim() ? 1 : 0.4 }}>
-              {busy ? <ActivityIndicator color={colors.bg} /> : <T weight="bold" size={15} style={{ color: colors.bg }}>{t('import')}</T>}
+            <Press onPress={runImport} disabled={busy || !link.trim()} style={{ height: 44, borderRadius: 22, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center', opacity: link.trim() ? 1 : 0.4 }}>
+              {busy ? <ActivityIndicator color={colors.solidText} /> : <T weight="bold" size={15} style={{ color: colors.solidText }}>{t('import')}</T>}
             </Press>
           </View>
         ) : null}

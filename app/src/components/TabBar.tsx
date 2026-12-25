@@ -16,6 +16,7 @@ import { TabIcon } from './Moving';
 import { MiniPlayer } from './MiniPlayer';
 import { WavesBar } from './WavesBar';
 import { Glass, Icon, liquid, Press, T } from './ui';
+import { clear } from '../lib/themes';
 
 const ICONS: Record<string, [IconName, IconName]> = {
   index: ['home', 'home-outline'],
@@ -62,7 +63,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
     <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }} pointerEvents="box-none">
       {onWaves ? null : <LinearGradient
         // Like Spotify: content fades out above the song bar and nothing shows through behind the tabs.
-        colors={[colors.dark ? 'rgba(0,0,0,0)' : 'rgba(246,246,247,0)', colors.dark ? 'rgba(0,0,0,0.85)' : 'rgba(246,246,247,0.9)', colors.bg, colors.bg]}
+        colors={[clear(colors.bg, 0), clear(colors.bg, colors.dark ? 0.85 : 0.9), colors.bg, colors.bg]}
         locations={[0, 0.28, 0.52, 1]}
         style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: -36 }}
         pointerEvents="none"
@@ -110,7 +111,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
               <View>
                 <TabIcon on={focused} name={on} off={off} size={route.name === 'create' ? 28 : 25} color={focused ? on1 : off1} />
                 {/* Messages live in Waves › Inbox: a dot when one is unread. */}
-                {route.name === 'waves' && unread && !focused ? <View pointerEvents="none" style={{ position: 'absolute', top: -1, right: -4, width: 9, height: 9, borderRadius: 5, backgroundColor: '#fe2c55' }} /> : null}
+                {route.name === 'waves' && unread && !focused ? <View pointerEvents="none" style={{ position: 'absolute', top: -1, right: -4, width: 9, height: 9, borderRadius: 5, backgroundColor: colors.brand }} /> : null}
               </View>
               <T size={10} weight={focused ? 'bold' : 'regular'} style={{ textAlign: 'center', color: focused ? on1 : off1 }}>{label}</T>
             </Press>
@@ -146,7 +147,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
               <View>
                 <TabIcon on={focused} name={on} off={off} size={route.name === 'create' ? 28 : 25} color={focused ? on1 : off1} />
                 {/* Messages live in Waves › Inbox: a dot when one is unread. */}
-                {route.name === 'waves' && unread && !focused ? <View pointerEvents="none" style={{ position: 'absolute', top: -1, right: -4, width: 9, height: 9, borderRadius: 5, backgroundColor: '#fe2c55' }} /> : null}
+                {route.name === 'waves' && unread && !focused ? <View pointerEvents="none" style={{ position: 'absolute', top: -1, right: -4, width: 9, height: 9, borderRadius: 5, backgroundColor: colors.brand }} /> : null}
               </View>
               <T size={10} weight={focused ? 'bold' : 'regular'} style={{ textAlign: 'center', color: focused ? on1 : off1 }}>{label}</T>
             </Press>

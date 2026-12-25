@@ -16,7 +16,9 @@ import { useSettings } from './settings';
 export type ArtistIdentity = { id: number; name: string; username: string; avatar: string; verified: boolean; owner: boolean; /** Its Waves profile, its own since: LuKa Studio doesn't change it. */ waves?: { name: string; username: string; avatar: string } };
 /** The artist as Waves shows it (its own name, @username and picture there). */
 export const inWaves = <A extends ArtistIdentity>(a: A): A => (a.waves ? { ...a, ...a.waves } : a);
-export type Listener = { id: number; email: string; name: string; username?: string; avatar?: string; verified?: boolean; artistId?: number; artist?: ArtistIdentity | null; /** Messages waiting (in the switch-account list). */ unread?: number; /** The page holding this listener's own uploads (0 = none). */ uploadsPage?: number; /** False until the birthday is given (asked once). */ born?: boolean };
+/** What an account wears: a theme's name. */
+export type MyTheme = { id: string };
+export type Listener = { id: number; /** Nothing chosen yet: null. */ theme?: MyTheme | null; email: string; name: string; username?: string; avatar?: string; verified?: boolean; artistId?: number; artist?: ArtistIdentity | null; /** Messages waiting (in the switch-account list). */ unread?: number; /** The page holding this listener's own uploads (0 = none). */ uploadsPage?: number; /** False until the birthday is given (asked once). */ born?: boolean };
 export type Playlist = { id: number; name: string; items: number[]; on_profile?: number; collab?: number; invite?: string; mine?: boolean; owner?: { id: number; name: string; username: string }; people?: number };
 export type Saved = { token: string; listener: Listener };
 
@@ -76,6 +78,8 @@ type Account = {
   addToPlaylist: (id: number, itemId: number) => Promise<void>;
   removeFromPlaylist: (id: number, itemId: number) => Promise<void>;
   reload: () => Promise<void>;
+  /** The theme this account wears now (it's on its way to the server). */
+  wears: (theme: MyTheme) => void;
 };
 
 const TOKEN_KEY = 'luka.session';
@@ -122,14 +126,18 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     await SecureStore.setItemAsync(SAVED_KEY, JSON.stringify(list)).catch(() => {});
   }, []);
 
+  const themed = useRef<{ id: number; at: number; theme: MyTheme | null }>({ id: 0, at: 0, theme: null });
   const reload = useCallback(async (current = token) => {
     if (!current) return;
+    const asked = Date.now();
     try {
       const [me, liked, lists] = await Promise.all([
         api('/api/app/me', { token: current }),
         api('/api/app/likes', { token: current }),
         api('/api/app/playlists', { token: current }),
       ]);
+      // A theme picked since this was asked for stays.
+      if (me.listener && themed.current.at > asked && themed.current.id === me.listener.id) me.listener.theme = themed.current.theme;
       setListener((old) => (old && JSON.stringify(old) === JSON.stringify(me.listener) ? old : me.listener));
       // Follower numbers ready before the profile is opened.
       if (me.listener?.id) preloadProfileCounts(me.listener.id);
@@ -291,6 +299,12 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         } catch { /* offline */ }
       },
       listener, token, likes, playlists, switching, reload: () => reload(),
+      wears: (theme) => {
+        const id = listenerRef.current?.id; if (!id) return;
+        themed.current = { id, at: Date.now(), theme };
+        setListener((old) => (old?.id === id ? { ...old, theme } : old));
+        storeSaved(saved.map((x) => (x.listener.id === id ? { ...x, listener: { ...x.listener, theme } } : x)));
+      },
       isLiked: (id) => likes.includes(id),
       follows,
       isFollowing: (artistId) => follows.includes(artistId),

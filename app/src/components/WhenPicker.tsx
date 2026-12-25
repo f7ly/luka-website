@@ -38,7 +38,7 @@ export function WhenPicker({ value, onPick }: { value: Date | null; onPick: (at:
   const locale = lang === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-US';
   const dayName = (d: Date, i: number) => (i === 0 ? t('todayWord') : i === 1 ? t('tomorrowWord') : (() => { try { return d.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' }); } catch { return d.toDateString(); } })());
   const timeName = (d: Date) => { try { return d.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }); } catch { return d.toTimeString().slice(0, 5); } };
-  const chip = (on: boolean) => ({ paddingHorizontal: 14, height: 36, borderRadius: 18, justifyContent: 'center' as const, backgroundColor: on ? colors.text : colors.raised });
+  const chip = (on: boolean) => ({ paddingHorizontal: 14, height: 36, borderRadius: 18, justifyContent: 'center' as const, backgroundColor: on ? colors.solid : colors.raised });
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   return (
     <View style={{ gap: 14, paddingBottom: 8 }}>
@@ -48,7 +48,7 @@ export function WhenPicker({ value, onPick }: { value: Date | null; onPick: (at:
           <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 8 }}>
             {best.map((x) => { const at = new Date(x); const on = value?.getTime() === at.getTime(); return (
               <Press key={x} onPress={() => { setDay(startOfDay(at)); onPick(at); }} scaleTo={0.94} style={[chip(Boolean(on)), { flexDirection: dir, alignItems: 'center', gap: 6 }]}>
-                <Icon name="flame" size={14} color="#fe2c55" /><T weight="bold" size={13} style={{ color: on ? colors.bg : colors.text }}>{whenLabel(at, lang)}</T>
+                <Icon name="flame" size={14} color={colors.brandInk} /><T weight="bold" size={13} style={{ color: on ? colors.solidText : colors.text }}>{whenLabel(at, lang)}</T>
               </Press>
             ); })}
           </View>
@@ -66,7 +66,7 @@ export function WhenPicker({ value, onPick }: { value: Date | null; onPick: (at:
           const on = Boolean(value && value.getTime() === at.getTime());
           return (
             <Press key={at.getTime()} onPress={() => onPick(at)} scaleTo={0.94} style={chip(on)}>
-              <T weight="bold" size={13} style={{ color: on ? colors.bg : colors.text }}>{timeName(at)}</T>
+              <T weight="bold" size={13} style={{ color: on ? colors.solidText : colors.text }}>{timeName(at)}</T>
             </Press>
           );
         })}

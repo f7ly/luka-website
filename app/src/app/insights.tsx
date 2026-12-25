@@ -10,6 +10,7 @@ import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { useFresh } from '../lib/fresh';
+import { ink } from '../lib/themes';
 
 type Data = { days: number; labels: string[]; series: number[]; plays: number; before: number; likes: number; comments: number };
 
@@ -34,8 +35,8 @@ export default function Insights() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: insets.bottom + 120 }}>
         <View style={{ flexDirection: dir, gap: 8 }}>
           {[7, 30, 90].map((d) => (
-            <Press key={d} onPress={() => setDays(d)} style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: days === d ? colors.text : colors.raised }}>
-              <T weight="bold" size={13} style={{ color: days === d ? colors.bg : colors.text }}>{t('lastDays', { d })}</T>
+            <Press key={d} onPress={() => setDays(d)} style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: days === d ? colors.solid : colors.raised }}>
+              <T weight="bold" size={13} style={{ color: days === d ? colors.solidText : colors.text }}>{t('lastDays', { d })}</T>
             </Press>
           ))}
         </View>
@@ -43,7 +44,7 @@ export default function Insights() {
           <>
             <T weight="bold" size={28} style={{ lineHeight: 36 }}>
               {t('playsInLast', { n: data.plays.toLocaleString('en-US'), d: data.days })}
-              {change !== null ? <T weight="bold" size={28} style={{ color: change >= 0 ? '#4cd964' : '#ff6b6b' }}>{' (' + (change >= 0 ? '+' : '') + change + '%)'}</T> : null}
+              {change !== null ? <T weight="bold" size={28} style={{ color: ink(colors, change >= 0 ? '#4cd964' : '#ff6b6b') }}>{' (' + (change >= 0 ? '+' : '') + change + '%)'}</T> : null}
             </T>
             <View style={{ flexDirection: dir, gap: 8, flexWrap: 'wrap' }}>
               {[['play', t('playsN', { n: data.plays.toLocaleString('en-US') } as any)], ['heart', t('likesN', { n: data.likes })], ['chatbubble', t('commentsN', { n: data.comments })]].map(([icon, text]) => (

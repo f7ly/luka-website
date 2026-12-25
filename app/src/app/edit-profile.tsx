@@ -12,6 +12,7 @@ import { api } from '../lib/api';
 import { cleanUsername, USERNAME_RULE } from '../lib/usernameCheck';
 import { patchProfile, profileNow } from '../components/ProfileExtras';
 import { useSettings } from '../lib/settings';
+import { ink } from '../lib/themes';
 
 export default function EditProfile() {
   const { t, colors, font } = useSettings();
@@ -142,8 +143,8 @@ export default function EditProfile() {
           />
           {check === 'checking' ? <ActivityIndicator size="small" color={colors.muted} /> : null}
         </View>
-        {check === 'free' ? <T size={13} weight="bold" style={{ color: '#1ed760' }}>{'✓ ' + t('usernameFree')}</T> : null}
-        {check === 'taken' ? <T size={13} weight="bold" style={{ color: '#ff5a5f' }}>{'✕ ' + t('usernameTaken')}</T> : null}
+        {check === 'free' ? <T size={13} weight="bold" style={{ color: ink(colors, '#1ed760') }}>{'✓ ' + t('usernameFree')}</T> : null}
+        {check === 'taken' ? <T size={13} weight="bold" style={{ color: ink(colors, '#ff5a5f') }}>{'✕ ' + t('usernameTaken')}</T> : null}
         {check === 'invalid' ? <T size={13} muted>{t('usernameRules')}</T> : null}
         <T muted size={13} style={{ marginTop: 18 }}>{t('cityLabel')}</T>
         <TextInput value={city ?? ''} onChangeText={setCity} placeholder={t('cityPlaceholder')} placeholderTextColor={colors.faint} maxLength={60}

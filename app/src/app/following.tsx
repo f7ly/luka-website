@@ -33,8 +33,8 @@ export default function Following() {
     await run(on).catch(() => {});
   };
   const button = (key: string, run: (on: boolean) => Promise<unknown>) => (
-    <Press onPress={() => toggle(key, run)} style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, borderWidth: 1, borderColor: off.has(key) ? colors.text : colors.faint, backgroundColor: off.has(key) ? colors.text : 'transparent', justifyContent: 'center' }}>
-      <T weight="bold" size={13} style={{ color: off.has(key) ? colors.bg : colors.text }}>{off.has(key) ? t('followArtist') : t('following')}</T>
+    <Press onPress={() => toggle(key, run)} style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, borderWidth: 1, borderColor: off.has(key) ? colors.text : colors.faint, backgroundColor: off.has(key) ? colors.solid : 'transparent', justifyContent: 'center' }}>
+      <T weight="bold" size={13} style={{ color: off.has(key) ? colors.solidText : colors.text }}>{off.has(key) ? t('followArtist') : t('following')}</T>
     </Press>
   );
   const people = (data?.people || []).filter((p) => !backOnly || p.followsBack);
@@ -46,8 +46,8 @@ export default function Following() {
         <T weight="bold" size={20}>{t('followingTitle')}</T>
       </View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap: 6, paddingBottom: insets.bottom + 120 }}>
-        <Press onPress={() => setBackOnly(!backOnly)} style={{ padding: 14, borderRadius: 14, backgroundColor: backOnly ? colors.text : colors.raised, marginBottom: 8 }}>
-          <T weight="bold" size={14} style={{ color: backOnly ? colors.bg : colors.text }}>{t('followsBackTitle')}</T>
+        <Press onPress={() => setBackOnly(!backOnly)} style={{ padding: 14, borderRadius: 14, backgroundColor: backOnly ? colors.solid : colors.raised, marginBottom: 8 }}>
+          <T weight="bold" size={14} style={{ color: backOnly ? colors.solidText : colors.text }}>{t('followsBackTitle')}</T>
         </Press>
         {!data ? <ActivityIndicator color={colors.muted} /> : null}
         {artists.map((a) => (

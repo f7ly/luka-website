@@ -48,8 +48,8 @@ export function TopListeners() {
             </View>
             <T muted size={13}>{t('playsN', { n: fan.plays.toLocaleString('en-US') } as any)}</T>
           </View>
-          <Press onPress={() => follow(fan)} scaleTo={0.94} style={{ paddingHorizontal: 18, height: 36, borderRadius: 18, borderWidth: 1, borderColor: fan.following ? colors.faint : colors.text, backgroundColor: fan.following ? 'transparent' : colors.text, justifyContent: 'center' }}>
-            <T weight="bold" size={14} style={{ color: fan.following ? colors.text : colors.bg }}>{fan.following ? t('following') : t('followArtist')}</T>
+          <Press onPress={() => follow(fan)} scaleTo={0.94} style={{ paddingHorizontal: 18, height: 36, borderRadius: 18, borderWidth: 1, borderColor: fan.following ? colors.faint : colors.text, backgroundColor: fan.following ? 'transparent' : colors.solid, justifyContent: 'center' }}>
+            <T weight="bold" size={14} style={{ color: fan.following ? colors.text : colors.solidText }}>{fan.following ? t('following') : t('followArtist')}</T>
           </Press>
         </Press>
       ))}

@@ -17,7 +17,7 @@ function Bar({ delay, active }: { delay: number; active: boolean }) {
     else { cancelAnimation(height); height.value = withTiming(6); }
   }, [active, delay, height]);
   const style = useAnimatedStyle(() => ({ height: height.value }));
-  return <Animated.View style={[{ width: 3, borderRadius: 1, backgroundColor: colors.text }, style]} />;
+  return <Animated.View style={[{ width: 3, borderRadius: 1, backgroundColor: colors.solid }, style]} />;
 }
 
 export function PlayingBars({ active }: { active: boolean }) {

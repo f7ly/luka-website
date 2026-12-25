@@ -50,7 +50,7 @@ export function ChallengeBanner({ tag, onSound }: { tag: string; /** The sound t
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 8 }}>
             <Icon name="trophy" size={18} color="#f5b301" />
             <T weight="bold" size={17} style={{ flex: 1, ...align }} numberOfLines={2}>{c.title}</T>
-            <T weight="bold" size={12} style={{ color: c.over ? colors.muted : '#fe2c55' }}>{left}</T>
+            <T weight="bold" size={12} style={{ color: c.over ? colors.muted : colors.brandInk }}>{left}</T>
           </View>
           {c.about ? <T size={14} style={align}>{c.about}</T> : null}
           {c.prize ? <T weight="bold" size={14} style={align}>{t('prizeIs', { prize: c.prize })}</T> : null}
@@ -112,8 +112,8 @@ function ChallengeMaker({ tag, open, onClose, onMade }: { tag: string; open: boo
           {field(about, setAbout, t('challengeAbout'), 300, true)}
           {field(prize, setPrize, t('challengePrize'), 80)}
           <Press onPress={() => setPicking(true)} style={{ flexDirection: dir, alignItems: 'center', gap: 10, minHeight: 46 }}><Icon name="musical-notes-outline" size={20} /><T size={15} numberOfLines={1} style={{ flex: 1, textAlign: rtl ? 'right' : 'left' }}>{song ? song.title : t('challengeSound')}</T>{song ? <Press onPress={() => setTrack(null)} hitSlop={8}><Icon name="close" size={18} color={colors.muted} /></Press> : <Icon name="chevron-forward" size={16} flip color={colors.faint} />}</Press>
-          <View style={{ flexDirection: dir, gap: 8 }}>{[3, 7, 14, 30].map((d) => <Press key={d} onPress={() => setDays(d)} style={{ flex: 1, height: 42, borderRadius: 10, backgroundColor: days === d ? colors.text : colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: days === d ? colors.bg : colors.text }}>{t('daysWordN', { n: d })}</T></Press>)}</View>
-          <Press onPress={save} disabled={!title.trim() || busy} style={{ height: 48, borderRadius: 10, backgroundColor: title.trim() ? '#fe2c55' : colors.raised, alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" style={{ color: title.trim() ? '#fff' : colors.muted }}>{t('startChallenge')}</T>}</Press>
+          <View style={{ flexDirection: dir, gap: 8 }}>{[3, 7, 14, 30].map((d) => <Press key={d} onPress={() => setDays(d)} style={{ flex: 1, height: 42, borderRadius: 10, backgroundColor: days === d ? colors.solid : colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: days === d ? colors.solidText : colors.text }}>{t('daysWordN', { n: d })}</T></Press>)}</View>
+          <Press onPress={save} disabled={!title.trim() || busy} style={{ height: 48, borderRadius: 10, backgroundColor: title.trim() ? colors.brand : colors.raised, alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" style={{ color: title.trim() ? '#fff' : colors.muted }}>{t('startChallenge')}</T>}</Press>
         </ScrollView>
       </Sheet>
       <SoundPicker open={picking} onClose={() => setPicking(false)} selected={track || undefined} onPick={(x) => { setTrack(x.id); setPicking(false); }} />
@@ -142,7 +142,7 @@ function Tile({ c }: { c: ChallengeInfo }) {
   return (
     <Press onPress={() => router.push({ pathname: '/wave-tag', params: { tag: c.tag } })} style={{ width: 230, minHeight: 104, borderRadius: 14, backgroundColor: colors.raised, padding: 14, gap: 6, overflow: 'hidden' }}>
       {cover ? <Image source={{ uri: cover }} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, opacity: 0.18 }} contentFit="cover" blurRadius={12} /> : null}
-      <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6 }}><Icon name="trophy" size={15} color="#f5b301" /><T weight="bold" size={12} style={{ color: '#fe2c55' }}>{left}</T></View>
+      <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6 }}><Icon name="trophy" size={15} color="#f5b301" /><T weight="bold" size={12} style={{ color: colors.brandInk }}>{left}</T></View>
       <T weight="bold" size={16} numberOfLines={1} style={align}>{c.title}</T>
       <T muted size={13} numberOfLines={1} style={align}>#{c.tag}{c.prize ? ' · ' + c.prize : ''}</T>
     </Press>

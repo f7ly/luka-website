@@ -195,8 +195,8 @@ export default function TicketPage() {
           <TextInput value={draft} onChangeText={typing} placeholder={t('ticketReplyHere')} placeholderTextColor={colors.muted} multiline maxLength={5000}
             style={{ flex: 1, maxHeight: 120, minHeight: 44, fontFamily: font.regular, fontSize: 15, color: colors.text, textAlign: rtl ? 'right' : 'left', backgroundColor: colors.raised, borderRadius: 22, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 }} />
           <Press onPress={send} disabled={busy || !draft.trim()} scaleTo={0.9}
-            style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: draft.trim() ? colors.text : colors.raised, alignItems: 'center', justifyContent: 'center' }}>
-            {busy ? <ActivityIndicator color={colors.bg} /> : <Icon name="arrow-up" size={20} color={draft.trim() ? colors.bg : colors.muted} />}
+            style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: draft.trim() ? colors.solid : colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+            {busy ? <ActivityIndicator color={colors.solidText} /> : <Icon name="arrow-up" size={20} color={draft.trim() ? colors.solidText : colors.muted} />}
           </Press>
         </View>
       ) : null}

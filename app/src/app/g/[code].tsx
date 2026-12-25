@@ -29,7 +29,7 @@ export default function JoinGroup() {
             <GroupFace faces={g.faces} size={112} />
             <T weight="bold" size={24} style={{ textAlign: 'center' }}>{g.name || t('groupInfo')}</T>
             <T muted size={14.5}>{t('peopleN', { n: g.count })}</T>
-            <Press haptic onPress={join} disabled={busy} scaleTo={0.96} style={{ marginTop: 10, height: 50, minWidth: 190, paddingHorizontal: 30, borderRadius: 25, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" size={16} style={{ color: '#fff' }}>{t(g.inside ? 'groupOpen' : 'groupJoin')}</T>}</Press>
+            <Press haptic onPress={join} disabled={busy} scaleTo={0.96} style={{ marginTop: 10, height: 50, minWidth: 190, paddingHorizontal: 30, borderRadius: 25, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" size={16} style={{ color: '#fff' }}>{t(g.inside ? 'groupOpen' : 'groupJoin')}</T>}</Press>
           </>
         )}
       </View>

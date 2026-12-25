@@ -16,6 +16,7 @@ import { arrive, part } from '../lib/motion';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { sumUp } from '../lib/taste';
+import { ink } from '../lib/themes';
 
 export default function Listening() {
   const { t, colors, lang } = useSettings();
@@ -58,7 +59,7 @@ export default function Listening() {
               <Count value={sum.minutes} weight="bold" size={56} style={{ lineHeight: 66 }} />
               <T muted size={17}>{t('minutesWord')}</T>
             </View>
-            {change ? <T weight="medium" size={14} style={{ color: change > 0 ? '#2fbf71' : colors.muted }}>{t(change > 0 ? 'moreThanBefore' : 'lessThanBefore', { n: Math.min(999, Math.abs(change)) })}</T> : null}
+            {change ? <T weight="medium" size={14} style={{ color: change > 0 ? ink(colors, '#2fbf71') : colors.muted }}>{t(change > 0 ? 'moreThanBefore' : 'lessThanBefore', { n: Math.min(999, Math.abs(change)) })}</T> : null}
             {sum.streak > 1 ? <View style={[row, { gap: 6 }]}><Icon name="flame" size={17} color="#ff8a00" /><T weight="bold" size={14}>{t('streakDays', { n: sum.streak })}</T></View> : null}
           </Animated.View>
           <Animated.View entering={part(1)} style={card}>

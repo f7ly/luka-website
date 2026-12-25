@@ -36,6 +36,7 @@ import { draftOf, keepDraft } from '../lib/drafts';
 import { pickChatVideo, sendChatVideo, type ChatVideo } from '../lib/chatVideo';
 import { keepSticker, StickerBubble, StickerSheet, type Sticker } from '../components/Stickers';
 import { STORY_GRADIENT } from '../components/StoryLayers';
+import { ink } from '../lib/themes';
 
 
 export default function Chat() {
@@ -238,8 +239,8 @@ export default function Chat() {
     return (
       <Press onPress={() => { player.playList([x], x.id); router.push('/player'); }} style={{ flexDirection: dir, alignItems: 'center', gap: 10, padding: 8, borderRadius: 12, backgroundColor: mine ? 'rgba(0,0,0,0.08)' : 'rgba(127,127,127,0.18)' }}>
         <Cover uri={x.cover} size={40} radius={6} />
-        <View style={{ flex: 1 }}><T weight="bold" size={13} numberOfLines={1} style={mine ? { color: colors.bg } : undefined}>{x.title}</T><T size={12} numberOfLines={1} style={{ color: mine ? colors.bg : colors.muted, opacity: mine ? 0.7 : 1 }}>{catalog.artistOf(x).name}</T></View>
-        <Icon name="play-circle" size={26} color={mine ? colors.bg : undefined} />
+        <View style={{ flex: 1 }}><T weight="bold" size={13} numberOfLines={1} style={mine ? { color: colors.mineText } : undefined}>{x.title}</T><T size={12} numberOfLines={1} style={{ color: mine ? colors.mineText : colors.muted, opacity: mine ? 0.7 : 1 }}>{catalog.artistOf(x).name}</T></View>
+        <Icon name="play-circle" size={26} color={mine ? colors.mineText : undefined} />
       </Press>
     );
   };
@@ -288,7 +289,7 @@ export default function Chat() {
               <View style={{ gap: 5, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>
               {m.trackId ? <ChatSong id={m.trackId} onLong={() => bodyMenu(m)} /> : null}
               {m.body || m.replyTo || m.media ? (
-              <Press onLongPress={() => bodyMenu(m)} delayLongPress={350} scaleTo={0.98} style={{ gap: 6, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 18, [m.mine ? 'borderBottomRightRadius' : 'borderBottomLeftRadius']: joins ? 6 : 18, [m.mine ? 'borderTopRightRadius' : 'borderTopLeftRadius']: joined ? 6 : 18, backgroundColor: m.mine ? colors.text : colors.raised, opacity: m.id < 0 ? 0.75 : 1, ...(foundAt === String(m.id) ? { borderWidth: 2, borderColor: '#fe2c55' } : {}) }}>
+              <Press onLongPress={() => bodyMenu(m)} delayLongPress={350} scaleTo={0.98} style={{ gap: 6, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 18, [m.mine ? 'borderBottomRightRadius' : 'borderBottomLeftRadius']: joins ? 6 : 18, [m.mine ? 'borderTopRightRadius' : 'borderTopLeftRadius']: joined ? 6 : 18, backgroundColor: m.mine ? colors.mine : colors.raised, opacity: m.id < 0 ? 0.75 : 1, ...(foundAt === String(m.id) ? { borderWidth: 2, borderColor: colors.brandInk } : {}) }}>
                 {m.replyTo ? <Quote to={m.replyTo} dark={m.mine} onPress={() => goTo(m.replyTo!.id)} /> : null}
                 {m.media?.kind === 'voice' ? <VoiceBubble url={m.media.url} seconds={m.media.seconds} seed={Math.abs(Math.round(m.id)) % 23} mine={m.mine} /> : null}
                 {covered ? (
@@ -296,7 +297,7 @@ export default function Chat() {
                     <Icon name="eye-off-outline" size={16} />
                     <T size={14} muted>{t('safeModeHidden')}</T>
                   </Press>
-                ) : waveId ? <WaveLink id={waveId} /> : m.body ? <><T size={15} style={{ color: m.mine ? colors.bg : colors.text, writingDirection: 'auto' as any }}>{m.body}</T><Translated text={m.body} link={false} size={15} color={m.mine ? colors.bg : colors.text} faint={m.mine ? colors.bg : colors.muted} /></> : null}
+                ) : waveId ? <WaveLink id={waveId} /> : m.body ? <><T size={15} style={{ color: m.mine ? colors.mineText : colors.text, writingDirection: 'auto' as any }}>{m.body}</T><Translated text={m.body} link={false} size={15} color={m.mine ? colors.mineText : colors.text} faint={m.mine ? colors.mineText : colors.muted} /></> : null}
               </Press>
               ) : null}
               {m.id > 0 && !covered && !waveId && linkIn(m.body) ? <LinkCard url={linkIn(m.body)} onLong={() => bodyMenu(m)} /> : null}
@@ -322,7 +323,7 @@ export default function Chat() {
               {person?.verified ? <VerifiedBadge tone={person?.verified} size={14} owner={person.owner} /> : null}
               <Streak s={convo.streak} name={person?.name || ''} size={15} />
             </View>
-            {typing && !shut ? <T weight="bold" size={12} style={{ color: '#30a14e', textAlign: rtl ? 'right' : 'left' }}>{t('typingWord')}</T> : activeLine(convo.active, t) ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}>{convo.active?.now ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#30d158' }} /> : null}<T muted size={12}>{activeLine(convo.active, t)}</T></View> : null}
+            {typing && !shut ? <T weight="bold" size={12} style={{ color: ink(colors, '#30a14e'), textAlign: rtl ? 'right' : 'left' }}>{t('typingWord')}</T> : activeLine(convo.active, t) ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}>{convo.active?.now ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#30d158' }} /> : null}<T muted size={12}>{activeLine(convo.active, t)}</T></View> : null}
           </View>
         </Press>
         <GlassIcon icon="ellipsis-horizontal" size={40} iconSize={19} onPress={() => router.push({ pathname: '/chat-info', params: { id: String(other) } })} label={t('moreOptions')} />

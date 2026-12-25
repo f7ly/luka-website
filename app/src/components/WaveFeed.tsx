@@ -246,7 +246,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
   opened?: boolean;
   wave: Wave; width: number; height: number; /** The one on screen, also while another page is over it: it's held there and carries on from the same moment. */ here: boolean; active: boolean; near: boolean; bottomInset: number; onComments: (w: Wave) => void; onMore: (w: Wave) => void; onEnded: (id: number) => void; calm: SharedValue<number>;
 }) {
-  const { t, rtl, lang } = useSettings();
+  const { t, rtl, lang, colors } = useSettings();
   const account = useAccount();
   const catalog = useCatalog();
   const insets = useSafeAreaInsets();
@@ -432,7 +432,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
           <T weight="bold" size={20} style={{ color: '#fff', textAlign: 'center' }}>{t(wave.state === 'review' ? 'sys_waveHeld' : 'waveBlockedTitle')}</T>
           <T size={14.5} style={{ color: 'rgba(255,255,255,0.75)', textAlign: 'center', lineHeight: 22 }}>{t(wave.state === 'review' ? 'sysSaid_waveHeld' : 'waveBlockedBody')}</T>
           {wave.state === 'blocked' ? <Press onPress={() => router.push({ pathname: '/wave-appeal' as any, params: { id: String(wave.id) } })} scaleTo={0.96} style={{ marginTop: 8, height: 50, minWidth: 190, alignItems: 'center', justifyContent: 'center', borderRadius: 25, backgroundColor: '#fff' }}><T weight="bold" size={16} style={{ color: '#111' }}>{t('appealWord')}</T></Press> : null}
-          <Press onPress={drop} scaleTo={0.96} style={{ marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8, height: 50, paddingHorizontal: 34, borderRadius: 25, backgroundColor: '#fe2c55' }}>
+          <Press onPress={drop} scaleTo={0.96} style={{ marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8, height: 50, paddingHorizontal: 34, borderRadius: 25, backgroundColor: colors.brand }}>
             <Icon name="trash" size={18} color="#fff" /><T weight="bold" size={16} style={{ color: '#fff' }}>{t('deleteWave')}</T>
           </Press>
         </View>
@@ -808,6 +808,7 @@ function BufferLine({ bottom }: { bottom: number }) {
 
 /** The + under the avatar: tapped, it turns over into a tick (like TikTok's), then shrinks away. */
 function FollowPlus({ onPress, onDone }: { onPress: () => void; onDone: () => void }) {
+  const { colors } = useSettings();
   const [done, setDone] = useState(false);
   const turn = useSharedValue(0);
   const size = useSharedValue(1);
@@ -821,8 +822,8 @@ function FollowPlus({ onPress, onDone }: { onPress: () => void; onDone: () => vo
   };
   return (
     <Press onPress={press} hitSlop={8} haptic style={{ marginTop: -11 }}>
-      <Animated.View style={[{ width: 22, height: 22, borderRadius: 11, backgroundColor: done ? '#fff' : '#fe2c55', alignItems: 'center', justifyContent: 'center' }, style]}>
-        <Icon name={done ? 'checkmark' : 'add'} size={16} color={done ? '#fe2c55' : '#fff'} />
+      <Animated.View style={[{ width: 22, height: 22, borderRadius: 11, backgroundColor: done ? '#fff' : colors.brand, alignItems: 'center', justifyContent: 'center' }, style]}>
+        <Icon name={done ? 'checkmark' : 'add'} size={16} color={done ? colors.brandOver : '#fff'} />
       </Animated.View>
     </Press>
   );

@@ -51,13 +51,13 @@ export default function WaveDrafts() {
         <T muted size={13} style={{ textAlign: rtl ? 'right' : 'left' }}>{t('draftsHint')}</T>
         {broken.length ? (
           <Press onPress={() => drop(broken.map((d) => d.id))} style={{ flexDirection: dir, alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, backgroundColor: 'rgba(254,44,85,0.12)' }}>
-            <Icon name="alert-circle" size={20} color="#fe2c55" /><T weight="bold" size={13} style={{ flex: 1 }}>{t('draftsBrokenClear', { n: broken.length })}</T><Icon name="trash-outline" size={18} color="#fe2c55" />
+            <Icon name="alert-circle" size={20} color={colors.red} /><T weight="bold" size={13} style={{ flex: 1 }}>{t('draftsBrokenClear', { n: broken.length })}</T><Icon name="trash-outline" size={18} color={colors.red} />
           </Press>
         ) : null}
         {list && !list.length ? (
           <View style={{ alignItems: 'center', gap: 14, paddingTop: 80 }}>
             <Icon name="document-text-outline" size={44} color={colors.muted} /><T weight="bold" size={16}>{t('noDrafts')}</T>
-            <Press onPress={() => startWave(router.push)} style={{ height: 44, paddingHorizontal: 24, borderRadius: 22, backgroundColor: '#fe2c55', justifyContent: 'center' }}><T weight="bold" style={{ color: '#fff' }}>{t('post')}</T></Press>
+            <Press onPress={() => startWave(router.push)} style={{ height: 44, paddingHorizontal: 24, borderRadius: 22, backgroundColor: colors.brand, justifyContent: 'center' }}><T weight="bold" style={{ color: '#fff' }}>{t('post')}</T></Press>
           </View>
         ) : null}
         <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -70,10 +70,10 @@ export default function WaveDrafts() {
                   <View style={{ position: 'absolute', left: 6, bottom: 6, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, height: 20, borderRadius: 5, backgroundColor: 'rgba(0,0,0,0.6)' }}>
                     <Icon name={v ? 'videocam' : 'images'} size={11} color="#fff" /><T weight="bold" size={11} style={{ color: '#fff' }}>{v ? clock(Math.round(d.media[0].duration || 0)) : d.media.length}</T>
                   </View>
-                  {choosing ? <View style={{ position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: '#fff', backgroundColor: on ? '#fe2c55' : 'rgba(0,0,0,0.3)', alignItems: 'center', justifyContent: 'center' }}>{on ? <Icon name="checkmark" size={14} color="#fff" /> : null}</View> : null}
+                  {choosing ? <View style={{ position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: '#fff', backgroundColor: on ? colors.brand : 'rgba(0,0,0,0.3)', alignItems: 'center', justifyContent: 'center' }}>{on ? <Icon name="checkmark" size={14} color="#fff" /> : null}</View> : null}
                 </Press>
                 <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
-                  {f ? <Icon name={bad ? (bad.stops ? 'alert-circle' : 'warning') : 'checkmark-circle'} size={14} color={bad ? (bad.stops ? '#fe2c55' : '#f5a623') : '#22b573'} /> : null}
+                  {f ? <Icon name={bad ? (bad.stops ? 'alert-circle' : 'warning') : 'checkmark-circle'} size={14} color={bad ? (bad.stops ? colors.red : '#f5a623') : '#22b573'} /> : null}
                   <T weight="bold" size={12} numberOfLines={1} style={{ flexShrink: 1 }}>{f ? t(bad ? (('found_' + bad.key) as any) : 'draftReady') : t('checkingWord')}</T>
                 </View>
                 <T muted size={11} numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left' }}>{d.title || d.caption || ago(d.savedAt)}</T>
@@ -83,7 +83,7 @@ export default function WaveDrafts() {
         </View>
       </ScrollView>
       {choosing && chosen.length ? (
-        <Press onPress={() => drop(chosen)} style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 14, height: 50, borderRadius: 25, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
+        <Press onPress={() => drop(chosen)} style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 14, height: 50, borderRadius: 25, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>
           <T weight="bold" size={16} style={{ color: '#fff' }}>{t('delete')} ({chosen.length})</T>
         </Press>
       ) : null}

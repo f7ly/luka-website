@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassIcon, Icon, Press, T } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
+import { ground } from '../lib/themes';
 
 export default function NewPlaylist() {
   const { t, colors, font } = useSettings();
@@ -29,7 +30,7 @@ export default function NewPlaylist() {
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-      <LinearGradient colors={[colors.dark ? '#5a5d66' : '#d9dbe0', colors.bg]} locations={[0, 0.9]} style={{ flex: 1, paddingTop: insets.top + 8 }}>
+      <LinearGradient colors={[ground(colors, '#5a5d66', '#d9dbe0'), colors.bg]} locations={[0, 0.9]} style={{ flex: 1, paddingTop: insets.top + 8 }}>
         <View style={{ alignSelf: 'flex-end', marginEnd: 18 }}><GlassIcon icon="close" onPress={() => router.back()} /></View>
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 28, gap: 26, paddingBottom: 80 }}>
           <Animated.View entering={FadeIn.duration(500)}>

@@ -81,7 +81,7 @@ export function PostedCard({ top, bannerTop }: { top: number; bannerTop: number 
 }
 
 function Banner({ wave, top }: { wave: Wave; top: number }) {
-  const { t, rtl } = useSettings();
+  const { t, rtl, colors } = useSettings();
   const { token } = useAccount();
   const chats = useInbox();
   const [sent, setSent] = useState<number[]>([]);
@@ -114,7 +114,7 @@ function Banner({ wave, top }: { wave: Wave; top: number }) {
           <RowScroll onScrollBeginDrag={() => setHeld(true)} contentContainerStyle={{ paddingHorizontal: 8, flexDirection: rtl ? 'row-reverse' : 'row' }}>
             {(chats || []).slice(0, 8).map((x) => item('p' + x.person.id, (
               <View><Avatar name={x.person.name} uri={x.person.avatar || undefined} size={46} />
-                <View style={{ position: 'absolute', right: -3, bottom: -1, width: 19, height: 19, borderRadius: 10, backgroundColor: '#fe2c55', borderWidth: 2, borderColor: '#262628', alignItems: 'center', justifyContent: 'center' }}><Icon name={sent.includes(x.person.id) ? 'checkmark' : 'paper-plane'} size={9} color="#fff" /></View></View>
+                <View style={{ position: 'absolute', right: -3, bottom: -1, width: 19, height: 19, borderRadius: 10, backgroundColor: colors.brand, borderWidth: 2, borderColor: '#262628', alignItems: 'center', justifyContent: 'center' }}><Icon name={sent.includes(x.person.id) ? 'checkmark' : 'paper-plane'} size={9} color="#fff" /></View></View>
             ), sent.includes(x.person.id) ? t('sentWord') : x.person.name, () => send(x.person.id)))}
             {apps.map(([icon, label, color, go]) => item(label, <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={22} color="#fff" /></View>, label, go))}
           </RowScroll>
