@@ -64,6 +64,7 @@ const MB = 1024 * 1024; const sizeOf = (p) => phone.sizes[p.split('/').pop().rep
 class File {
   constructor(...at) { this.uri = at.join('/').replace('cache//', 'cache/'); }
   open() { const file = this; return { offset: 0, async readBytes(n) { const from = this.offset; this.offset += n; return { from, length: Math.max(0, Math.min(n, sizeOf(file.uri) - from)) }; }, close() {} }; }
+  get exists() { return phone.files.has(this.uri); } get size() { return sizeOf(this.uri); }
   create() {} write(b) { phone.sizes[this.uri] = b.length; phone.files.add(this.uri); } delete() { phone.files.delete(this.uri); }
 }
 /** The storage taking a file in pieces, as it really does: it knows how much of each it has. */
@@ -83,6 +84,8 @@ const FS = {
   deleteAsync: async (p) => { for (const f of [...phone.files]) if (f === p || (p.endsWith('/') && f.startsWith(p))) phone.files.delete(f); },
   readDirectoryAsync: async (p) => [...phone.files].filter((f) => f.startsWith(p)).map((f) => f.slice(p.length)),
   getInfoAsync: async (p) => ({ exists: phone.files.has(p), size: sizeOf(p) }),
+  moveAsync: async ({ from, to }) => { if (!phone.files.delete(from)) throw new Error('no file ' + from); phone.files.add(to); phone.sizes[to] = sizeOf(from); },
+  downloadAsync: async (url, to) => { phone.fetched = [...(phone.fetched || []), url]; phone.files.add(to); phone.sizes[to] = phone.net?.[url] ?? 5000; return { status: 200, headers: phone.says ?? {} }; },
   createUploadTask: (url, uri, o, told) => { let off = false; return { uploadAsync: async () => { const status = await phone.uploads(url, uri, (part) => told?.({ totalBytesSent: part * 100, totalBytesExpectedToSend: 100 }), o); if (off) return undefined; if (status < 300) phone.sent.push({ url, uri }); return { status }; }, cancelAsync: async () => { off = true; phone.cancelled.push(uri); } }; },
 };
 /** The app, just opened on this phone. lib('waveUpload') is that file of it; as(id) is the account in use. */

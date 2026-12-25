@@ -43,7 +43,11 @@ export async function loadOffline(token: string | null) {
       list = d ? d.getAllSync<{ data: string }>('SELECT data FROM wave_offline WHERE acc = ? ORDER BY at', acc).map((r) => JSON.parse(r.data)) : JSON.parse((await storage.getItem(KEY + acc)) || '[]');
     } catch { list = []; }
   }
-  for (const k of [...list]) if (Date.now() - k.at > WEEK) await dropOffline(k.id);
+  for (const k of [...list]) {
+    // (One with a file missing can't be watched.)
+    const there = await Promise.all(k.files.map((f) => FS.getInfoAsync(DIR + f, { size: true }).then((i: any) => Boolean(i?.exists && i.size)).catch(() => false)));
+    if (Date.now() - k.at > WEEK || there.includes(false)) await dropOffline(k.id);
+  }
   tell();
 }
 export async function dropOffline(id: number) {
