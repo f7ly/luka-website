@@ -61,6 +61,7 @@ export function clipsOf(list) {
     if (fine(c.volume, 0, 1, 1) !== 1) x.volume = fine(c.volume, 0, 1, 1);
     if ([90, 180, 270].includes(Number(c.turn))) x.turn = Number(c.turn);
     if (fine(c.opacity, 0, 1, 1) !== 1) x.opacity = fine(c.opacity, 0, 1, 1);
+    if (['circle', 'box', 'band', 'pillar'].includes(c.mask?.kind)) x.mask = { kind: c.mask.kind, x: fine(c.mask.x, 0, 1, 0.5), y: fine(c.mask.y, 0, 1, 0.5), size: fine(c.mask.size, 0.1, 1, 0.6) };
     if (c.crop && typeof c.crop === 'object') { const w = fine(c.crop.w, 0.05, 1, 1); const h = fine(c.crop.h, 0.05, 1, 1); if (w < 1 || h < 1) x.crop = { x: fine(c.crop.x, 0, 1 - w, 0), y: fine(c.crop.y, 0, 1 - h, 0), w, h }; }
     if (CLIP_MOVES.includes(c.in)) x.in = c.in; if (CLIP_MOVES.includes(c.out)) x.out = c.out; if (CLIP_LOOPS.includes(c.combo)) x.combo = c.combo;
     return x;

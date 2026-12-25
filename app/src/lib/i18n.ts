@@ -1448,6 +1448,7 @@ const words = {
   freezeWord: ['Freeze', 'تجميد'],
   rotateWord: ['Rotate', 'تدوير'],
   opacityWord: ['Opacity', 'الشفافية'],
+  maskWord: ['Mask', 'قناع'], maskCircle: ['Circle', 'دائرة'], maskBox: ['Rectangle', 'مستطيل'], maskBand: ['Across', 'شريط عرضي'], maskPillar: ['Upright', 'شريط طولي'],
   tuneWord: ['Adjust', 'ضبط'], tuneLight: ['Brightness', 'الإضاءة'], tuneContrast: ['Contrast', 'التباين'], tuneColor: ['Saturation', 'التشبّع'],
   tuneHeat: ['Temperature', 'الحرارة'], tuneFade: ['Fade', 'البهتان'], tuneEdge: ['Vignette', 'تعتيم الأطراف'],
   moveWord: ['Animation', 'حركة'],

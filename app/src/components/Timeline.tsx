@@ -1,7 +1,7 @@
 // The timeline of a video wave: the picture small on top, its clips along a line that runs under a mark that stays in
 // the middle, the sound and the words under them, and the tools along the foot. Tap a clip for what can be done to it.
 import { Image } from 'expo-image';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Platform, Pressable, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, ScrollView } from 'react-native-gesture-handler';
 import Animated, { Easing, FadeIn, FadeOut, scrollTo, SlideInDown, SlideOutDown, useAnimatedRef, useAnimatedStyle, useDerivedValue, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
@@ -11,7 +11,7 @@ import type { WordKey } from '../lib/i18n';
 import { useSettings } from '../lib/settings';
 import { fileAt, MOST_FILES, startsOf, secondsOf } from '../lib/clipFiles';
 import { lineFrames } from '../lib/joinedPlayer';
-import { change, clipSeconds, type Clip, type Crop, cropTo, CURVES, doubled, frozen, placeAt, pulled, speedFrom, speedPlace, splitAt, srcAt, startOf, totalSeconds, without } from '../lib/waveClips';
+import { change, clipSeconds, type Clip, type Crop, cropTo, CURVES, doubled, frozen, type Mask, MASKS, pictureBox, placeAt, pulled, speedFrom, speedPlace, splitAt, srcAt, startOf, totalSeconds, without } from '../lib/waveClips';
 import type { Media, Overlay } from '../lib/waveDraft';
 import { type Cuts, loopStyle, moveStyle } from './ClipPlayer';
 import { Bar } from './Bar';
@@ -35,9 +35,9 @@ const CURVE_WORDS: Record<string, WordKey> = { montage: 'curveMontage', hero: 'c
 const RATIOS: [string, number][] = [['9:16', 9 / 16], ['1:1', 1], ['3:4', 3 / 4], ['4:3', 4 / 3], ['16:9', 16 / 9]];
 const BACKS = ['', '#ffffff', '#3a3a3c', '#fe2c55', '#ff8a00', '#facd00', '#20d56b', '#19b7c9', '#3b82f6', '#a855f7', '#f472b6'];
 
-type Panel = '' | 'speed' | 'moves' | 'volume' | 'opacity' | 'crop' | 'back';
-export function Timeline({ player, files, each, onMore, shape, clips, onClips, cuts, playing, onPlay, words, onWords, onEditWords, sound, onSound, onText, onStickers, onFilters, onTune, tuned, onCaptions, captions, muted, onMute, back, onBack, undo, redo, onClose, onNext, onFull, note }: {
-  player: any; /** What it's made of, and each one's own player. */ files: Media[]; each: any[]; /** Another video or photo: put in before clip `at`, or in the place of one. */ onMore: (where: { at: number } | { instead: number }) => void; shape: { width: number; height: number }; clips: Clip[]; /** Says whether it was done (it may be too long). */ onClips: (next: Clip[], what: string) => boolean; cuts: Cuts; playing: boolean; onPlay: (on: boolean) => void;
+type Panel = '' | 'speed' | 'moves' | 'volume' | 'opacity' | 'crop' | 'back' | 'mask';
+export function Timeline({ player, files, each, onMore, shape, clips, onClips, onLive, card, cuts, playing, onPlay, words, onWords, onEditWords, sound, onSound, onText, onStickers, onFilters, onTune, tuned, onCaptions, captions, muted, onMute, back, onBack, undo, redo, onClose, onNext, onFull, note }: {
+  player: any; /** What it's made of, and each one's own player. */ files: Media[]; each: any[]; /** Another video or photo: put in before clip `at`, or in the place of one. */ onMore: (where: { at: number } | { instead: number }) => void; shape: { width: number; height: number }; clips: Clip[]; /** Says whether it was done (it may be too long). */ onClips: (next: Clip[], what: string) => boolean; /** As a finger moves, after the step was kept. */ onLive: (next: Clip[]) => void; /** The picture's page, and how small it's shown. */ card: { w: number; h: number; k: number; fill: boolean }; cuts: Cuts; playing: boolean; onPlay: (on: boolean) => void;
   words: Overlay[]; onWords: (next: Overlay[], what: string) => void; onEditWords: (i: number) => void; sound: string; onSound: () => void; onText: () => void; onStickers: () => void; onFilters: () => void; onTune: () => void; tuned?: boolean; onCaptions: () => void; captions?: boolean;
   muted: boolean; onMute: () => void; back?: string; onBack: (color: string) => void; undo?: () => void; redo?: () => void; onClose: () => void; onNext: () => void; onFull: () => void; /** What a step back just undid. */ note: string;
 }) {
@@ -123,6 +123,7 @@ export function Timeline({ player, files, each, onMore, shape, clips, onClips, c
     button('options-outline', t('tuneWord'), onTune, { dot: tuned }),
     button('copy-outline', t('copyWord'), () => { if (!onClips(doubled(clips, picked), t('copyWord'))) return; setPicked(picked + 1); setTimeout(() => cuts.seek(startOf(clips, picked) + long), 30); }, { off: clips.length >= 30 }),
     ...(clip.hold ? [] : [button('snow-outline', t('freezeWord'), () => { const s = cuts.now(); const next = frozen(clips, s); if (!onClips(next, t('freezeWord'))) return; const i = next.findIndex((c, k) => c.hold && !clips[k]?.hold); setPicked(i < 0 ? null : i); if (i >= 0) setTimeout(() => cuts.seek(startOf(next, i)), 30); }, { off: clips.length > 28 })]),
+    button('aperture-outline', t('maskWord'), () => open('mask'), { dot: Boolean(clip.mask) }),
     button('contrast-outline', t('opacityWord'), () => open('opacity'), { dot: clip.opacity !== undefined }),
   ] : word !== null && words[word] ? [
     ...(words[word].style !== 'emoji' ? [button('create-outline', t('editWord'), () => onEditWords(word))] : []),
@@ -210,16 +211,52 @@ export function Timeline({ player, files, each, onMore, shape, clips, onClips, c
       )}
       {panel && clip && picked !== null ? (
         panel === 'crop' ? <CropScreen clip={clip} shape={shape} picture={(ready) => lineFrames(files, each, [placeAt(clips, cuts.now()).src], (_i, p) => ready(p), 900)} onCancel={() => setPanel('')} onDone={(crop) => { set({ crop }, t('crop')); setPanel(''); }} /> : (
+          <Fragment>
+          {panel === 'mask' && clip.mask ? <MaskPad clip={clip} shape={shape} card={card} top={stage.top} height={stage.height} onBegin={() => onClips(clips, t('maskWord'))} onMove={(mask) => onLive(change(clips, picked, { mask }))} /> : null}
           <Animated.View entering={SlideInDown.duration(240)} exiting={SlideOutDown.duration(180)} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: Math.max(insets.bottom, 14), borderTopLeftRadius: 16, borderTopRightRadius: 16, backgroundColor: '#1c1c1e' }}>
             {panel === 'speed' ? <SpeedPanel clip={clip} onSet={(by) => { set(by, t('speedWord')); replay(); }} onDone={() => setPanel('')} />
               : panel === 'moves' ? <MovesPanel clip={clip} picture={frameAt(clip.a)} onSet={(by) => { set(by, t('moveWord')); replay(); }} onDone={() => setPanel('')} />
+              : panel === 'mask' ? <MaskPanel clip={clip} onPick={(mask) => set({ mask }, t('maskWord'))} onBegin={() => onClips(clips, t('maskWord'))} onSize={(size) => { if (clip.mask) onLive(change(clips, picked, { mask: { ...clip.mask, size } })); }} onDone={() => setPanel('')} />
               : panel === 'back' ? <Head title={t('backgroundWord')} onDone={() => setPanel('')}><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, padding: 16 }}>{BACKS.map((c) => <Press key={c} onPress={() => onBack(c)} accessibilityLabel={t('backgroundWord') + ' ' + c} style={{ width: 38, height: 38, borderRadius: 19, borderWidth: (back || '') === c ? 3 : 1, borderColor: (back || '') === c ? colors.brandOver : 'rgba(255,255,255,0.35)', backgroundColor: c || '#000', alignItems: 'center', justifyContent: 'center' }}>{c ? null : <Icon name="ban-outline" size={18} color="#fff" />}</Press>)}</ScrollView></Head>
               : <Head title={t(panel === 'volume' ? 'volume' : 'opacityWord')} onDone={() => setPanel('')}><Bar value={(panel === 'volume' ? clip.volume : clip.opacity) ?? 1} say={(v) => Math.round(v * 100) + '%'} onEnd={(v) => { set(panel === 'volume' ? { volume: Math.round(v * 100) / 100 } : { opacity: Math.round(v * 100) / 100 }, t(panel === 'volume' ? 'volume' : 'opacityWord')); }} /></Head>}
           </Animated.View>
+          </Fragment>
         )
       ) : null}
     </View>
   );
+}
+
+const MASK_WORDS: Record<Mask['kind'], WordKey> = { circle: 'maskCircle', box: 'maskBox', band: 'maskBand', pillar: 'maskPillar' };
+/** Which shape of the picture shows, and how big. */
+function MaskPanel({ clip, onPick, onBegin, onSize, onDone }: { clip: Clip; onPick: (m: Mask | undefined) => void; onBegin: () => void; onSize: (size: number) => void; onDone: () => void }) {
+  const { t, colors } = useSettings(); const m = clip.mask;
+  const tile = (kind: Mask['kind'] | '') => { const on = (m?.kind || '') === kind; const look = kind === 'circle' ? { width: 30, height: 30, borderRadius: 15 } : kind === 'box' ? { width: 24, height: 34, borderRadius: 5 } : kind === 'band' ? { width: 56, height: 20 } : { width: 20, height: 56 }; return (
+    <Press key={kind || 'none'} onPress={() => { if (!on) onPick(kind ? { kind, x: m?.x ?? 0.5, y: m?.y ?? 0.5, size: m?.size ?? 0.6 } : undefined); }} accessibilityLabel={t(kind ? MASK_WORDS[kind] : 'noneWord')} style={{ width: 66, alignItems: 'center', gap: 6 }}>
+      <View style={{ width: 60, height: 60, borderRadius: 10, overflow: 'hidden', backgroundColor: '#2c2c2e', borderWidth: 2, borderColor: on ? colors.brandOver : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{kind ? <View style={{ backgroundColor: '#fff', ...look }} /> : <Icon name="ban-outline" size={24} color="#fff" />}</View>
+      <T size={11} numberOfLines={1} style={{ color: '#e8e8ea' }}>{t(kind ? MASK_WORDS[kind] : 'noneWord')}</T>
+    </Press>
+  ); };
+  return (
+    <Head title={t('maskWord')} onDone={onDone}>
+      {m ? <Bar value={(m.size - 0.1) / 0.9} say={(v) => Math.round((0.1 + v * 0.9) * 100) + '%'} onBegin={onBegin} onMove={(v) => onSize(Math.round((0.1 + v * 0.9) * 100) / 100)} onEnd={(v) => onSize(Math.round((0.1 + v * 0.9) * 100) / 100)} /> : null}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: 14, paddingTop: m ? 0 : 16, paddingBottom: 16 }}>{tile('')}{MASKS.map(tile)}</ScrollView>
+    </Head>
+  );
+}
+/** Over the small picture: a finger on it takes the shape along. */
+function MaskPad({ clip, shape, card, top, height, onBegin, onMove }: { clip: Clip; shape: { width: number; height: number }; card: { w: number; h: number; k: number; fill: boolean }; top: number; height: number; onBegin: () => void; onMove: (m: Mask) => void }) {
+  const live = useRef({ clip, onBegin, onMove, w: 1, h: 1 }); const o = pictureBox(shape, clip, card.w, card.h, card.fill && !clip.crop && !clip.turn).outer; const side = clip.turn === 90 || clip.turn === 270;
+  live.current = { clip, onBegin, onMove, w: (side ? o.height : o.width) * card.k, h: (side ? o.width : o.height) * card.k };
+  const pan = useMemo(() => { let was: Mask | undefined; return PanResponder.create({
+    onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: () => { was = undefined; },
+    onPanResponderMove: (_e, g) => {
+      const l = live.current; if (!l.clip.mask) return; if (!was) { if (Math.abs(g.dx) + Math.abs(g.dy) < 3) return; was = l.clip.mask; tick(); l.onBegin(); }
+      const at = (n: number) => Math.round(Math.max(0, Math.min(1, n)) * 1000) / 1000; l.onMove({ ...l.clip.mask, x: at(was.x + g.dx / l.w), y: at(was.y + g.dy / l.h) });
+    },
+  }); }, []);
+  return <View {...pan.panHandlers} style={{ position: 'absolute', left: 0, right: 0, top, height }} />;
 }
 
 /** The sound's name stays by the mark as the line runs. */

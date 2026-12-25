@@ -638,7 +638,7 @@ function CutVideo({ wave, track, active, paused, fit, barBottom, under = 0, fast
   const status = useEvent(player, 'statusChange', { status: player.status } as any); const waiting = active && !paused && status?.status === 'loading';
   const [box, setBox] = useState({ width, height: height - under });
   // Its cover is under it: a clip that moves or doesn't fill the box has plain black behind it instead.
-  const looks = Boolean(wave.edits?.back) || clips.some((c) => c.crop || c.turn || c.opacity !== undefined || c.in || c.out || c.combo);
+  const looks = Boolean(wave.edits?.back) || clips.some((c) => c.crop || c.turn || c.mask || c.opacity !== undefined || c.in || c.out || c.combo);
   const place = placeAt(clips, scrub ?? at);
   return (
     <>
