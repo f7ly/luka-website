@@ -8,6 +8,7 @@ import { isValidElement, useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { usePagePull } from '../lib/pageScroll';
+import { lift, useOverPicture } from '../lib/onPicture';
 import { useSettings } from '../lib/settings';
 import { spring } from '../lib/theme';
 import { clear } from '../lib/themes';
@@ -21,6 +22,7 @@ export function T({ weight = 'regular', muted, faint, size = 15, style, ...props
   const { colors, font, rtl, bigger } = useSettings();
   // Larger text (Settings): what a screen sized itself grows too, with its lines.
   const own = bigger === 1 ? null : StyleSheet.flatten(style as StyleProp<TextStyle>);
+  const over = useOverPicture(); const up = over ? lift(true, StyleSheet.flatten(style as StyleProp<TextStyle>)?.color) : null;
   const grown = own && (own.fontSize || own.lineHeight) ? { ...(own.fontSize ? { fontSize: own.fontSize * bigger } : {}), ...(own.lineHeight ? { lineHeight: own.lineHeight * bigger } : {}) } : null;
   return (
     <Text
@@ -34,7 +36,7 @@ export function T({ weight = 'regular', muted, faint, size = 15, style, ...props
         writingDirection: 'auto',
         // Browsers give the Arabic font almost two lines of height for one: the same as English, so both sit alike.
         ...(Platform.OS === 'web' ? { lineHeight: Math.round(size * bigger * (rtl ? 1.5 : 1.32)) } : {}),
-      }, style as StyleProp<TextStyle>, grown]}
+      }, up, style as StyleProp<TextStyle>, grown]}
     />
   );
 }
@@ -237,28 +239,30 @@ function GlowLayer({ src, bg }: { src: string; bg: string }) {
  *  with a bold check, sized a little under the name's capitals. The owner's is white with a black check;
  *  the app's own account has a seal of its own, drawn as large as the others and the opposite of the page. */
 const OFFICIAL = { dark: require('../../assets/official-dark.png'), light: require('../../assets/official-light.png') };
-export function VerifiedBadge({ size = 18, owner: owns = false, tone }: { size?: number; onImage?: boolean; owner?: boolean; /** The `verified` it came with: `true`, or a colour of its own. */ tone?: unknown }) {
+export function VerifiedBadge({ size = 18, onImage, owner: owns = false, tone }: { size?: number; onImage?: boolean; owner?: boolean; /** The `verified` it came with: `true`, or a colour of its own. */ tone?: unknown }) {
   const box = Math.round(size * 0.92);
   const leaf = box * 0.76;
   const { colors } = useSettings();
+  // (Over a picture it's always the one for dark.)
+  const over = useOverPicture(); const dark = colors.dark || over || onImage; const up = over || onImage ? { shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 2.5, shadowOffset: { width: 0, height: 0.5 } } : null;
   // The owner's seal (and a black one) is the opposite of the page: white on dark, black on light.
   const owner = owns || tone === 'black';
-  const fill = owner ? (colors.dark ? '#fff' : '#111') : tone === 'pink' ? '#ff5fa8' : '#3d97f5';
+  const fill = owner ? (dark ? '#fff' : '#111') : tone === 'pink' ? '#ff5fa8' : '#3d97f5';
   const corner = leaf * 0.14;
   if (tone === 'official') {
     const wide = box * 1.06; // (the drawing has a little air around it)
     return (
-      <View style={{ width: box, height: box, marginHorizontal: -2, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel="Verified">
-        <Image source={colors.dark ? OFFICIAL.dark : OFFICIAL.light} style={{ position: 'absolute', left: (box - wide) / 2, top: (box - wide) / 2, width: wide, height: wide }} contentFit="contain" />
+      <View style={[{ width: box, height: box, marginHorizontal: -2, alignItems: 'center', justifyContent: 'center' }, Platform.OS === 'web' ? null : up]} accessibilityLabel="Verified">
+        <Image source={dark ? OFFICIAL.dark : OFFICIAL.light} style={{ position: 'absolute', left: (box - wide) / 2, top: (box - wide) / 2, width: wide, height: wide }} contentFit="contain" />
       </View>
     );
   }
   return (
-    <View style={{ width: box, height: box, marginHorizontal: -2, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel="Verified">
+    <View style={[{ width: box, height: box, marginHorizontal: -2, alignItems: 'center', justifyContent: 'center' }, Platform.OS === 'web' ? null : up]} accessibilityLabel="Verified">
       {[0, 30, 60].map((turn) => (
         <View key={turn} style={{ position: 'absolute', width: leaf, height: leaf, borderRadius: corner, backgroundColor: fill, transform: [{ rotate: `${turn}deg` }] }} />
       ))}
-      <Icon name="checkmark-sharp" size={Math.round(box * 0.6)} color={owner && colors.dark ? '#000' : '#fff'} />
+      <Icon name="checkmark-sharp" size={Math.round(box * 0.6)} color={owner && dark ? '#000' : '#fff'} />
     </View>
   );
 }

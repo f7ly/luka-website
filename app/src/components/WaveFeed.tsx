@@ -12,16 +12,20 @@ import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEvent } from 'expo';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { ActivityIndicator, Alert, FlatList, Platform, Pressable, RefreshControl, ScrollView, Share, useWindowDimensions, View } from 'react-native';
-import Animated, { cancelAnimation, Easing, interpolate, useAnimatedStyle, useSharedValue, withRepeat, withDelay, withSequence, withSpring, withTiming, Extrapolation, type SharedValue } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withDelay, withSequence, withSpring, withTiming, Extrapolation, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { API_BASE, api, lastMade } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { onChange } from '../lib/fresh';
 import { useFit } from '../lib/screenFit';
+import { BAR_LIFT, OverPicture, SHADE } from '../lib/onPicture';
+import { calmly, FeedScroll, setSeeking, useSeeking } from '../lib/seeking';
 import { useSettings } from '../lib/settings';
 import { isPosted, posted } from '../lib/justPosted';
 import { clock, patchWave, setViewing, showsWords, stashWave, reportView, setMark, setRepost, short, subscribeWaves, useViewing, wavesVersion, withChanges, type Said, type Wave } from '../lib/waves';
@@ -79,6 +83,7 @@ type Props = {
   onRefresh?: () => Promise<void> | void;
   /** The wave on screen, each time it changes. */
   onIndex?: (index: number) => void;
+  /** The swipe between the tabs, over this list. */ across?: React.RefObject<any>;
   /** 0 → 1 as the comments come up (the wave shrinks above them): the screen fades its own bar with it. */
   calm?: SharedValue<number>;
   /** Opens this wave's comments at once, at this comment (from a notification). */
@@ -117,7 +122,7 @@ function useAhead(list: Wave[], active: number, focused: boolean) {
   }, [active, list.slice(active + 1, active + 6).map((w) => w.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd, loading, empty, bottomInset = 0, onRemoved, onRefresh, onIndex, calm: outside, openComment, opened }: Props) {
+export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd, loading, empty, bottomInset = 0, onRemoved, onRefresh, onIndex, calm: outside, openComment, opened, across }: Props) {
   const ownCalm = useSharedValue(0);
   const calm = outside || ownCalm;
   const [refreshing, setRefreshing] = useState(false);
@@ -148,6 +153,8 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
     const first = viewableItems.find((v) => v.isViewable);
     if (first?.index != null) setActive(first.index);
   }).current;
+  const seeking = useSeeking(); // (The page's own swipe sideways goes on working over the list.)
+  const native = useMemo(() => (across ? Gesture.Native().simultaneousWithExternalGesture(across) : Gesture.Native()), [across]);
   const list = useMemo(() => waves.map(withChanges), [waves, wavesVersion()]); // eslint-disable-line react-hooks/exhaustive-deps
   useAhead(list, active, focused);
   // From a notification: the comments open by themselves, at that comment.
@@ -195,8 +202,11 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
   return (
     <View style={{ height, width: whole, backgroundColor: '#000', overflow: 'hidden' }}>
       <Animated.View style={[{ height, width, alignSelf: 'center', overflow: 'hidden' }, shrink]}>
+      <FeedScroll.Provider value={native}>
+      <GestureDetector gesture={native}>
       <FlatList
         ref={listRef}
+        scrollEnabled={!seeking}
         data={list}
         keyExtractor={(w) => String(w.id)}
         renderItem={renderItem}
@@ -221,6 +231,8 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
         onScroll={onRefresh ? (e) => { pull.value = e.nativeEvent.contentOffset.y; } : undefined}
         scrollEventThrottle={onRefresh ? 32 : undefined}
       />
+      </GestureDetector>
+      </FeedScroll.Provider>
       </Animated.View>
       {/* Pull to refresh: the wheel under the top tabs (the phone's own sits under them, out of sight). */}
       {onRefresh ? <PullSpinner y={pull} refreshing={refreshing} top={insetsTop + 52} light /> : null}
@@ -443,9 +455,12 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
       {together ? <PartnersSheet wave={wave} open={together} onClose={() => setTogether(false)} /> : null}
       {wave.replyTo ? <ReplyCard reply={wave.replyTo} top={insets.top + 62} /> : null}
       {wave.poll ? <Placed x={wave.poll.x} y={wave.poll.y} w={width} h={area}><WavePoll wave={wave} width={Math.min(260, width * 0.66)} /></Placed> : null}
+      {/* And over the tabs at the top. */}
+      <LinearGradient pointerEvents="none" colors={SHADE} locations={[0, 0.45, 1]} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: insets.top + 96 }} />
       {/* A soft shade under the text so it reads on bright videos. */}
-      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: under, height: 260 + bottomInset - under, backgroundColor: 'transparent', experimental_backgroundImage: 'linear-gradient(to top, rgba(0,0,0,0.55), rgba(0,0,0,0))' } as any} />
+      <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.55)']} style={{ position: 'absolute', left: 0, right: 0, bottom: under, height: 340 + bottomInset - under }} />
 
+      <OverPicture value>
       {/* The buttons down the side: who made it, like, comments, save, send on, and the sound's disc. */}
       <View style={{ position: 'absolute', [side]: 3, width: 56, bottom: bottom + 14, alignItems: 'center' }}>
         <View style={{ alignItems: 'center', marginBottom: 25 }}>
@@ -470,10 +485,12 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
         <LinesOrSong cover={heardSong?.cover} active={here} hold={!active} spinning={active && !paused} says={t('moreOptions')} name={heardSong?.title || ''}
           onLines={() => { if (!wave.mine) openMoreAt('options'); more(); }} onSong={() => { if (heardSong) router.push({ pathname: '/sound', params: { id: String(heardSong.id) } }); }} />
       </View>
+      </OverPicture>
 
       {wave.mine ? <LikerFaces wave={wave} active={active && !clear} bottom={bottom + 9 + words + 12} /> : null}
       {reposted && !clear ? <RepostedBar top={insets.top + 52} onUndo={() => repost(false)} /> : null}
 
+      <OverPicture value>
       {/* Bottom left: name, caption, sound */}
       <View onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); setWords((x) => (x === h ? x : h)); }} style={{ position: 'absolute', left: 12, right: 84, bottom: bottom + 9, gap: 6, ...(rtl ? { left: 84, right: 12 } : {}) }}>
         <FriendFaces wave={wave} active={active && !clear} onRepost={canRepost ? () => repost(true) : undefined} />
@@ -522,6 +539,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
           </Press>
         ) : null}
       </View>
+      </OverPicture>
       {strip ? (
         <Press onPress={() => (strip === 'series' ? router.push({ pathname: '/wave-playlist' as any, params: { id: String(wave.series!.id), name: wave.series!.name } }) : strip === 'spread' ? share() : router.push({ pathname: '/wave-search', params: { q: look } }))} scaleTo={1}
           style={{ position: 'absolute', left: 0, right: 0, bottom: bottomInset, height: STRIP, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, backgroundColor: 'rgba(58,58,58,0.72)' }}>
@@ -686,9 +704,10 @@ export function WaveVideo({ wave, track, active, paused, fit, barBottom, under =
       {/* How far into the wave, like TikTok: drag along the bar to move through it. */}
       {active && length ? (
         <SeekBar bottom={barBottom} quiet={!paused} length={length} at={scrub ?? Math.max(0, (Number(time?.currentTime) || 0) - from)}
-          onStart={() => { setScrub(Math.max(0, (player.currentTime || 0) - from)); try { player.pause(); sound.pause(); } catch { /* gone */ } }}
+          onStart={() => { setScrub(Math.max(0, (player.currentTime || 0) - from)); try { player.pause(); sound.pause(); player.seekTolerance = { toleranceBefore: 0.3, toleranceAfter: 0.3 }; player.scrubbingModeOptions = { scrubbingModeEnabled: true }; } catch { /* gone */ } }}
           onMove={(sec) => { setScrub(sec); try { player.currentTime = from + sec; } catch { /* gone */ } }}
           onEnd={(sec) => {
+            try { player.scrubbingModeOptions = { scrubbingModeEnabled: false }; player.seekTolerance = { toleranceBefore: 0, toleranceAfter: 0 }; } catch { /* gone */ }
             try { player.currentTime = from + sec; if (!paused) { player.play(); if (track?.audioUrl && heard) { sound.seekTo(soundAt(from + sec)); sound.play(); } } } catch { /* gone */ }
             setScrub(null);
           }} />
@@ -771,29 +790,47 @@ export function WavePhoto({ wave, track, active, paused, fit, barBottom, width, 
 
 /** The progress line at the bottom; grows while you drag it and shows the time, like TikTok. */
 function SeekBar({ bottom, length, at, quiet, onStart, onMove, onEnd }: { bottom: number; /** Playing: out of sight until it's touched or paused. */ quiet?: boolean; length: number; at: number; onStart: () => void; onMove: (sec: number) => void; onEnd: (sec: number) => void }) {
-  const width = useRef(1);
+  const wide = useSharedValue(1);
   const [dragging, setDragging] = useState(false);
-  const last = useRef(0);
-  const toSec = (x: number) => { const v = Math.max(0, Math.min(1, x / width.current)) * length; last.current = v; return v; };
-  const part = Math.min(1, Math.max(0, at / length));
+  const feed = useContext(FeedScroll);
+  const held = useSharedValue(false); const edge = useSharedValue(0);
+  const part = useSharedValue(0); const big = useSharedValue(0);
+  const now = Math.min(1, Math.max(0, at / length));
+  useEffect(() => { if (!held.value) part.value = now; }, [now]); // eslint-disable-line react-hooks/exhaustive-deps
+  const on = useRef({ onStart, onMove, onEnd, length }); on.current = { onStart, onMove, onEnd, length };
+  const open = useRef(false);
+  // The video follows a few times a second while the line keeps up with the finger; it lands exactly when the finger lifts.
+  const move = useRef(calmly(90, (v: number) => on.current.onMove(v * on.current.length))).current;
+  const start = (v: number) => { open.current = true; setSeeking(true); setDragging(true); on.current.onStart(); move.call(v); };
+  const end = (v: number) => { move.stop(); if (!open.current) return; open.current = false; setSeeking(false); setDragging(false); on.current.onEnd(v * on.current.length); };
+  // Gone while it was held (another wave, another page): the feed is never left locked.
+  useEffect(() => () => { move.stop(); if (open.current) { open.current = false; setSeeking(false); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const drag = useMemo(() => {
+    const to = (x: number) => { 'worklet'; return Math.max(0, Math.min(1, (x - edge.value) / wide.value)); };
+    const g = Gesture.Pan().minDistance(0).maxPointers(1).shouldCancelWhenOutside(false)
+      .onBegin((e) => { held.value = true; edge.value = e.absoluteX - e.x; part.value = to(e.absoluteX); big.value = withTiming(1, { duration: 120 }); runOnJS(start)(part.value); })
+      .onUpdate((e) => { part.value = to(e.absoluteX); runOnJS(move.call)(part.value); })
+      // Lifted, or cut short by anything at all.
+      .onFinalize(() => { if (!held.value) return; held.value = false; big.value = withTiming(0, { duration: 160 }); runOnJS(end)(part.value); });
+    return feed ? g.blocksExternalGesture(feed) : g;
+  }, [feed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fill = useAnimatedStyle(() => ({ width: `${part.value * 100}%` }));
+  const line = useAnimatedStyle(() => ({ height: 2 + 4 * big.value }));
+  const knob = useAnimatedStyle(() => ({ left: `${part.value * 100}%`, opacity: big.value, transform: [{ scale: big.value }] }) as any);
   return (
-    <View style={{ position: 'absolute', left: 0, right: 0, bottom: bottom - 10, height: 24, justifyContent: 'center', zIndex: 20, elevation: 20 }}
-      onLayout={(e) => { width.current = e.nativeEvent.layout.width || 1; }}
-      onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false}
-      onResponderGrant={(e) => { setDragging(true); onStart(); onMove(toSec(e.nativeEvent.locationX)); }}
-      onResponderMove={(e) => onMove(toSec(e.nativeEvent.locationX))}
-      onResponderRelease={() => { setDragging(false); onEnd(last.current); }}
-      onResponderTerminate={() => { setDragging(false); onEnd(last.current); }}>
+    <GestureDetector gesture={drag}>
+    <View collapsable={false} style={{ position: 'absolute', left: 0, right: 0, bottom: bottom - 10, height: 24, justifyContent: 'center', zIndex: 20, elevation: 20 }} onLayout={(e) => { wide.value = e.nativeEvent.layout.width || 1; }}>
       {dragging ? (
         <View pointerEvents="none" style={{ position: 'absolute', bottom: 60, alignSelf: 'center' }}>
           <T weight="bold" size={22} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4 }}>{clock(at)} <T size={22} style={{ color: 'rgba(255,255,255,0.6)' }}>/ {clock(length)}</T></T>
         </View>
       ) : null}
-      <View pointerEvents="none" style={{ height: dragging ? 6 : 2, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.25)', opacity: quiet && !dragging ? 0 : 1 }}>
-        <View style={{ width: `${part * 100}%`, height: '100%', borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.9)' }} />
-      </View>
-      {dragging ? <View pointerEvents="none" style={{ position: 'absolute', left: `${part * 100}%`, marginLeft: -7, width: 14, height: 14, borderRadius: 7, backgroundColor: '#fff' }} /> : null}
+      <Animated.View pointerEvents="none" style={[{ borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.25)', opacity: quiet && !dragging ? 0 : 1 }, BAR_LIFT, line]}>
+        <Animated.View style={[{ height: '100%', borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.9)' }, fill]} />
+      </Animated.View>
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', marginLeft: -7, width: 14, height: 14, borderRadius: 7, backgroundColor: '#fff' }, knob]} />
     </View>
+    </GestureDetector>
   );
 }
 

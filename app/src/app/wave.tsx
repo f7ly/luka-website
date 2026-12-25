@@ -1,6 +1,6 @@
 // One wave, or a list of them opened from a grid (someone's profile, an artist page, a sound page,
 // your saved waves), starting at the one tapped. Same feed as the Waves tab, with a back button.
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,6 +15,8 @@ import { api, ApiError, peek } from '../lib/api';
 import { dropWave, waveById } from '../lib/wavesDb';
 import { usePlayer } from '../lib/player';
 import { askReposts } from '../components/WaveRepost';
+import { OverPicture } from '../lib/onPicture';
+import { useSeeking } from '../lib/seeking';
 import { useSettings } from '../lib/settings';
 import { handedWaves, listOf, oneWave, savedWaves, useViewing, type Wave } from '../lib/waves';
 
@@ -27,6 +29,8 @@ export default function WaveScreen() {
   const calm = useSharedValue(0);
   const bar = useAnimatedStyle(() => ({ opacity: interpolate(calm.value, [0, 0.35], [1, 0], Extrapolation.CLAMP) }));
   const account = useAccount();
+  // (Nor does the page slide back from its edge while the progress line is held.)
+  const nav = useNavigation(); const seeking = useSeeking(); useEffect(() => { nav.setOptions({ gestureEnabled: !seeking } as any); }, [seeking]); // eslint-disable-line react-hooks/exhaustive-deps
   const resting = useResting();
   const player = usePlayer();
   const insets = useSafeAreaInsets();
@@ -72,7 +76,7 @@ export default function WaveScreen() {
       {failed && !waves ? <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'center' }}><LoadFailed light again={read} /></View> : null}
       <WaveRest active={focused && Boolean(waves)} />
       {/* Back, and a search from here. */}
-      {viewing.clear ? null : <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top: insets.top + 4, left: 0, right: 0, height: 36, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 12 }, bar]}>
+      {viewing.clear ? null : <OverPicture value><Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top: insets.top + 4, left: 0, right: 0, height: 36, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 12 }, bar]}>
         <Press onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12} accessibilityLabel={t('back')} style={{ width: 36, height: 36, justifyContent: 'center' }}><Icon name="chevron-back" size={25} color="#fff" flip /></Press>
         <Press onPress={() => router.push('/wave-search')} scaleTo={0.985} accessibilityLabel={t('findRelated')} style={{ flex: 1, height: 36, borderRadius: 11, borderWidth: 1, borderColor: 'rgba(255,255,255,0.9)', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 12, gap: 7 }}>
           <Icon name="search" size={18} color="rgba(255,255,255,0.75)" />
@@ -80,7 +84,7 @@ export default function WaveScreen() {
           <View style={{ width: 0.5, height: 15, backgroundColor: 'rgba(255,255,255,0.45)' }} />
           <T weight="bold" size={15.5} style={{ color: '#fff', marginHorizontal: 5 }}>{t('search')}</T>
         </Press>
-      </Animated.View>}
+      </Animated.View></OverPicture>}
     </View>
   );
 }
