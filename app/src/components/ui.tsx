@@ -15,8 +15,8 @@ import { spring, type Weight } from '../lib/theme';
 import { clear } from '../lib/themes';
 
 const ARABIC = /[\u0600-\u06ff]/;
-/** Large words stand closer together (never Arabic ones: their letters are joined). Inter, in a browser, is wider than the phone's own at every size. */
-const closer = (size: number, words: ReactNode) => { const by = size >= 22 ? -0.022 : Platform.OS === 'web' ? -0.015 : 0; return by && !(Array.isArray(words) ? words : [words]).some((w) => typeof w === 'string' && ARABIC.test(w)) ? { letterSpacing: size * by } : null; };
+/** Letters stand a little closer together: names and titles more, small words less (never Arabic ones: their letters are joined). */
+const closer = (size: number, words: ReactNode) => { const by = size >= 22 ? -0.022 : size >= 16 ? -0.02 : -0.012; return !(Array.isArray(words) ? words : [words]).some((w) => typeof w === 'string' && ARABIC.test(w)) ? { letterSpacing: size * by } : null; };
 import { Icon, type IconName } from './icons';
 import { absolute as absoluteUrl } from '../lib/api';
 

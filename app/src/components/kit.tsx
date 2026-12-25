@@ -72,15 +72,25 @@ export function SearchBox({ value, onChange, placeholder, style, end, ...rest }:
 }
 
 /** The top of a page: back, its name in the middle, and what it has at the far side. */
-export function PageHead({ title, onBack, close, end, size = 18, under }: { title: ReactNode; onBack: () => void; /** An ✕ in place of the arrow. */ close?: boolean; end?: ReactNode; size?: number; /** A smaller line under the name. */ under?: string }) {
+export function PageHead({ title, onBack, close, end, size = 18, under, plain }: { /** The arrow alone, with nothing round it. */ plain?: boolean; title: ReactNode; onBack: () => void; /** An ✕ in place of the arrow. */ close?: boolean; end?: ReactNode; size?: number; /** A smaller line under the name. */ under?: string }) {
   const { t, rtl } = useSettings(); const insets = useSafeAreaInsets();
   return (
-    <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 14, zIndex: 2 }}>
-      <View style={{ height: 46, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+    <View style={{ paddingTop: insets.top + 4, paddingHorizontal: plain ? 16 : 14, zIndex: 2 }}>
+      <View style={{ height: plain ? 52 : 46, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <View pointerEvents="none" style={{ position: 'absolute', left: 58, right: 58, alignItems: 'center' }}>{typeof title === 'string' ? <T weight="bold" size={size} numberOfLines={1} style={{ textAlign: 'center' }}>{title}</T> : title}{under ? <T muted size={13} numberOfLines={1}>{under}</T> : null}</View>
-        <GlassIcon icon={close ? 'close' : 'chevron-back'} flip={!close} onPress={onBack} label={t(close ? 'closeWord' : 'back')} />
+        {plain ? <Press onPress={onBack} hitSlop={12} scaleTo={0.88} accessibilityLabel={t(close ? 'closeWord' : 'back')}><Icon name={close ? 'w-close' : 'w-back'} flip={!close} size={26} /></Press> : <GlassIcon icon={close ? 'close' : 'chevron-back'} flip={!close} onPress={onBack} label={t(close ? 'closeWord' : 'back')} />}
         {end || null}
       </View>
+    </View>
+  );
+}
+
+/** Two halves of a page, side by side; the one you're on is filled. */
+export function Segments<K extends string>({ items, value, onPick, style }: { items: { key: K; label: string }[]; value: K; onPick: (k: K) => void; style?: StyleProp<ViewStyle> }) {
+  const { colors, rtl } = useSettings();
+  return (
+    <View style={[{ flexDirection: rtl ? 'row-reverse' : 'row', padding: 3, borderRadius: 24, backgroundColor: colors.raised }, style]}>
+      {items.map((x) => <Press key={x.key} onPress={() => onPick(x.key)} scaleTo={0.98} accessibilityRole="tab" accessibilityState={{ selected: x.key === value }} style={{ flex: 1, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: x.key === value ? colors.solid : 'transparent' }}><T weight="semi" size={15.5} numberOfLines={1} style={{ color: x.key === value ? colors.solidText : colors.text }}>{x.label}</T></Press>)}
     </View>
   );
 }

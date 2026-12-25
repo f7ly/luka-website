@@ -191,6 +191,7 @@ export default function WaveSettings() {
           const from = s.messages === 'none' ? 'followers' : s.messages; const adds = s.group_adds || 'everyone';
           return <View style={{ paddingTop: 16 }}>
             <T muted size={13.5} style={{ paddingHorizontal: 16, lineHeight: 18 }}>{t('requestsAbout')}</T>
+            <Press onPress={() => router.push('/message-requests' as any)} style={{ flexDirection: dir, alignItems: 'center', height: 50, paddingHorizontal: 16, marginTop: 8 }}><T size={15.5} style={{ flex: 1, textAlign: rtl ? 'right' : 'left' }}>{t('messageRequests')}</T><Icon name="chevron-forward" flip size={17} color={colors.muted} /></Press>
             {line}
             {name(t('whoCanRequest'))}
             {messageWho.slice(0, 3).map(([k, say]) => pick(from === k, say, () => save({ messages: k })))}
