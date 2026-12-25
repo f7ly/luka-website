@@ -19,6 +19,6 @@ test('a delete, a report or a block that could not be done goes back to its plac
 });
 const page = (f) => readFileSync(new URL('../app/src/' + f, import.meta.url), 'utf8');
 test('no screen says "gone" or "nothing here" for a dropped network, and each reads again by itself', () => {
-  for (const f of ['app/wave.tsx', 'app/wave-tag.tsx', 'app/wave-activity.tsx', 'app/wave-comments-inbox.tsx', 'components/WaveComments.tsx']) assert.match(page(f), /<LoadFailed (light )?again=/, f);
+  for (const f of ['app/wave.tsx', 'app/wave-tag.tsx', 'components/ActivityRows.tsx', 'app/messages.tsx', 'app/wave-comments-inbox.tsx', 'components/WaveComments.tsx']) assert.match(page(f), /<LoadFailed (light )?again=/, f);
   assert.match(page('app/wave.tsx'), /<WaveRest active=\{focused && Boolean\(waves\)\} \/>\n/);
 });
