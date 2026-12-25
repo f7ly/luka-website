@@ -3,16 +3,18 @@
 // a Close friends story), grey after; people you muted come last, faded.
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, useWindowDimensions, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { inWaves, useAccount } from '../lib/account';
 import { cornerOf, useSquare } from '../lib/affiliates';
+import { solidOf } from '../lib/ring';
 import { useSettings } from '../lib/settings';
 import { dropFailedToSend, failedToSend, loadStories, retryStories, useStories, useStoryPosting, type StoryGroup } from '../lib/stories';
 import { api } from '../lib/api';
 import { useNotes, type Note, type NoteOf } from '../lib/notes';
 import { Bubble, NoteSheet } from './Notes';
+import { RingDashes } from './RingDashes';
 import { MenuSheet, RowScroll } from './WaveSheets';
 import { CLOSE_GREEN } from './StoryLayers';
 import { Avatar, Icon, Press, T } from './ui';
@@ -62,12 +64,17 @@ export function StoryRing({ uri, name, size, fresh, close, children, spinning }:
 /** The big picture on a profile. It keeps one size and one place: a story's ring comes and goes around it, never moving it. */
 export const FACE_BOX = 120; export const FACE_EDGE = 4;
 export type FaceRing = { fresh: boolean; close?: boolean } | null;
-export function ProfilePicture({ uri, name, ring }: { uri?: string; name: string; ring: FaceRing }) {
+export function ProfilePicture({ uri, name, ring, turn = 0 }: { uri?: string; name: string; ring: FaceRing; /** Goes up each time the profile comes on screen: the ring draws itself again (0: it just stands there). */ turn?: number }) {
   const { colors } = useSettings(); const square = useSquare(uri); const size = FACE_BOX - FACE_EDGE * 2;
   const round = { position: 'absolute' as const, width: FACE_BOX, height: FACE_BOX, borderRadius: square ? cornerOf(size) + FACE_EDGE : FACE_BOX / 2 };
+  const plain = Boolean(ring && (!ring.fresh || ring.close)); const one = plain ? solidOf(ring!.fresh ? CLOSE_GREEN : colors.faint) : null; const many = colors.dark ? STORY_RING : RING_LIGHT;
+  const has = Boolean(ring); const [drawn, setDrawn] = useState(0); const was = useRef(has); // (`was`: a ring was already there when this turn began)
+  const drawing = has && turn > 0 && drawn !== turn; const end = useCallback(() => { was.current = true; setDrawn(turn); }, [turn]);
+  useEffect(() => { if (!has) was.current = false; }, [has]);
   return (
     <View style={{ width: FACE_BOX, height: FACE_BOX, alignItems: 'center', justifyContent: 'center' }}>
-      {!ring ? null : ring.fresh && !ring.close ? <LinearGradient colors={[...(colors.dark ? STORY_RING : RING_LIGHT)]} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={round} /> : <View style={{ ...round, backgroundColor: ring.fresh ? CLOSE_GREEN : colors.faint }} />}
+      {!ring ? null : drawing ? <View style={{ position: 'absolute', width: FACE_BOX, height: FACE_BOX, opacity: one ? one.opacity : 1 }}><RingDashes box={FACE_BOX} edge={FACE_EDGE} corner={square ? round.borderRadius : undefined} shades={one ? [one.color, one.color] : many} fresh={!was.current} turn={turn} onEnd={end} /></View>
+        : one ? <View style={{ ...round, backgroundColor: one.color, opacity: one.opacity }} /> : <LinearGradient colors={[...many] as any} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={round} />}
       <Avatar key="face" name={name} uri={uri} size={size} />
     </View>
   );
