@@ -25,6 +25,7 @@ type Input = {
   /** Opened with the link once it's up (chosen under Share to). */
   shareTo?: 'whatsapp' | 'telegram' | null; shareText?: string;
   ext: string; main: File; extra: File[]; poster: File | null;
+  /** More videos and photos of the same wave, made one with the first by our workflow. */ joins?: (File & { ext: string; seconds: number })[];
   body: Record<string, any>;
   /** How often it has carried on by itself. */ tried?: number;
   /** Where its files go: the next try carries on there. */ slots?: { at: number; got: any } | null;
@@ -209,18 +210,22 @@ async function run(input: Input) {
   try {
     input.main = await ownCopy(input.main, id + '-0');
     input.extra = await Promise.all(input.extra.map((f, i) => ownCopy(f, id + '-' + (i + 1))));
+    if (input.joins) input.joins = await Promise.all(input.joins.map(async (f, i) => ({ ...f, ...(await ownCopy(f, id + '-j' + i)) })));
     if (input.poster && !input.poster.blob) input.poster = await ownCopy(input.poster, id + '-cover');
     keepLast(owner);
     type Slot = { url: string; path: string };
     const heavy = await sizeOf(input.main);
     const parts = input.extra.length === 0 && heavy > ONE_FILE ? Math.ceil(heavy / PIECE) : 0;
+    const joins = await Promise.all((input.joins || []).map(async (f) => { const size = await sizeOf(f); return { ext: f.ext, parts: size > ONE_FILE ? Math.ceil(size / PIECE) : 0 }; }));
     const still = input.slots && Date.now() - input.slots.at < SLOTS_LAST;
-    const slots: { video: Slot; poster: Slot; more?: Slot[]; parts?: Slot[]; posted?: Wave; scheduled?: string } = still ? input.slots!.got : await steady(() => go.race(api<any>('/api/app/w/upload', { method: 'POST', body: { key: input.key, ext: input.ext, more: input.extra.length, parts }, token: input.token })), go);
+    const slots: { video: Slot; poster: Slot; more?: Slot[]; parts?: Slot[]; joins?: { path: string; url?: string; parts?: Slot[] }[]; posted?: Wave; scheduled?: string } = still ? input.slots!.got : await steady(() => go.race(api<any>('/api/app/w/upload', { method: 'POST', body: { key: input.key, ext: input.ext, more: input.extra.length, parts, ...(joins.length ? { joins } : {}) }, token: input.token })), go);
     if (!still && !slots.posted) { input.slots = { at: Date.now(), got: slots }; keepLast(owner); }
     // (Up already: the last try got there, only its answer was lost.)
     if (!slots.posted && parts && (slots.parts?.length || 0) < parts) throw new Error('This video is too long to post.');
-    const files: { file: File; slot: Slot }[] = slots.posted ? [] : [
-      { file: input.main, slot: slots.video },
+    if (!slots.posted && (slots.joins?.length || 0) < joins.length) throw new Error('This video is too long to post.');
+    const files: { file: File; slot: Slot; parts?: Slot[] }[] = slots.posted ? [] : [
+      { file: input.main, slot: slots.video, ...(parts ? { parts: slots.parts } : {}) },
+      ...(input.joins || []).map((file, i) => ({ file, slot: { url: slots.joins![i].url || '', path: slots.joins![i].path }, parts: slots.joins![i].parts })),
       ...input.extra.map((file, i) => ({ file, slot: slots.more![i] })),
       ...(input.poster ? [{ file: input.poster, slot: slots.poster }] : []),
     ];
@@ -233,7 +238,7 @@ async function run(input: Input) {
     const worker = async () => {
       while (next < files.length) {
         const i = next++;
-        if (parts && i === 0) await putInPieces(files[i].file, slots.parts!, (part) => { done[i] = part; tell(); }, go);
+        if (files[i].parts) await putInPieces(files[i].file, files[i].parts!, (part) => { done[i] = part; tell(); }, go);
         else await steady(() => put(files[i].slot.url, files[i].file, (part) => { done[i] = part; tell(); }, go), go);
       }
     };
@@ -247,7 +252,7 @@ async function run(input: Input) {
     }
     const r = slots.posted ? { wave: slots.posted, scheduled: slots.scheduled } : await steady(() => go.race(api<{ wave: Wave; scheduled?: string }>('/api/app/w/waves', { method: 'POST', token: input.token, body: {
       ...input.body, key: input.key,
-      video: slots.video.path, parts, poster: input.poster ? slots.poster.path : '',
+      video: slots.video.path, parts, ...(joins.length ? { joins: joins.map((f, i) => ({ path: slots.joins![i].path, parts: f.parts, seconds: input.joins![i].seconds })) } : {}), poster: input.poster ? slots.poster.path : '',
       photos: (slots.more || []).slice(0, input.extra.length).map((s) => s.path),
     } })), go);
     go.end();
@@ -271,6 +276,8 @@ async function run(input: Input) {
       if (end !== 'live') { if (job()?.id === id) set(owner, null); return; }
       r.wave = { ...r.wave, state: undefined };
       patchWave(r.wave.id, { state: undefined });
+      // Made one there: from now on it's that.
+      if (input.joins?.length) await api<{ wave: Wave }>('/api/app/w/waves/' + r.wave.id, { token: input.token }).then((x) => { if (!x?.wave) return; r.wave = x.wave; const { video, edits, words, width, height, duration } = x.wave; patchWave(x.wave.id, { video, edits, words, width, height, duration }); }).catch(() => {});
     } else if (!r.scheduled) tellUp();
     if (input.shareTo && !r.scheduled) {
       const link = `${API_BASE}/wave?id=${r.wave.id}`;
@@ -338,8 +345,8 @@ export async function wakeUpload(token: string | null, artistId?: number | null)
     if (!kept?.main?.uri) { cleanCopies(); return; }
     if (jobs.get(owner) || lasts.get(owner) || Date.now() - kept.at > 7 * 864e5) return;
     const FS = require('expo-file-system/legacy'); const at = (f: File) => ({ ...f, uri: here(f.uri || '') });
-    const input: Input = { ...kept, token, owner, key: kept.key || newKey(), main: at(kept.main), extra: (kept.extra || []).map(at), poster: kept.poster?.uri ? at(kept.poster) : null };
-    for (const f of [input.main, ...input.extra]) if (!(await FS.getInfoAsync(f.uri)).exists) { setLast(owner, null); return; }
+    const input: Input = { ...kept, token, owner, key: kept.key || newKey(), main: at(kept.main), extra: (kept.extra || []).map(at), ...(kept.joins ? { joins: kept.joins.map((f: any) => ({ ...f, ...at(f) })) } : {}), poster: kept.poster?.uri ? at(kept.poster) : null };
+    for (const f of [input.main, ...input.extra, ...(input.joins || [])]) if (!(await FS.getInfoAsync(f.uri)).exists) { setLast(owner, null); return; }
     lasts.set(owner, input); set(owner, { id: input.draft.id, cover: input.poster?.uri || input.cover, progress: 0, state: 'failed' });
   } catch { /* nothing left behind */ }
 }

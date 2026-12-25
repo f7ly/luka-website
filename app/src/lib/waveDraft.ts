@@ -44,6 +44,10 @@ export const carryOn = (as: string) => { const it = left?.as === as ? left.d : n
 export const leaveAs = (d: Draft | null) => { left = d && chosenAs ? { as: chosenAs, d } : null; };
 export const takeHandOver = () => { const m = pending; if (m) soon(() => { if (pending === m) pending = null; }); return m; };
 export const hasHandOver = () => Boolean(pending || pendingDraft);
+// More videos and photos for the one being edited: the gallery opens over it, and what's chosen goes back to who asked.
+let wanting: ((more: Media[]) => void) | null = null;
+export const askMore = (got: (more: Media[]) => void) => { wanting = got; };
+export const giveMore = (more: Media[]) => { const got = wanting; wanting = null; got?.(more); };
 /** Where making a wave starts: the camera in the app, or the photo library on builds without it. */
 export const createPath = () => (cameraReady ? '/wave-create' : '/wave-post');
 

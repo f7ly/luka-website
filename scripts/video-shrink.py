@@ -1,6 +1,6 @@
 """Heavy story videos: joins the pieces the phone sent, keeps the chosen part (60 seconds at most),
 and shrinks it to fit in one file (1080p on the short side's limit, up to 60 fps, about 44 MB)."""
-import json, os, subprocess, sys, tempfile, urllib.request
+import json, os, subprocess, sys, tempfile, time, urllib.request
 
 API = 'https://lukahere.com/api/app'
 FIT = 44 * 1024 * 1024  # bytes the result may take
@@ -63,11 +63,75 @@ def shrink(job, work):
         if os.path.getsize(out) <= FIT + 3 * 1024 * 1024:
             break
         video = int(video * 0.8)
-    with open(out, 'rb') as f:
-        body = f.read()
-    req = urllib.request.Request(job['out']['url'], data=body, method='PUT', headers={'content-type': 'video/mp4', 'user-agent': 'curl/8.5.0', 'x-upsert': 'true'})
-    urllib.request.urlopen(req, timeout=300).read()
+    send(job['out']['url'], out)
     return length
+
+
+def has_sound(path):
+    out = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=index', '-of', 'csv=p=0', path], capture_output=True, text=True).stdout
+    return bool(out.strip())
+
+
+def is_hdr(path):
+    out = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=color_transfer', '-of', 'csv=p=0', path], capture_output=True, text=True).stdout
+    return out.strip().strip(',') in ('arib-std-b67', 'smpte2084')
+
+
+# An iPhone's HDR beside ordinary video: brought to the same colours, or one of the two would look washed out.
+PLAIN = 'zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,'
+
+
+def join_command(parts, width, height, back, out, video, fps):
+    """One video out of several: each part whole inside the same shape, exactly as long as it was said to be."""
+    k = min(1.0, 1080 / max(1, min(width, height)))
+    w, h = (max(2, int(round(n * k / 2)) * 2) for n in (width, height))
+    cmd, graph, names = ['ffmpeg', '-v', 'error', '-y'], [], ''
+    for i, p in enumerate(parts):
+        long = '%.6f' % p['seconds']
+        cmd += ['-loop', '1', '-framerate', str(fps), '-t', long, '-i', p['path']] if p['kind'] == 'photo' else ['-ss', '%.3f' % p['from'], '-i', p['path']]
+        graph.append(f"[{i}:v:0]fps={fps},{PLAIN if p.get('hdr') else ''}scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2:out_color_matrix=bt709:out_range=tv,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=0x{back},"
+                     f"setsar=1,format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,tpad=stop_mode=clone:stop_duration=2,trim=duration={long},setpts=PTS-STARTPTS[v{i}]")
+        if p['sound']:
+            graph.append(f"[{i}:a:0]aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=duration={long},asetpts=PTS-STARTPTS[a{i}]")
+        else:
+            graph.append(f"anullsrc=r=48000:cl=stereo,aformat=sample_fmts=fltp,atrim=duration={long},asetpts=PTS-STARTPTS[a{i}]")
+        names += f'[v{i}][a{i}]'
+    graph.append(f'{names}concat=n={len(parts)}:v=1:a=1[v][a]')
+    return cmd + ['-filter_complex', ';'.join(graph), '-map', '[v]', '-map', '[a]', '-r', str(fps), '-c:v', 'libx264', '-preset', 'medium', '-profile:v', 'high',
+                  '-b:v', str(video), '-maxrate', str(int(video * 1.3)), '-bufsize', str(video * 2), '-g', str(fps),
+                  '-c:a', 'aac', '-b:a', '128k', '-ac', '2', '-movflags', '+faststart', out]
+
+
+def join(job, work):
+    """A wave made out of several videos and photos."""
+    j, parts, fps = job['join'], [], 30
+    for i, f in enumerate(j['files']):
+        path = os.path.join(work, f'part{i}' + ('.jpg' if f['kind'] == 'photo' else ''))
+        with open(path, 'wb') as whole:
+            for url in f['parts']:
+                fetch_into(url, whole)
+        photo = f['kind'] == 'photo'
+        if not photo and probe(path)[1] > 45:
+            fps = 60
+        parts.append({'path': path, 'kind': f['kind'], 'from': float(f.get('from') or 0), 'seconds': float(f['seconds']), 'sound': not photo and has_sound(path), 'hdr': not photo and is_hdr(path)})
+    length = sum(p['seconds'] for p in parts)
+    video = int(min(16_000_000, max(400_000, FIT * 8 / length - 128_000)) * 0.94)
+    out = os.path.join(work, 'out.mp4')
+    back = (j.get('back') or '#000000').lstrip('#')
+    for attempt in range(3):
+        subprocess.run(join_command(parts, j['width'], j['height'], back, out, video, fps), check=True)
+        if os.path.getsize(out) <= FIT + 3 * 1024 * 1024:
+            break
+        video = int(video * 0.8)
+    send(job['out']['url'], out)
+    return length
+
+
+def send(url, path):
+    with open(path, 'rb') as f:
+        body = f.read()
+    req = urllib.request.Request(url, data=body, method='PUT', headers={'content-type': 'video/mp4', 'user-agent': 'curl/8.5.0', 'x-upsert': 'true'})
+    urllib.request.urlopen(req, timeout=300).read()
 
 
 def cover(job, work):
@@ -146,7 +210,13 @@ def main():
                     cover(job, work)
                     continue
                 try:
-                    length = shrink(job, work)
+                    try:
+                        length = join(job, work) if job.get('join') else shrink(job, work)
+                    except Exception as problem:  # noqa: BLE001
+                        # (The network, most often: once more before it's given up.)
+                        print(job.get('kind'), job['id'], 'again:', problem, file=sys.stderr)
+                        time.sleep(5)
+                        length = join(job, work) if job.get('join') else shrink(job, work)
                     call('/bigvideo/done', {'kind': job.get('kind', 'story'), 'id': job['id'], 'ok': True, 'path': job['out']['path'], 'duration': length})
                     print(job.get('kind'), job['id'], 'ready', round(length, 1), 's')
                 except Exception as problem:  # noqa: BLE001

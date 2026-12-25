@@ -118,7 +118,7 @@ const making = (animation: 'slide_from_right' | 'slide_from_bottom') => ({ route
   }
   return { presentation: over ? 'fullScreenModal' : 'card', animation, animationDuration: 300, gestureEnabled: false, contentStyle: { backgroundColor: '#000' } } as const;
 };
-const BLACK = /^\/(wave|story|story-create|wave-post|wave-create|wave-stitch|wave-text|wave-layout|wave-gallery|wrapped)$/;
+const BLACK = /^\/(wave|story|story-create|wave-post|wave-create|wave-stitch|wave-text|wave-layout|wave-gallery|wave-more|wrapped)$/;
 function Bar() {
   const { colors } = useSettings(); const at = usePathname(); const place = useWavesPlace();
   return <StatusBar style={colors.dark || BLACK.test(at) || (at === '/waves' && place === 'feed') ? 'light' : 'dark'} />;
@@ -241,6 +241,7 @@ if (back?.waves) {
         <Stack.Screen name="wave-text" options={making('slide_from_bottom')} />
         <Stack.Screen name="wave-layout" options={making('slide_from_right')} />
         <Stack.Screen name="wave-gallery" dangerouslySingular options={making('slide_from_bottom')} />
+        <Stack.Screen name="wave-more" dangerouslySingular options={making('slide_from_bottom')} />
         <Stack.Screen name="wave-edit" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="featured-wave" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="sound" options={{ animation: 'slide_from_right' }} />

@@ -6,6 +6,7 @@ import { Alert, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { fileAt } from '../lib/clipFiles';
 import { settle } from '../lib/motion';
 import { useSettings } from '../lib/settings';
 import { stillOf } from '../lib/videoStill';
@@ -17,7 +18,7 @@ const TALL = 90;
 export function CarryOnCard({ draft, onEdit, onGone }: { draft: Draft; onEdit: () => void; onGone: () => void }) {
   const { t, colors } = useSettings(); const insets = useSafeAreaInsets(); const away = -(insets.top + TALL + 16); const y = useSharedValue(away);
   const first = draft.media[0]; const [still, setStill] = useState(draft.cover ? draft.cover.split('#')[0] : first?.type === 'photo' ? first.uri : '');
-  useEffect(() => { let on = true; if (!still && first) stillOf(first.uri, draft.edits?.clips?.[0]?.a || draft.edits?.trimStart || 0.1, 200).then((u) => { if (on && u) setStill(u); }); return () => { on = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { let on = true; const p = first ? fileAt(draft.media, draft.edits?.clips?.[0]?.a || draft.edits?.trimStart || 0.1) : null; const m = p ? draft.media[p.i] : null; if (!still && m?.type === 'photo') setStill(m.uri); else if (!still && m && p) stillOf(m.uri, p.at || 0.1, 200).then((u) => { if (on && u) setStill(u); }); return () => { on = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const id = setTimeout(() => { y.value = withTiming(0, { duration: 340, easing: Easing.out(Easing.cubic) }); }, 700); return () => clearTimeout(id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const leave = (then: () => void) => { y.value = withTiming(away, { duration: 220, easing: Easing.in(Easing.cubic) }, (done) => { if (done) runOnJS(then)(); }); };
   const push = Gesture.Pan().activeOffsetY([-6, 6]).failOffsetX([-20, 20]).onUpdate((e) => { y.value = e.translationY < 0 ? e.translationY : e.translationY * 0.12; })

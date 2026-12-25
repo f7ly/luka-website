@@ -54,7 +54,7 @@ export function useCuts(player: any, clips: Clip[], { on, volume = 1, muted = fa
         const at = Number(player.currentTime) || 0;
         // Just sent somewhere: where it was before that doesn't count.
         if (me.target >= 0) { if (Math.abs(at - me.target) < 0.6 || Date.now() > me.until) me.target = -1; else return; }
-        if (at >= c.b - 0.03 || at < c.a - 0.4) { next(); return; }
+        if (at >= c.b - 0.03 || at < c.a - 0.4 || player.over) { next(); return; }
         fit(); const into = intoClip(c, at); show(start + into, into, true);
       }
       if (l.sound && l.soundOn) {

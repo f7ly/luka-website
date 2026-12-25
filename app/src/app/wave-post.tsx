@@ -34,7 +34,9 @@ import { ReplyCard } from '../components/WaveFeed';
 import { MenuSheet, toast } from '../components/WaveSheets';
 import { Avatar, Cover, GlassIcon, Icon, Press, T } from '../components/ui';
 import { stillAt, voiceWithin } from '../lib/waveEdit';
-import { type Clip, clipSeconds, intoClip, noSteps, opened, packed, placeAt, stepBack, stepOn, stepped, totalSeconds } from '../lib/waveClips';
+import { canvasOf, fileAt, goingUp, lineSeconds, partOf, secondsOf, startsOf, tooLong, withMore } from '../lib/clipFiles';
+import { lineFrames, useJoined } from '../lib/joinedPlayer';
+import { type Clip, clipSeconds, intoClip, noSteps, opened, packed, placeAt, startOf, stepBack, stepOn, stepped, totalSeconds } from '../lib/waveClips';
 import { MovingWords, OverlayText, showsAt, wordsRoom, waveWords } from '../components/WaveOverlays';
 import { TextTiming } from '../components/TextTiming';
 import { FILTERS, FilterTint, fitFor, MovingPhoto, type Edits } from '../components/WaveLook';
@@ -46,7 +48,7 @@ import { API_BASE, api } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
-import { cameraReady, leaveAs, noteUnsaved, removeDraft, saveDraft, takeDraft, takeEdits, takeHandOver, type Media, type Overlay } from '../lib/waveDraft';
+import { askMore, cameraReady, leaveAs, noteUnsaved, removeDraft, saveDraft, takeDraft, takeEdits, takeHandOver, type Media, type Overlay } from '../lib/waveDraft';
 import { startUpload, uploading } from '../lib/waveUpload';
 import { ownFiles, postStories, storyAudience } from '../lib/stories';
 import { firstLayout } from '../components/StoryLayers';
@@ -71,6 +73,7 @@ async function asJpeg(a: { uri: string; width?: number; height?: number }): Prom
   return { uri: out.uri, type: 'photo', width: out.width, height: out.height, duration: 0 };
 }
 
+const NONE: Media[] = [];
 export default function WavePost() {
   const params = useLocalSearchParams<{ from?: string; stitch?: string; alt?: string; sound?: string; caption?: string; pick?: string; replyTo?: string; replyName?: string; replyText?: string; replyAvatar?: string }>();
   const { t, colors, font, rtl, lang } = useSettings();
@@ -167,13 +170,15 @@ export default function WavePost() {
   const [timeline, setTimeline] = useState(false); const [full, setFull] = useState(false);
 
   const video = media[0] && media[0].type === 'video' ? media[0] : null;
-  const photos = media.filter((m) => m.type === 'photo');
+  // A video may be made of several files: they stand on one line of seconds (clipFiles.ts), the first of them `video`.
+  const files = video ? media : NONE; const many = files.length > 1; const line = many ? lineSeconds(files) : video?.duration || 0;
+  const photos = video ? NONE : media;
   const isPhoto = !video && photos.length > 0;
   const trimFrom = video && clips.length ? Math.min(...clips.map((c) => c.a)) : 0;
-  const trimTo = video ? (clips.length ? Math.max(...clips.map((c) => c.b)) : video.duration) : 0;
+  const trimTo = video ? (clips.length ? Math.max(...clips.map((c) => c.b)) : line) : 0;
   const length = video ? (clips.length ? totalSeconds(clips) : video.duration) : slideLength(photos.length);
   /** The edits as they're kept and sent. */
-  const editsOut: Edits = video && clips.length ? { ...edits, ...packed(clips, video.duration) } : edits;
+  const editsOut: Edits = video && clips.length ? { ...edits, ...(many ? { clips } : packed(clips, video.duration)) } : edits;
 
   useEffect(() => { AsyncStorage.getItem(LOCATIONS).then((v) => setRecentPlaces(JSON.parse(v || '[]'))).catch(() => {}); }, []);
 
@@ -218,7 +223,8 @@ export default function WavePost() {
     if (Platform.OS !== 'web') pick();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const player = useVideoPlayer(video ? video.uri : null, (p) => { p.loop = true; p.audioMixingMode = 'mixWithOthers'; });
+  const own = useVideoPlayer(video ? video.uri : null, (p) => { p.loop = true; p.audioMixingMode = 'mixWithOthers'; });
+  const { player, on: onNow, each } = useJoined(own, files);
   const sound = useAudioPlayer(track?.audioUrl ? { uri: track.audioUrl } : null);
   // The trdd plays to its end and again (photos turn over on top of it), like TikTok.
   useEffect(() => { try { sound.loop = !video; } catch { /* gone */ } }, [sound, video?.uri]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -242,38 +248,60 @@ export default function WavePost() {
   const follow = useRef(following); follow.current = following; const [seeking, setSeeking] = useState(false);
   const cuts = useCuts(player, clips, { off: !video || !clips.length, on: playingNow && !seeking, volume: videoVol, muted: videoVol <= 0.01, sound: track?.audioUrl ? sound : undefined, soundStart: start,
     onTime: (n) => { if (follow.current) setAt((v) => (Math.abs(v - n) > 0.04 ? n : v)); } });
+  // (As they are now: a file put in or taken out changes what plays.)
+  const cutsNow = useRef(cuts); cutsNow.current = cuts;
   // Another sound, or another part of it: from the start again.
   useEffect(() => { if (video && clips.length) cuts.seek(0); }, [video?.uri, track?.id, start]); // eslint-disable-line react-hooks/exhaustive-deps
   const span = length;
   // Every change on the timeline can be taken back.
-  type Look = { clips: Clip[]; overlays: Overlay[]; videoVol: number; filter?: string; back?: string };
+  type Look = { media: Media[]; clips: Clip[]; overlays: Overlay[]; videoVol: number; filter?: string; back?: string };
   const [steps, setSteps] = useState(() => noSteps<Look>()); const [note, setNote] = useState('');
-  const look = (): Look => ({ clips, overlays, videoVol, filter: edits.filter, back: edits.back });
+  const look = (): Look => ({ media, clips, overlays, videoVol, filter: edits.filter, back: edits.back });
   const record = (what: string) => { setSteps((x) => stepped(x, look(), what)); setNote(''); };
   const walk = (to: ReturnType<typeof stepBack<Look>>, word: 'undidWhat' | 'redidWhat') => {
     if (!to) return; const n = to.now;
-    setSteps(to.steps); setClips(n.clips); setOverlays(n.overlays); setVideoVol(n.videoVol); setEdits((e) => ({ ...e, filter: n.filter, back: n.back })); setNote(t(word, { what: to.said }));
-    setTimeout(() => cuts.seek(Math.min(cuts.now(), Math.max(0, totalSeconds(n.clips) - 0.05))), 30);
+    setSteps(to.steps); setMedia(n.media); setClips(n.clips); setOverlays(n.overlays); setVideoVol(n.videoVol); setEdits((e) => ({ ...e, filter: n.filter, back: n.back })); setNote(t(word, { what: to.said }));
+    setTimeout(() => cutsNow.current.seek(Math.min(cutsNow.current.now(), Math.max(0, totalSeconds(n.clips) - 0.05))), 30);
   };
   useEffect(() => { if (!note) return; const id = setTimeout(() => setNote(''), 1800); return () => clearTimeout(id); }, [note, steps]);
   const cutTo = (next: Clip[], what: string) => {
+    if (tooLong(clips, next, MAX_WAVE_SECONDS)) { Alert.alert(t('waveFull')); return false; }
     record(what); setClips(next); const long = totalSeconds(next);
     // Words and the voice stay inside what's left.
     setOverlays((l) => l.map((o) => (Number(o.to) > long ? ((o.from || 0) < long - 0.5 ? { ...o, to: long } : { ...o, from: undefined, to: undefined }) : o)));
-    setEdits((e) => ({ ...e, voice: voiceWithin(e.voice, long) }));
+    setEdits((e) => ({ ...e, voice: voiceWithin(e.voice, long) })); return true;
+  };
+  // Another video or photo, from the gallery: put in where the line stood, or in the place of a clip.
+  const latest = useRef({ media, clips }); latest.current = { media, clips };
+  const more = (where: { at: number } | { instead: number }) => {
+    const got = (list: Media[]) => {
+      const now = latest.current; const next = withMore(now.media, now.clips, list, MAX_WAVE_SECONDS, where);
+      if (!next) { Alert.alert(t('waveFull')); return; }
+      cutTo(next.clips, t('instead' in where ? 'replaceWord' : 'addClip')); setMedia(next.files);
+      setTimeout(() => cutsNow.current.seek(startOf(next.clips, next.first)), 60);
+    };
+    if (!('instead' in where) && MAX_WAVE_SECONDS - totalSeconds(clips) < 0.3) { Alert.alert(t('waveFull')); return; }
+    if (cameraReady) { askMore(got); router.push({ pathname: '/wave-more' as any, params: { more: 'instead' in where ? 'replace' : 'add' } }); return; }
+    ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos', 'images'], allowsMultipleSelection: !('instead' in where), selectionLimit: 'instead' in where ? 1 : 8, orderedSelection: true, quality: 1 } as any).then(async (r) => {
+      if (r.canceled || !r.assets?.length) return;
+      got(await Promise.all(r.assets.map((a) => (a.type === 'image' || /^image\//.test(a.mimeType || '') ? asJpeg(a) : { uri: a.uri, type: 'video' as const, width: a.width || 0, height: a.height || 0, duration: Platform.OS === 'web' ? a.duration || 0 : (a.duration || 0) / 1000 }))));
+    }).catch((e: any) => Alert.alert(e?.message || t('somethingWrong')));
   };
   const setTiming = (from: number, to: number) => setOverlays((l) => l.map((v, j) => (j !== words ? v : from <= 0.05 && to >= span - 0.05 ? { ...v, from: undefined, to: undefined } : { ...v, from, to })));
   const photoPager = useRef<any>(null);
   // On the beat: they turn by themselves here too.
   useEffect(() => { if (!edits.pace || photos.length < 2 || !playingNow) return; const id = setInterval(() => setSlide((i) => { const n = (i + 1) % photos.length; photoPager.current?.scrollTo({ x: n * screen.width, animated: false }); return n; }), edits.pace * 1000); return () => clearInterval(id); }, [edits.pace, photos.length, playingNow]); // eslint-disable-line react-hooks/exhaustive-deps
   const goPhoto = (i: number) => { setSlide(i); photoPager.current?.scrollTo({ x: i * screen.width, animated: true }); };
-  // A still from the part that plays, for its cover (grids and while loading).
+  // A still from the part that plays, for its cover (grids and while loading): out of whichever file is first.
+  const firstStill = stillAt(clips[0]?.a || 0, clips[0]?.b || trimTo); const firstFile = fileAt(files, clips[0]?.a || 0); const opening = files[firstFile.i];
+  const coverFile = opening?.type === 'video' ? opening : null; const coverPart = coverFile ? (many ? partOf(files, clips, firstFile.i) : { from: trimFrom, to: trimTo }) : null;
   useEffect(() => {
     if (!video || Platform.OS === 'web') return;
     let on = true;
+    if (many) { const off = lineFrames(files, each, [firstStill], (_i, p) => { if (on && p) setThumb(p); }, 900); return () => { on = false; off(); }; }
     (player as any).generateThumbnailsAsync?.([stillAt(clips[0]?.a || 0, clips[0]?.b || trimTo)]).then((list: any[]) => { if (on) setThumb(list?.[0] || null); }).catch(() => {});
     return () => { on = false; };
-  }, [video?.uri, clips[0]?.a]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [video?.uri, clips[0]?.a, many]); // eslint-disable-line react-hooks/exhaustive-deps
 
 
   const draftNow = () => ({
@@ -304,11 +332,12 @@ export default function WavePost() {
     try {
       if (cover) return { uri: cover, type: 'image/jpeg' };
       if (isPhoto) return null;
+      if (opening?.type === 'photo') return { uri: opening.uri, type: 'image/jpeg' };
       if (Platform.OS === 'web') {
         const el = document.createElement('video');
-        el.src = video!.uri; el.muted = true; el.playsInline = true; el.crossOrigin = 'anonymous';
+        el.src = opening!.uri; el.muted = true; el.playsInline = true; el.crossOrigin = 'anonymous';
         await new Promise<void>((done, fail) => { el.onloadeddata = () => done(); el.onerror = () => fail(new Error('x')); });
-        el.currentTime = stillAt(clips[0]?.a || 0, clips[0]?.b || el.duration || 1);
+        el.currentTime = many ? fileAt(files, firstStill).at : stillAt(clips[0]?.a || 0, clips[0]?.b || el.duration || 1);
         await new Promise<void>((done) => { el.onseeked = () => done(); });
         const canvas = document.createElement('canvas');
         const scale = Math.min(1, 720 / Math.max(el.videoWidth, 1));
@@ -344,15 +373,17 @@ export default function WavePost() {
     // For the same people as the wave would be.
     const audience = storyAudience(visibility);
     if (!audience) { Alert.alert(t('storyOnlyMe'), t('storyOnlyMeHint')); return; }
-    const lost = [edits.voice ? t('voiceOver') : '', video && clips.some((c) => c.speed || c.curve) ? t('speedWord') : '', video && (clips.length > 1 || edits.back || clips.some((c) => c.crop || c.turn || c.opacity !== undefined || c.volume !== undefined || c.in || c.out || c.combo)) ? t('cutsWord') : '', photos.length > 10 ? t('photosPastTen') : ''].filter(Boolean);
+    const lost = [edits.voice ? t('voiceOver') : '', video && clips.some((c) => c.speed || c.curve) ? t('speedWord') : '', video && (clips.length > 1 || many || edits.back || clips.some((c) => c.crop || c.turn || c.opacity !== undefined || c.volume !== undefined || c.in || c.out || c.combo)) ? t('cutsWord') : '', photos.length > 10 ? t('photosPastTen') : ''].filter(Boolean);
     if (lost.length && !(await new Promise<boolean>((ok) => Alert.alert(t('storyWithout', { what: lost.join('، ') }), undefined, [{ text: t('cancel'), style: 'cancel', onPress: () => ok(false) }, { text: t('postStoryAnyway'), onPress: () => ok(true) }])))) return;
     setPosting(t('postingWave'));
     try {
       try { player.pause(); sound.pause(); } catch { /* gone */ }
       const poster = video ? await makePoster() : null; const page = Boolean(asArtist && artist); const l = account.listener;
-      const list = (video ? [video] : photos.slice(0, 10)).map((m, i) => {
-        const ext = m.type === 'photo' ? 'jpg' : /\.mov$/i.test(m.uri) ? 'mov' : 'mp4'; const long = m.type === 'video' && (trimTo - trimFrom > 60 || trimFrom > 0 || trimTo < m.duration - 0.05);
-        const trim = long ? { from: trimFrom, to: Math.min(trimTo, trimFrom + 60) } : undefined;
+      const up = many ? goingUp(files, clips, []) : null; const has = Boolean(up?.clips.some((c) => fileAt(up.files, c.a).i === 0)); const only = up ? (has ? up.files[0] : opening) : video;
+      const part = up && has ? partOf(up.files, up.clips, 0) : { from: trimFrom, to: trimTo };
+      const list = (video ? [only!] : photos.slice(0, 10)).map((m, i) => {
+        const ext = m.type === 'photo' ? 'jpg' : /\.mov$/i.test(m.uri) ? 'mov' : 'mp4'; const long = m.type === 'video' && (part.to - part.from > 60 || part.from > 0 || part.to < m.duration - 0.05);
+        const trim = long ? { from: part.from, to: Math.min(part.to, part.from + 60) } : undefined;
         return {
           main: { uri: m.uri, type: m.type === 'photo' ? 'image/jpeg' : ext === 'mov' ? 'video/quicktime' : 'video/mp4' }, ext, poster: poster?.uri ? { uri: poster.uri, type: 'image/jpeg' } : null,
           kind: m.type, duration: trim ? trim.to - trim.from : m.duration, trackId: track?.id || null, soundStart: track ? start : 0, caption: '', asArtist: page,
@@ -387,7 +418,9 @@ export default function WavePost() {
     try {
       setPosting(t('postingWave'));
       try { player.pause(); sound.pause(); } catch { /* gone */ }
-      const main = media[0];
+      // Of several files, the ones in use; with one left it goes up like any other.
+      const out = many ? goingUp(files, clips, spoken) : null; const main = out ? out.files[0] : media[0]; const joined = out && out.files.length > 1 ? out : null;
+      const lines = out ? out.lines : spoken; const shapeUp = out ? out.canvas : main;
       const ext = main.type === 'photo' ? 'jpg' : /\.mov$/i.test(main.uri) ? 'mov' : /\.webm$/i.test(main.uri) ? 'webm' : 'mp4';
       const type = main.type === 'photo' ? 'image/jpeg' : ext === 'mov' ? 'video/quicktime' : ext === 'webm' ? 'video/webm' : 'video/mp4';
       const extra = isPhoto ? photos.slice(1) : [];
@@ -396,11 +429,12 @@ export default function WavePost() {
       startUpload({
         draft: draftNow() as any, cover: poster?.uri || (isPhoto ? photos[0].uri : thumb || ''), token: account.token, list, ext, shareTo,
         shareText: (title || caption || '').slice(0, 120),
+        ...(joined ? { joins: joined.files.slice(1).map((m) => ({ uri: m.uri, type: m.type === 'photo' ? 'image/jpeg' : /\.mov$/i.test(m.uri) ? 'video/quicktime' : 'video/mp4', ext: m.type === 'photo' ? 'jpg' : /\.mov$/i.test(m.uri) ? 'mov' : 'mp4', seconds: secondsOf(m) })) } : {}),
         main: { uri: main.uri, type }, extra: extra.map((m) => ({ uri: m.uri, type: 'image/jpeg' })), poster,
         body: {
           ...(stitch && video ? { stitch } : {}), alt: alt.trim(), title: title.trim(), caption: caption.trim(), location: location.trim(), trackId: track?.id || null, soundStart: start,
-          soundVolume: track ? soundVol : 0, videoVolume: videoVol, duration: length, width: main.width, height: main.height,
-          allowComments: comments, allowDownload: downloads, allowReuse: reuse, ai, asArtist, visibility, overlays: overlays.map(({ k: _k, ...o }) => o), ...(video && spoken.length ? { words: spoken } : {}), edits: editsOut, replyTo: replyTo?.id, poll, people: tagged.map((p) => p.id), partners: visibility === 'everyone' ? partners.map((p) => p.id) : [],
+          soundVolume: track ? soundVol : 0, videoVolume: videoVol, duration: length, width: main.width, height: main.height, ...(joined ? { mainSeconds: secondsOf(main), canvas: [shapeUp.width, shapeUp.height] } : {}),
+          allowComments: comments, allowDownload: downloads, allowReuse: reuse, ai, asArtist, visibility, overlays: overlays.map(({ k: _k, ...o }) => o), ...(video && lines.length ? { words: lines } : {}), edits: joined ? { ...edits, clips: joined.clips } : out ? { ...edits, ...packed(out.clips, main.duration) } : editsOut, replyTo: replyTo?.id, poll, people: tagged.map((p) => p.id), partners: visibility === 'everyone' ? partners.map((p) => p.id) : [],
           ...(publishAt && publishAt.getTime() > Date.now() + 5 * 60e3 ? { publishAt: publishAt.toISOString() } : {}),
         },
       });
@@ -420,6 +454,8 @@ export default function WavePost() {
   // The picture stands on a card with round corners; the buttons are on the black under it. On the timeline the same card
   // goes small at the top, and back.
   const cardTop = insets.top; const cardH = screen.height - cardTop - Math.max(insets.bottom, 8) - 60;
+  // What's said is heard in the files in use.
+  const starts = startsOf(files); const inUse = files.flatMap((m, i) => (m.type === 'video' && (!many || clips.some((c) => fileAt(files, c.a).i === i)) ? [{ uri: m.uri, from: starts[i], seconds: secondsOf(m) }] : [])); const toHear = inUse.length ? inUse : [{ uri: video?.uri || '', from: 0, seconds: line }];
   const captioning = panel === 'captions' && Boolean(video); const capTop = Math.round(screen.height * 0.485);
   const stage = captioning ? { top: insets.top + 2, height: capTop - 43 - insets.top } : timelineStage(screen.height, insets); const shrink = Math.min(stage.height / cardH, 0.8);
   const smaller = useSharedValue(0); useEffect(() => { smaller.value = withTiming(captioning || (timeline && !full) ? 1 : 0, { duration: 260, easing: Easing.out(Easing.cubic) }); }, [timeline, full, captioning]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -440,7 +476,7 @@ export default function WavePost() {
     );
   }
 
-  const shape = media[0];
+  const shape = many ? canvasOf(files) : media[0]; const stillShape = many && opening ? opening : shape;
   const coverUri = cover || (isPhoto ? photos[0].uri : null);
   const visLabel = visibility === 'everyone' ? t('everyoneCanView') : visibility === 'followers' ? t('followersCanView') : visibility === 'friends' ? t('friendsCanView') : t('onlyYouCanView');
   const visIcon = visibility === 'everyone' ? 'earth-outline' : visibility === 'followers' ? 'people-outline' : visibility === 'friends' ? 'star-outline' : 'lock-closed-outline';
@@ -493,10 +529,11 @@ export default function WavePost() {
             </View>
             {isPhoto ? null : (
               <View style={{ width: 96, height: 128, borderRadius: 8, overflow: 'hidden', backgroundColor: '#111' }}>
-                <Press onPress={() => setCovering(true)} style={{ flex: 1 }}>
+                <Press onPress={() => (coverFile ? setCovering(true) : pickCover())} style={{ flex: 1 }}>
                   {coverUri ? <Image source={{ uri: coverUri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
                     : thumb ? <Image source={thumb} style={{ width: '100%', height: '100%' }} contentFit="cover" />
-                    : <VideoView allowsVideoFrameAnalysis={false} player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls={false} />}
+                    : opening?.type === 'photo' ? <Image source={{ uri: opening.uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                    : <VideoView allowsVideoFrameAnalysis={false} player={(many && each[firstFile.i]) || own} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls={false} />}
                   <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingVertical: 4, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center' }}>
                     <T weight="bold" size={11} style={{ color: '#fff' }}>{t('editCover')}</T>
                   </View>
@@ -565,9 +602,9 @@ export default function WavePost() {
           </Press>
         </View>
         {/* Off screen: the still used for the wave's cover. */}
-        {thumb ? <View ref={thumbRef} collapsable={false} style={{ position: 'absolute', left: -2000, width: 360, height: Math.round(360 * (shape.height / Math.max(shape.width, 1))) }}><Image source={thumb} style={{ width: '100%', height: '100%' }} /></View> : null}
+        {thumb ? <View ref={thumbRef} collapsable={false} style={{ position: 'absolute', left: -2000, width: 360, height: Math.round(360 * (stillShape.height / Math.max(stillShape.width, 1))) }}><Image source={thumb} style={{ width: '100%', height: '100%' }} /></View> : null}
 
-        {video ? <CoverPicker open={covering} uri={video.uri} player={player} from={trimFrom} to={trimTo} start={coverAt.current} ratio={shape.height / Math.max(shape.width, 1) || 16 / 9} onClose={() => setCovering(false)} onGallery={pickCover} onDone={(uri, at) => { coverAt.current = at; setCover(uri); }} /> : null}
+        {video && coverFile && coverPart ? <CoverPicker key={coverFile.uri} open={covering} uri={coverFile.uri} player={many ? each[firstFile.i] : player} from={coverPart.from} to={coverPart.to} start={coverAt.current} ratio={stillShape.height / Math.max(stillShape.width, 1) || 16 / 9} onClose={() => setCovering(false)} onGallery={pickCover} onDone={(uri, at) => { coverAt.current = at; setCover(uri); }} /> : null}
         <Sheet open={sheet === 'location'} onClose={() => setSheet('')} title={t('location')}>
           <LocationPicker value={location} recent={recentPlaces} onPick={(v) => { setLocation(v); setSheet(''); }} />
         </Sheet>
@@ -645,7 +682,12 @@ export default function WavePost() {
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <Animated.View style={[{ position: 'absolute', top: cardTop, left: 0, width: screen.width, height: cardH, borderRadius: 20, overflow: 'hidden', backgroundColor: '#0c0c0d' }, small]}>
       {video
-        ? <ClipFrame clip={clips[cuts.index]} within={cuts.within} width={screen.width} height={cardH} shape={shape} fill={fit === 'cover'} back={edits.back}><VideoView allowsVideoFrameAnalysis={false} player={player} style={{ width: '100%', height: '100%' }} contentFit="fill" nativeControls={false} /></ClipFrame>
+        ? <ClipFrame clip={clips[cuts.index]} within={cuts.within} width={screen.width} height={cardH} shape={shape} fill={fit === 'cover'} back={edits.back}>{files.map((m, i) => (
+            // All of them there, the one that's on seen: going from one to the next shows nothing in between.
+            <View key={i ? m.uri : 'first'} pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: i === onNow ? 1 : 0 }}>
+              {m.type === 'photo' ? <Image source={{ uri: m.uri }} style={{ width: '100%', height: '100%' }} contentFit="contain" /> : <VideoView allowsVideoFrameAnalysis={false} player={each[i]} style={{ width: '100%', height: '100%' }} contentFit={many ? 'contain' : 'fill'} nativeControls={false} />}
+            </View>
+          ))}</ClipFrame>
         : photos.length > 1 ? (
           // Several photos: swipe through them, like TikTok's editor.
           <ScrollView ref={photoPager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ position: 'absolute', top: 0, left: 0, width: screen.width, height: cardH }}
@@ -742,7 +784,7 @@ export default function WavePost() {
         </Animated.View>
       ) : null}
       {timeline && video && !captioning ? (full ? <Pressable onPress={() => setFull(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}><View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 18, flexDirection: 'row', justifyContent: 'center', gap: 60 }}><Press onPress={() => setHeld((h) => !h)} hitSlop={12}><Icon name={held ? 'play' : 'pause'} size={28} color="#fff" /></Press><Press onPress={() => setFull(false)} hitSlop={12} accessibilityLabel={t('closeWord')}><Icon name="contract-outline" size={26} color="#fff" /></Press></View></Pressable> : (
-        <Timeline player={player} uri={video.uri} shape={shape} duration={video.duration} clips={clips} onClips={cutTo} cuts={cuts} playing={playingNow} onPlay={(on) => setHeld(!on)}
+        <Timeline player={player} files={files} each={each} onMore={more} shape={shape} clips={clips} onClips={cutTo} cuts={cuts} playing={playingNow} onPlay={(on) => setHeld(!on)}
           words={overlays} onWords={(l, what) => { record(what); setOverlays(l.slice(0, 10).map((o, i, all) => (!o.k || all.findIndex((x) => x.k === o.k) < i ? named(o) : o))); }} onEditWords={rewrite} sound={track ? track.title : ''} onSound={() => setPicker(true)}
           onText={() => { setHeld(true); write(); }} onStickers={() => setPanel('stickers')} onFilters={() => setPanel('filters')} onCaptions={() => { setHeld(false); setPanel('captions'); }} captions={spoken.length > 0}
           muted={videoVol <= 0.01} onMute={() => { const on = videoVol <= 0.01; record(t(on ? 'videoSoundOn' : 'videoSoundOff')); setVideoVol(on ? 1 : 0); }}
@@ -771,7 +813,7 @@ export default function WavePost() {
         { icon: 'chatbubble-outline', label: t('allowComments'), on: comments, set: setComments }, { icon: 'albums-outline', label: t('allowReuseContent'), hint: t('allowReuseHint'), on: reuse, set: setReuse }, { icon: 'download-outline', label: t('waveDownloads'), on: downloads, set: setDownloads },
         { icon: 'color-wand-outline', label: t('aiGenerated'), hint: t('aiGeneratedHint'), on: ai, set: setAi, more: true },
       ]} />
-      {captioning ? <CaptionsPanel top={capTop} uri={video!.uri} start={spoken} at={at} total={span} playing={playingNow} onPlay={() => setHeld((h) => !h)} onClose={() => { setPanel(''); setHeld(timeline); }}
+      {captioning ? <CaptionsPanel top={capTop} files={toHear} start={spoken} at={at} total={span} playing={playingNow} onPlay={() => setHeld((h) => !h)} onClose={() => { setPanel(''); setHeld(timeline); }}
         onSeek={(src) => { let s = src; if (clips.length) { let n = 0; for (const c of clips) { if (!c.hold && src >= c.a && src < c.b) { s = n + intoClip(c, src); break; } n += clipSeconds(c); } } cuts.seek(Math.min(s, span - 0.1)); setAt(s); }}
         onLines={setWrittenNow} onDone={(l) => { setSpoken(l); setPanel(''); setHeld(timeline); }} /> : null}
       <StickersSheet open={panel === 'stickers'} onClose={() => setPanel('')} onEmoji={(e) => put({ ...NEW_WORDS, text: e, style: 'emoji', size: 64 })} pills={[

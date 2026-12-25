@@ -9,9 +9,10 @@ import type { EdgeInsets } from 'react-native-safe-area-context';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { WordKey } from '../lib/i18n';
 import { useSettings } from '../lib/settings';
-import { framesOf } from '../lib/videoStill';
+import { fileAt, MOST_FILES, startsOf, secondsOf } from '../lib/clipFiles';
+import { lineFrames } from '../lib/joinedPlayer';
 import { change, clipSeconds, type Clip, type Crop, cropTo, CURVES, doubled, frozen, placeAt, pulled, speedFrom, speedPlace, splitAt, srcAt, startOf, totalSeconds, without } from '../lib/waveClips';
-import type { Overlay } from '../lib/waveDraft';
+import type { Media, Overlay } from '../lib/waveDraft';
 import { type Cuts, loopStyle, moveStyle } from './ClipPlayer';
 import { EditIcon } from './EditorSheets';
 import { Icon, Press, T } from './ui';
@@ -34,8 +35,8 @@ const RATIOS: [string, number][] = [['9:16', 9 / 16], ['1:1', 1], ['3:4', 3 / 4]
 const BACKS = ['', '#ffffff', '#3a3a3c', '#fe2c55', '#ff8a00', '#facd00', '#20d56b', '#19b7c9', '#3b82f6', '#a855f7', '#f472b6'];
 
 type Panel = '' | 'speed' | 'moves' | 'volume' | 'opacity' | 'crop' | 'back';
-export function Timeline({ player, uri, shape, duration, clips, onClips, cuts, playing, onPlay, words, onWords, onEditWords, sound, onSound, onText, onStickers, onFilters, onCaptions, captions, muted, onMute, back, onBack, undo, redo, onClose, onNext, onFull, note }: {
-  player: any; uri: string; shape: { width: number; height: number }; duration: number; clips: Clip[]; onClips: (next: Clip[], what: string) => void; cuts: Cuts; playing: boolean; onPlay: (on: boolean) => void;
+export function Timeline({ player, files, each, onMore, shape, clips, onClips, cuts, playing, onPlay, words, onWords, onEditWords, sound, onSound, onText, onStickers, onFilters, onCaptions, captions, muted, onMute, back, onBack, undo, redo, onClose, onNext, onFull, note }: {
+  player: any; /** What it's made of, and each one's own player. */ files: Media[]; each: any[]; /** Another video or photo: put in before clip `at`, or in the place of one. */ onMore: (where: { at: number } | { instead: number }) => void; shape: { width: number; height: number }; clips: Clip[]; /** Says whether it was done (it may be too long). */ onClips: (next: Clip[], what: string) => boolean; cuts: Cuts; playing: boolean; onPlay: (on: boolean) => void;
   words: Overlay[]; onWords: (next: Overlay[], what: string) => void; onEditWords: (i: number) => void; sound: string; onSound: () => void; onText: () => void; onStickers: () => void; onFilters: () => void; onCaptions: () => void; captions?: boolean;
   muted: boolean; onMute: () => void; back?: string; onBack: (color: string) => void; undo?: () => void; redo?: () => void; onClose: () => void; onNext: () => void; onFull: () => void; /** What a step back just undid. */ note: string;
 }) {
@@ -47,10 +48,19 @@ export function Timeline({ player, uri, shape, duration, clips, onClips, cuts, p
   useEffect(() => { if (picked !== null && picked >= clips.length) { setPicked(null); setPanel(''); } }, [clips.length]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (word !== null && word >= words.length) setWord(null); }, [words.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // One small picture for each second of the file.
-  const [frames, setFrames] = useState<Record<number, any>>({}); const count = Math.max(1, Math.min(120, Math.ceil(duration)));
-  useEffect(() => { setFrames({}); return framesOf(player, uri, Array.from({ length: count }, (_, i) => Math.min(Math.max(0, duration - 0.05), i + 0.4)), (i, p) => setFrames((f) => ({ ...f, [i]: p }))); }, [uri]); // eslint-disable-line react-hooks/exhaustive-deps
-  const frameAt = (src: number) => { const i = Math.max(0, Math.min(count - 1, Math.floor(src))); return frames[i] || frames[i - 1] || null; };
+  // One small picture for each second of each file.
+  const [frames, setFrames] = useState<Record<string, any>>({}); const asked = useRef(new Map<string, () => void>()).current;
+  useEffect(() => {
+    const starts = startsOf(files);
+    for (const [i, m] of files.entries()) {
+      if (asked.has(m.uri)) continue; const count = m.type === 'photo' ? 1 : Math.max(1, Math.min(120, Math.ceil(m.duration)));
+      asked.set(m.uri, lineFrames(files, each, Array.from({ length: count }, (_, k) => starts[i] + Math.min(Math.max(0, secondsOf(m) - 0.05), k + 0.4)), (k, p) => setFrames((f) => ({ ...f, [m.uri + k]: p }))));
+    }
+  }, [files]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { asked.forEach((off) => off()); asked.clear(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const frameAt = (src: number) => { const { i, at: s } = fileAt(files, src); const m = files[i]; if (!m) return null; const k = m.type === 'photo' ? 0 : Math.max(0, Math.min(119, Math.ceil(m.duration) - 1, Math.floor(s))); return frames[m.uri + k] || frames[m.uri + (k - 1)] || null; };
+  /** How far the file a clip is from goes. */
+  const reach = (c: Clip) => fileAt(files, c.a);
 
   // The line runs with the video; a finger on it moves the video.
   const line = useAnimatedRef<Animated.ScrollView>(); const hand = useRef(false); const held = useSharedValue(false);
@@ -65,10 +75,10 @@ export function Timeline({ player, uri, shape, duration, clips, onClips, cuts, p
   const shift = pull?.side === 'a' ? (clipSeconds(clips[pull.i]) - clipSeconds(pull.clip)) * PX : 0;
   const puller = (i: number, side: 'a' | 'b') => Gesture.Pan().runOnJS(true).minDistance(0).hitSlop(12)
     .onBegin(() => { onPlay(false); tick(); setPull({ i, side, clip: clips[i] }); })
-    .onUpdate((e) => { const c = pulled(clips[i], side, e.translationX / PX, duration); setPull({ i, side, clip: c }); try { if (!c.hold) player.currentTime = side === 'a' ? c.a : Math.max(c.a, c.b - 0.05); } catch { /* gone */ } })
+    .onUpdate((e) => { const r = reach(clips[i]); const c = pulled(clips[i], side, e.translationX / PX, r.end, r.start); setPull({ i, side, clip: c }); try { if (!c.hold) player.currentTime = side === 'a' ? c.a : Math.max(c.a, c.b - 0.05); } catch { /* gone */ } })
     .onFinalize((e) => {
-      const c = pulled(clips[i], side, (e.translationX || 0) / PX, duration); setPull(null); if (c.a === clips[i].a && c.b === clips[i].b && c.hold === clips[i].hold) return;
-      const next = change(clips, i, c); onClips(next, t('trim')); const s = startOf(next, i); setTimeout(() => cuts.seek(side === 'a' ? s : Math.max(s, s + clipSeconds(next[i]) - 0.05)), 30);
+      const r = reach(clips[i]); const c = pulled(clips[i], side, (e.translationX || 0) / PX, r.end, r.start); setPull(null); if (c.a === clips[i].a && c.b === clips[i].b && c.hold === clips[i].hold) return;
+      const next = change(clips, i, c); if (!onClips(next, t('trim'))) return; const s = startOf(next, i); setTimeout(() => cuts.seek(side === 'a' ? s : Math.max(s, s + clipSeconds(next[i]) - 0.05)), 30);
     });
   // The same for when words come on and go.
   const [timing, setTiming] = useState<{ i: number; from: number; to: number } | null>(null);
@@ -100,6 +110,7 @@ export function Timeline({ player, uri, shape, duration, clips, onClips, cuts, p
   const long = clip ? clipSeconds(clip) : 0;
   const tools = clip && picked !== null ? [
     ...(clips.length < 30 ? [button('git-commit-outline', t('splitWord'), cut, { off: splitAt(clips, at) === clips })] : []),
+    button('swap-horizontal-outline', t('replaceWord'), () => { onPlay(false); onMore({ instead: picked }); }),
     button('trash-outline', t('delete'), () => { const s = startOf(clips, picked); onClips(without(clips, picked), t('delete')); setPicked(null); setTimeout(() => cuts.seek(Math.max(0, s - 0.01)), 30); }, { off: clips.length < 2 }),
     ...(clip.hold ? [] : [button('speedometer-outline', t('speedWord'), () => open('speed'), { dot: Boolean(clip.speed || clip.curve) })]),
     button('crop-outline', t('crop'), () => open('crop'), { dot: Boolean(clip.crop) }),
@@ -108,8 +119,8 @@ export function Timeline({ player, uri, shape, duration, clips, onClips, cuts, p
     ...(clip.hold ? [] : [button(clip.volume === 0 ? 'volume-mute-outline' : 'volume-high-outline', t('volume'), () => open('volume'), { dot: clip.volume !== undefined })]),
     button('refresh-outline', t('rotateWord'), () => set({ turn: (((clip.turn || 0) + 90) % 360) as Clip['turn'] }, t('rotateWord')), { dot: Boolean(clip.turn) }),
     button('color-filter-outline', t('filters'), onFilters),
-    button('copy-outline', t('copyWord'), () => { onClips(doubled(clips, picked), t('copyWord')); setPicked(picked + 1); setTimeout(() => cuts.seek(startOf(clips, picked) + long), 30); }, { off: clips.length >= 30 }),
-    ...(clip.hold ? [] : [button('snow-outline', t('freezeWord'), () => { const s = cuts.now(); const next = frozen(clips, s); onClips(next, t('freezeWord')); const i = next.findIndex((c, k) => c.hold && !clips[k]?.hold); setPicked(i < 0 ? null : i); if (i >= 0) setTimeout(() => cuts.seek(startOf(next, i)), 30); }, { off: clips.length > 28 })]),
+    button('copy-outline', t('copyWord'), () => { if (!onClips(doubled(clips, picked), t('copyWord'))) return; setPicked(picked + 1); setTimeout(() => cuts.seek(startOf(clips, picked) + long), 30); }, { off: clips.length >= 30 }),
+    ...(clip.hold ? [] : [button('snow-outline', t('freezeWord'), () => { const s = cuts.now(); const next = frozen(clips, s); if (!onClips(next, t('freezeWord'))) return; const i = next.findIndex((c, k) => c.hold && !clips[k]?.hold); setPicked(i < 0 ? null : i); if (i >= 0) setTimeout(() => cuts.seek(startOf(next, i)), 30); }, { off: clips.length > 28 })]),
     button('contrast-outline', t('opacityWord'), () => open('opacity'), { dot: clip.opacity !== undefined }),
   ] : word !== null && words[word] ? [
     ...(words[word].style !== 'emoji' ? [button('create-outline', t('editWord'), () => onEditWords(word))] : []),
@@ -153,7 +164,7 @@ export function Timeline({ player, uri, shape, duration, clips, onClips, cuts, p
                       {Array.from({ length: Math.min(200, Math.ceil(wide / PX)) }, (_, k) => <Image key={k} source={frameAt(srcAt(c, Math.min(clipSeconds(c), k + 0.4)))} style={{ width: PX, height: '100%' }} contentFit="cover" />)}
                       <View pointerEvents="none" style={{ position: 'absolute', top: 3, left: 5, flexDirection: 'row', gap: 6 }}>
                         {on || pull?.i === i ? <T weight="medium" size={10} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 2 }}>{clipSeconds(c).toFixed(1)}s</T> : null}
-                        {c.hold ? <Icon name="snow" size={11} color="#fff" /> : c.curve || c.speed ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}><Icon name="speedometer" size={11} color="#fff" />{c.speed ? <T weight="medium" size={10} style={{ color: '#fff' }}>{c.speed}x</T> : null}</View> : null}
+                        {c.hold ? files[reach(c).i]?.type === 'photo' ? null : <Icon name="snow" size={11} color="#fff" /> : c.curve || c.speed ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}><Icon name="speedometer" size={11} color="#fff" />{c.speed ? <T weight="medium" size={10} style={{ color: '#fff' }}>{c.speed}x</T> : null}</View> : null}
                         {muted || c.volume === 0 ? <Icon name="volume-mute" size={11} color="#fff" /> : null}
                       </View>
                     </Pressable>
@@ -184,6 +195,10 @@ export function Timeline({ player, uri, shape, duration, clips, onClips, cuts, p
           <Press onPress={onMute} hitSlop={10} accessibilityLabel={t(muted ? 'videoSoundOn' : 'videoSoundOff')} style={{ position: 'absolute', left: half - 66, top: 28 + STRIP / 2 - 9 }}><Icon name={muted ? 'volume-mute-outline' : 'volume-medium-outline'} size={20} color="#9a9a9e" /></Press>
         </Animated.ScrollView>
         <View pointerEvents="none" style={{ position: 'absolute', left: half - 1, top: 16, bottom: 6, width: 2, borderRadius: 1, backgroundColor: '#fff' }} />
+        {/* Another video or photo, by the nearer end of the clip under the mark. */}
+        {pull || clips.length >= 30 || files.length >= MOST_FILES ? null : (
+          <Press onPress={() => { onPlay(false); const p = placeAt(clips, cuts.now()); onMore({ at: p.into < clipSeconds(clips[p.i]) / 2 ? p.i : p.i + 1 }); }} hitSlop={10} scaleTo={0.92} accessibilityLabel={t('addClip')} style={{ position: 'absolute', right: 10, top: 28 + (STRIP + 4) / 2 - 17, width: 34, height: 34, borderRadius: 8, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', boxShadow: '0 1px 6px rgba(0,0,0,0.35)' }}><Icon name="add" size={24} color="#161823" /></Press>
+        )}
       </View>
       {panel ? null : (
         <Animated.View key={clip ? 'clip' : word !== null ? 'word' : 'all'} entering={SlideInDown.duration(220)} style={{ position: 'absolute', left: 0, right: 0, top: stage.foot, flexDirection: 'row', paddingLeft: 8, gap: 5 }}>
@@ -192,7 +207,7 @@ export function Timeline({ player, uri, shape, duration, clips, onClips, cuts, p
         </Animated.View>
       )}
       {panel && clip && picked !== null ? (
-        panel === 'crop' ? <CropScreen clip={clip} shape={shape} picture={(ready) => framesOf(player, uri, [placeAt(clips, cuts.now()).src], (_i, p) => ready(p), 900)} onCancel={() => setPanel('')} onDone={(crop) => { set({ crop }, t('crop')); setPanel(''); }} /> : (
+        panel === 'crop' ? <CropScreen clip={clip} shape={shape} picture={(ready) => lineFrames(files, each, [placeAt(clips, cuts.now()).src], (_i, p) => ready(p), 900)} onCancel={() => setPanel('')} onDone={(crop) => { set({ crop }, t('crop')); setPanel(''); }} /> : (
           <Animated.View entering={SlideInDown.duration(240)} exiting={SlideOutDown.duration(180)} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: Math.max(insets.bottom, 14), borderTopLeftRadius: 16, borderTopRightRadius: 16, backgroundColor: '#1c1c1e' }}>
             {panel === 'speed' ? <SpeedPanel clip={clip} onSet={(by) => { set(by, t('speedWord')); replay(); }} onDone={() => setPanel('')} />
               : panel === 'moves' ? <MovesPanel clip={clip} picture={frameAt(clip.a)} onSet={(by) => { set(by, t('moveWord')); replay(); }} onDone={() => setPanel('')} />
