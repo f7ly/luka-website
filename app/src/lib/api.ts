@@ -121,7 +121,7 @@ export function keepAnswer(path: string, token: string | null | undefined, data:
   remember(key, path, data);
 }
 const remember = (key: string, path: string, data: unknown) => {
-  if (!KEEP.test(path)) return;
+  if (!KEEP.test(path) || /\/open\/\d+$/.test(path)) return; // (what can be looked at once isn't written down)
   if (sqliteReady && database()) {
     try { pendingRows.set(key, JSON.stringify(data)); } catch { return; }
     if (!rowTimer) rowTimer = setTimeout(writeRows, 800);

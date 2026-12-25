@@ -5,7 +5,9 @@ export async function stillOf(uri: string, at: number, maxWidth = 720): Promise<
   if (Platform.OS === 'web') return '';
   try {
     const { createVideoPlayer } = require('expo-video'); const { ImageManipulator, SaveFormat } = require('expo-image-manipulator'); const player = createVideoPlayer(uri);
-    try { const [x] = await player.generateThumbnailsAsync([at], { maxWidth }); return x ? (await (await ImageManipulator.manipulate(x).renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.8 })).uri : ''; } finally { player.release(); }
+    // The video isn't in the player yet when it has just been made, and asking then gives nothing: asked again until it is.
+    const first = async () => { for (let n = 0; n < 40; n++) { const [x] = await player.generateThumbnailsAsync([at], { maxWidth }); if (x || player.status === 'error') return x; await new Promise((ok) => setTimeout(ok, 50)); } return null; };
+    try { const x = await first(); return x ? (await (await ImageManipulator.manipulate(x).renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.8 })).uri : ''; } finally { player.release(); }
   } catch { return ''; }
 }
 

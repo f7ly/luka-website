@@ -5,6 +5,7 @@ import type { StoryLayout } from '../components/StoryLayers';
 import { api } from './api';
 import { isDrop, whenBack } from './net';
 import type { Msg } from './social';
+import { frontOf } from './videoFront';
 import { put } from './waveUpload';
 import { whoNow } from './who';
 
@@ -24,7 +25,8 @@ export function onLanded(id: number, group: boolean, f: () => unknown) { const k
 const steady = async <R,>(run: () => Promise<R>, tried = 0): Promise<R> => { try { return await run(); } catch (e) { if (tried > 4 || !isDrop(e)) throw e; await new Promise<void>((ok) => { whenBack(ok, tried); }); return steady(run, tried + 1); } };
 async function up(uri: string, ext: 'jpg' | 'png' | 'mp4' | 'mov', token: string | null) {
   const type = { jpg: 'image/jpeg', png: 'image/png', mp4: 'video/mp4', mov: 'video/quicktime' }[ext];
-  return steady(async () => { const slot = await api<{ url: string; path: string }>('/api/app/s/message-upload', { method: 'POST', body: { ext }, token }); await put(slot.url, { uri, type }, () => {}); return slot.path; });
+  const film = ext === 'mp4' || ext === 'mov' ? await frontOf(uri) : null;
+  try { return await steady(async () => { const slot = await api<{ url: string; path: string }>('/api/app/s/message-upload', { method: 'POST', body: { ext }, token }); await put(slot.url, { uri: film?.uri || uri, type }, () => {}); return slot.path; }); } finally { film?.done(); }
 }
 /** The message a moment becomes. */
 export const mediaOf = (m: Moment, files: { path: string; poster?: string; over?: string }, stay: Stay) => ({

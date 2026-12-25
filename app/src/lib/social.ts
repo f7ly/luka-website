@@ -1,4 +1,5 @@
 // Like SoundCloud: a song's numbers, comments, reposts, messages and the unread count.
+import { bringAhead } from './momentAhead';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { orGone } from './gone';
@@ -111,9 +112,11 @@ export const setInbox = (next: Thread[]) => { inbox = next.map((x) => (x.person?
 // Whether the list couldn't be read at all (nothing kept on the phone either).
 let inboxLost = false;
 export const useInboxLost = () => useSyncExternalStore((l) => { inboxWatchers.add(l); return () => { inboxWatchers.delete(l); }; }, () => inboxLost, () => inboxLost);
+/** The camera's photos and videos waiting to be looked at come onto the phone now, not when they're opened. */
+const shotsAhead = (list: Thread[]) => { (async () => { for (const x of (list || []).filter((y) => y.moments?.length && y.person).slice(0, 8)) await bringAhead(x.person.id, x.moments!.slice(0, 3), token); })().catch(() => {}); };
 export function loadInbox() {
   if (!token) return Promise.resolve();
-  return api<{ threads: Thread[]; requests?: number }>('/api/app/s/inbox', { token }).then((r) => { inboxLost = false; asking = r.requests || 0; setInbox(r.threads); }).catch(() => { if (!inboxNow()) { inboxLost = true; inboxWatchers.forEach((l) => l()); } });
+  return api<{ threads: Thread[]; requests?: number }>('/api/app/s/inbox', { token }).then((r) => { inboxLost = false; asking = r.requests || 0; setInbox(r.threads); shotsAhead(r.threads); }).catch(() => { if (!inboxNow()) { inboxLost = true; inboxWatchers.forEach((l) => l()); } });
 }
 export const useInbox = () => useSyncExternalStore((l) => { inboxWatchers.add(l); return () => { inboxWatchers.delete(l); }; }, inboxNow, inboxNow);
 /** How many message requests wait. */

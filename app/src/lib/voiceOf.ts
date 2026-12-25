@@ -2,11 +2,11 @@
 // pieces are read one after another and written as a small sound file, a megabyte or so for a minute.
 export type Read = (from: number, length: number) => Promise<Uint8Array>;
 const RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
-const u32 = (b: Uint8Array, i: number) => ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
-const name = (b: Uint8Array, i: number) => String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]);
+export const u32 = (b: Uint8Array, i: number) => ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
+export const name = (b: Uint8Array, i: number) => String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]);
 type Box = { kind: string; from: number; to: number };
 /** The boxes inside a part of the file already read. */
-function boxes(b: Uint8Array, from: number, to: number): Box[] {
+export function boxes(b: Uint8Array, from: number, to: number): Box[] {
   const out: Box[] = [];
   for (let i = from; i + 8 <= to;) {
     let size = u32(b, i); let head = 8;

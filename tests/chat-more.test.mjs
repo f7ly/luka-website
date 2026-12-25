@@ -80,3 +80,17 @@ run('made in the camera and not looked at yet: the list of chats has them in ord
   await s.call('POST', `${M}/chat/1/open/${one}`, { token: b }); assert.deepEqual((await box(b)).map((x) => x.id), [kept]);
   await s.call('GET', '/api/app/s/messages/1', { token: b }); assert.equal(await box(b), undefined);
 });
+run('brought to the phone ahead of time: the files are given without it counting as opened, and never after the last look', async (s) => {
+  const a = await s.person(1); const b = await s.person(2); const c = await s.person(3); const f = (n, ext) => `dm/1/${String(n).repeat(8)}-2222-3333-4444-555555555555.${ext}`; s.db.seed('app_people_follows', [{ follower_id: 2, followee_id: 1 }]);
+  const media = { kind: 'video', path: f(1, 'mp4'), poster: f(2, 'jpg'), over: f(3, 'png'), w: 1080, h: 1920, seconds: 9, once: true, again: true };
+  const id = (await s.call('POST', '/api/app/s/messages/2', { token: a, body: { media } })).data.id; const door = `${M}/chat/1/open/${id}`; const row = () => s.db.rows('app_messages').find((r) => Number(r.id) === id).media;
+  const early = await s.call('GET', door, { token: b }); assert.equal(early.status, 200); assert.match(early.data.url, /\.mp4$/); assert.match(early.data.poster, /\.jpg$/); assert.match(early.data.over, /\.png$/); assert.equal(early.data.first, false);
+  assert.deepEqual([row().first, row().opened], [undefined, undefined], 'the one who sent it is told nothing yet');
+  assert.equal((await s.call('GET', `${M}/chat/2/open/${id}`, { token: a })).status, 404); assert.equal((await s.call('GET', door, { token: c })).status, 404); assert.notEqual((await s.call('GET', door, {})).status, 200);
+  // The first look told twice because its answer was lost: the second look is still there.
+  assert.equal((await s.call('POST', door, { token: b, body: { first: true } })).data.last, false); assert.equal((await s.call('POST', door, { token: b, body: { first: true } })).data.last, false); assert.equal(row().opened, undefined);
+  assert.equal((await s.call('GET', door, { token: b })).data.first, true); assert.equal((await s.call('POST', door, { token: b, body: {} })).data.last, true);
+  assert.equal((await s.call('GET', door, { token: b })).status, 410); assert.equal((await s.call('POST', door, { token: b, body: { first: true } })).status, 410);
+  // Someone who isn't accepted yet: nothing is brought.
+  const asks = (await s.call('POST', '/api/app/s/messages/3', { token: a, body: { media: { ...media, path: f(4, 'mp4') } } })).data.id; if (asks) assert.equal((await s.call('GET', `${M}/chat/1/open/${asks}`, { token: c })).status, 403);
+});
