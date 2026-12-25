@@ -245,7 +245,17 @@ export async function handleWavesMore(h) {
   // ---------- Show me less of this: a maker, a sound or a hashtag ----------
   if (path === '/api/app/w/less') {
     if (!me) return signedOut();
-    if (method === 'GET') return reply({ items: ((await db.select('app_wave_less', 'select=kind,key,label&account_id=eq.' + me + '&order=created_at.desc&limit=300').catch(() => [])) || []) });
+    if (method === 'GET') {
+      const items = (await db.select('app_wave_less', 'select=kind,key,label&account_id=eq.' + me + '&order=created_at.desc&limit=300').catch(() => [])) || [];
+      // Each account's picture, as it is now.
+      const keys = (c) => items.filter((x) => x.kind === 'person' && x.key[0] === c).map((x) => Number(x.key.slice(1))).filter(Boolean).slice(0, 150);
+      const pics = new Map((await Promise.all([['p', 'app_listeners'], ['a', 'app_artists']].map(async ([c, table]) => { const ids = keys(c); return ids.length ? ((await db.select(table, 'select=id,avatar_url' + (c === 'a' ? WAVE_FACE : '') + '&id=in.(' + ids.join(',') + ')').catch(() => [])) || []).map((r) => [c + r.id, (c === 'a' ? waveFace(r).avatar_url : r.avatar_url) || '']) : []; }))).flat());
+      // And for a hashtag, a wave with it.
+      const tags = items.filter((x) => x.kind === 'tag').map((x) => x.key).slice(0, 40);
+      const withTags = tags.length ? await visible((await db.select('app_waves', 'select=id,kind,account_id,artist_id,visibility,status,tags,poster_path,video_path&status=eq.live&explore=is.true&tags=ov.' + encodeURIComponent('{' + tags.map((x) => '"' + x.replace(/["\\]/g, '') + '"').join(',') + '}') + '&order=id.desc&limit=200').catch(() => [])) || []) : [];
+      for (const w of withTags) { const path_ = w.poster_path || (w.kind === 'photo' ? w.video_path : ''); if (path_) for (const x of w.tags || []) if (tags.includes(x) && !pics.has(x)) pics.set(x, path_); }
+      return reply({ items: items.map((x) => (pics.get(x.key) ? { ...x, avatar: publicFile(pics.get(x.key)) } : x)) });
+    }
     if (method === 'PUT' || method === 'DELETE') {
       const data = await body(request); const key = text(data.key, 40).toLowerCase();
       if (!({ person: /^[ap]\d+$/, sound: /^\d+$/, tag: /^[\p{L}\p{N}_]+$/u }[data.kind] || /$^/).test(key)) return fail('Pick what to see less of.');

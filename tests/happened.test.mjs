@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import test from 'node:test';
 
-const { grouped, under, latest } = await import('data:text/javascript,' + encodeURIComponent(stripTypeScriptTypes(readFileSync(new URL('../app/src/lib/happened.ts', import.meta.url), 'utf8'))));
+const { grouped, under, latest, byTime } = await import('data:text/javascript,' + encodeURIComponent(stripTypeScriptTypes(readFileSync(new URL('../app/src/lib/happened.ts', import.meta.url), 'utf8'))));
 const at = (day, hour) => new Date(2026, 11, day, hour).toISOString();
 const x = (kind, person, waveId, when, more = {}) => ({ kind, person: { id: person, name: 'p' + person }, waveId, at: when, ...more });
 const seen = (rows) => rows.map((r) => [r.person.id, r.others.map((p) => p.id), r.waves]);
@@ -30,4 +30,12 @@ test('each part has its own kinds, and nothing is lost', () => {
 test('two of a part show, three when the third is new too', () => {
   const rows = under('follow', [20, 19, 18, 17].map((d) => x('follow', d, undefined, at(d, 9))));
   assert.equal(latest(rows, at(19, 1)).length, 2); assert.equal(latest(rows, at(17, 1)).length, 3); assert.equal(latest(rows, null).length, 2); assert.equal(latest(rows.slice(0, 1), null).length, 1);
+});
+
+test('all of it by time, and one kind of it', () => {
+  const p = (id) => ({ id, name: 'P' + id, avatar: '', verified: false });
+  const items = [{ kind: 'mention', commentId: 9, waveId: 1, at: '2026-12-04T10:00:00Z', person: p(4) }, { kind: 'follow', at: '2026-12-03T10:00:00Z', person: p(2) }, { kind: 'like', waveId: 1, at: '2026-12-02T10:00:00Z', person: p(3) }, { kind: 'comment', commentId: 7, waveId: 1, at: '2026-12-01T10:00:00Z', person: p(5) }];
+  assert.deepEqual(byTime('all', items).map((x) => x.kind), ['mention', 'follow', 'like', 'comment']);
+  assert.deepEqual(byTime('mention', items).map((x) => x.kind), ['mention']);
+  assert.deepEqual(byTime('comment', items).map((x) => x.kind), ['mention', 'comment']);
 });

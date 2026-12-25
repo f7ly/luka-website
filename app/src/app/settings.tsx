@@ -6,12 +6,13 @@ import * as Updates from 'expo-updates';
 import { clearVideoCacheAsync, getCurrentVideoCacheSize } from 'expo-video';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Alert, Linking, Platform, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
-import { Switch } from '../components/Switch';
+import { Alert, Linking, Platform, ScrollView, Share, View } from 'react-native';
+import { Band, MenuRow, PageHead, Pills, SearchBox } from '../components/kit';
+import { Panel } from '../components/Panel';
 import { lockAvailable, useAppLockSetting } from '../components/AppLock';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { IconName } from '../components/icons';
-import { Avatar, Glass, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { Avatar, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { ProveSheet } from '../components/ProveSheet';
 import { useAccount } from '../lib/account';
 import { usePlayer } from '../lib/player';
@@ -24,20 +25,6 @@ import { pauseAlerts, pausedUntil, quietHours, setQuietHours, type Quiet } from 
 import { clearMedia, mediaSpace } from '../lib/mediaCache';
 
 type Part = 'account' | 'content' | 'privacy' | 'playback' | 'notifications' | 'storage' | 'about';
-
-function Choice<V extends string>({ value, options, onChange }: { value: V; options: [V, string][]; onChange: (value: V) => void }) {
-  const { colors } = useSettings();
-  const row = useRow();
-  return (
-    <View style={[row, { backgroundColor: colors.raised, borderRadius: 12, padding: 4, gap: 4 }]}>
-      {options.map(([key, label]) => (
-        <Press key={key} onPress={() => onChange(key)} scaleTo={0.95} style={{ flex: 1, paddingVertical: 9, borderRadius: 9, backgroundColor: value === key ? colors.accent : 'transparent' }}>
-          <T weight="medium" size={14} style={{ textAlign: 'center', color: value === key ? colors.accentText : colors.text }}>{label}</T>
-        </Press>
-      ))}
-    </View>
-  );
-}
 
 export default function SettingsScreen() {
   const settings = useSettings();
@@ -52,6 +39,7 @@ export default function SettingsScreen() {
   const { part, of } = useLocalSearchParams<{ part?: Part; /** Waves' own alerts, opened from Waves' settings. */ of?: 'waves' }>();
   const [query, setQuery] = useState('');
   const [leaving, setLeaving] = useState(false);
+  const [quietOpen, setQuietOpen] = useState(false); const [looking, setLooking] = useState(false);
   const [paused, setPaused] = useState(0);
   useEffect(() => { pausedUntil().then(setPaused); }, [part]);
   const [quiet, setQuiet] = useState<Quiet | null>(null);
@@ -71,20 +59,7 @@ export default function SettingsScreen() {
   useEffect(() => { if (part === 'storage') countSpace(); }, [part]);
   const size = (bytes: number) => (bytes >= 1e9 ? (bytes / 1e9).toFixed(1) + ' GB' : Math.max(0, Math.round(bytes / 1e6)) + ' MB');
 
-  const item = ({ icon, label, hint, onPress, danger, right }: { icon?: IconName; label: string; hint?: string; onPress?: () => void; danger?: boolean; right?: React.ReactNode }) => (
-    <Press onPress={onPress} disabled={!onPress} scaleTo={0.985} style={[row, { gap: 16, paddingVertical: 13 }]}>
-      {icon ? <Icon name={icon} size={24} color={danger ? colors.danger : colors.text} /> : null}
-      <View style={{ flex: 1, gap: 3 }}>
-        <T weight="medium" size={16} style={danger ? { color: colors.danger } : undefined}>{label}</T>
-        {hint ? <T muted size={13}>{hint}</T> : null}
-      </View>
-      {right ?? (onPress && !danger ? <Icon name="chevron-forward" size={18} color={colors.muted} flip /> : null)}
-    </Press>
-  );
-
-  const toggle = (on: boolean, onChange: (v: boolean) => void) => (
-    <Switch value={on} onValueChange={onChange} />
-  );
+  const item = ({ icon, label, hint, onPress, danger }: { icon?: IconName; label: string; hint?: string; onPress?: () => void; danger?: boolean }) => <MenuRow key={label} tall={64} icon={icon} label={label} hint={hint} danger={danger} onPress={onPress} />;
 
   const parts: { key: Part; icon: IconName; label: string; hint: string; needsAccount?: boolean }[] = [
     { key: 'account', icon: 'person-circle-outline', label: t('account'), hint: t('accountSub'), needsAccount: true },
@@ -97,63 +72,38 @@ export default function SettingsScreen() {
   ];
   const current = parts.find((x) => x.key === part);
 
-  // Pieces of a settings page, like Spotify's: a bold group title, rows with a switch on the side,
-  // small notes with an (i), and a line between groups.
-  const group = (title: string, first = false) => (
-    <View style={{ borderTopWidth: first ? 0 : StyleSheet.hairlineWidth, borderColor: colors.faint, marginTop: first ? 4 : 18, paddingTop: first ? 4 : 22, marginBottom: 4 }}>
-      <T weight="bold" size={21}>{title}</T>
-    </View>
-  );
-  const switchRow = (label: string, hint: string, on: boolean, onChange: (v: boolean) => void) => (
-    <View style={[row, { gap: 14, paddingVertical: 12 }]}>
-      <View style={{ flex: 1, gap: 3 }}>
-        <T weight="medium" size={16}>{label}</T>
-        <T muted size={13} style={{ lineHeight: 19 }}>{hint}</T>
-      </View>
-      {toggle(on, onChange)}
-    </View>
-  );
-  const note = (text: string) => (
-    <View style={[row, { gap: 8, alignItems: 'flex-start', paddingBottom: 8 }]}>
-      <Icon name="information-circle-outline" size={16} color={colors.muted} />
-      <T muted size={13} style={{ flex: 1, lineHeight: 19 }}>{text}</T>
-    </View>
-  );
-  const valueRow = (label: string, value: string) => (
-    <View style={[row, { justifyContent: 'space-between', paddingVertical: 14, gap: 12 }]}>
-      <T weight="medium" size={16}>{label}</T>
-      <T muted size={14} numberOfLines={1} style={{ flexShrink: 1 }}>{value}</T>
-    </View>
-  );
-  const linkRow = (label: string, hint: string | undefined, onPress: () => void) => item({ label, hint, onPress });
+  // Pieces of a settings page: open rows, a wide line between two groups.
+  const side = { textAlign: settings.rtl ? 'right' as const : 'left' as const };
+  const say = (words: string) => <T weight="medium" size={17.5} style={{ paddingHorizontal: 20, paddingTop: 7, paddingBottom: 11, ...side }}>{words}</T>;
+  const group = (title: string, first = false) => <>{first ? null : <Band />}<T weight="semi" size={17.5} style={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 5, ...side }}>{title}</T></>;
+  const switchRow = (label: string, hint: string, on: boolean, onChange: (v: boolean) => void, icon?: IconName) => <MenuRow key={label} tall={64} icon={icon} label={label} hint={hint || undefined} on={on} onSwitch={onChange} />;
+  const note = (text: string) => <T muted size={13.5} style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 10, ...side }}>{text}</T>;
+  const valueRow = (label: string, value: string) => <MenuRow key={label} tall={64} label={label} value={value} />;
+  const linkRow = (label: string, hint: string | undefined, onPress: () => void, icon?: IconName) => item({ icon, label, hint, onPress });
   const notifValueShort = () => t('pausedUntil', { time: new Date(paused).toLocaleTimeString(settings.lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-US', { hour: 'numeric', minute: '2-digit' }) });
 
   const body = () => {
     switch (part) {
       case 'account': return me ? (
         <>
-          {item({ icon: 'mail-outline', label: t('emailLabel'), hint: me.email })}
-          {item({ icon: 'person-outline', label: t('editProfile'), onPress: () => router.push('/edit-profile') })}
-          {item({ icon: 'people-outline', label: t('switchAccount'), onPress: () => router.push('/who') })}
-          {item({ icon: 'shield-checkmark-outline', label: t('securityDevices'), hint: t('securityDevicesHint'), onPress: () => router.push({ pathname: '/wave-settings', params: { page: 'security' } }) })}
-          {item({ icon: 'cloud-download-outline', label: t('downloadYourData'), hint: t('downloadYourDataHint'), onPress: async () => {
-            try { const r = await api('/api/app/w/export', { token: account.token }); await Share.share({ message: JSON.stringify(r, null, 2), title: 'LuKa data' }); }
+          {item({ icon: 'w-mail', label: t('emailLabel'), hint: me.email })}
+          {item({ icon: 'w-person', label: t('editProfile'), onPress: () => router.push('/edit-profile') })}
+          {item({ icon: 'w-swap', label: t('switchAccount'), onPress: () => router.push('/who') })}
+          {item({ icon: 'w-shield', label: t('securityDevices'), hint: t('securityDevicesHint'), onPress: () => router.push({ pathname: '/wave-settings', params: { page: 'security' } }) })}
+          {item({ icon: 'w-download', label: t('downloadYourData'), hint: t('downloadYourDataHint'), onPress: async () => {
+            try { const r = await api('/api/app/w/export', { token: account.token }); await Share.share({ message: JSON.stringify(r, null, 2), title: t('lukaData') }); }
             catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
           } })}
-          {item({ icon: 'trash-outline', label: t('deleteAccount'), danger: true, onPress: () => setLeaving(true) })}
+          {item({ icon: 'w-trash', label: t('deleteAccount'), danger: true, onPress: () => setLeaving(true) })}
         </>
       ) : null;
       case 'content': return (
         <>
           {group(t('displayPrefs'), true)}
-          <View style={{ gap: 8, paddingVertical: 10 }}>
-            <T weight="medium" size={16}>{t('language')}</T>
-            <Choice value={settings.lang} options={[['ar', 'العربية'], ['en', 'English']]} onChange={settings.setLang} />
-          </View>
-          <View style={{ gap: 8, paddingVertical: 10 }}>
-            <T weight="medium" size={16}>{t('textSizeWord')}</T>
-            <Choice value={String(settings.bigger)} options={[['1', t('sizeNormal')], ['1.12', t('sizeBig')], ['1.25', t('sizeBigger')]]} onChange={(v) => settings.setBigger(Number(v))} />
-          </View>
+          {say(t('language'))}
+          <Pills<'ar' | 'en'> pad={20} value={settings.lang} items={[{ key: 'ar', label: 'العربية' }, { key: 'en', label: 'English' }]} onPick={settings.setLang} style={{ marginBottom: 6 }} />
+          {say(t('textSizeWord'))}
+          <Pills<number> pad={20} value={settings.bigger} items={[{ key: 1, label: t('sizeNormal') }, { key: 1.12, label: t('sizeBig') }, { key: 1.25, label: t('sizeBigger') }]} onPick={settings.setBigger} style={{ marginBottom: 6 }} />
           {switchRow(t('createButtonLabel'), t('createButtonHint'), settings.flags.createButton, (on) => settings.setFlag('createButton', on))}
           {group(t('videosGroup'))}
           {switchRow(t('showExclusives'), t('showExclusivesHint'), settings.flags.homeExclusives, (on) => settings.setFlag('homeExclusives', on))}
@@ -180,21 +130,9 @@ export default function SettingsScreen() {
           {group(t('listeningControls'), true)}
           {switchRow(t('autoplay'), t('autoplayHint'), settings.flags.autoplay, (on) => settings.setFlag('autoplay', on))}
           {/* Crossfade, like Spotify: how long the end of a song overlaps the next one. */}
-          <View style={{ paddingVertical: 12, gap: 10 }}>
-            <View style={[row, { justifyContent: 'space-between' }]}>
-              <T weight="medium" size={16}>{t('crossfade')}</T>
-              <T muted size={14}>{player.crossfade ? t('secondsShort', { n: player.crossfade }) : t('offWord')}</T>
-            </View>
-            <View style={[row, { gap: 8, flexWrap: 'wrap' }]}>
-              {[0, 2, 4, 6, 8, 12].map((n) => (
-                <Press key={n} onPress={() => player.setCrossfade(n)} scaleTo={0.94} accessibilityState={{ selected: player.crossfade === n }}
-                  style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: player.crossfade === n ? colors.solid : colors.raised }}>
-                  <T weight="bold" size={13} style={{ color: player.crossfade === n ? colors.solidText : colors.text }}>{n ? t('secondsShort', { n }) : t('offWord')}</T>
-                </Press>
-              ))}
-            </View>
-            <T muted size={13}>{t('crossfadeHint')}</T>
-          </View>
+          {say(t('crossfade'))}
+          <Pills<number> pad={20} value={player.crossfade} items={[0, 2, 4, 6, 8, 12].map((n) => ({ key: n, label: n ? t('secondsShort', { n }) : t('offWord') }))} onPick={player.setCrossfade} />
+          {note(t('crossfadeHint'))}
           {switchRow(t('blackPlayer'), t('blackPlayerHint'), settings.flags.blackPlayer, (on) => settings.setFlag('blackPlayer', on))}
           {group(t('backgroundGroup'))}
           {valueRow(t('backgroundPlay'), t('alwaysOn'))}
@@ -206,50 +144,31 @@ export default function SettingsScreen() {
         const pauseFor = async (hours: number) => { await pauseAlerts(hours); setPaused(await pausedUntil()); };
         return (
           <>
-            {/* Pause all, like Instagram: nothing on the phone for a while (Activity still fills). */}
-            <View style={{ gap: 10, paddingVertical: 8 }}>
-              <View style={[row, { justifyContent: 'space-between' }]}>
-                <T weight="bold" size={21}>{t('pauseAll')}</T>
-                {pausedNow ? <T muted size={14}>{notifValueShort()}</T> : null}
-              </View>
-              <View style={[row, { gap: 8, flexWrap: 'wrap' }]}>
-                {([[0, t('offWord')], [1, t('oneHour')], [8, t('eightHours')], [24, t('oneDay')]] as [number, string][]).map(([h, label]) => {
-                  // The chosen one: the shortest that still covers what's left of the pause.
-                  const left = (paused - Date.now()) / 36e5;
-                  const on = h === 0 ? !pausedNow : pausedNow && left <= h + 0.01 && [1, 8, 24].filter((x) => left <= x + 0.01)[0] === h;
-                  return (
-                    <Press key={h} onPress={() => pauseFor(h)} scaleTo={0.94} accessibilityState={{ selected: on }}
-                      style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: on ? colors.solid : colors.raised }}>
-                      <T weight="bold" size={13} style={{ color: on ? colors.solidText : colors.text }}>{label}</T>
-                    </Press>
-                  );
-                })}
-              </View>
-            </View>
-            {switchRow(t('quietHours'), quiet ? t('quietNow', { from: hourOf(quiet.from), to: hourOf(quiet.to) }) : t('quietHint'), Boolean(quiet), (on) => changeQuiet(on ? { from: 23, to: 7 } : null))}
-            {quiet ? (
-              <View style={[row, { gap: 10, paddingBottom: 8 }]}>
-                {(['from', 'to'] as const).map((k) => (
-                  <View key={k} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 46, borderRadius: 23, paddingHorizontal: 6, backgroundColor: colors.raised }}>
-                    {[-1, 0, 1].map((d) => (d ? <Press key={d} onPress={() => { let h = (quiet[k] + d + 24) % 24; if (h === quiet[k === 'from' ? 'to' : 'from']) h = (h + d + 24) % 24; changeQuiet({ ...quiet, [k]: h }); }} hitSlop={8} accessibilityLabel={d < 0 ? '-' : '+'} style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={20}>{d < 0 ? '−' : '+'}</T></Press> : <View key={0} style={{ alignItems: 'center' }}><T muted size={11}>{t(k === 'from' ? 'quietFrom' : 'quietTo')}</T><T weight="bold" size={14}>{hourOf(quiet[k])}</T></View>))}
-                  </View>
-                ))}
-              </View>
-            ) : null}
+            {/* Pause all: nothing on the phone for a while (Activity still fills). */}
+            <View style={[row, { alignItems: 'center' }]}><View style={{ flex: 1 }}>{say(t('pauseAll'))}</View>{pausedNow ? <T muted size={15} style={{ paddingHorizontal: 20 }}>{notifValueShort()}</T> : null}</View>
+            <Pills<number> value={pausedNow ? [1, 8, 24].find((x) => (paused - Date.now()) / 36e5 <= x + 0.01) || 24 : 0} items={[{ key: 0, label: t('offWord') }, { key: 1, label: t('oneHour') }, { key: 8, label: t('eightHours') }, { key: 24, label: t('oneDay') }]} onPick={pauseFor} style={{ marginBottom: 9 }} />
+            <Band />
+            {of === 'waves' ? switchRow(t('directMessages'), '', settings.flags.alertMessages, (on) => settings.setFlag('alertMessages', on), 'w-plane') : switchRow(t('releaseAlerts'), t('releaseAlertsHint'), settings.flags.releaseAlerts, (on) => settings.setFlag('releaseAlerts', on), 'w-song')}
+            <MenuRow tall={64} icon="w-moon" label={t('quietHours')} value={quiet ? t('quietSpan', { from: hourOf(quiet.from), to: hourOf(quiet.to) }) : t('off')} onPress={() => setQuietOpen(true)} />
+            <Band />
             {of === 'waves' ? <>
-            {group(t('messages'))}
-            {switchRow(t('directMessages'), t('alertMessagesHint'), settings.flags.alertMessages, (on) => settings.setFlag('alertMessages', on))}
-            {group('Waves')}
-            {switchRow(t('likesWord'), t('alertLikesHint'), settings.flags.alertLikes, (on) => settings.setFlag('alertLikes', on))}
-            {switchRow(t('commentsTitle'), t('alertCommentsHint'), settings.flags.alertComments, (on) => settings.setFlag('alertComments', on))}
-            {switchRow(t('mentionsTitle'), t('alertMentionsHint'), settings.flags.alertMentions, (on) => settings.setFlag('alertMentions', on))}
-            {switchRow(t('newFollowers'), t('alertFollowersHint'), settings.flags.alertFollowers, (on) => settings.setFlag('alertFollowers', on))}
-            </> : <>
-            {group(t('musicWord'))}
-            {switchRow(t('releaseAlerts'), t('releaseAlertsHint'), settings.flags.releaseAlerts, (on) => settings.setFlag('releaseAlerts', on))}
-            </>}
+              {switchRow(t('likesWord'), '', settings.flags.alertLikes, (on) => settings.setFlag('alertLikes', on), 'w-heart')}
+              {switchRow(t('commentsTitle'), '', settings.flags.alertComments, (on) => settings.setFlag('alertComments', on), 'w-inbox')}
+              {switchRow(t('mentionsTitle'), '', settings.flags.alertMentions, (on) => settings.setFlag('alertMentions', on), 'w-at')}
+              {switchRow(t('newFollowers'), '', settings.flags.alertFollowers, (on) => settings.setFlag('alertFollowers', on), 'w-add-person')}
+              <Band />
+            </> : null}
+            {linkRow(t('openSettings'), undefined, () => Linking.openSettings(), 'w-settings')}
             {note(t('alwaysAlerts'))}
-            {linkRow(t('openSettings'), t('alertsSettings'), () => Linking.openSettings())}
+            <Panel open={quietOpen} onClose={() => setQuietOpen(false)}>
+              <MenuRow label={t('quietHours')} on={Boolean(quiet)} onSwitch={(on) => changeQuiet(on ? { from: 23, to: 7 } : null)} />
+              {quiet ? (['from', 'to'] as const).map((k) => (
+                <View key={k} style={{ paddingBottom: 12 }}>
+                  <T muted size={14.5} style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 8, ...side }}>{t(k === 'from' ? 'quietFrom' : 'quietTo')}</T>
+                  <Pills<number> pad={20} value={quiet[k]} items={Array.from({ length: 24 }, (_, i) => (k === 'from' ? i + 18 : i + 4) % 24).filter((h) => h !== quiet[k === 'from' ? 'to' : 'from']).map((h) => ({ key: h, label: hourOf(h) }))} onPick={(h) => changeQuiet({ ...quiet, [k]: h })} />
+                </View>
+              )) : null}
+            </Panel>
           </>
         );
       }
@@ -272,7 +191,7 @@ export default function SettingsScreen() {
         <>
           {valueRow(t('versionLabel'), Constants.expoConfig?.version || '1.0.0')}
           {valueRow(t('appUpdate'), Updates.createdAt && !Updates.isEmbeddedLaunch ? Updates.createdAt.toLocaleDateString() + ' · ' + String(Updates.updateId ?? '').slice(0, 8) : t('builtIn'))}
-          <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.faint, marginVertical: 8 }} />
+          <Band />
           {linkRow(t('website'), 'lukahere.com', () => Linking.openURL('https://lukahere.com'))}
           {linkRow(t('privacyPolicy'), undefined, () => router.push({ pathname: '/legal', params: { doc: 'privacy' } }))}
           {linkRow(t('termsOfService'), undefined, () => router.push({ pathname: '/legal', params: { doc: 'terms' } }))}
@@ -293,108 +212,61 @@ export default function SettingsScreen() {
   const alertsOn = settings.flags.releaseAlerts !== false;
   const notifValue = paused > Date.now() ? t('pausedUntil', { time: new Date(paused).toLocaleTimeString(settings.lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-US', { hour: 'numeric', minute: '2-digit' }) }) : alertsOn ? t('on') : t('off');
 
-  type Row = { key: string; icon: IconName; label: string; find: string; value?: string; go?: () => void; right?: React.ReactNode; account?: boolean };
+  type Row = { key: string; icon: IconName; label: string; find: string; value?: string; go?: () => void; on?: boolean; set?: (on: boolean) => void; account?: boolean };
   const sections: { title: string; rows: Row[] }[] = [
     { title: t('account'), rows: [
-      { key: 'account', icon: 'person-circle', label: t('account'), find: both('account') + ' email ' + both('downloadYourData') + both('deleteAccount'), value: me?.email, go: openPart('account'), account: true },
-      { key: 'security', icon: 'shield-checkmark', label: t('securityDevices'), find: both('securityDevices') + both('changePassword') + both('changeEmail') + both('backupCodes') + both('appLock') + both('securityLog') + ' two-step 2fa face id passcode', go: wave('security'), account: true },
-      { key: 'switch', icon: 'people', label: t('switchAccount'), find: both('switchAccount'), go: () => router.push('/who'), account: true },
+      { key: 'account', icon: 'w-person', label: t('account'), find: both('account') + ' email ' + both('downloadYourData') + both('deleteAccount'), value: me?.email, go: openPart('account'), account: true },
+      { key: 'security', icon: 'w-shield', label: t('securityDevices'), find: both('securityDevices') + both('changePassword') + both('changeEmail') + both('backupCodes') + both('appLock') + both('securityLog') + ' two-step 2fa face id passcode', go: wave('security'), account: true },
+      { key: 'switch', icon: 'w-swap', label: t('switchAccount'), find: both('switchAccount'), go: () => router.push('/who'), account: true },
     ] },
     { title: t('privacySafety'), rows: [
-      { key: 'listening', icon: 'eye-off', label: t('listeningPrivacy'), find: both('listeningPrivacy') + both('privateSession') + both('clearHistory') + both('playlistsOnProfile'), value: settings.privateSession ? t('privateSession') : undefined, go: openPart('privacy'), account: true },
+      { key: 'listening', icon: 'w-eye-off', label: t('listeningPrivacy'), find: both('listeningPrivacy') + both('privateSession') + both('clearHistory') + both('playlistsOnProfile'), value: settings.privateSession ? t('privateSession') : undefined, go: openPart('privacy'), account: true },
       // (Signed in, it's with the rest on the Security page.)
-      ...(!me && lockAvailable() ? [{ key: 'lock', icon: 'scan-outline' as IconName, label: t('appLock'), find: both('appLock') + ' face id passcode', right: toggle(lockSetting[0], (on: boolean) => { lockSetting[1](on); }) }] : []),
+      ...(!me && lockAvailable() ? [{ key: 'lock', icon: 'w-face-id' as IconName, label: t('appLock'), find: both('appLock') + ' face id passcode', on: lockSetting[0], set: (on: boolean) => { lockSetting[1](on); } }] : []),
     ] },
     { title: t('notificationsWord'), rows: [
-      { key: 'notifications', icon: 'notifications', label: t('notificationsWord'), find: both('notificationsWord') + both('pauseAll') + ' ' + both('releaseAlerts'), value: notifValue, go: openPart('notifications') },
+      { key: 'notifications', icon: 'w-bell', label: t('notificationsWord'), find: both('notificationsWord') + both('pauseAll') + ' ' + both('releaseAlerts'), value: notifValue, go: openPart('notifications') },
     ] },
     { title: t('musicWord'), rows: [
-      { key: 'playback', icon: 'volume-medium', label: t('playback'), find: both('playback') + both('crossfade') + both('autoplay') + both('blackPlayer'), value: player.crossfade ? t('crossfade') + ' · ' + t('secondsShort', { n: player.crossfade }) : undefined, go: openPart('playback') },
-      { key: 'equalizer', icon: 'options', label: t('equalizer'), find: both('equalizer') + ' eq bass', go: () => router.push('/equalizer') },
-      { key: 'look', icon: 'color-palette', label: t('lookRow'), find: both('lookRow') + ' ' + both('appThemes') + ' ' + both('darkMode') + ' ' + both('lightMode') + ' theme', value: themeWord, go: () => router.push('/app-themes' as any) },
-      { key: 'content', icon: 'language', label: t('contentDisplay'), find: both('contentDisplay') + both('language') + both('textSizeWord'), value: (settings.lang === 'ar' ? 'العربية' : 'English'), go: openPart('content') },
-      { key: 'storage', icon: 'download', label: t('dataStorage'), find: both('dataStorage') + both('dataSaver') + both('clearCache') + both('removeAllDownloads') + ' downloads cache', value: settings.flags.dataSaver ? t('dataSaver') : undefined, go: openPart('storage') },
+      { key: 'playback', icon: 'w-volume', label: t('playback'), find: both('playback') + both('crossfade') + both('autoplay') + both('blackPlayer'), value: player.crossfade ? t('crossfade') + ' · ' + t('secondsShort', { n: player.crossfade }) : undefined, go: openPart('playback') },
+      { key: 'equalizer', icon: 'w-sliders', label: t('equalizer'), find: both('equalizer') + ' eq bass', go: () => router.push('/equalizer') },
+      { key: 'look', icon: 'w-palette', label: t('lookRow'), find: both('lookRow') + ' ' + both('appThemes') + ' ' + both('darkMode') + ' ' + both('lightMode') + ' theme', value: themeWord, go: () => router.push('/app-themes' as any) },
+      { key: 'content', icon: 'w-globe', label: t('contentDisplay'), find: both('contentDisplay') + both('language') + both('textSizeWord'), value: (settings.lang === 'ar' ? 'العربية' : 'English'), go: openPart('content') },
+      { key: 'storage', icon: 'w-download', label: t('dataStorage'), find: both('dataStorage') + both('dataSaver') + both('clearCache') + both('removeAllDownloads') + ' downloads cache', value: settings.flags.dataSaver ? t('dataSaver') : undefined, go: openPart('storage') },
     ] },
     { title: t('supportAbout'), rows: [
-      { key: 'support', icon: 'help-buoy', label: t('supportLabel'), find: both('supportLabel') + ' help ticket', go: () => router.push('/support') },
-      { key: 'rights', icon: 'document-lock', label: t('rightsForm'), find: both('rightsForm') + ' copyright', go: () => Linking.openURL('https://lukahere.com/copyright.html') },
-      { key: 'about', icon: 'information-circle', label: t('aboutApp'), find: both('aboutApp') + both('privacyPolicy') + both('termsOfService') + ' version update', value: Constants.expoConfig?.version || '', go: openPart('about') },
+      { key: 'support', icon: 'w-help', label: t('supportLabel'), find: both('supportLabel') + ' help ticket', go: () => router.push('/support') },
+      { key: 'rights', icon: 'w-doc', label: t('rightsForm'), find: both('rightsForm') + ' copyright', go: () => Linking.openURL('https://lukahere.com/copyright.html') },
+      { key: 'about', icon: 'w-info', label: t('aboutApp'), find: both('aboutApp') + both('privacyPolicy') + both('termsOfService') + ' version update', value: Constants.expoConfig?.version || '', go: openPart('about') },
     ] },
   ];
   const visibleRows = (rows: Row[]) => rows.filter((r) => me || !r.account);
 
-  const rowView = (r: Row) => (
-    <Press key={r.key} onPress={r.go} disabled={!r.go} scaleTo={0.985} style={[row, { gap: 13, paddingHorizontal: 13, height: 58 }]}>
-      <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name={r.icon} size={19} color={colors.text} /></View>
-      <T weight="medium" size={16} numberOfLines={1} style={{ flexShrink: 0, maxWidth: '62%' }}>{r.label}</T>
-      <T muted size={13.5} numberOfLines={1} style={{ flex: 1, textAlign: settings.rtl ? 'left' : 'right' }}>{r.value || ''}</T>
-      {r.right ?? (r.go ? <Icon name="chevron-forward" size={16} color={colors.faint} flip /> : null)}
-    </Press>
-  );
-  const card = (rows: Row[]) => <View style={{ borderRadius: 18, backgroundColor: colors.surface, paddingVertical: 4, overflow: 'hidden' }}>{rows.map(rowView)}</View>;
+  const rowView = (r: Row) => <MenuRow key={r.key} tall={64} icon={r.icon} label={r.label} value={r.value} on={r.on} onSwitch={r.set} onPress={r.go} />;
   const q = query.trim().toLowerCase();
   const found = q ? sections.flatMap((x) => visibleRows(x.rows)).filter((r) => (r.label + ' ' + r.find).toLowerCase().includes(q)) : [];
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <View style={[row, { justifyContent: 'space-between', paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 8 }]}>
-        <Press onPress={() => router.back()} hitSlop={10} accessibilityLabel={t('back')}>
-          <Glass radius={22} interactive style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={24} flip /></Glass>
-        </Press>
-        <T weight="bold" size={17}>{current ? (of === 'waves' ? 'Waves · ' : '') + current.label : ''}</T>
-        <View style={{ width: 42 }} />
-      </View>
-
-      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: insets.bottom + 48 }}>
+      <PageHead title={current ? current.label : t('settingsTitle')} onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} end={current ? undefined : <GlassIcon icon={looking ? 'close' : 'w-search'} onPress={() => { setLooking(!looking); setQuery(''); }} label={t(looking ? 'closeWord' : 'searchSettings')} />} />
+      {looking && !current ? <SearchBox autoFocus value={query} onChange={setQuery} placeholder={t('searchSettings')} style={{ marginHorizontal: 14, marginTop: 10 }} /> : null}
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingTop: 10, paddingBottom: insets.bottom + 48 }}>
         <ProveSheet open={leaving} danger title={t('deleteAccount')} note={t('deleteAccountAsk')} action={t('deleteAccount')} onClose={() => setLeaving(false)} onProof={async (proof) => { await account.deleteAccount(proof); setLeaving(false); router.replace('/'); }} />
-        {current ? body() : (
+        {current ? body() : q ? (found.length ? found.map(rowView) : <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noSettingFound')}</T>) : (
           <>
-            <T weight="bold" size={30} style={{ marginTop: 2, marginBottom: 14 }}>{t('settings')}</T>
-            {/* Find any setting by name. */}
-            <View style={[row, { gap: 8, height: 42, borderRadius: 13, backgroundColor: colors.surface, paddingHorizontal: 12, marginBottom: 14 }]}>
-              <Icon name="search" size={18} color={colors.muted} />
-              <TextInput value={query} onChangeText={setQuery} placeholder={t('searchSettings')} placeholderTextColor={colors.muted} returnKeyType="search" clearButtonMode="while-editing"
-                style={{ flex: 1, color: colors.text, fontSize: 16, ...settings.font.regular, textAlign: settings.rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
-            </View>
-
-            {q ? (
-              found.length ? card(found) : <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noSettingFound')}</T>
-            ) : (
-              <>
-                {me ? (
-                  <Press onPress={() => router.push('/profile')} scaleTo={0.98} style={[row, { gap: 14, padding: 14, borderRadius: 18, backgroundColor: colors.surface }]}>
-                    <Avatar name={me.name} uri={me.avatar || me.artist?.avatar || undefined} size={60} />
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <View style={[row, { gap: 6 }]}>
-                        <T weight="bold" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{me.name}</T>
-                        {me.verified ? <VerifiedBadge of={me} tone={me.verified} size={14} /> : null}
-                      </View>
-                      <T muted size={13} numberOfLines={1}>{me.username ? '@' + me.username + ' · ' : ''}{t('viewProfile')}</T>
-                    </View>
-                    <Icon name="chevron-forward" size={18} color={colors.muted} flip />
-                  </Press>
-                ) : null}
-
-                {sections.map((x) => {
-                  const rows = visibleRows(x.rows);
-                  if (!rows.length) return null;
-                  return (
-                    <View key={x.title} style={{ marginTop: 20 }}>
-                      <T muted weight="medium" size={13.5} style={{ marginBottom: 8, paddingHorizontal: 13 }}>{x.title}</T>
-                      {card(rows)}
-                    </View>
-                  );
-                })}
-
-                <View style={{ marginTop: 28, gap: 10 }}>
-                  <Press onPress={() => (me ? Alert.alert(t('signOut'), undefined, [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'default', onPress: () => account.signOut() }]) : router.push('/account'))} scaleTo={0.97}
-                    style={{ height: 52, borderRadius: 18, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
-                    <T weight="bold" size={16} style={{ color: me ? colors.danger : colors.text }}>{me ? t('signOut') : t('signIn')}</T>
-                  </Press>
-                  <T muted size={12} style={{ textAlign: 'center' }}>LuKaWaves {Constants.expoConfig?.version || ''}</T>
+            {me ? (
+              <Press onPress={() => router.push('/profile')} scaleTo={0.985} style={[row, { gap: 14, paddingHorizontal: 20, minHeight: 78 }]}>
+                <Avatar name={me.name} uri={me.avatar || me.artist?.avatar || undefined} size={60} />
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  <View style={[row, { gap: 6 }]}><T weight="bold" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{me.name}</T>{me.verified ? <VerifiedBadge of={me} tone={me.verified} size={14} /> : null}</View>
+                  <T muted size={14} numberOfLines={1} style={side}>{me.username ? '@' + me.username : ''}</T>
                 </View>
-              </>
-            )}
+                <Icon name="w-next-b" size={17} color={colors.muted} flip />
+              </Press>
+            ) : null}
+            {sections.map((x) => visibleRows(x.rows)).filter((rows) => rows.length).map((rows, i) => <View key={rows[0].key}>{i || me ? <Band /> : null}{rows.map(rowView)}</View>)}
+            <MenuRow tall={64} icon={me ? 'w-sign-out' : 'w-person'} label={t(me ? 'signOut' : 'signIn')} arrow={!me} onPress={() => (me ? Alert.alert(t('signOut'), undefined, [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'default', onPress: () => account.signOut() }]) : router.push('/account'))} />
+            <T muted size={13} style={{ textAlign: 'center', marginTop: 14 }}>LuKaWaves {Constants.expoConfig?.version || ''}</T>
           </>
         )}
       </ScrollView>

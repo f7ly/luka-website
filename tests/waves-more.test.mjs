@@ -84,6 +84,8 @@ run('less of this: a maker, a sound or a hashtag stays out of For You until it i
   for (const [kind, key] of [['person', 'p11'], ['sound', '5'], ['tag', 'cars']]) assert.equal((await s.call('PUT', '/api/app/w/less', { token: me, body: { kind, key, label: 'x' } })).status, 200);
   assert.deepEqual(await feed(), [4]);
   assert.equal((await s.call('GET', '/api/app/w/less', { token: me })).data.items.length, 3);
+  s.db.rows('app_waves').find((w) => w.id === 3).poster_path = 'waves/13/a.jpg';
+  assert.match((await s.call('GET', '/api/app/w/less', { token: me })).data.items.find((x) => x.kind === 'tag').avatar, /waves\/13\/a\.jpg$/);
   await s.call('DELETE', '/api/app/w/less', { token: me, body: { kind: 'person', key: 'p11' } });
   assert.deepEqual(await feed(), [1, 4]);
   for (const b of [{ kind: 'person', key: '11' }, { kind: 'x', key: 'p1' }, { kind: 'tag', key: 'a b' }]) assert.equal((await s.call('PUT', '/api/app/w/less', { token: me, body: b })).status, 400);
