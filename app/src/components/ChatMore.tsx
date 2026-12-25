@@ -8,6 +8,7 @@ import { useSettings } from '../lib/settings';
 import type { Msg, Person } from '../lib/social';
 import { MenuSheet, Sheet, toast } from './WaveSheets';
 import { whenLabel, WhenPicker } from './WhenPicker';
+import type { Made } from './ChatMoment';
 import { PollCard, PollMaker } from './WavePoll';
 import { Avatar, Icon, Press, T } from './ui';
 
@@ -29,14 +30,14 @@ export function PollSheet({ open, onClose, onDone }: { open: boolean; onClose: (
 }
 
 /** A photo to be looked at once: whoever gets it taps to see it, and then it's gone. */
-export function OnceBubble({ id, m, onShow, onLong }: { id: number; m: Msg; onShow: (url: string) => void; onLong: () => void }) {
+export function OnceBubble({ id, m, onShow, onLong }: { id: number; m: Msg; onShow: (made: Made) => void; onLong: () => void }) {
   const { colors, t } = useSettings(); const { token } = useAccount(); const [busy, setBusy] = useState(false); const [done, setDone] = useState(false);
   const gone = done || m.media?.opened; const ink = m.mine ? colors.mineText : colors.text;
-  const see = async () => { if (m.mine || gone || busy) return; setBusy(true); try { const r = await api<{ url: string }>(at('chat', id, 'open', m.id), { method: 'POST', token }); setDone(true); onShow(r.url); } catch (e: any) { toast(e?.message || t('somethingWrong')); } finally { setBusy(false); } };
+  const see = async () => { if (m.mine || gone || busy) return; setBusy(true); try { const r = await api<Made>(at('chat', id, 'open', m.id), { method: 'POST', token }); if (!m.media?.again || m.media.first) setDone(true); onShow({ ...r, kind: r.kind || 'photo' }); } catch (e: any) { toast(e?.message || t('somethingWrong')); } finally { setBusy(false); } };
   return (
     <Press onPress={see} onLongPress={onLong} delayLongPress={350} scaleTo={0.97} style={{ flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 14, height: 46, borderRadius: 18, backgroundColor: m.mine ? colors.mine : colors.raised }}>
-      {busy ? <ActivityIndicator size="small" color={ink} /> : <Icon name={gone ? 'eye-off-outline' : 'aperture'} size={20} color={gone ? (m.mine ? ink : colors.muted) : m.mine ? ink : '#20b8f0'} />}
-      <T weight="bold" size={14.5} style={{ color: ink, opacity: gone ? 0.6 : 1 }}>{t(gone ? 'onceOpened' : m.mine ? 'onceSent' : 'onceTap')}</T>
+      {busy ? <ActivityIndicator size="small" color={ink} /> : <Icon name={gone ? 'eye-off-outline' : m.media?.first ? 'refresh' : 'play'} size={19} color={gone && !m.mine ? colors.muted : ink} />}
+      <T weight="bold" size={14.5} style={{ color: ink, opacity: gone ? 0.6 : 1 }}>{t(gone ? 'onceOpened' : m.media?.first && !m.mine ? 'replayOne' : m.media?.kind === 'video' ? 'videoOne' : 'photoOne')}</T>
     </Press>
   );
 }

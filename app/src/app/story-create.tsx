@@ -27,6 +27,12 @@ import { SendToPeople } from '../components/SendToPeople';
 import { CLOSE_GREEN, firstLayout, Flash, Placed, placedBox, StickerLook, STORY_GRADIENT, StoryBackdrop, StoryBin, storyFrame, StoryWord, type StoryLayout, type StorySticker } from '../components/StoryLayers';
 import { Drawing, DrawTool, type Stroke } from '../components/StoryDraw';
 import { StoryTrim } from '../components/StoryTrim';
+import { ChatCamera } from '../components/ChatCamera';
+import { EditIcon } from '../components/EditorSheets';
+import { LooksRow } from '../components/LooksRow';
+import { MenuSheet, toast as say } from '../components/WaveSheets';
+import { sendMoments, type ChatTo, type Moment, type Stay } from '../lib/chatMoment';
+import { shotOf } from '../lib/shot';
 import { NEW_WORDS, StickerForm, StickerSheet, StoryTextTool, type StickerKind } from '../components/StoryMaker';
 import { Avatar, Icon, Press, T } from '../components/ui';
 import { FILTERS, FilterTint } from '../components/WaveLook';
@@ -39,11 +45,11 @@ import { postStories } from '../lib/stories';
 import { stillOf } from '../lib/videoStill';
 import { openTrim, pageTurns, stillAt } from '../lib/waveEdit';
 import { deleteStoryDraft, saveStoryDraft, storyDrafts, type StoryDraftFile } from '../lib/localData';
-import type { Overlay } from '../lib/waveDraft';
+import { cameraReady, type Overlay } from '../lib/waveDraft';
 import { clock } from '../lib/waves';
-import { HEAVY_LABEL, heavyBuzz, needsShrink, photoFor, sizeOf, UPLOAD_LIMIT } from '../lib/videoShrink';
+import { HEAVY_LABEL, heavyBuzz, needsShrink, photoFor, shrinkVideo, sizeOf, UPLOAD_LIMIT } from '../lib/videoShrink';
 
-type Picked = { uri: string; kind: 'photo' | 'video' | 'text'; width: number; height: number; duration: number; music?: boolean };
+type Picked = { uri: string; kind: 'photo' | 'video' | 'text'; width: number; height: number; duration: number; music?: boolean; /** The look it was taken with. */ filter?: string; /** Just taken: nothing to trim. */ fresh?: boolean };
 type Album = { id: string; title: string; assetCount: number };
 const STORY_SECONDS = 60;
 const MAX_PICKED = 10;
@@ -55,20 +61,23 @@ type Preset = { song?: number; wave?: { id: number; cover: string; by: string; /
 
 export default function StoryCreate() {
   // "Add to story" from a song or a wave: straight to the editor with it on a colour.
-  const params = useLocalSearchParams<{ /** Adding to an "Add yours". */ chain?: string; prompt?: string; song?: string; wave?: string; cover?: string; by?: string; story?: string }>();
+  const params = useLocalSearchParams<{ /** The camera of a chat: what's made goes there. */ chat?: string; group?: string; name?: string; face?: string; /** Adding to an "Add yours". */ chain?: string; prompt?: string; song?: string; wave?: string; cover?: string; by?: string; story?: string }>();
   const preset: Preset | null = params.song ? { song: Number(params.song) } : params.story ? { wave: { id: Number(params.story), cover: String(params.cover || ''), by: String(params.by || ''), story: true } } : params.wave ? { wave: { id: Number(params.wave), cover: String(params.cover || ''), by: String(params.by || '') } } : null;
   const [items, setItems] = useState<Picked[] | null>(() => (preset ? [{ uri: '', kind: 'text', width: 1080, height: 1920, duration: 0, music: true }] : null));
   // A draft reopened: its photos and videos with the edits they had.
   const [fromDraft, setFromDraft] = useState<{ id: number; drafts: any[] } | null>(null);
+  const chat: ChatTo | null = params.chat ? { id: Number(params.chat), group: params.group === '1', name: String(params.name || ''), face: String(params.face || '') } : null;
+  const [gallery, setGallery] = useState(!cameraReady);
   const back = () => { setFromDraft(null); if (preset) router.back(); else setItems(null); };
+  if (chat && !items?.length) return gallery ? <StoryPicker chat onClose={() => (cameraReady ? setGallery(false) : router.back())} onPick={setItems} onDraft={() => {}} /> : <ChatCamera name={chat.name} onShot={(s) => setItems([s])} onGallery={() => setGallery(true)} />;
   return items?.length
-    ? <StoryEditor key={fromDraft?.id || 'new'} items={items} preset={preset} saved={fromDraft} onBack={back} chain={params.chain ? { id: Number(params.chain), prompt: String(params.prompt || '') } : null} />
+    ? <StoryEditor chat={chat} key={fromDraft?.id || 'new'} items={items} preset={preset} saved={fromDraft} onBack={back} chain={params.chain ? { id: Number(params.chain), prompt: String(params.prompt || '') } : null} />
     : <StoryPicker onPick={(list) => { setFromDraft(null); setItems(list); }} onDraft={(d) => { setFromDraft({ id: d.id, drafts: d.data.drafts || [] }); setItems(d.data.items || []); }} />;
 }
 
 // ---------- Your photos, newest first ----------
-function StoryPicker({ onPick, onDraft }: { onPick: (p: Picked[]) => void; onDraft: (d: StoryDraftFile) => void }) {
-  const [drafts, setDrafts] = useState<StoryDraftFile[]>(() => storyDrafts());
+function StoryPicker({ onPick, onDraft, chat, onClose }: { /** For a chat: only the photos. */ chat?: boolean; onClose?: () => void; onPick: (p: Picked[]) => void; onDraft: (d: StoryDraftFile) => void }) {
+  const [drafts, setDrafts] = useState<StoryDraftFile[]>(() => (chat ? [] : storyDrafts()));
   const { t, rtl } = useSettings();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -130,7 +139,9 @@ function StoryPicker({ onPick, onDraft }: { onPick: (p: Picked[]) => void; onDra
     setOpening(a.id);
     try {
       const got = await ready(a);
-      if (typeof got === 'string') markHeavy([a.id]);
+      // For a chat it goes up as one file: a heavy one is made smaller by the phone first.
+      if (chat && typeof got !== 'string' && got.kind === 'video' && await sizeOf(got.uri) > UPLOAD_LIMIT) shrinkVideo(t, 'big', STORY_SECONDS, (v) => onPick([{ ...v, kind: 'video' }]));
+      else if (typeof got === 'string') markHeavy([a.id]);
       else onPick([got]);
     } catch (problem: any) {
       require('../lib/errors').reportError(problem, { place: 'story pick' });
@@ -177,7 +188,7 @@ function StoryPicker({ onPick, onDraft }: { onPick: (p: Picked[]) => void; onDra
   ];
   const head = (
     <View style={{ gap: 14, paddingBottom: 12 }}>
-      <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 10 }}>
+      {chat ? null : <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 10 }}>
         {tiles.map((x) => (
           <Press key={x.key} onPress={x.on} scaleTo={0.95} accessibilityLabel={x.label} style={{ flex: 1 }}>
             <LinearGradient colors={x.back as any} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ height: 96, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
@@ -186,7 +197,7 @@ function StoryPicker({ onPick, onDraft }: { onPick: (p: Picked[]) => void; onDra
             </LinearGradient>
           </Press>
         ))}
-      </View>
+      </View>}
       {drafts.length ? (
         // Your drafts (kept on the phone), like Instagram's: tap to carry on, hold to throw one away.
         <View style={{ gap: 8 }}>
@@ -221,8 +232,8 @@ function StoryPicker({ onPick, onDraft }: { onPick: (p: Picked[]) => void; onDra
   return (
     <View style={{ flex: 1, backgroundColor: '#000', paddingTop: insets.top + 6 }}>
       <View style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 14, height: 44 }}>
-        <Press onPress={() => router.back()} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="close" size={30} color="#fff" /></Press>
-        <T weight="bold" size={17} style={{ color: '#fff', flex: 1, textAlign: 'center' }}>{t('addStory')}</T>
+        <Press onPress={() => (onClose ? onClose() : router.back())} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="close" size={30} color="#fff" /></Press>
+        <T weight="bold" size={17} style={{ color: '#fff', flex: 1, textAlign: 'center' }}>{chat ? '' : t('addStory')}</T>
         <View style={{ width: 30 }} />
       </View>
       {perm?.granted ? (
@@ -289,10 +300,11 @@ function StoryPicker({ onPick, onDraft }: { onPick: (p: Picked[]) => void; onDra
 }
 
 // ---------- The editor ----------
+const STAYS: Record<Stay, 'stayOnce' | 'stayReplay' | 'stayKeep'> = { once: 'stayOnce', replay: 'stayReplay', keep: 'stayKeep' };
 type Draft = { overlays: Overlay[]; stickers: StorySticker[]; filter: string; track: Track | null; muted: boolean; caption: string; layout: StoryLayout | null; back: number; thumb: any; strokes: Stroke[] };
 type Setter<V> = (v: V | ((old: V) => V)) => void;
 
-function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: number; prompt: string } | null; items: Picked[]; onBack: () => void; preset?: Preset | null; saved?: { id: number; drafts: any[] } | null }) {
+function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: ChatTo | null; chain?: { id: number; prompt: string } | null; items: Picked[]; onBack: () => void; preset?: Preset | null; saved?: { id: number; drafts: any[] } | null }) {
   const account = useAccount();
   const catalog = useCatalog();
   const player = usePlayer();
@@ -303,14 +315,14 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
 
   // Each picked photo or video has its own edits.
   const [drafts, setDrafts] = useState<Draft[]>(() => items.map((p, i) => (saved?.drafts?.[i] ? { ...saved.drafts[i], thumb: null, track: saved.drafts[i].track ? catalog.byId(saved.drafts[i].track) || null : null } : {
-    overlays: [], filter: '', muted: false, caption: '', thumb: null, strokes: [],
+    overlays: [], filter: p.filter || '', muted: false, caption: '', thumb: null, strokes: [],
     track: preset?.song ? catalog.byId(preset.song) || null : null,
     back: preset?.wave ? 5 : 0,
     stickers: preset?.song ? [{ type: 'music', trackId: preset.song, x: 0.5, y: 0.5, scale: 1.5 } as StorySticker]
       : preset?.wave?.story ? [{ type: 'story', storyId: preset.wave.id, cover: preset.wave.cover, by: preset.wave.by, x: 0.5, y: 0.47, scale: 1.25 } as StorySticker]
       : preset?.wave ? [{ type: 'wave', waveId: preset.wave.id, cover: preset.wave.cover, by: preset.wave.by, x: 0.5, y: 0.47, scale: 1.25 } as StorySticker]
       : chain && !i ? [{ type: 'add', chain: chain.id, prompt: chain.prompt, x: 0.5, y: 0.24, scale: 1 } as StorySticker] : [],
-    layout: p.kind === 'text' ? null : { ...firstLayout(p.width / Math.max(1, p.height), frame.w, frame.h), ...(p.kind === 'video' && p.duration > STORY_SECONDS + 0.5 ? { trim: { from: 0, to: STORY_SECONDS } } : {}) },
+    layout: p.kind === 'text' ? null : { ...firstLayout(p.width / Math.max(1, p.height), frame.w, frame.h), ...(p.fresh ? { fit: 'cover' as const } : {}), ...(p.kind === 'video' && p.duration > STORY_SECONDS + 0.5 ? { trim: { from: 0, to: STORY_SECONDS } } : {}) },
   })));
   const [at, setAt] = useState(0);
   const picked = items[at];
@@ -323,11 +335,13 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
   const [writing, setWriting] = useState<number | 'new' | null>(picked.kind === 'text' && !picked.music && !saved ? 'new' : null);
   // A long video: choose its part first (like Instagram), and again from the scissors.
   // Like Instagram: a video opens on its trimmer first (photos don't); each video once, as you get to it.
-  const [trimming, setTrimming] = useState(picked.kind === 'video' && picked.duration > 0 && !saved);
-  const trimmed = useRef(new Set<number>(saved ? items.map((_, i) => i) : []));
+  const [trimming, setTrimming] = useState(picked.kind === 'video' && picked.duration > 0 && !saved && !picked.fresh);
+  const trimmed = useRef(new Set<number>(saved || picked.fresh ? items.map((_, i) => i) : []));
   useEffect(() => { if (items[at]?.kind === 'video' && items[at].duration > 0 && !trimmed.current.has(at)) setTrimming(true); }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
   const [drawing, setDrawing] = useState(false);
   const drawRef = useRef<any>(null);
+  // In a chat: how long it stays, choosing its look (the one before it), and everything over the picture.
+  const [stay, setStay] = useState<Stay>(chat?.group ? 'keep' : 'replay'); const [looks, setLooks] = useState<string | null>(null); const overRef = useRef<any>(null); const [menu, setMenu] = useState(false);
   const [tray, setTray] = useState(false);
   const [form, setForm] = useState<{ kind: StickerKind; index: number | null } | null>(null);
   const [flash, setFlash] = useState('');
@@ -447,7 +461,7 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
     setWriting('new');
   };
   // While a sheet or a tool is open, nothing on the story moves (a drag on the sheet stays the sheet's).
-  const sheetOpen = tray || shareOpen || moreOpen || choosing || Boolean(form) || writing !== null || drawing || trimming;
+  const sheetOpen = tray || shareOpen || moreOpen || choosing || Boolean(form) || writing !== null || drawing || trimming || looks !== null || menu;
   const canMove = picked.kind !== 'text' && Boolean(layout) && !sheetOpen;
   const L = { x: layout?.x || 0, y: layout?.y || 0, rotate: layout?.rotate || 0, w: frame.w, h: frame.h };
   const grab = () => { 'worklet'; if (!held.value) { held.value = 1; runOnJS(mediaStart)(); } };
@@ -493,6 +507,7 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
   };
   const leave = () => {
     if (!edited && !saved) { onBack(); return; }
+    if (chat) { Alert.alert(t('discardClip'), undefined, [{ text: t('discardWord'), style: 'destructive', onPress: onBack }, { text: t('keepEditing'), style: 'cancel' }]); return; }
     Alert.alert(t('discardStory'), t('discardStoryHint'), [
       { text: t('saveDraft'), onPress: keepDraft },
       { text: t('discardWord'), style: 'destructive', onPress: () => { if (saved) deleteStoryDraft(saved.id); onBack(); } },
@@ -591,6 +606,29 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
     }
   };
 
+  // Sent to the chat it was opened from: a photo goes as one picture with all that's on it; over a video what's on it goes as a see-through one.
+  const sendChat = async () => {
+    if (!chat || busy) return; setBusy(true); setStrip(false);
+    try {
+      const list: Moment[] = []; const { captureRef } = Platform.OS === 'web' ? { captureRef: null as any } : require('react-native-view-shot');
+      for (let i = 0; i < items.length; i += 1) {
+        const p = items[i]; const d = drafts[i]; if (i !== at) setAt(i); await new Promise((ok) => setTimeout(ok, i === at ? 120 : 420));
+        const l = d.layout; const over = Boolean(d.overlays.length || d.stickers.length || d.strokes.length); const moved = Boolean(l && (l.x || l.y || l.rotate || l.scale !== 1 || l.back.type !== 'blur'));
+        if (p.kind !== 'video') {
+          let out = { uri: p.uri, width: p.width, height: p.height };
+          if (captureRef && (p.kind === 'text' || p.fresh || over || moved || d.filter)) { const h = Math.round((1080 * frame.h) / frame.w); out = { uri: await shotOf(frameRef.current, 1080, h), width: 1080, height: h }; }
+          else if (p.uri) out = await photoFor(p.uri, p.width, p.height);
+          list.push({ kind: 'photo', uri: out.uri, w: out.width, h: out.height, seconds: 0, track: d.track?.id || null }); continue;
+        }
+        if (await sizeOf(p.uri) > UPLOAD_LIMIT) throw new Error(t('videoTooHeavy'));
+        const trim = l?.trim; const file = over && captureRef ? await captureRef(overRef.current, { format: 'png', result: 'tmpfile' }) : ''; const poster = await stillOf(p.uri, stillAt(trim?.from || 0, trim?.to || p.duration));
+        list.push({ kind: 'video', uri: p.uri, poster: poster || undefined, over: file ? (/^(file|data|blob):/.test(file) ? file : 'file://' + file) : undefined, w: p.width, h: p.height, seconds: Math.round(trim ? trim.to - trim.from : p.duration), filter: d.filter, layout: l, track: d.track?.id || null, muted: d.muted });
+      }
+      try { song.pause(); video.pause(); } catch { /* gone */ }
+      sendMoments(chat, list, stay, account.token, (words) => say(words || t('somethingWrong'))); router.back();
+    } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); setBusy(false); }
+  };
+
   const putWords = (o: Overlay) => {
     const w = writing;
     setWriting(null);
@@ -630,7 +668,7 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
     { key: 'save', label: t('saveWord'), icon: 'download-outline', on: save },
     { key: 'more', label: t('more'), icon: 'ellipsis-horizontal', on: () => setMoreOpen(true) },
   ];
-  const chrome = !dragging && !moving && writing === null && !form && !backMode && !trimming && !drawing && !choosing && !shareOpen;
+  const chrome = !dragging && !moving && writing === null && !form && !backMode && !trimming && !drawing && !choosing && !shareOpen && looks === null;
   // Choosing a song, like Instagram: the story shrinks to a small preview at the top, the list below it.
   const small = Math.min(0.36, (win.height * 0.3) / frame.h);
   const smallTop = insets.top + 12;
@@ -645,13 +683,15 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
     const p = Math.max(shareP.value, Math.min(1, (win.height - musicTop.value) / Math.max(1, win.height - sheetTop)), 0);
     return { transform: [{ translateY: lift * p }, { scale: 1 - (1 - small) * p }] as any };
   });
-  const showSuggestion = chrome && !track && !noSuggestion && suggestion && !strip;
+  const round = (label: string, on: () => void, look: React.ReactNode) => <Press onPress={on} hitSlop={3} scaleTo={0.88} accessibilityLabel={label} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(30,30,32,0.62)', alignItems: 'center', justifyContent: 'center' }}>{look}</Press>;
+  const dark = { textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 4 };
+  const showSuggestion = !chat && chrome && !track && !noSuggestion && suggestion && !strip;
 
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <Animated.View pointerEvents={choosing ? 'none' : 'auto'} style={[{ flex: 1 }, shrinkLook]}>
       {/* The story itself: what's in here is what goes up (and what Save keeps). */}
-      <View ref={frameRef} collapsable={false} style={{ position: 'absolute', top: frame.top, left: 0, width: frame.w, height: frame.h, borderRadius: 14, overflow: 'hidden', backgroundColor: '#111' }}>
+      <View ref={frameRef} collapsable={false} style={{ position: 'absolute', top: frame.top, left: 0, width: frame.w, height: frame.h, borderRadius: chat ? (busy ? 0 : 26) : 14, overflow: 'hidden', backgroundColor: '#111' }}>
         <GestureDetector gesture={surface}>
         <View collapsable={false} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' }}>
           {picked.kind === 'text' ? (
@@ -676,6 +716,7 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
           ) : null}
         </View>
         </GestureDetector>
+        <View ref={overRef} collapsable={false} pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, width: frame.w, height: frame.h }}>
         {overlays.map((o, i) => (writing === i ? null : (
           <Placed key={at + 'o' + i} x={o.x} y={o.y} w={frame.w} h={frame.h} scale={o.size / 30} rotate={o.rotate}
             move={{ ...movingWords, off: sheetOpen, min: (o.style === 'emoji' ? 20 : 12) / 30, max: (o.style === 'emoji' ? 220 : 110) / 30,
@@ -699,6 +740,7 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
             <View pointerEvents="none"><StickerLook s={s} k={frame.k * (s.scale || 1)} face={me} editing /></View>
           </Placed>
         ))}
+        </View>
       </View>
       {/* Each video's cover, kept off screen so it can be turned into a picture when posting. */}
       {items.map((p, i) => (p.kind === 'video' && drafts[i].thumb ? (
@@ -714,7 +756,32 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
         {guides.v ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: frame.w / 2 - 0.5, width: 1, backgroundColor: '#3fb4ff' }} /> : null}
         {guides.h ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: frame.h / 2 - 0.5, height: 1, backgroundColor: '#3fb4ff' }} /> : null}
         <Flash text={flash} />
-        {chrome ? (
+        {chrome && chat ? (
+          <View pointerEvents="box-none" style={{ position: 'absolute', top: 13, left: 13, right: 13, flexDirection: 'row', justifyContent: 'space-between' }}>
+            {round(t('closeWord'), leave, <Icon name="close" size={29} color="#fff" />)}
+            <View pointerEvents="box-none" style={{ flexDirection: 'row', gap: 7 }}>
+              {media ? round(t('effectsWord'), () => { setStrip(false); setLooks(filter); }, <EditIcon name="stars" size={27} />) : round(t('backgroundWord'), () => setBack((back + 1) % TEXT_BACKS.length), <Icon name="color-palette-outline" size={25} color="#fff" />)}
+              {round(t('textWord'), () => setWriting('new'), <T weight="bold" size={19} style={{ color: '#fff' }}>Aa</T>)}
+              {round(t('drawWord'), () => setDrawing(true), <EditIcon name="draw" size={26} />)}
+              {round(t('stickersWord'), () => setTray(true), <EditIcon name="sticker" size={27} />)}
+              {round(t('musicWord'), () => setChoosing(true), <Icon name="musical-notes-outline" size={25} color="#fff" />)}
+              {round(t('more'), () => setMenu(true), <Icon name="ellipsis-horizontal" size={22} color="#fff" />)}
+            </View>
+          </View>
+        ) : null}
+        {looks !== null ? (
+          <>
+            <View style={{ position: 'absolute', top: 14, left: 14, right: 14, flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Press onPress={() => { setFilter(looks); setLooks(null); }} hitSlop={12}><T weight="bold" size={16} style={{ color: '#fff', ...dark }}>{t('cancel')}</T></Press>
+              <Press onPress={() => setLooks(null)} hitSlop={12}><T weight="bold" size={16} style={{ color: '#fff', ...dark }}>{t('done')}</T></Press>
+            </View>
+            <View style={{ position: 'absolute', left: 0, right: 0, bottom: 34, height: 84 }}>
+              <LooksRow value={filter} onChange={setFilter} onShoot={() => setLooks(null)} fill="#fff" bare />
+              <View pointerEvents="none" style={{ position: 'absolute', alignSelf: 'center', width: 84, height: 84, borderRadius: 42, borderWidth: 4.5, borderColor: '#fff' }} />
+            </View>
+          </>
+        ) : null}
+        {chrome && !chat ? (
           <>
             <View style={{ position: 'absolute', top: 10, [rtl ? 'right' : 'left']: 10 }}>
               <Press onPress={leave} hitSlop={10} accessibilityLabel={t('closeWord')} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.3)', alignItems: 'center', justifyContent: 'center' }}>
@@ -797,7 +864,7 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
       </View>
 
       {/* A caption under the picture's words, like Instagram's. */}
-      {chrome && !strip ? (
+      {chrome && !strip && !chat ? (
         <KeyboardSpace pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' }}>
           {/* Like Instagram: "Add a caption…" on the story; tapped, a bar with your picture rides on the keyboard. */}
           {captionOn ? <Pressable onPress={() => require('react-native').Keyboard.dismiss()} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.35)' }} /> : null}
@@ -837,7 +904,23 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
             );
           })}
         </ScrollView>
-      ) : chrome ? (
+      ) : chat && looks !== null ? (
+        filter ? <View style={{ position: 'absolute', alignSelf: 'center', top: frame.top + frame.h + 14, height: 44, minWidth: 220, borderRadius: 22, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', backgroundColor: '#1c1c1f' }}>
+          <View style={{ width: 22 }} /><T weight="bold" size={13.5} style={{ flex: 1, textAlign: 'center', color: '#fff' }}>{filterName(filter)}</T>
+          <Press onPress={() => setFilter('')} hitSlop={12} accessibilityLabel={t('removeWord')}><Icon name="close-circle-outline" size={22} color="#fff" /></Press>
+        </View> : null
+      ) : chat ? (chrome ? (
+        <View style={{ position: 'absolute', left: 13, right: 13, top: frame.top + frame.h + 12, height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          {chat.group ? <View /> : <Press onPress={() => setStay(stay === 'replay' ? 'once' : stay === 'once' ? 'keep' : 'replay')} disabled={busy} hitSlop={8} accessibilityLabel={t(STAYS[stay])} style={{ height: 48, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <EditIcon name={stay === 'keep' ? 'round' : 'ring'} size={28} />{stay === 'once' ? <View pointerEvents="none" style={{ position: 'absolute', left: 13, width: 28, alignItems: 'center' }}><T weight="bold" size={12} style={{ color: '#fff' }}>1</T></View> : null}
+            <T weight="bold" size={15} style={{ color: '#fff' }}>{t(STAYS[stay])}</T>
+          </Press>}
+          <Press onPress={sendChat} disabled={busy || (!media && !overlays.length && !stickers.length && !strokes.length)} scaleTo={0.95} accessibilityLabel={t('sendWord')} style={{ height: 47, borderRadius: 24, paddingLeft: 10, paddingRight: 18, flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: '#fff', opacity: busy || (!media && !overlays.length && !stickers.length && !strokes.length) ? 0.6 : 1 }}>
+            {busy ? <ActivityIndicator color="#000" style={{ width: 28 }} /> : <Avatar name={chat.name} uri={chat.face || undefined} size={28} />}
+            <T weight="bold" size={14.5} style={{ color: '#000' }}>{t('sendWord')}</T>
+          </Press>
+        </View>
+      ) : null) : chrome ? (
         <View style={{ position: 'absolute', left: 10, right: 10, top: frame.top + frame.h + 8, height: 48, flexDirection: dir, gap: 8, alignItems: 'center' }}>
           <Press onPress={() => share('everyone')} disabled={busy} scaleTo={0.96} accessibilityLabel={t('shareToStory')} style={{ flex: 1, height: 48, flexDirection: dir, alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 24, backgroundColor: '#262626', opacity: busy ? 0.6 : 1 }}>
             <Avatar name={me.name} uri={me.avatar || undefined} size={28} />
@@ -867,7 +950,11 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
       {writing !== null ? <StoryTextTool start={writing === 'new' ? NEW_WORDS : overlays[writing]} k={frame.k} onDone={putWords} /> : null}
       {form ? <StickerForm kind={form.kind} start={form.index !== null ? stickers[form.index] : null} k={frame.k} face={me} onDone={putSticker} onCancel={() => setForm(null)} /> : null}
 
-      <StickerSheet visible={tray} onClose={() => setTray(false)} onMusic={() => { setTray(false); setTimeout(() => setChoosing(true), 250); }} onPick={(kind) => { setTray(false); setTimeout(() => setForm({ kind, index: null }), 250); }} onEmoji={dropEmoji} />
+      {chat ? <MenuSheet open={menu} onClose={() => setMenu(false)} items={[
+        ...(picked.kind === 'video' ? [{ icon: (muted ? 'volume-mute-outline' : 'volume-high-outline') as any, label: t(muted ? 'soundOffWord' : 'soundOnWord'), onPress: () => setMuted(!muted) }] : []),
+        { icon: 'download-outline', label: t('saveWord'), onPress: () => { setTimeout(save, 300); } },
+      ]} /> : null}
+      <StickerSheet plain={Boolean(chat)} visible={tray} onClose={() => setTray(false)} onMusic={() => { setTray(false); setTimeout(() => setChoosing(true), 250); }} onPick={(kind) => { setTray(false); setTimeout(() => setForm({ kind, index: null }), 250); }} onEmoji={dropEmoji} />
       <DragSheet visible={shareOpen} onClose={() => { setShareOpen(false); setSharePage('main'); }} header={sharePage === 'message' ? (
         // Like Instagram's "Message": a Send on each person (Undo for a moment, then Sent), Done to finish.
         <View style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 14, paddingTop: 6, paddingBottom: 8 }}>

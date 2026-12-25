@@ -9,7 +9,7 @@ import { handleChatShared, stickerIn } from './chat-shared.js';
 import { TRACK_COLUMNS, studioArtistOf } from './app-extras.js';
 import { tellLive } from './live-notes.js';
 import { cardsOf } from './faces.js';
-import { handleMessagesMore, mediaIn, mediaOut, mediaWord, reactionsOf } from './messages-more.js';
+import { handleMessagesMore, mediaIn, mediaOut, mediaWord, reactionsOf, sentBefore } from './messages-more.js';
 import { switchOn } from './app-config.js';
 import { carriedMedia, hiddenOf, presenceOf } from './message-actions.js';
 import { profileLook } from './judge.js';
@@ -431,6 +431,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const media = Number(data.forward) ? await carriedMedia({ id: data.forward, group: Boolean(data.forward_group), me, db, env }) : mediaIn(data.media, me) || (await stickerIn(db, data.media, me));
     if (Number(data.forward) && !media) return fail('This message is gone.', 404);
     if (!message && !track && !media) return fail('Write a message.');
+    const before = Number(data.forward) ? 0 : await sentBefore(db, 'app_messages', me, media); if (before) return reply({ ok: true, id: before });
     if (!(await switchOn(db, 'messages'))) return fail('Messages are paused for a little while. Try again soon.', 503);
     const blocks = (await sure(() => db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))'))) || [];
     if (blocks.length) return fail('You can\'t send messages to this account.', 403);

@@ -1,8 +1,24 @@
 import { sure } from './blocks.js';
 import { pollIn } from './chat-more.js';
+import { FILTER_KEYS } from './waves-more.js';
 import { actOn, markHere } from './message-actions.js';
 // More of messages: photos and voice notes, replies, reactions, taking a message back, pinned and muted chats.
 export const EMOJI = /^(\p{Extended_Pictographic}|\p{Regional_Indicator}{2})[\p{Emoji_Modifier}\u200d\ufe0f\p{Extended_Pictographic}]*$/u;
+
+/** Every file a message brought with it. */
+export const filesOf = (m) => [m?.path, m?.poster, m?.over].filter(Boolean);
+const at = (v, low, high, or) => { const n = Number(v); return Number.isFinite(n) ? Math.max(low, Math.min(high, n)) : or; };
+/** Made in the chat's camera: how often it may be opened, its look, its song, and what's drawn and written over it. */
+function madeIn(m, me) {
+  const l = m.layout && typeof m.layout === 'object' ? m.layout : null; const b = l?.back?.type === 'color' ? (Array.isArray(l.back.colors) ? l.back.colors : []).filter((c) => /^#[0-9a-f]{6}$/i.test(c || '')).slice(0, 3) : [];
+  const from = at(l?.trim?.from, 0, 36000, 0); const to = Math.min(at(l?.trim?.to, 0, 36000, 0), from + 61);
+  return {
+    ...(m.once ? { once: true, ...(m.again ? { again: true } : {}) } : {}),
+    ...(new RegExp('^dm/' + me + '/[a-f0-9-]{36}\\.png$').test(String(m.over || '')) ? { over: String(m.over) } : {}),
+    ...(FILTER_KEYS.includes(m.filter) ? { filter: m.filter } : {}), ...(m.muted ? { muted: true } : {}), ...(Number(m.track) > 0 ? { track: Math.round(Number(m.track)) } : {}),
+    ...(l ? { layout: { fit: l.fit === 'contain' ? 'contain' : 'cover', ratio: at(l.ratio, 0.1, 10, 0.5625), x: at(l.x, -1, 1, 0), y: at(l.y, -1, 1, 0), scale: at(l.scale, 0.2, 5, 1), rotate: at(l.rotate, -360, 360, 0), ...(to > from ? { trim: { from, to } } : {}), back: b.length ? { type: 'color', colors: b } : { type: 'blur' } } } : {}),
+  };
+}
 
 /** A photo or a voice note, only from the sender's own folder. */
 export function mediaIn(m, me) {
@@ -13,18 +29,24 @@ export function mediaIn(m, me) {
     const own = (p, ext) => new RegExp('^dm/' + me + '/[a-f0-9-]{36}\\.(' + ext + ')$').test(String(p || ''));
     if (!own(path, 'mp4|mov')) return null;
     const n = (v, hi) => Math.max(0, Math.min(hi, Math.round(Number(v) || 0)));
-    return { kind: 'video', path, ...(own(m.poster, 'jpg') ? { poster: String(m.poster) } : {}), w: n(m.w, 10000), h: n(m.h, 10000), seconds: n(m.seconds, 600) };
+    return { kind: 'video', path, ...(own(m.poster, 'jpg') ? { poster: String(m.poster) } : {}), w: n(m.w, 10000), h: n(m.h, 10000), seconds: n(m.seconds, 600), ...madeIn(m, me) };
   }
   if (!new RegExp('^dm/' + me + '/[a-f0-9-]{36}\\.(jpg|m4a)$').test(path) || path.endsWith('.jpg') !== (m.kind === 'photo')) return null;
   const n = (v, hi) => Math.max(0, Math.min(hi, Number(v) || 0));
-  return m.kind === 'photo' ? { kind: 'photo', path, ...(m.once ? { once: true } : {}), w: Math.round(n(m.w, 10000)), h: Math.round(n(m.h, 10000)) } : { kind: 'voice', path, seconds: Math.round(n(m.seconds, 300) * 10) / 10 };
+  return m.kind === 'photo' ? { kind: 'photo', path, ...madeIn(m, me), w: Math.round(n(m.w, 10000)), h: Math.round(n(m.h, 10000)) } : { kind: 'voice', path, seconds: Math.round(n(m.seconds, 300) * 10) / 10 };
 }
+const link = (p, origin) => origin + '/media/' + String(p).split('/').map(encodeURIComponent).join('/');
+/** What the camera's own viewer needs beside the file. */
+export const madeOut = (m, origin) => ({ ...(m.over ? { over: link(m.over, origin) } : {}), ...(m.filter ? { filter: m.filter } : {}), ...(m.layout ? { layout: m.layout } : {}), ...(m.track ? { track: m.track } : {}), ...(m.muted ? { muted: true } : {}) });
 export const mediaOut = (m, origin) => (m?.kind === 'poll' ? { kind: 'poll', url: '', w: 0, h: 0, seconds: 0, question: m.question || '', options: m.options || [] }
   // Looked at once: its address is only given when it's opened.
-  : m?.once ? { kind: 'photo', url: '', w: m.w || 0, h: m.h || 0, seconds: 0, once: true, opened: Boolean(m.opened) }
-  : m?.path ? { kind: m.kind, url: origin + '/media/' + String(m.path).split('/').map(encodeURIComponent).join('/'), w: m.w || 0, h: m.h || 0, seconds: m.seconds || 0, ...(m.poster ? { poster: origin + '/media/' + String(m.poster).split('/').map(encodeURIComponent).join('/') } : {}), ...(m.kind === 'sticker' ? { path: m.path } : {}) } : null);
+  : m?.once ? { kind: m.kind || 'photo', url: '', w: m.w || 0, h: m.h || 0, seconds: 0, once: true, opened: Boolean(m.opened), ...(m.again ? { again: true, first: Boolean(m.first) } : {}) }
+  : m?.path ? { kind: m.kind, url: link(m.path, origin), w: m.w || 0, h: m.h || 0, seconds: m.seconds || 0, ...(m.poster ? { poster: link(m.poster, origin) } : {}), ...madeOut(m, origin), ...(m.kind === 'sticker' ? { path: m.path } : {}) } : null);
 /** One line for the list of chats and the alert. */
 export const mediaWord = (m) => (m?.kind === 'photo' ? '📷 Photo' : m?.kind === 'video' ? '🎥 Video' : m?.kind === 'poll' ? '📊 Poll' : m?.kind === 'voice' ? '🎤 Voice note' : m?.kind === 'sticker' ? '🌟 Sticker' : '');
+
+/** This file is in a message already: the phone asked again because the answer never reached it. */
+export const sentBefore = async (db, table, me, media) => (['photo', 'video'].includes(media?.kind) ? Number(((await db.select(table, 'select=id&from_id=eq.' + me + '&media-%3E%3Epath=eq.' + encodeURIComponent(media.path) + '&limit=1').catch(() => [])) || [])[0]?.id) || 0 : 0);
 
 export async function reactionsOf(db, ids, me) {
   const rows = ids.length ? ((await db.select('app_message_reactions', 'select=message_id,account_id,emoji&message_id=in.(' + ids.join(',') + ')').catch(() => [])) || []) : [];
@@ -40,7 +62,7 @@ export async function handleMessagesMore({ path, method, request, env, ctx, db, 
 
   if (path === '/api/app/s/message-upload' && method === 'POST') {
     if (!(await allowed('dm-upload', 60, 60))) return fail('Slow down a little.', 429);
-    const want = String((await body(request)).ext || ''); const ext = ['m4a', 'mp4', 'mov'].includes(want) ? want : 'jpg';
+    const want = String((await body(request)).ext || ''); const ext = ['m4a', 'mp4', 'mov', 'png'].includes(want) ? want : 'jpg';
     // A name no one can guess: only the two people in the chat get its address.
     const file = 'dm/' + me + '/' + crypto.randomUUID() + '.' + ext;
     const res = await fetch(base + '/object/upload/sign/luka-media/' + file, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: '{}' });
@@ -76,7 +98,7 @@ export async function handleMessagesMore({ path, method, request, env, ctx, db, 
     if (method === 'DELETE') {
       if (Number(m.from_id) !== me) return fail('Not yours.', 403);
       await db.update('app_messages', 'id=eq.' + id, { body: '', track_id: null, media: null, gone_at: new Date().toISOString() }, { returning: false });
-      if (m.media?.path && String(m.media.path).startsWith('dm/' + me + '/')) ctx.waitUntil(fetch(base + '/object/luka-media/' + m.media.path, { method: 'DELETE', headers: auth }).catch(() => {}));
+      for (const f of filesOf(m.media)) if (String(f).startsWith('dm/' + me + '/')) ctx.waitUntil(fetch(base + '/object/luka-media/' + f, { method: 'DELETE', headers: auth }).catch(() => {}));
       ring();
       return reply({ ok: true });
     }

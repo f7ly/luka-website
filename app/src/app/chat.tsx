@@ -29,6 +29,9 @@ import { oneWave, type Wave } from '../lib/waves';
 import { liveOn, onLive, subscribeLive } from '../lib/live';
 import { activeLine, chatNow, inboxNow, loadInbox, refreshUnread, setChat, setInbox, withWaiting, type Conversation, type Msg, type StoryRef } from '../lib/social';
 import { handStories, oneStory, storiesOf } from '../lib/stories';
+import { ChatBar } from '../components/ChatBar';
+import { isMade, MomentView, type Made } from '../components/ChatMoment';
+import { onLanded, useGoing } from '../lib/chatMoment';
 import { EditingBar, messageItems, MessageMenu, PhotoBubble, PhotoView, VideoBubble, FilmView, Quote, Reactions, RecordingBar, SwipeToReply, VoiceBubble } from '../components/MessageParts';
 import { ForwardSheet, SongPicker, WaveLink } from '../components/ChatParts';
 import { put } from '../lib/waveUpload';
@@ -68,7 +71,7 @@ export default function Chat() {
   const [answering, setAnswering] = useState<Msg | null>(null);
   const [editing, setEditing] = useState<Msg | null>(null);
   const [passing, setPassing] = useState<Msg | null>(null);
-  const [looking, setLooking] = useState<string | null>(null); const [film, setFilm] = useState<string | null>(null);
+  const [looking, setLooking] = useState<string | null>(null); const [film, setFilm] = useState<string | null>(null); const [made, setMade] = useState<{ of: Made; once: boolean } | null>(null);
   const [lit, setLit] = useState(0);
   const box = useRef<any>(null); const spots = useRef(new Map<number, number>());
   const bodyMenu = (m: Msg) => { if (m.id < 0) return; if (Platform.OS !== 'web') require('expo-haptics').impactAsync().catch(() => {}); setHolding(m); };
@@ -164,15 +167,18 @@ export default function Chat() {
 
   // Photos and voice notes: they show at once from the phone, faded, until they're up.
   const [rising, setRising] = useState<Msg[]>([]);
-  const sendFile = async (file: { uri: string; once?: boolean; kind: 'photo' | 'voice'; w?: number; h?: number; seconds?: number }) => {
-    const mine: Msg = { id: -Date.now() - Math.random(), mine: true, body: '', trackId: null, at: new Date().toISOString(), media: { kind: file.kind, url: file.uri, ...(file.once ? { once: true } : {}), w: file.w || 0, h: file.h || 0, seconds: file.seconds || 0 } };
+  // What was made in the camera goes up by itself; shown here until it's in.
+  const going = useGoing(other, false); useEffect(() => onLanded(other, false, async () => { near.current = true; await load(); loadInbox(); }), [other, load]);
+  const toCamera = () => { stopChatSong(); router.push({ pathname: '/story-create', params: { chat: String(other), name: person?.name || '', face: person?.avatar || '' } }); };
+  const sendFile = async (file: { uri: string; kind: 'photo' | 'voice'; w?: number; h?: number; seconds?: number }) => {
+    const mine: Msg = { id: -Date.now() - Math.random(), mine: true, body: '', trackId: null, at: new Date().toISOString(), media: { kind: file.kind, url: file.uri, w: file.w || 0, h: file.h || 0, seconds: file.seconds || 0 } };
     near.current = true; setRising((l) => [...l, mine]);
     const to = answering; setAnswering(null);
     try {
       const photo = file.kind === 'photo';
       const slot = await api<{ url: string; path: string }>('/api/app/s/message-upload', { method: 'POST', body: { ext: photo ? 'jpg' : 'm4a' }, token: account.token });
       await put(slot.url, { uri: file.uri, type: photo ? 'image/jpeg' : 'audio/mp4' }, () => {});
-      await api(`/api/app/s/messages/${other}`, { method: 'POST', body: { body: '', media: { kind: file.kind, path: slot.path, ...(file.once ? { once: true } : {}), w: file.w, h: file.h, seconds: file.seconds }, ...(to ? { reply_to: to.id } : {}) }, token: account.token });
+      await api(`/api/app/s/messages/${other}`, { method: 'POST', body: { body: '', media: { kind: file.kind, path: slot.path, w: file.w, h: file.h, seconds: file.seconds }, ...(to ? { reply_to: to.id } : {}) }, token: account.token });
       await load();
     } catch (problem: any) { toast(problem?.message || t('somethingWrong')); }
     setRising((l) => l.filter((x) => x.id !== mine.id)); loadInbox();
@@ -202,14 +208,13 @@ export default function Chat() {
     setRising((l) => l.filter((x) => x.id !== mine.id)); loadInbox();
   };
   const star = (m: Msg) => { update({ ...convoRef.current, messages: convoRef.current.messages.map((x) => (x.id === m.id ? { ...x, starred: !m.starred } : x)) }); starMessage('chat', other, m, account.token).then(() => toast(t(m.starred ? 'unstarred' : 'starredNow'))).catch(() => load()); };
-  const pickPhotos = async (from: 'library' | 'camera' | 'once' = 'library') => {
-    if (from === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) { toast(t('cameraAccess')); return; }
-    const r = from === 'camera' ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.9 } as any) : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: from === 'library', selectionLimit: from === 'once' ? 1 : 5, orderedSelection: true, quality: 0.9 } as any);
+  const pickPhotos = async () => {
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 5, orderedSelection: true, quality: 0.9 } as any);
     if (r.canceled || !r.assets?.length) return;
     for (const a of r.assets.slice(0, 5)) {
       let out = { uri: a.uri, width: a.width || 0, height: a.height || 0 };
       try { const IM = require('expo-image-manipulator'); out = await IM.manipulateAsync(a.uri, (a.width || 0) > 1600 ? [{ resize: { width: 1600 } }] : [], { compress: 0.82, format: IM.SaveFormat.JPEG }); } catch { /* as it is */ }
-      await sendFile({ uri: out.uri, once: from === 'once', kind: 'photo', w: out.width, h: out.height });
+      await sendFile({ uri: out.uri, kind: 'photo', w: out.width, h: out.height });
     }
   };
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -254,7 +259,7 @@ export default function Chat() {
   const shut = convo.blocked || convo.blockedBy;
   const [shown, setShown] = useState<number[]>([]);
   // Drawn again only when the messages change, not with every letter typed.
-  const rows = useMemo(() => [...convo.messages, ...rising].map((m, i, all) => {
+  const rows = useMemo(() => [...convo.messages, ...rising, ...going].map((m, i, all) => {
           // Safe mode: a link from someone you don't follow stays covered until you tap it.
           // A wave sent from its share sheet shows as the wave itself (like TikTok), never covered.
           const waveId = Number(((m.body || '').match(/\/wave\?id=(\d+)\s*$/) || [])[1]) || 0;
@@ -276,13 +281,13 @@ export default function Chat() {
               {m.story ? <StoryAbout s={m.story} mine={m.mine} emoji={bigEmoji ? m.body : ''} /> : null}
               <SwipeToReply mine={m.mine} off={m.id < 0 || shut} onReply={() => answer(m)} onHeart={() => react(m, '❤️')}>
               {m.media?.once ? (
-                <OnceBubble id={other} m={m} onShow={setLooking} onLong={() => bodyMenu(m)} />
+                <OnceBubble id={other} m={m} onShow={(x) => { if (player.playing) player.toggle(); setMade({ of: x, once: true }); }} onLong={() => bodyMenu(m)} />
               ) : m.media?.kind === 'photo' ? (
-                <View style={{ gap: 6, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<PhotoBubble url={m.media.url} w={m.media.w} h={m.media.h} onOpen={() => setLooking(m.media!.url)} onLong={() => bodyMenu(m)} /></View>
+                <View style={{ gap: 6, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<PhotoBubble url={m.media.url} w={m.media.w} h={m.media.h} onOpen={() => (isMade(m.media) ? setMade({ of: m.media!, once: false }) : setLooking(m.media!.url))} onLong={() => bodyMenu(m)} /></View>
               ) : m.media?.kind === 'poll' ? (
                 <PollBubble kind="chat" id={other} m={m} onLong={() => bodyMenu(m)} />
               ) : m.media?.kind === 'video' ? (
-                <View style={{ gap: 6, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<VideoBubble m={m.media} onOpen={() => { if (player.playing) player.toggle(); setFilm(m.media!.url); }} onLong={() => bodyMenu(m)} /></View>
+                <View style={{ gap: 6, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<VideoBubble m={m.media} onOpen={() => { if (player.playing) player.toggle(); if (isMade(m.media)) setMade({ of: m.media!, once: false }); else setFilm(m.media!.url); }} onLong={() => bodyMenu(m)} /></View>
               ) : m.media?.kind === 'sticker' ? (
                 <View style={{ gap: 6, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<StickerBubble url={m.media.url} w={m.media.w} h={m.media.h} onLong={() => bodyMenu(m)} /></View>
               ) : bigEmoji ? <T size={44} style={{ lineHeight: 54 }}>{m.body}</T> : (
@@ -310,7 +315,7 @@ export default function Chat() {
             </Animated.View>
             </Fragment>
           );
-        }), [convo, rising, lit, shown, shut, colors, lang, foundAt]); // eslint-disable-line react-hooks/exhaustive-deps
+        }), [convo, rising, going, lit, shown, shut, colors, lang, foundAt]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10, flexDirection: dir, alignItems: 'center', gap: 12, borderBottomWidth: 0.5, borderBottomColor: colors.line, zIndex: 3 }}>
@@ -373,23 +378,14 @@ export default function Chat() {
               </Animated.View>
             ) : null}
             {talkSince !== null ? <RecordingBar seconds={talked} onCancel={() => stopTalking(false)} onSend={() => stopTalking(true)} /> :
-            <View style={{ flexDirection: dir, alignItems: 'flex-end', gap: 8 }}>
-              <GlassIcon icon="add" size={42} iconSize={22} onPress={() => setAdding(true)} label={t('shareSong')} />
-              <TextInput ref={box} value={draft} onChangeText={onDraft} placeholder={t('writeMessage')} placeholderTextColor={colors.faint} multiline maxLength={1000}
-                style={{ flex: 1, minHeight: 42, maxHeight: 120, paddingHorizontal: 14, paddingTop: 11, paddingBottom: 10, borderRadius: 21, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 15, writingDirection: 'auto' } as any} />
-              {draft.trim() || attach ? <Press onPress={() => send()} hitSlop={8} accessibilityLabel={t('sendWord')}><Icon name={editing ? 'checkmark-circle' : 'arrow-up-circle'} size={40} /></Press> : <GlassIcon icon="mic-outline" size={42} iconSize={21} onPress={startTalking} label={t('voiceNoteWord')} />}
-            </View>}
+            <ChatBar box={box} value={draft} onChange={onDraft} ready={Boolean(draft.trim() || attach)} editing={Boolean(editing)} onSend={() => send()} onCamera={toCamera} onTalk={startTalking} onPhotos={() => pickPhotos()} onStickers={() => setSticking(true)} onMore={() => setAdding(true)} />}
           </>
         )}
       </View>
 
       <MenuSheet open={adding} onClose={() => setAdding(false)} items={[
-        { icon: 'image-outline', label: t('photosWord'), onPress: () => { setTimeout(() => pickPhotos(), 250); } },
-        { icon: 'camera-outline', label: t('cameraWord'), onPress: () => { setTimeout(() => pickPhotos('camera'), 300); } },
         { icon: 'videocam-outline', label: t('videoOne'), onPress: () => { setTimeout(pickVideo, 250); } },
-        { icon: 'happy-outline', label: t('stickersWord'), onPress: () => { setTimeout(() => setSticking(true), 300); } },
         { icon: 'musical-notes-outline', label: t('shareSong'), onPress: () => setPicker(true) },
-        { icon: 'aperture-outline', label: t('onceWord'), onPress: () => { setTimeout(() => pickPhotos('once'), 300); } },
         { icon: 'stats-chart-outline', label: t('pollWord'), onPress: () => { setTimeout(() => setPolling(true), 320); } },
         { icon: 'time-outline', label: t('laterWord'), onPress: () => { setTimeout(() => setLater(true), 320); } },
       ]} />
@@ -398,6 +394,7 @@ export default function Chat() {
       <ForwardSheet message={passing} onClose={() => setPassing(null)} />
       <PollSheet open={polling} onClose={() => setPolling(false)} onDone={sendPoll} />
       <LaterSheet kind="chat" id={other} open={later} onClose={() => setLater(false)} draft={draft} track={attach} onSaved={() => { setDraft(''); setAttach(null); }} />
+      <MomentView made={made?.of || null} once={made?.once} onClose={() => setMade(null)} />
       <FilmView url={film} onClose={() => setFilm(null)} />
       <PhotoView url={looking} onClose={() => setLooking(null)} />
       <SongPicker open={picker} onClose={() => setPicker(false)} onPick={(tid) => { setAttach(tid); setPicker(false); }} />

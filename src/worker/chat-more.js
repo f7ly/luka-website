@@ -1,6 +1,7 @@
 // The same in a chat of two and a group: polls, starred messages, messages sent later, messages that go by themselves
 // after a while, and a photo that can be looked at once (between two people only).
 import { tellLive } from './live-notes.js';
+import { filesOf, madeOut } from './messages-more.js';
 
 const nums = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
 const ROWS = { chat: 'app_messages', group: 'app_group_messages' };
@@ -90,11 +91,15 @@ export async function handleChatMore({ path, method, request, env, ctx, db, me, 
   }
   // Looked at once: its address is given a single time, and the file goes a few minutes after.
   if (group || !m.media?.once || Number(m.from_id) === me) return fail('Not found.', 404);
-  if (m.media.opened) return fail('This photo was already opened.', 410);
-  const now = await db.update('app_messages', 'id=eq.' + target + '&media-%3E%3Eopened=is.null', { media: { ...m.media, opened: new Date().toISOString() } });
-  if (!now?.length) return fail('This photo was already opened.', 410);
+  // One that may be played again: the first look is noted, the second is the last.
+  const mark = m.media.again && !m.media.first ? 'first' : 'opened';
+  const had = m.media.kind === 'video' ? 'This video was already opened.' : 'This photo was already opened.';
+  if (m.media.opened) return fail(had, 410);
+  const now = await db.update('app_messages', 'id=eq.' + target + '&media-%3E%3E' + mark + '=is.null', { media: { ...m.media, [mark]: new Date().toISOString() } });
+  if (!now?.length) return fail(had, 410);
   ring();
-  return reply({ url: new URL(request.url).origin + '/media/' + String(m.media.path).split('/').map(encodeURIComponent).join('/') });
+  const origin = new URL(request.url).origin; const link = (p) => origin + '/media/' + String(p).split('/').map(encodeURIComponent).join('/');
+  return reply({ url: link(m.media.path), kind: m.media.kind, w: m.media.w || 0, h: m.media.h || 0, seconds: m.media.seconds || 0, ...(m.media.poster ? { poster: link(m.media.poster) } : {}), ...madeOut(m.media, origin) });
 }
 
 /** Every 5 minutes: what was to be sent by now goes, what has run out goes, and photos looked at once lose their file. */
@@ -128,11 +133,13 @@ export async function chatClock(db, env, ctx) {
   for (const table of Object.values(ROWS)) {
     const rows = (await db.select(table, 'select=id,media&gone_at=is.null&expires_at=lte.' + q + '&limit=300').catch(() => [])) || [];
     if (!rows.length) continue;
-    files.push(...rows.flatMap((r) => [r.media?.path, r.media?.poster]));
+    files.push(...rows.flatMap((r) => filesOf(r.media)));
     await db.update(table, 'id=in.(' + nums(rows, 'id').join(',') + ')', { body: '', track_id: null, media: null, first_body: null, gone_at: now }, { returning: false });
   }
-  const seen = (await db.select('app_messages', 'select=id,media&gone_at=is.null&media-%3E%3Eonce=eq.true&media-%3E%3Epath=not.is.null&media-%3E%3Eopened=lte.' + encodeURIComponent(new Date(Date.now() - 3 * 60e3).toISOString()) + '&limit=100').catch(() => [])) || [];
-  for (const m of seen) { files.push(m.media.path); await db.update('app_messages', 'id=eq.' + Number(m.id), { media: { ...m.media, path: null } }, { returning: false }); }
+  const once = 'select=id,media&gone_at=is.null&media-%3E%3Eonce=eq.true&media-%3E%3Epath=not.is.null&media-%3E%3E'; const ago = (ms) => '=lte.' + encodeURIComponent(new Date(Date.now() - ms).toISOString()) + '&limit=100';
+  // Opened for the last time a few minutes ago; or opened yesterday and never played again.
+  const seen = (await Promise.all([db.select('app_messages', once + 'opened' + ago(3 * 60e3)).catch(() => []), db.select('app_messages', once + 'opened=is.null&media-%3E%3Efirst' + ago(864e5)).catch(() => [])])).flatMap((r) => r || []);
+  for (const m of seen) { files.push(...filesOf(m.media)); await db.update('app_messages', 'id=eq.' + Number(m.id), { media: { ...m.media, path: null, poster: null, over: null, opened: m.media.opened || new Date().toISOString() } }, { returning: false }); }
   await dropFiles(env, files.filter(Boolean));
   return done;
 }
