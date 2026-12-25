@@ -1,10 +1,11 @@
 // The parts every page is made of: the filters, the row of a menu, the wide line between two groups, the main button, the search.
 import { type ReactNode } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActivityIndicator, Platform, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { useSettings } from '../lib/settings';
 import type { IconName } from './icons';
 import { Switch } from './Switch';
-import { Icon, Press, T } from './ui';
+import { GlassIcon, Icon, Press, T } from './ui';
 import { RowScroll } from './WaveSheets';
 
 export type Pill<K> = { key: K; label: string; /** What's waiting there. */ count?: number };
@@ -66,6 +67,20 @@ export function SearchBox({ value, onChange, placeholder, style, end, ...rest }:
       <Icon name="w-search" size={20} color={colors.muted} />
       <TextInput {...rest} value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={colors.muted} autoCapitalize="none" autoCorrect={false} returnKeyType="search" style={{ flex: 1, minWidth: 0, height: 46, paddingVertical: 0, color: colors.text, ...font.regular, fontSize: 16, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
       {value ? <Press onPress={() => onChange('')} hitSlop={10} scaleTo={0.9}><Icon name="close-circle" size={20} color={colors.muted} /></Press> : end}
+    </View>
+  );
+}
+
+/** The top of a page: back, its name in the middle, and what it has at the far side. */
+export function PageHead({ title, onBack, close, end, size = 18, under }: { title: ReactNode; onBack: () => void; /** An ✕ in place of the arrow. */ close?: boolean; end?: ReactNode; size?: number; /** A smaller line under the name. */ under?: string }) {
+  const { t, rtl } = useSettings(); const insets = useSafeAreaInsets();
+  return (
+    <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 14, zIndex: 2 }}>
+      <View style={{ height: 46, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <View pointerEvents="none" style={{ position: 'absolute', left: 58, right: 58, alignItems: 'center' }}>{typeof title === 'string' ? <T weight="bold" size={size} numberOfLines={1} style={{ textAlign: 'center' }}>{title}</T> : title}{under ? <T muted size={13} numberOfLines={1}>{under}</T> : null}</View>
+        <GlassIcon icon={close ? 'close' : 'chevron-back'} flip={!close} onPress={onBack} label={t(close ? 'closeWord' : 'back')} />
+        {end || null}
+      </View>
     </View>
   );
 }
