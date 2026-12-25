@@ -81,6 +81,17 @@ export function storyFrame(width: number, height: number, insets: EdgeInsets) {
   return { top: insets.top, w: width, h, k: h / STORY_REF_H };
 }
 
+/** How a story fills the whole screen when it's watched: how much the frame it was made in (kept in the middle) grows.
+ *  A picture near the screen's shape fills it, a little of its edges past the sides; one of another shape shows whole. */
+export function storyZoom(l: StoryLayout | null | undefined, frame: { w: number; h: number }, width: number, height: number) {
+  const least = Math.max(width / frame.w, height / frame.h); const enough = (z: number) => (z <= 1.3 ? Math.max(1, z) : 1);
+  if (l && (l.x || l.y || l.rotate || (l.scale || 1) !== 1)) return l.fit !== 'contain' && (l.scale || 1) >= 1 ? enough(least) : 1;
+  const box = placedBox(l, frame.w, frame.h); const across = width / box.width, down = height / box.height;
+  return Math.max(across, down) <= 1.3 ? enough(Math.max(across, down)) : Math.max(1, Math.min(across, down));
+}
+/** Where stickers and words may stand on the screen (they keep their size, and never end up past its edges or under the buttons). */
+export type Room = { w: number; top: number; bottom: number };
+
 const domainOf = (url: string) => url.replace(/^https?:\/\//i, '').replace(/^www\./i, '').split(/[/?#]/)[0];
 
 /** A sticker as it looks (the same in the tray, the maker and the story). */
@@ -294,12 +305,13 @@ function CountdownLook({ s, k }: { s: { title: string; at: string }; k: number }
  *  the fingers on the UI thread, like Instagram: drag, pinch and turn at once (two fingers anywhere on
  *  it), it lifts a little while held, snaps straight with a tick, and drops into the bin with a shrink.
  *  The new spot is handed back once, when the fingers let go (then it's drawn again at its size, sharp). */
-export function Placed({ x, y, w, h, scale = 1, rotate = 0, children, move, wide }: {
+export function Placed({ x, y, w, h, scale = 1, rotate = 0, children, move, wide, room, zoom = 1 }: {
+  room?: Room; zoom?: number;
   /** May be wider than the picture (its own width is set). */ wide?: boolean;
   x: number; y: number; w: number; h: number; /** Its size, for pinching (1 = as made). */ scale?: number; rotate?: number; children: ReactNode;
   move?: { top: number; onMove: (at: { x: number; y: number; scale: number; rotate: number }) => void; onTap?: () => void; onDrag?: (on: boolean) => void; onOver?: (over: boolean) => void; onDrop?: () => void; /** Stops in the middle, with a line there. */ guide?: boolean; min?: number; max?: number; /** Hold still (a sheet is open over it). */ off?: boolean };
 }) {
-  const [height, setHeight] = useState(0);
+  const [height, setHeight] = useState(0); const [across, setAcross] = useState(0);
   if (wide) {
     // Round its spot from the start, with nothing to measure first.
     return (
@@ -309,9 +321,15 @@ export function Placed({ x, y, w, h, scale = 1, rotate = 0, children, move, wide
     );
   }
   if (!move) {
+    // On a picture that has grown it goes along with it, as far as there's room (one its maker left over the edge stays over it).
+    let dx = (x - 0.5) * w * zoom; let top = (y - 0.5) * h * zoom + h / 2 - height / 2;
+    if (room && height) {
+      const most = Math.max(Math.abs(x - 0.5) * w, room.w / 2 - across / 2 - 6); dx = Math.max(-most, Math.min(most, dx));
+      if (height < room.bottom - room.top) top = Math.max(room.top, Math.min(room.bottom - height, top));
+    }
     return (
-      <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, width: w, alignItems: 'center', opacity: height ? 1 : 0, transform: [{ translateX: (x - 0.5) * w }, { translateY: y * h - height / 2 }] }}>
-        <View onLayout={(e) => setHeight(e.nativeEvent.layout.height)} style={{ maxWidth: w * 0.92, transform: [{ rotate: (rotate || 0) + 'deg' }] }}>{children}</View>
+      <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, width: w, alignItems: 'center', opacity: height ? 1 : 0, transform: [{ translateX: dx }, { translateY: top }] }}>
+        <View onLayout={(e) => { setHeight(e.nativeEvent.layout.height); setAcross(e.nativeEvent.layout.width); }} style={{ maxWidth: w * 0.92, transform: [{ rotate: (rotate || 0) + 'deg' }] }}>{children}</View>
       </View>
     );
   }
@@ -409,7 +427,7 @@ export function StoryWord({ o, k }: { o: Overlay; k: number }) {
 }
 
 /** Everything on a story, as watched (stickers answer taps; words let taps through). */
-export function StoryLayers({ overlays, stickers, w, h, k, face, onVote, onAsk, onOpen }: {
+export function StoryLayers({ overlays, stickers, w, h, k, face, onVote, onAsk, onOpen, zoom, room }: { /** How much the picture has grown (see `storyZoom`). */ zoom?: number; room?: Room;
   overlays?: Overlay[]; stickers?: StorySticker[]; w: number; h: number; k: number; face?: { name: string; avatar?: string | null };
   onVote?: (sticker: number, option: number) => void; onAsk?: (sticker: number) => void; onOpen?: (sticker: number) => void;
 }) {
@@ -418,11 +436,11 @@ export function StoryLayers({ overlays, stickers, w, h, k, face, onVote, onAsk, 
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, width: w, height: h }}>
       {(overlays || []).map((o, i) => (
         <View key={'o' + i} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: w, height: h }}>
-          <Placed x={o.x} y={o.y} w={w} h={h} rotate={o.rotate}><StoryWord o={o} k={k} /></Placed>
+          <Placed x={o.x} y={o.y} w={w} h={h} rotate={o.rotate} zoom={zoom} room={room}><StoryWord o={o} k={k} /></Placed>
         </View>
       ))}
       {(stickers || []).map((s, i) => (
-        <Placed key={'s' + i} x={s.x} y={s.y} w={w} h={h} rotate={s.rotate}>
+        <Placed key={'s' + i} x={s.x} y={s.y} w={w} h={h} rotate={s.rotate} zoom={zoom} room={room}>
           <StickerLook s={s} k={k * (s.scale || 1)} face={face} onVote={onVote ? (o) => onVote(i, o) : undefined} onAsk={onAsk ? () => onAsk(i) : undefined} onOpen={onOpen ? () => onOpen(i) : undefined} />
         </Placed>
       ))}

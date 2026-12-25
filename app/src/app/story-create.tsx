@@ -183,20 +183,20 @@ function StoryPicker({ onPick, onDraft, chat, onClose }: { /** For a chat: only 
 
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const cell = (width - 4) / 3;
-  const tiles: { key: string; label: string; node: React.ReactNode; on: () => void; back: string[] }[] = [
-    { key: 'camera', label: t('storyFromCamera'), node: <Icon name="camera" size={30} color="#fff" />, on: () => fromPicker('camera'), back: ['#2b2b2b', '#1a1a1a'] },
-    { key: 'text', label: t('textWord'), node: <T weight="bold" size={26} style={{ color: '#fff' }}>Aa</T>, on: () => onPick([{ uri: '', kind: 'text', width: 1080, height: 1920, duration: 0 }]), back: [...STORY_GRADIENT] },
-    { key: 'music', label: t('musicWord'), node: <Icon name="musical-notes" size={30} color="#fff" />, on: () => onPick([{ uri: '', kind: 'text', width: 1080, height: 1920, duration: 0, music: true }]), back: ['#3a7bd5', '#00d2ff'] },
+  const tiles: { key: string; label: string; node: React.ReactNode; on: () => void }[] = [
+    { key: 'camera', label: t('storyFromCamera'), node: <Icon name="w-camera" size={30} color="#fff" />, on: () => fromPicker('camera') },
+    { key: 'text', label: t('textWord'), node: <T weight="bold" size={26} style={{ color: '#fff' }}>Aa</T>, on: () => onPick([{ uri: '', kind: 'text', width: 1080, height: 1920, duration: 0 }]) },
+    { key: 'music', label: t('musicWord'), node: <Icon name="w-song" size={30} color="#fff" />, on: () => onPick([{ uri: '', kind: 'text', width: 1080, height: 1920, duration: 0, music: true }]) },
   ];
   const head = (
     <View style={{ gap: 14, paddingBottom: 12 }}>
       {chat ? null : <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 10 }}>
         {tiles.map((x) => (
           <Press key={x.key} onPress={x.on} scaleTo={0.95} accessibilityLabel={x.label} style={{ flex: 1 }}>
-            <LinearGradient colors={x.back as any} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ height: 96, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+            <View style={{ height: 96, borderRadius: 24, backgroundColor: '#1D1F24', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
               {x.node}
               <T weight="bold" size={13} style={{ color: '#fff' }}>{x.label}</T>
-            </LinearGradient>
+            </View>
           </Press>
         ))}
       </View>}
@@ -284,7 +284,7 @@ function StoryPicker({ onPick, onDraft, chat, onClose }: { /** For a chat: only 
       ) : null}
       <Modal visible={albumsOpen} animationType="slide" transparent onRequestClose={() => setAlbumsOpen(false)}>
         <Pressable onPress={() => setAlbumsOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }} />
-        <View style={{ maxHeight: '70%', backgroundColor: '#1c1c1e', borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingBottom: insets.bottom + 10 }}>
+        <View style={{ maxHeight: '70%', backgroundColor: '#17181C', borderTopLeftRadius: 30, borderTopRightRadius: 30, paddingBottom: insets.bottom + 10 }}>
           <T weight="bold" size={16} style={{ color: '#fff', textAlign: 'center', paddingVertical: 14 }}>{t('albumsWord')}</T>
           <ScrollView showsVerticalScrollIndicator={false}>
             {[null, ...albums].map((a) => (
@@ -871,7 +871,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
           {/* Like Instagram: "Add a caption…" on the story; tapped, a bar with your picture rides on the keyboard. */}
           {captionOn ? <Pressable onPress={() => require('react-native').Keyboard.dismiss()} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.35)' }} /> : null}
           <View pointerEvents="box-none" style={captionOn
-            ? { flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: '#1c1c1e', borderTopLeftRadius: 16, borderTopRightRadius: 16 }
+            ? { flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: '#17181C', borderTopLeftRadius: 16, borderTopRightRadius: 16 }
             : { marginBottom: win.height - (frame.top + frame.h) + (items.length > 1 ? 70 : 12), paddingHorizontal: 16, alignItems: 'center' }}>
             {captionOn ? <Avatar name={me.name} uri={me.avatar || undefined} size={32} /> : null}
             <TextInput value={caption} onChangeText={setCaption} onFocus={() => setCaptionOn(true)} onBlur={() => setCaptionOn(false)} placeholder={t('addCaption')} placeholderTextColor={captionOn ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.85)'}
@@ -907,7 +907,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
           })}
         </ScrollView>
       ) : chat && looks !== null ? (
-        filter ? <View style={{ position: 'absolute', alignSelf: 'center', top: frame.top + frame.h + 14, height: 44, minWidth: 220, borderRadius: 22, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', backgroundColor: '#1c1c1f' }}>
+        filter ? <View style={{ position: 'absolute', alignSelf: 'center', top: frame.top + frame.h + 14, height: 44, minWidth: 220, borderRadius: 22, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', backgroundColor: '#1D1F24' }}>
           <View style={{ width: 22 }} /><T weight="bold" size={13.5} style={{ flex: 1, textAlign: 'center', color: '#fff' }}>{filterName(filter)}</T>
           <Press onPress={() => setFilter('')} hitSlop={12} accessibilityLabel={t('removeWord')}><Icon name="close-circle-outline" size={22} color="#fff" /></Press>
         </View> : null
@@ -924,11 +924,11 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
         </View>
       ) : null) : chrome ? (
         <View style={{ position: 'absolute', left: 10, right: 10, top: frame.top + frame.h + 8, height: 48, flexDirection: dir, gap: 8, alignItems: 'center' }}>
-          <Press onPress={() => share('everyone')} disabled={busy} scaleTo={0.96} accessibilityLabel={t('shareToStory')} style={{ flex: 1, height: 48, flexDirection: dir, alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 24, backgroundColor: '#262626', opacity: busy ? 0.6 : 1 }}>
+          <Press onPress={() => share('everyone')} disabled={busy} scaleTo={0.96} accessibilityLabel={t('shareToStory')} style={{ flex: 1, height: 48, flexDirection: dir, alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 24, backgroundColor: '#1D1F24', opacity: busy ? 0.6 : 1 }}>
             <Avatar name={me.name} uri={me.avatar || undefined} size={28} />
             <T weight="bold" size={14} style={{ color: '#fff' }}>{t('shareToStory')}</T>
           </Press>
-          <Press onPress={() => share('friends')} disabled={busy} scaleTo={0.96} accessibilityLabel={t('closeFriends')} style={{ flex: 1, height: 48, flexDirection: dir, alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 24, backgroundColor: '#262626', opacity: busy ? 0.6 : 1 }}>
+          <Press onPress={() => share('friends')} disabled={busy} scaleTo={0.96} accessibilityLabel={t('closeFriends')} style={{ flex: 1, height: 48, flexDirection: dir, alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 24, backgroundColor: '#1D1F24', opacity: busy ? 0.6 : 1 }}>
             <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: CLOSE_GREEN, alignItems: 'center', justifyContent: 'center' }}><Icon name="star" size={15} color="#fff" /></View>
             <T weight="bold" size={14} style={{ color: '#fff' }}>{t('closeFriends')}</T>
           </Press>
