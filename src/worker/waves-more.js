@@ -34,6 +34,8 @@ export function extraEdits(e, { num, me }) {
   // Photos turning on the beat: how long each stays.
   if ([0.5, 0.75, 1, 1.5, 2.5].includes(Number(e?.pace))) out.pace = Number(e.pace);
   const clips = clipsOf(e?.clips); if (clips) out.clips = clips;
+  // The picture tuned by hand: each -50 to 50 (the last two only go up).
+  const tune = {}; for (const k of ['light', 'contrast', 'color', 'heat', 'fade', 'edge']) { const n = Math.round(num(e?.tune?.[k], k === 'fade' || k === 'edge' ? 0 : -50, 50, 0)); if (n) tune[k] = n; } if (Object.keys(tune).length) out.tune = tune;
   // What's behind a video that doesn't fill the screen.
   if (/^#[0-9a-f]{6}$/i.test(String(e?.back || ''))) out.back = String(e.back).toLowerCase();
   const v = e?.voice;

@@ -39,6 +39,8 @@ import { onNow, WaveOverlays } from './WaveOverlays';
 import { WaveVoice } from './VoiceOver';
 import { dropWave } from '../lib/wavesDb';
 import { originalTrack } from '../lib/originals';
+import { TuneLayers } from './TuneTool';
+import { pictureArea } from '../lib/tune';
 import { FilterTint, fitFor, MovingPhoto, WholePhoto } from './WaveLook';
 import { Placed } from './StoryLayers';
 import { WavePoll } from './WavePoll';
@@ -420,6 +422,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
       ) : wave.kind === 'photo' && wave.poster ? (
         <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={Platform.OS === 'web' ? fitFor(wave.width, wave.height, width, area) : fit} />
       ) : null}
+      {wave.kind !== 'photo' ? <TuneLayers tune={wave.edits?.tune} area={pictureArea(width, area, wave, fit === 'cover')} /> : null}
       <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, width, height: stage }}><FilterTint filter={wave.edits?.filter} /></View>
       {wave.stitch && opening && near ? <StitchIntro stitch={wave.stitch} playing={here && !paused && awake && active} heard={heard} width={width} height={stage} onDone={() => setOpening(false)} />
         : <WaveOverlays width={width} height={area} overlays={wave.overlays} now={wave.kind === 'photo' ? undefined : wordsOn} run={active} />}

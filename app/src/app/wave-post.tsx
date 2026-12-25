@@ -53,6 +53,8 @@ import { startUpload, uploading } from '../lib/waveUpload';
 import { ownFiles, postStories, storyAudience } from '../lib/stories';
 import { firstLayout } from '../components/StoryLayers';
 import { FilterSwipe } from '../components/FilterSwipe';
+import { TuneLayers, TunePanel } from '../components/TuneTool';
+import { pictureArea } from '../lib/tune';
 import { goWaves } from '../lib/wavesNav';
 import { WhenPicker, whenLabel } from '../components/WhenPicker';
 import { clock, MAX_WAVE_SECONDS, short, soundsList, type Said, type Wave } from '../lib/waves';
@@ -157,7 +159,7 @@ export default function WavePost() {
   // Paused by a tap on the picture (TikTok: tap to pause, tap again to play).
   const [held, setHeld] = useState(false);
   const [shareTo, setShareTo] = useState<'whatsapp' | 'telegram' | null>(d?.shareTo || null);
-  const [panel, setPanel] = useState<'' | 'filters' | 'stickers' | 'sound' | 'timing' | 'settings' | 'place' | 'captions'>('');
+  const [panel, setPanel] = useState<'' | 'filters' | 'stickers' | 'sound' | 'timing' | 'settings' | 'place' | 'captions' | 'tune'>('');
   // Words whose menu is open, words having their time set, and where the video is.
   const [wordsMenu, setWordsMenu] = useState<number | null>(null); const [wordsTall, setWordsTall] = useState(40);
   const [words, setWords] = useState<number | null>(null);
@@ -254,16 +256,16 @@ export default function WavePost() {
   useEffect(() => { if (video && clips.length) cuts.seek(0); }, [video?.uri, track?.id, start]); // eslint-disable-line react-hooks/exhaustive-deps
   const span = length;
   // Every change on the timeline can be taken back.
-  type Look = { media: Media[]; clips: Clip[]; overlays: Overlay[]; videoVol: number; filter?: string; back?: string; voice?: typeof edits.voice };
+  type Look = { media: Media[]; clips: Clip[]; overlays: Overlay[]; videoVol: number; filter?: string; back?: string; tune?: typeof edits.tune; voice?: typeof edits.voice };
   const [steps, setSteps] = useState(() => noSteps<Look>()); const [note, setNote] = useState('');
-  const look = (): Look => ({ media, clips, overlays, videoVol, filter: edits.filter, back: edits.back, voice: edits.voice });
+  const look = (): Look => ({ media, clips, overlays, videoVol, filter: edits.filter, back: edits.back, tune: edits.tune, voice: edits.voice });
   // Words, a filter or a voice from outside the timeline: its steps begin again from there, or going back would wipe them.
   const left = useRef<Look | null>(null);
   const openTimeline = () => { const was = left.current; const now = look(); if (was && (Object.keys(now) as (keyof Look)[]).some((k) => was[k] !== now[k])) setSteps(noSteps<Look>()); setTimeline(true); };
   const record = (what: string) => { setSteps((x) => stepped(x, look(), what)); setNote(''); };
   const walk = (to: ReturnType<typeof stepBack<Look>>, word: 'undidWhat' | 'redidWhat') => {
     if (!to) return; const n = to.now;
-    setSteps(to.steps); setMedia(n.media); setClips(n.clips); setOverlays(n.overlays); setVideoVol(n.videoVol); setEdits((e) => ({ ...e, filter: n.filter, back: n.back, voice: n.voice })); setNote(t(word, { what: to.said }));
+    setSteps(to.steps); setMedia(n.media); setClips(n.clips); setOverlays(n.overlays); setVideoVol(n.videoVol); setEdits((e) => ({ ...e, filter: n.filter, back: n.back, tune: n.tune, voice: n.voice })); setNote(t(word, { what: to.said }));
     setTimeout(() => cutsNow.current.seek(Math.min(cutsNow.current.now(), Math.max(0, totalSeconds(n.clips) - 0.05))), 30);
   };
   useEffect(() => { if (!note) return; const id = setTimeout(() => setNote(''), 1800); return () => clearTimeout(id); }, [note, steps]);
@@ -376,7 +378,7 @@ export default function WavePost() {
     // For the same people as the wave would be.
     const audience = storyAudience(visibility);
     if (!audience) { Alert.alert(t('storyOnlyMe'), t('storyOnlyMeHint')); return; }
-    const lost = [edits.voice ? t('voiceOver') : '', video && clips.some((c) => c.speed || c.curve) ? t('speedWord') : '', video && (clips.length > 1 || many || edits.back || clips.some((c) => c.crop || c.turn || c.opacity !== undefined || c.volume !== undefined || c.in || c.out || c.combo)) ? t('cutsWord') : '', photos.length > 10 ? t('photosPastTen') : ''].filter(Boolean);
+    const lost = [edits.voice ? t('voiceOver') : '', edits.tune ? t('tuneWord') : '', video && clips.some((c) => c.speed || c.curve) ? t('speedWord') : '', video && (clips.length > 1 || many || edits.back || clips.some((c) => c.crop || c.turn || c.opacity !== undefined || c.volume !== undefined || c.in || c.out || c.combo)) ? t('cutsWord') : '', photos.length > 10 ? t('photosPastTen') : ''].filter(Boolean);
     if (lost.length && !(await new Promise<boolean>((ok) => Alert.alert(t('storyWithout', { what: lost.join('، ') }), undefined, [{ text: t('cancel'), style: 'cancel', onPress: () => ok(false) }, { text: t('postStoryAnyway'), onPress: () => ok(true) }])))) return;
     setPosting(t('postingWave'));
     try {
@@ -698,6 +700,7 @@ export default function WavePost() {
             {photos.map((p, i) => <Pressable key={p.uri + i} onPress={() => (panel ? setPanel('') : setHeld((h) => !h))}><View style={{ width: screen.width, height: cardH, overflow: 'hidden' }}><MovingPhoto motion={edits.motion} on={playingNow && i === slide} show={i === slide} seconds={edits.pace || 6}><Image source={{ uri: p.uri }} style={{ width: '100%', height: '100%' }} contentFit={fitFor(p.width, p.height, screen.width, cardH)} /></MovingPhoto></View></Pressable>)}
           </ScrollView>
         ) : <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' }}><MovingPhoto key={edits.motion || ''} motion={edits.motion} on={playingNow} seconds={6}><Image source={{ uri: photos[0].uri }} transition={250} style={{ width: '100%', height: '100%' }} contentFit={fit} /></MovingPhoto></View>}
+      {video ? <TuneLayers tune={edits.tune} area={pictureArea(screen.width, cardH, shape, fit === 'cover')} /> : null}
       <FilterSwipe filter={edits.filter} width={screen.width} off={photos.length > 1 || Boolean(panel) || previewing || timeline} onTap={() => setHeld((h) => !h)} onPick={(k) => setEdits((e) => ({ ...e, filter: k || undefined }))} />
       {edits.voice ? <WaveVoice key={edits.voice.uri} voice={edits.voice} on={playingNow} at={video ? at : undefined} /> : null}
       {panel ? <Pressable onPress={() => setPanel('')} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
@@ -789,12 +792,20 @@ export default function WavePost() {
       {timeline && video && !captioning ? (full ? <Pressable onPress={() => setFull(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}><View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 18, flexDirection: 'row', justifyContent: 'center', gap: 60 }}><Press onPress={() => setHeld((h) => !h)} hitSlop={12}><Icon name={held ? 'play' : 'pause'} size={28} color="#fff" /></Press><Press onPress={() => setFull(false)} hitSlop={12} accessibilityLabel={t('closeWord')}><Icon name="contract-outline" size={26} color="#fff" /></Press></View></Pressable> : (
         <Timeline player={player} files={files} each={each} onMore={more} shape={shape} clips={clips} onClips={cutTo} cuts={cuts} playing={playingNow} onPlay={(on) => setHeld(!on)}
           words={overlays} onWords={(l, what) => { record(what); setOverlays(l.slice(0, 10).map((o, i, all) => (!o.k || all.findIndex((x) => x.k === o.k) < i ? named(o) : o))); }} onEditWords={rewrite} sound={track ? track.title : ''} onSound={() => setPicker(true)}
-          onText={() => { setHeld(true); write(); }} onStickers={() => setPanel('stickers')} onFilters={() => setPanel('filters')} onCaptions={() => { setHeld(false); setPanel('captions'); }} captions={spoken.length > 0}
+          onText={() => { setHeld(true); write(); }} onStickers={() => setPanel('stickers')} onFilters={() => setPanel('filters')} onTune={() => setPanel('tune')} tuned={Boolean(edits.tune)} onCaptions={() => { setHeld(false); setPanel('captions'); }} captions={spoken.length > 0}
           muted={videoVol <= 0.01} onMute={() => { const on = videoVol <= 0.01; record(t(on ? 'videoSoundOn' : 'videoSoundOff')); setVideoVol(on ? 1 : 0); }}
           back={edits.back} onBack={(c) => { record(t('backgroundWord')); setEdits((e) => ({ ...e, back: c || undefined })); }}
           undo={steps.past.length ? () => walk(stepBack(steps, look()), 'undidWhat') : undefined} redo={steps.next.length ? () => walk(stepOn(steps, look()), 'redidWhat') : undefined}
           onClose={closeTimeline} onNext={() => { closeTimeline(); setEditing(null); setStep('details'); }} onFull={() => setFull(true)} note={note} />
       )) : null}
+      {timeline && panel === 'tune' ? (
+        <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+          <Pressable onPress={() => setPanel('')} style={{ flex: 1 }} />
+          <View style={{ paddingBottom: Math.max(insets.bottom, 14), borderTopLeftRadius: 16, borderTopRightRadius: 16, backgroundColor: '#1c1c1e' }}>
+            <TunePanel tune={edits.tune} onBegin={() => record(t('tuneWord'))} onTune={(tune) => setEdits((e) => ({ ...e, tune }))} onDone={() => setPanel('')} />
+          </View>
+        </View>
+      ) : null}
       {timeline && panel === 'filters' ? (
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
           <Pressable onPress={() => setPanel('')} style={{ flex: 1 }} />

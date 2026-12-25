@@ -14,6 +14,7 @@ import { lineFrames } from '../lib/joinedPlayer';
 import { change, clipSeconds, type Clip, type Crop, cropTo, CURVES, doubled, frozen, placeAt, pulled, speedFrom, speedPlace, splitAt, srcAt, startOf, totalSeconds, without } from '../lib/waveClips';
 import type { Media, Overlay } from '../lib/waveDraft';
 import { type Cuts, loopStyle, moveStyle } from './ClipPlayer';
+import { Bar } from './Bar';
 import { EditIcon } from './EditorSheets';
 import { Icon, Press, T } from './ui';
 
@@ -35,9 +36,9 @@ const RATIOS: [string, number][] = [['9:16', 9 / 16], ['1:1', 1], ['3:4', 3 / 4]
 const BACKS = ['', '#ffffff', '#3a3a3c', '#fe2c55', '#ff8a00', '#facd00', '#20d56b', '#19b7c9', '#3b82f6', '#a855f7', '#f472b6'];
 
 type Panel = '' | 'speed' | 'moves' | 'volume' | 'opacity' | 'crop' | 'back';
-export function Timeline({ player, files, each, onMore, shape, clips, onClips, cuts, playing, onPlay, words, onWords, onEditWords, sound, onSound, onText, onStickers, onFilters, onCaptions, captions, muted, onMute, back, onBack, undo, redo, onClose, onNext, onFull, note }: {
+export function Timeline({ player, files, each, onMore, shape, clips, onClips, cuts, playing, onPlay, words, onWords, onEditWords, sound, onSound, onText, onStickers, onFilters, onTune, tuned, onCaptions, captions, muted, onMute, back, onBack, undo, redo, onClose, onNext, onFull, note }: {
   player: any; /** What it's made of, and each one's own player. */ files: Media[]; each: any[]; /** Another video or photo: put in before clip `at`, or in the place of one. */ onMore: (where: { at: number } | { instead: number }) => void; shape: { width: number; height: number }; clips: Clip[]; /** Says whether it was done (it may be too long). */ onClips: (next: Clip[], what: string) => boolean; cuts: Cuts; playing: boolean; onPlay: (on: boolean) => void;
-  words: Overlay[]; onWords: (next: Overlay[], what: string) => void; onEditWords: (i: number) => void; sound: string; onSound: () => void; onText: () => void; onStickers: () => void; onFilters: () => void; onCaptions: () => void; captions?: boolean;
+  words: Overlay[]; onWords: (next: Overlay[], what: string) => void; onEditWords: (i: number) => void; sound: string; onSound: () => void; onText: () => void; onStickers: () => void; onFilters: () => void; onTune: () => void; tuned?: boolean; onCaptions: () => void; captions?: boolean;
   muted: boolean; onMute: () => void; back?: string; onBack: (color: string) => void; undo?: () => void; redo?: () => void; onClose: () => void; onNext: () => void; onFull: () => void; /** What a step back just undid. */ note: string;
 }) {
   const { t, colors } = useSettings(); const insets = useSafeAreaInsets(); const { width, height } = useWindowDimensions();
@@ -119,6 +120,7 @@ export function Timeline({ player, files, each, onMore, shape, clips, onClips, c
     ...(clip.hold ? [] : [button(clip.volume === 0 ? 'volume-mute-outline' : 'volume-high-outline', t('volume'), () => open('volume'), { dot: clip.volume !== undefined })]),
     button('refresh-outline', t('rotateWord'), () => set({ turn: (((clip.turn || 0) + 90) % 360) as Clip['turn'] }, t('rotateWord')), { dot: Boolean(clip.turn) }),
     button('color-filter-outline', t('filters'), onFilters),
+    button('options-outline', t('tuneWord'), onTune, { dot: tuned }),
     button('copy-outline', t('copyWord'), () => { if (!onClips(doubled(clips, picked), t('copyWord'))) return; setPicked(picked + 1); setTimeout(() => cuts.seek(startOf(clips, picked) + long), 30); }, { off: clips.length >= 30 }),
     ...(clip.hold ? [] : [button('snow-outline', t('freezeWord'), () => { const s = cuts.now(); const next = frozen(clips, s); if (!onClips(next, t('freezeWord'))) return; const i = next.findIndex((c, k) => c.hold && !clips[k]?.hold); setPicked(i < 0 ? null : i); if (i >= 0) setTimeout(() => cuts.seek(startOf(next, i)), 30); }, { off: clips.length > 28 })]),
     button('contrast-outline', t('opacityWord'), () => open('opacity'), { dot: clip.opacity !== undefined }),
@@ -129,7 +131,7 @@ export function Timeline({ player, files, each, onMore, shape, clips, onClips, c
   ] : [
     button('cut-outline', t('editWord'), edit), button('musical-notes-outline', t('soundWord'), onSound),
     button('', t('text'), onText, { node: <T weight="medium" size={18} style={{ color: '#fff', lineHeight: 23 }}>Aa</T> }),
-    button('happy-outline', t('stickers'), onStickers), button('color-filter-outline', t('filters'), onFilters), button('', t('captionsWord'), onCaptions, { dot: captions, node: <EditIcon name="captions" size={23} /> }),
+    button('happy-outline', t('stickers'), onStickers), button('color-filter-outline', t('filters'), onFilters), button('options-outline', t('tuneWord'), onTune, { dot: tuned }), button('', t('captionsWord'), onCaptions, { dot: captions, node: <EditIcon name="captions" size={23} /> }),
   ];
 
   const grip = (side: 'a' | 'b') => ({ width: 17, height: STRIP + 4, backgroundColor: '#f1f1f2', alignItems: 'center' as const, justifyContent: 'center' as const, ...(side === 'a' ? { borderTopLeftRadius: 9, borderBottomLeftRadius: 9 } : { borderTopRightRadius: 9, borderBottomRightRadius: 9 }) });
@@ -229,28 +231,6 @@ function SoundWord({ time, text }: { time: SharedValue<number>; text: string }) 
 function Head({ title, onDone, children, tabs }: { title?: string; tabs?: React.ReactNode; onDone: () => void; children: React.ReactNode }) {
   const { t } = useSettings();
   return <View><View style={{ height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>{tabs || <T weight="bold" size={14.5} style={{ color: '#fff' }}>{title}</T>}<Press onPress={onDone} hitSlop={12} accessibilityLabel={t('done')} style={{ position: 'absolute', right: 16 }}><Icon name="checkmark" size={24} color="#fff" /></Press></View>{children}</View>;
-}
-
-/** A bar to drag along; what it says stands over the finger, and it's set when let go. */
-function Bar({ value, say, onEnd, marks }: { value: number; say: (v: number) => string; onEnd: (v: number) => void; marks?: string[] }) {
-  const wide = useRef(1); const [now, setNow] = useState<number | null>(null); const v = now ?? value; const live = useRef(onEnd); live.current = onEnd; const begin = useRef(0); const last = useRef(0);
-  const pan = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: (e) => { begin.current = Math.max(0, Math.min(1, e.nativeEvent.locationX / wide.current)); last.current = begin.current; setNow(begin.current); tick(); },
-    onPanResponderMove: (_e, g) => { last.current = Math.max(0, Math.min(1, begin.current + g.dx / wide.current)); setNow(last.current); },
-    onPanResponderRelease: () => { setNow(null); live.current(last.current); }, onPanResponderTerminate: () => setNow(null),
-  }), []);
-  return (
-    <View style={{ paddingHorizontal: 28, paddingTop: 30, paddingBottom: 26 }}>
-      <View {...pan.panHandlers} onLayout={(e) => { wide.current = e.nativeEvent.layout.width || 1; }} style={{ height: 40, justifyContent: 'center' }}>
-        <View pointerEvents="none" style={{ height: 4, borderRadius: 2, backgroundColor: '#48484a' }}><View style={{ width: `${v * 100}%`, height: 4, borderRadius: 2, backgroundColor: '#fff' }} /></View>
-        {marks?.map((_, i) => <View key={i} pointerEvents="none" style={{ position: 'absolute', left: `${(i / (marks.length - 1)) * 100}%`, marginLeft: -1, width: 2, height: 10, backgroundColor: '#8a8a8e' }} />)}
-        <View pointerEvents="none" style={{ position: 'absolute', left: `${v * 100}%`, marginLeft: -12, width: 24, height: 24, borderRadius: 12, backgroundColor: '#fff' }} />
-        <View pointerEvents="none" style={{ position: 'absolute', left: `${v * 100}%`, marginLeft: -28, width: 56, top: -20, alignItems: 'center' }}><T weight="bold" size={13} style={{ color: '#fff' }}>{say(v)}</T></View>
-      </View>
-      {marks ? <View pointerEvents="none" style={{ height: 18 }}>{marks.map((m, i) => <T key={m} size={11} style={{ position: 'absolute', left: `${(i / (marks.length - 1)) * 100}%`, marginLeft: -20, width: 40, textAlign: 'center', color: '#8a8a8e' }}>{m}</T>)}</View> : null}
-    </View>
-  );
 }
 
 const level = (s: number) => (Math.log10(s) + 1) / 2; // 0.1x → 0, 1x → 0.5, 10x → 1
