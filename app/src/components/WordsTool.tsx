@@ -64,6 +64,9 @@ export function WordsTool({ start, onDone }: { start: Overlay; onDone: (o: Overl
           <LinearGradient colors={['#ff3b30', '#ffcc00', '#34c759', '#0a84ff', '#af52de']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 25, height: 25, borderRadius: 12.5, borderWidth: 2, borderColor: '#fff' }} />
         </Press>
         <Press onPress={() => setO({ ...o, style: LOOKS[(LOOKS.indexOf(o.style) + 1) % LOOKS.length] })} hitSlop={9} accessibilityLabel={t('textBackground')} style={{ width: 28, height: 36, alignItems: 'center', justifyContent: 'center' }}><LookIcon look={o.style} /></Press>
+        <Press onPress={() => setO({ ...o, style: o.style === 'lift' ? 'plain' : 'lift' })} hitSlop={9} accessibilityLabel={t('textShadow')} style={{ width: 28, height: 36, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ width: 25, height: 25, borderRadius: 5, borderWidth: 2, borderColor: '#fff', backgroundColor: o.style === 'lift' ? '#fff' : 'transparent', alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={14} style={{ color: o.style === 'lift' ? '#000' : '#fff', lineHeight: 18, marginRight: 5 }}>A</T><View style={{ position: 'absolute', top: 2, right: 1 }}><Icon name="sparkles" size={9} color={o.style === 'lift' ? '#000' : '#fff'} /></View></View>
+        </Press>
         <Press onPress={() => setO({ ...o, align: SIDES[(SIDES.indexOf(side) + 1) % SIDES.length] })} hitSlop={9} accessibilityLabel={t('alignWord')} style={{ width: 28, height: 36, justifyContent: 'center', gap: 4, alignItems: place }}>
           {[23, 14, 23, 14].map((wide, i) => <View key={i} style={{ width: wide, height: 2.2, borderRadius: 1.1, backgroundColor: '#fff' }} />)}
         </Press>
@@ -74,7 +77,7 @@ export function WordsTool({ start, onDone }: { start: Overlay; onDone: (o: Overl
         <OverlayText o={o} input={(look) => (<View>
           {/* In the browser the box doesn't grow with its words: the same words, unseen, give it its size. */}
           {Platform.OS === 'web' ? <T style={[look, { opacity: 0, minWidth: 24 }]}>{o.text + '\u200b'}</T> : null}
-          <TextInput autoFocus value={o.text} onChangeText={(text) => setO((v) => ({ ...v, text }))} multiline maxLength={120} selectionColor="#fe2c55" accessibilityLabel={t('typeSomething')} style={[look, { minWidth: 24, maxWidth: '100%', writingDirection: 'auto', padding: 0 }, Platform.OS === 'web' ? { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', outlineStyle: 'none', overflow: 'hidden' } : null] as any} />
+          <TextInput autoFocus value={o.text} onChangeText={(text) => setO((v) => ({ ...v, text }))} multiline maxLength={120} selectionColor="#fe2c55" accessibilityLabel={t('typeSomething')} style={[look, { minWidth: 24, maxWidth: '100%', writingDirection: 'auto', paddingTop: 0, paddingLeft: 0 }, Platform.OS === 'web' ? { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', outlineStyle: 'none', overflow: 'hidden' } : null] as any} />
         </View>)} />
       </Pressable>
       <View ref={bar} onLayout={() => bar.current?.measure((_x: number, _y: number, _w: number, _h: number, _px: number, py: number) => { top.current = py || 0; })} accessibilityLabel={t('textSize')}
