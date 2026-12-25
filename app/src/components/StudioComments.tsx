@@ -6,6 +6,7 @@ import { ActivityIndicator, Alert, TextInput, View } from 'react-native';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
+import { ink } from '../lib/themes';
 import { ago } from '../lib/social';
 import { useFresh } from '../lib/fresh';
 import { Chips } from './StudioNumbers';
@@ -59,7 +60,7 @@ export function StudioComments({ few, onAll }: { /** Only the newest few (on the
               </View>
             ) : null}
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 20, marginTop: 1 }}>
-              <Press onPress={() => heart(c)} hitSlop={10} accessibilityLabel={t('heartIt')}><Icon name={c.hearted ? 'heart' : 'heart-outline'} size={19} color={c.hearted ? '#e5484d' : colors.muted} /></Press>
+              <Press onPress={() => heart(c)} hitSlop={10} accessibilityLabel={t('heartIt')}><Icon name={c.hearted ? 'heart' : 'heart-outline'} size={19} color={c.hearted ? ink(colors, '#e5484d') : colors.muted} /></Press>
               <Press onPress={() => { setWriting(writing === c.id ? null : c.id); setWords(c.reply); }} hitSlop={10}><T weight="bold" size={13} style={{ color: colors.muted }}>{t(writing === c.id ? 'cancel' : c.reply ? 'editAnswer' : 'reply')}</T></Press>
               {few ? null : <Press onPress={() => remove(c)} hitSlop={10}><T weight="bold" size={13} style={{ color: colors.muted }}>{t('delete')}</T></Press>}
             </View>

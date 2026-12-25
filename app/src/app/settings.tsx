@@ -15,6 +15,7 @@ import { ProveSheet } from '../components/ProveSheet';
 import { useAccount } from '../lib/account';
 import { usePlayer } from '../lib/player';
 import { clearSongCache, downloadsSupported, removeAllDownloads, songSpace } from '../lib/songCache';
+import { baseOf } from '../lib/themes';
 import { useSettings } from '../lib/settings';
 import { api } from '../lib/api';
 import { translate, type WordKey } from '../lib/i18n';
@@ -287,7 +288,7 @@ export default function SettingsScreen() {
   const openPart = (p: Part) => () => router.push({ pathname: '/settings', params: { part: p } });
   const wave = (page: string) => () => router.push({ pathname: '/wave-settings', params: { page } });
   const plainThemes = { system: 'system', dark: 'darkMode', light: 'lightMode' } as Record<string, WordKey>;
-  const themeWord = t(plainThemes[settings.theme] || (`theme_${settings.theme}` as WordKey));
+  const themeWord = t(plainThemes[settings.theme] || (`theme_${baseOf(settings.theme)}` as WordKey));
   const alertsOn = settings.flags.releaseAlerts !== false;
   const notifValue = paused > Date.now() ? t('pausedUntil', { time: new Date(paused).toLocaleTimeString(settings.lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-US', { hour: 'numeric', minute: '2-digit' }) }) : alertsOn ? t('on') : t('off');
 

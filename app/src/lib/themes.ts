@@ -36,7 +36,25 @@ export const THEMES: Seed[] = [...COLOURS, ...SEASONS];
 /** How strongly the drawing is laid over the ground. The words are worked out on both. */
 export const ART = 0.22;
 export const SYSTEM = ['system', 'light', 'dark'] as const;
-export const isTheme = (id: unknown): id is string => typeof id === 'string' && ((SYSTEM as readonly string[]).includes(id) || THEMES.some((x) => x.id === id));
+// ---------- A theme made your own ----------
+/** What an account wears: a theme, its main colour if it was changed, its drawing if it was (a season's name, or 'none'), and whether friends see it on the profile. */
+export type MyTheme = { id: string; color?: string; art?: string; show?: boolean };
+/** Main colours to pick from. Any of them goes with any theme: the shades that carry words are worked out from it. */
+export const MAINS = ['#c42a50', '#d6336c', '#c2410c', '#a55a10', '#8a6a00', '#4d7a1f', '#0b7a52', '#0a7488', '#0f6f9e', '#3568e0', '#5c66c4', '#7a4fd0', '#a23bbd', '#8a4b22', '#5f6b78'];
+const COLOUR = /^#[0-9a-f]{6}$/;
+/** One word for all that's drawn of it: `sea`, or `sea~c42a50~none`. What's worn is kept and compared as this. */
+export function wornAs(m: MyTheme | null | undefined): string {
+  if (!m || !baseOf(m.id)) return '';
+  if ((SYSTEM as readonly string[]).includes(m.id)) return m.id;
+  const color = m.color && COLOUR.test(m.color) ? m.color.slice(1) : ''; const art = m.art && m.art !== ownArt(m.id) && (m.art === 'none' || SEASONS.some((x) => x.id === m.art)) ? m.art : '';
+  return color || art ? `${m.id}~${color}~${art}` : m.id;
+}
+export function takenApart(worn: string): MyTheme { const [id, color, art] = worn.split('~'); return { id, ...(color ? { color: '#' + color } : {}), ...(art ? { art } : {}) }; }
+/** The theme it's made from; empty when there's no such theme. */
+export const baseOf = (worn: unknown) => { const id = typeof worn === 'string' ? worn.split('~')[0] : ''; return (SYSTEM as readonly string[]).includes(id) || THEMES.some((x) => x.id === id) ? id : ''; };
+export const isTheme = (worn: unknown): worn is string => typeof worn === 'string' && Boolean(worn) && wornAs(takenApart(worn)) === worn;
+/** The drawing a theme comes with. */
+export const ownArt = (id: string) => (SEASONS.some((x) => x.id === id) ? id : 'none');
 
 // ---------- Colours ----------
 type Rgb = [number, number, number];
@@ -58,20 +76,23 @@ export const button = (c: string) => readable(c, ['#ffffff']);
 
 // ---------- Palettes ----------
 const made = new Map<string, Palette>();
-export function paletteOf(id: string): Palette | null {
-  const had = made.get(id); if (had) return had;
-  const s = THEMES.find((x) => x.id === id); if (!s) return null;
+export function paletteOf(worn: string): Palette | null {
+  const had = made.get(worn); if (had) return had;
+  const own = takenApart(worn); const seed = THEMES.find((x) => x.id === own.id); if (!seed) return null;
+  const main = own.color || seed.brand; const drawn = own.art || ownArt(seed.id); const drawing = drawn === 'none' ? '' : drawn;
+  // The drawing in the season's own colour; with another colour or on another theme, in one that goes with it.
+  const s = { ...seed, brand: main, art: !drawing ? '' : seed.art && !own.color ? seed.art : seed.dark ? mix(main, '#ffffff', 0.6) : button(main) };
   const grounds = [s.bg, s.surface, s.raised, ...(s.art ? [mix(s.bg, s.art, ART)] : [])]; const brand = button(s.brand); const base = s.dark ? dark : light;
   const p: Palette = {
-    dark: s.dark, theme: s.id, bg: s.bg, surface: s.surface, raised: s.raised, text: s.text,
+    dark: s.dark, theme: worn, bg: s.bg, surface: s.surface, raised: s.raised, text: s.text,
     muted: readable(mix(s.text, s.bg, 0.34), grounds), faint: readable(mix(s.text, s.bg, 0.5), grounds, 4.5),
     line: clear(s.text, 0.12), glass: clear(s.dark ? s.raised : s.surface, 0.62), glassEdge: s.dark ? clear(s.text, 0.16) : 'rgba(255,255,255,0.9)',
     accent: brand, accentText: '#ffffff', danger: readable(base.danger, grounds),
     brand, brandInk: readable(brand, grounds), brandOver: readable(brand, ['#000000', '#1c1c1e']), brandSoft: clear(brand, 0.16),
     red: readable('#fe2c55', grounds), blue: brand, blueInk: readable(brand, grounds), mine: brand, mineText: '#ffffff', solid: brand, solidText: '#ffffff', on: brand,
-    page: s.art ? 'transparent' : s.bg, art: s.art ? s.id : '', artColor: s.art || '',
+    page: s.art ? 'transparent' : s.bg, art: drawing, artColor: s.art || '',
   };
-  made.set(id, p); return p;
+  made.set(worn, p); return p;
 }
 
 /** The player keeps the app's own black or white; only its buttons wear the theme. */

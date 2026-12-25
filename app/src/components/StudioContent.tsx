@@ -7,6 +7,7 @@ import { ActivityIndicator, Alert, Share, TextInput, View } from 'react-native';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useSettings } from '../lib/settings';
+import { ink } from '../lib/themes';
 import { useSongJobs } from '../lib/songUpload';
 import type { StudioTrack } from '../app/studio';
 import { SongProgress } from './SongProgress';
@@ -100,7 +101,7 @@ export function StudioContent({ tracks, reload, add, first }: { tracks: StudioTr
           {tracks.length ? null : <Press onPress={add} style={{ height: 44, paddingHorizontal: 24, borderRadius: 22, backgroundColor: colors.solid, justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: colors.solidText }}>{t('studioAdd')}</T></Press>}
         </View>
       ) : list.slice(0, n).map((x) => {
-        const [said, color] = state(x); const on = chosen?.has(x.id);
+        const [said, tone] = state(x); const color = tone && ink(colors, tone); const on = chosen?.has(x.id);
         return (
           <View key={x.id} style={{ gap: 10 }}>
             <Press onPress={() => tap(x)} onLongPress={() => setChosen(new Set([...(chosen || []), x.id]))} scaleTo={0.985} accessibilityState={{ selected: Boolean(on) }} style={{ flexDirection: dir, alignItems: 'center', gap: 12 }}>

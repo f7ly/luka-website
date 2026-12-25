@@ -39,7 +39,9 @@ import { orGone } from '../lib/gone';
 import { dropWavesBy, wavesBy } from '../lib/wavesDb';
 import { appear } from '../lib/motion';
 import { sayWhy } from '../lib/sayWhy';
-import { useSettings } from '../lib/settings';
+import { useSettings, Wearing } from '../lib/settings';
+import { paletteOf, wornAs, type MyTheme } from '../lib/themes';
+import { Ground } from '../components/Backdrop';
 import { short, type Wave, type WaveAuthor } from '../lib/waves';
 import { StoryRing } from '../components/StoryTray';
 import { ProfileNote } from '../components/Notes';
@@ -57,6 +59,7 @@ type Profile = {
   blocked?: boolean; youBlocked?: boolean;
   /** You asked to follow (private), and whether they follow you. */
   requested?: boolean; followsMe?: boolean;
+  /** A friend's theme, when they let friends see it. */ theme?: MyTheme;
   /** Someone tagged them in a wave you may see. */ tagged?: boolean;
   /** Where each list goes on from (0: all of it is here). */ next?: Partial<Record<Tab, number>>;
   /** What you may do to this account, each naming what a tap does; the server says, and checks again. */
@@ -72,7 +75,19 @@ function sketch(kind: 'artist' | 'person', id: number, token: string | null): Pr
 const gone = (p?: Profile | null) => (p?.author?.gone ? { ...p, author: orGone(p.author) } : p || null);
 type Tab = 'music' | 'waves' | 'private' | 'reposts' | 'tagged' | 'saved' | 'liked';
 
-export default function WaveProfile({ me, who }: { /** This one, whatever the address says (opened by @name). */ who?: { kind: string; id: string }; /** Your own, standing behind Waves' bar: no way back, room for the bar. */ me?: { kind: string; id: string } }) {
+type Way = { me?: { kind: string; id: string }; who?: { kind: string; id: string } };
+/** A friend's profile wears their theme, when they let friends see it. */
+export default function WaveProfile(way: Way) {
+  const { colors } = useSettings(); const { token } = useAccount();
+  const params = useLocalSearchParams<{ kind?: string; id: string }>(); const { kind, id } = way.me || way.who || params;
+  const [theirs, setTheirs] = useState(() => wornAs(peek<Profile>(pathOf(kind, id), token)?.theme));
+  const own = way.me ? null : paletteOf(theirs);
+  // (The page stays the same one when their theme comes on.)
+  return <Wearing colors={own || colors}><Ground own={!own}><Page {...way} onTheme={setTheirs} /></Ground></Wearing>;
+}
+const pathOf = (kind: string | undefined, id: string) => `/api/app/w/profile/${kind === 'artist' ? 'artist' : 'person'}/${Number(id)}`;
+
+function Page({ me, who, onTheme }: { onTheme: (worn: string) => void; /** This one, whatever the address says (opened by @name). */ who?: { kind: string; id: string }; /** Your own, standing behind Waves' bar: no way back, room for the bar. */ me?: { kind: string; id: string } }) {
   const params = useLocalSearchParams<{ kind?: string; id: string; tab?: string }>();
   const { kind, id } = me || who || params;
   const which = kind === 'artist' ? 'artist' : 'person';
@@ -81,13 +96,13 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
-  const path = `/api/app/w/profile/${which}/${Number(id)}`;
+  const path = pathOf(kind, id);
   const [tools, setTools] = useState(false);
   const [data, setRaw] = useState<Profile | null>(() => gone(peek<Profile>(path, account.token)) || sketch(which, Number(id), account.token));
   const [switcher, setSwitcher] = useState(false);
   // Something waits in another of your accounts: a red dot by your name.
   const others = account.saved.some((x) => x.listener.id !== account.listener?.id && (x.listener.unread || 0) > 0);
-  const setData = (p: Profile | null) => setRaw(gone(p));
+  const setData = (p: Profile | null) => { setRaw(gone(p)); if (p) onTheme(wornAs(p.theme)); };
   const [tab, setTab] = useState<Tab>(!me && !who && params.tab === 'saved' ? 'saved' : 'waves');
   const [busy, setBusy] = useState(false);
   const [folders, setFolders] = useState(false);

@@ -50,7 +50,7 @@ export default function WaveDrafts() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: insets.bottom + 100, gap: 14 }}>
         <T muted size={13} style={{ textAlign: rtl ? 'right' : 'left' }}>{t('draftsHint')}</T>
         {broken.length ? (
-          <Press onPress={() => drop(broken.map((d) => d.id))} style={{ flexDirection: dir, alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, backgroundColor: 'rgba(254,44,85,0.12)' }}>
+          <Press onPress={() => drop(broken.map((d) => d.id))} style={{ flexDirection: dir, alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, backgroundColor: colors.theme ? colors.brandSoft : 'rgba(254,44,85,0.12)' }}>
             <Icon name="alert-circle" size={20} color={colors.red} /><T weight="bold" size={13} style={{ flex: 1 }}>{t('draftsBrokenClear', { n: broken.length })}</T><Icon name="trash-outline" size={18} color={colors.red} />
           </Press>
         ) : null}

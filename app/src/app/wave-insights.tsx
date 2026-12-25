@@ -96,7 +96,7 @@ function OneWave({ id }: { id: number }) {
       {views ? (
         <>
           <Card title={t('viewsPerDay')}><Bars values={days.map((x) => x.views)} label={(i) => dayWord(days[i].day, lang)} ends={[dayWord(days[0].day, lang), dayWord(days[days.length - 1].day, lang)]} /></Card>
-          {w.kind !== 'photo' && hold.length ? <Card title={t('keptWatching')} hint={t('keptWatchingHint')}><Bars values={hold.map(Number)} color="#25f4ee" label={(i) => Math.round((w.duration * i) / 10) + t('sShort') + ' %'} ends={['0', Math.round(w.duration) + t('sShort')]} /></Card> : null}
+          {w.kind !== 'photo' && hold.length ? <Card title={t('keptWatching')} hint={t('keptWatchingHint')}><Bars values={hold.map(Number)} color={colors.theme ? colors.brandInk : '#25f4ee'} label={(i) => Math.round((w.duration * i) / 10) + t('sShort') + ' %'} ends={['0', Math.round(w.duration) + t('sShort')]} /></Card> : null}
           <Card title={t('viewerKinds')}>
             <View style={{ flexDirection: dir, height: 12, borderRadius: 6, overflow: 'hidden', backgroundColor: colors.raised }}><View style={{ width: `${fans}%`, backgroundColor: colors.brand }} /></View>
             <View style={{ flexDirection: dir, justifyContent: 'space-between' }}><T size={13}>{t('followersPart')} {fans}%</T><T muted size={13}>{t('othersPart')} {100 - fans}%</T></View>
@@ -129,7 +129,7 @@ function BestTimes() {
       {d.times.map((x, i) => (
         <View key={x.day + '-' + x.hour} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 10 }}>
           <T weight="bold" size={14} numberOfLines={1} style={{ width: 178 }}>{whenLabel(x.next, lang)}</T>
-          <View style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.raised, overflow: 'hidden', flexDirection: rtl ? 'row-reverse' : 'row' }}><View style={{ width: `${x.strength}%`, borderRadius: 4, backgroundColor: i ? 'rgba(254,44,85,0.55)' : colors.brand }} /></View>
+          <View style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.raised, overflow: 'hidden', flexDirection: rtl ? 'row-reverse' : 'row' }}><View style={{ width: `${x.strength}%`, borderRadius: 4, backgroundColor: i ? (colors.theme ? colors.muted : 'rgba(254,44,85,0.55)') : colors.brand }} /></View>
         </View>
       ))}
     </Card>
@@ -167,7 +167,7 @@ function Overview() {
           {d.views ? (
             <>
               <Card title={t('viewsPerDay')}><Bars values={days.map((x) => x.views)} label={(i) => dayWord(days[i].day, lang)} ends={[dayWord(days[0].day, lang), dayWord(days[days.length - 1].day, lang)]} /></Card>
-              <Card title={t('activeHours')}><Bars values={hours} height={90} color="#25f4ee" label={(i) => String(i).padStart(2, '0') + ':00'} ends={['00:00', '12:00', '23:00']} /></Card>
+              <Card title={t('activeHours')}><Bars values={hours} height={90} color={colors.theme ? colors.brandInk : '#25f4ee'} label={(i) => String(i).padStart(2, '0') + ':00'} ends={['00:00', '12:00', '23:00']} /></Card>
               <BestTimes />
               {d.top?.length ? <View style={{ gap: 10 }}><T weight="bold" size={16} style={{ paddingHorizontal: 16 }}>{t('topWavesWord')}</T><WaveTiles waves={d.top} list="" width={width} open={(w) => router.push({ pathname: '/wave-insights', params: { id: String(w.id) } })} /></View> : null}
             </>

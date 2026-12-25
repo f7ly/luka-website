@@ -12,12 +12,15 @@ const PICTURES: Record<string, number> = {
   moon: require('../../assets/themes/moon.webp'), stars: require('../../assets/themes/stars.webp'), palms: require('../../assets/themes/palms.webp'), roses: require('../../assets/themes/roses.webp'),
 };
 
-export function Backdrop({ colors }: { colors: Palette }) {
+/** What these are about is in the sky: a small one shows that end. */
+const SKY = ['moon', 'stars', 'rain', 'winter'];
+
+export function Backdrop({ colors, small }: { colors: Palette; /** On a card, where it doesn't all fit. */ small?: boolean }) {
   const picture = PICTURES[colors.art];
   if (!picture) return null;
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
-      <Image source={picture} tintColor={colors.artColor} contentFit="cover" contentPosition="bottom" cachePolicy="memory" style={{ flex: 1, opacity: ART }} />
+      <Image source={picture} tintColor={colors.artColor} contentFit="cover" contentPosition={small && SKY.includes(colors.art) ? 'top' : 'bottom'} cachePolicy="memory" style={{ flex: 1, opacity: ART }} />
     </View>
   );
 }
