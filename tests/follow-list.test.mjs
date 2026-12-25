@@ -31,3 +31,18 @@ test('an order is for your own lists; several follow requests are answered at on
     assert.deepEqual(s.db.rows('app_follow_requests').map((r) => Number(r.requester_id)), [4]);
   } finally { s.done(); }
 });
+test('your own friends come with who is here, and people with new waves are counted and picked out', async () => {
+  const s = setup();
+  try {
+    const a = await s.person(1); await s.person(2); await s.person(3); const asked = [];
+    s.db.rpcs.set('app_follow_list', (x) => { asked.push(x.p_sort); return { counts: { following: 2, followers: 2, friends: 2 }, hidden: {}, found: { friends: 2 }, fresh: 1, lists: { friends: [{ id: 2, name: 'B', username: 'b' }, { id: 3, name: 'C', username: 'c' }] } }; });
+    s.db.seed('app_messages', [{ id: 1, from_id: 2, to_id: 1, body: 'hi' }, { id: 2, from_id: 3, to_id: 1, body: 'hi' }]);
+    s.db.seed('app_presence', [{ account_id: 2, seen_at: new Date().toISOString() }, { account_id: 3, seen_at: new Date().toISOString() }]);
+    s.db.seed('app_wave_settings', [{ account_id: 3, show_active: false }]);
+    const mine = (await s.call('GET', '/api/app/people/1/follows?sort=fresh', { token: a })).data;
+    assert.equal(mine.fresh, 1); assert.deepEqual(asked, ['fresh']);
+    assert.equal(mine.lists.friends[0].active?.now, true); assert.equal(mine.lists.friends[1].active, undefined);
+    const theirs = (await s.call('GET', '/api/app/people/2/follows', { token: a })).data;
+    assert.equal(theirs.lists.friends[0].active, undefined);
+  } finally { s.done(); }
+});

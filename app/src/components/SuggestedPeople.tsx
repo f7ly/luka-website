@@ -13,7 +13,7 @@ import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 export type Suggested = { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; reason?: string; /** Who you follow that follows them. */ by?: string; requested?: boolean; following?: boolean };
 
 /** Follow, Following or Requested for anyone: the same button (and the same answer) on every list. */
-export function FollowButton({ person, dark, wide, pill, card, back, onChange }: { /** Across a card, in the page's own black and white. */ card?: boolean; person: Suggested; dark?: boolean; wide?: boolean; /** Round ends. */ pill?: boolean; /** They follow you: "Follow back". */ back?: boolean; onChange?: (on: boolean) => void }) {
+export function FollowButton({ person, dark, wide, pill, card, row, back, onChange }: { /** In a list of people. */ row?: boolean; /** Across a card, in the page's own black and white. */ card?: boolean; person: Suggested; dark?: boolean; wide?: boolean; /** Round ends. */ pill?: boolean; /** They follow you: "Follow back". */ back?: boolean; onChange?: (on: boolean) => void }) {
   const { t, colors } = useSettings();
   const account = useAccount();
   usePeopleFollows();
@@ -31,6 +31,7 @@ export function FollowButton({ person, dark, wide, pill, card, back, onChange }:
     } catch { onChange?.(on); }
   };
   const quiet = on || asked;
+  if (row) return <Press haptic onPress={press} scaleTo={0.95} style={{ height: 38, borderRadius: 19, paddingHorizontal: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: quiet ? colors.raised : colors.solid }}><T weight="bold" size={14.5} numberOfLines={1} maxFontSizeMultiplier={1.15} style={{ color: quiet ? colors.text : colors.solidText }}>{asked ? t('requestedWord') : on ? (back ? t('friends') : t('followingBtn')) : back ? t('followBack') : t('followBtn')}</T></Press>;
   return (
     <Press haptic onPress={press} scaleTo={0.95} style={{ height: pill ? 36 : 34, minWidth: pill ? 0 : 92, alignSelf: wide || card ? 'stretch' : 'auto', paddingHorizontal: pill ? 15 : card ? 8 : 14, borderRadius: pill ? 18 : card ? 17 : 7, alignItems: 'center', justifyContent: 'center', backgroundColor: card ? (quiet ? colors.inSheet : colors.solid) : quiet ? (dark ? 'rgba(255,255,255,0.16)' : colors.raised) : dark ? colors.over : colors.brand }}>
       <T weight={pill ? 'semi' : 'bold'} size={pill || card ? 14 : 13} numberOfLines={1} style={{ color: card ? (quiet ? colors.text : colors.solidText) : quiet ? (dark ? '#fff' : colors.text) : dark ? colors.overText : colors.brandText }}>{asked ? t('requestedWord') : on ? (back ? t('friends') : t('followingBtn')) : back ? t('followBack') : t('followBtn')}</T>
@@ -38,6 +39,8 @@ export function FollowButton({ person, dark, wide, pill, card, back, onChange }:
   );
 }
 
+/** Why someone is suggested, naming who you follow when it's one person. */
+export const whyThem = (p: Suggested, t: (k: any, v?: any) => string) => (p.reason === 'mutual:1' && p.by ? t('followedByName', { name: p.by }) : whySuggested(p.reason, t));
 export function whySuggested(reason: string | undefined, t: (k: any, v?: any) => string) {
   if (reason === 'followsYou') return t('followsYou');
   if (reason === 'taste') return t('closeTaste');

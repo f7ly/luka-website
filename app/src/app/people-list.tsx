@@ -1,44 +1,55 @@
-// Followers and following (and, on your own, friends) side by side: swipe or tap between them, a search, and on yours the
-// order to see them in, follow requests, who you see least and most, Message, and taking someone off.
+// Followers and following (and, on your own, friends as cards) side by side: swipe or tap between them, a search, and on yours
+// the order to see them in, who has new waves, who you see most, follow requests, and everything for one person behind their dots.
+// Who you see least has a page of its own (`only`), where several are unfollowed at once.
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { says } from '../lib/searchIndex';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, View, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { PeopleShapes, PersonLine, RowButton, SearchPeople, TwoFaces } from '../components/PeopleParts';
+import { Count, MainButton, PageHead, Pills, SearchBox } from '../components/kit';
+import { FriendCard, PartName, PeopleShapes, PersonLine, TwoFaces } from '../components/PeopleParts';
 import { FollowButton } from '../components/SuggestedPeople';
-import { GlassIcon, Icon, Press, T } from '../components/ui';
+import { Avatar, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { MenuSheet, toast } from '../components/WaveSheets';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useFresh } from '../lib/fresh';
 import { followPerson, followsPerson, usePeopleFollows } from '../lib/people';
 import { full } from '../lib/numbers';
+import { sayWhy } from '../lib/sayWhy';
 import { useSettings } from '../lib/settings';
+import { ago, type Active } from '../lib/social';
+import { clear } from '../lib/themes';
 import { loadStories, useStories } from '../lib/stories';
 
-type Person = { id: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; artistId?: number; following?: boolean; followsMe?: boolean; requested?: boolean; /** New waves you haven't seen. */ fresh?: number; /** Unfollowed here: the server no longer counts them. */ left?: boolean };
+type Person = { id: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; artistId?: number; following?: boolean; followsMe?: boolean; requested?: boolean; /** New waves you haven't seen. */ fresh?: number; /** Followed since (your own lists). */ at?: string | null; /** Their last wave (who you see least). */ lastWave?: string | null; /** Friends: here now, or when. */ active?: Active | null; /** Unfollowed here: the server no longer counts them. */ left?: boolean };
 type Listed = 'following' | 'followers' | 'friends';
-type Sort = '' | 'latest' | 'earliest' | 'least' | 'most';
-type Data = { counts: Record<Listed, number>; hidden: { following: boolean; followers: boolean }; lists: Partial<Record<Listed, Person[]>>; more: Partial<Record<Listed, boolean>>; found?: Partial<Record<Listed, number>> };
+type Sort = '' | 'latest' | 'earliest' | 'least' | 'most' | 'fresh';
+type Data = { counts: Record<Listed, number>; hidden: { following: boolean; followers: boolean }; lists: Partial<Record<Listed, Person[]>>; more: Partial<Record<Listed, boolean>>; found?: Partial<Record<Listed, number>>; /** How many you follow have new waves. */ fresh?: number };
 type Asker = Person & { at: string };
 const KINDS: Listed[] = ['following', 'followers', 'friends'];
-const MOST = 50; // How many a category holds.
+const WEEK = 7 * 864e5; // Followers this new come first, under New.
 const same = (a: Person, b: Person) => Boolean((a.id && a.id === b.id) || (a.artistId && a.artistId === b.artistId));
 const plus = (a: Person[], b: Person[]) => [...a, ...b.filter((x) => !a.some((y) => same(x, y)))];
 const SORTS: [Sort, 'sortDefault' | 'sortNewest' | 'sortEarliest'][] = [['', 'sortDefault'], ['latest', 'sortNewest'], ['earliest', 'sortEarliest']];
 
 export default function PeopleList() {
-  const { id, kind: first, waves, name, only } = useLocalSearchParams<{ id: string; kind: string; /** Opened from Waves: people open their Waves profile. */ waves?: string; name?: string; /** One category of who you follow, by itself. */ only?: 'least' | 'most' }>();
+  const { only } = useLocalSearchParams<{ only?: string }>();
+  return only === 'least' ? <LeastPage /> : <Lists />;
+}
+
+function Lists() {
+  const { id, kind: first, waves, name } = useLocalSearchParams<{ id: string; kind: string; /** Opened from Waves: people open their Waves profile. */ waves?: string; name?: string }>();
   const { t, colors, rtl } = useSettings();
   const account = useAccount();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const mine = Number(id) === account.listener?.id;
   usePeopleFollows();
-  const kinds: Listed[] = only ? ['following'] : mine ? ['followers', 'following', 'friends'] : ['followers', 'following'];
-  const [kind, setKind] = useState<Listed>(first === 'following' || only ? 'following' : 'followers');
+  const kinds: Listed[] = mine ? ['followers', 'following', 'friends'] : ['followers', 'following'];
+  const [kind, setKind] = useState<Listed>(first === 'following' || (first === 'friends' && mine) ? first : 'followers');
   // The three lists and their numbers come together, asked as you (a private account's show only to itself and the people it lets follow it).
   const path = `/api/app/people/${Number(id)}/follows`;
   const [data, setData] = useState<Data | null>(() => peek<Data>(path, account.token) || null);
@@ -83,35 +94,25 @@ export default function PeopleList() {
   const at = useSharedValue(order.indexOf(kind) * width);
   const onScroll = useAnimatedScrollHandler((e) => { at.value = e.contentOffset.x; });
   const go = (k: Listed) => { setKind(k); pages.current?.scrollTo({ x: order.indexOf(k) * width, animated: true }); };
-  const each = width / order.length;
+  const each = (width - 28) / order.length;
   const line = useAnimatedStyle(() => ({ transform: [{ translateX: (at.value / width) * each }] }));
   const said = { followers: 'nFollowers', following: 'nFollowing', friends: 'nFriends' } as const;
-  const title = only ? t(only === 'least' ? 'leastInteracted' : 'mostShown') : name || (mine ? account.listener?.username || account.listener?.name : '') || '';
+  const title = name || (mine ? account.listener?.name || account.listener?.username : '') || '';
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingTop: insets.top + 6, paddingHorizontal: 12 }}>
-        <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
-        <T weight="bold" size={16.5} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{title}</T>
-        {mine && !only ? <GlassIcon icon="person-add-outline" onPress={() => router.push('/find-people' as any)} label={t('findPeople')} /> : <View style={{ width: 44 }} />}
-      </View>
-      {only ? null : (
-        <View style={{ borderBottomWidth: 0.5, borderBottomColor: colors.line, marginTop: 4 }}>
-          <View style={{ flexDirection: 'row' }}>
-            {order.map((k) => (
-              <Press key={k} onPress={() => go(k)} accessibilityState={{ selected: kind === k }} style={{ flex: 1, alignItems: 'center', paddingVertical: 13 }}>
-                <T weight="bold" size={14} numberOfLines={1} muted={kind !== k}>{t(said[k], { n: count(k) })}</T>
-              </Press>
-            ))}
-          </View>
-          <Animated.View style={[{ width: each, height: 2, alignItems: 'center' }, line]}><View style={{ width: '86%', height: 2, borderRadius: 1, backgroundColor: colors.solid }} /></Animated.View>
+      <PageHead title={title} onBack={() => router.back()} end={mine ? <GlassIcon icon="w-add-person" onPress={() => router.push('/find-people' as any)} label={t('findPeople')} /> : undefined} />
+      <View style={{ marginHorizontal: 14, height: 54 }}>
+        <View style={{ flexDirection: 'row' }}>
+          {order.map((k) => <Press key={k} onPress={() => go(k)} accessibilityRole="tab" accessibilityState={{ selected: kind === k }} style={{ flex: 1, alignItems: 'center', paddingTop: 11, paddingBottom: 14 }}><T weight={kind === k ? 'bold' : 'medium'} size={16} numberOfLines={1} maxFontSizeMultiplier={1.15} muted={kind !== k}>{t(said[k], { n: count(k) })}</T></Press>)}
         </View>
-      )}
-      <Animated.ScrollView ref={pages} horizontal pagingEnabled scrollEnabled={order.length > 1} showsHorizontalScrollIndicator={false} bounces={false} scrollEventThrottle={16} onScroll={onScroll} keyboardShouldPersistTaps="handled"
+        <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, bottom: 7, width: each, alignItems: 'center' }, line]}><View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.solid }} /></Animated.View>
+      </View>
+      <Animated.ScrollView ref={pages} horizontal pagingEnabled showsHorizontalScrollIndicator={false} bounces={false} scrollEventThrottle={16} onScroll={onScroll} keyboardShouldPersistTaps="handled"
         contentOffset={{ x: order.indexOf(kind) * width, y: 0 }} onLayout={() => { if (order.indexOf(kind)) pages.current?.scrollTo({ x: order.indexOf(kind) * width, animated: false }); }}
         onMomentumScrollEnd={(e) => { const k = order[Math.round(e.nativeEvent.contentOffset.x / width)]; if (k && k !== kind) setKind(k); }}>
         {order.map((k) => (
           <View key={k} style={{ width }}>
-            <ListPage kind={k} only={only} path={path} mine={mine} toWaves={Boolean(waves)} data={data} failed={failed} again={() => { setFailed(false); load(); }} justNow={justNow(k)} onDrop={drop} onMore={more} follows={follows} />
+            <ListPage kind={k} path={path} mine={mine} toWaves={Boolean(waves)} data={data} failed={failed} again={() => { setFailed(false); load(); }} justNow={justNow(k)} onDrop={drop} onMore={more} follows={follows} />
           </View>
         ))}
       </Animated.ScrollView>
@@ -119,18 +120,19 @@ export default function PeopleList() {
   );
 }
 
-function ListPage({ kind, only, path, mine, toWaves, data, failed, again, justNow, onDrop, onMore, follows }: {
-  kind: Listed; only?: 'least' | 'most'; path: string; mine: boolean; toWaves: boolean; data: Data | null; failed: boolean; again: () => void; justNow: Person[]; onDrop: (p: Person) => Promise<unknown>; onMore: (k: Listed, d: Data) => void; follows: (p: Person) => boolean;
+function ListPage({ kind, path, mine, toWaves, data, failed, again, justNow, onDrop, onMore, follows }: {
+  kind: Listed; path: string; mine: boolean; toWaves: boolean; data: Data | null; failed: boolean; again: () => void; justNow: Person[]; onDrop: (p: Person) => Promise<unknown>; onMore: (k: Listed, d: Data) => void; follows: (p: Person) => boolean;
 }) {
   const { t, colors, rtl } = useSettings();
   const account = useAccount();
   const insets = useSafeAreaInsets();
   const dir = rtl ? 'row-reverse' as const : 'row' as const; const side = { textAlign: rtl ? 'right' as const : 'left' as const };
   const [q, setQ] = useState('');
-  const [sort, setSort] = useState<Sort>(only || '');
+  const [order, setOrder] = useState<Sort>(''); const [part, setPart] = useState<'all' | 'fresh' | 'most'>('all');
+  const sort: Sort = part === 'all' ? order : part;
   const [sorting, setSorting] = useState(false);
-  const [menu, setMenu] = useState<{ person: Person; drop?: boolean } | null>(null);
-  const [gone, setGone] = useState<Person[]>([]);
+  const [menu, setMenu] = useState<{ person: Person } | null>(null); const [bell, setBell] = useState<boolean | undefined>(undefined);
+  const [gone, setGone] = useState<Person[]>([]); const [dropping, setDropping] = useState<Person | null>(null);
   const asking = useRef(false);
   const ask = useCallback((more: string) => api<Data>(`${path}?kind=${kind}${more}`, { token: account.token }), [path, kind, account.token]);
   // Another order comes from the server, since only it has the whole list.
@@ -138,7 +140,7 @@ function ListPage({ kind, only, path, mine, toWaves, data, failed, again, justNo
   useEffect(() => {
     if (!sort) { setSorted(null); return; }
     let on = true; let timer: any; setSorted((x) => (x?.by === sort ? x : null));
-    const read = () => ask('&sort=' + sort).then((d) => { if (on) setSorted({ by: sort, people: d.lists[kind] || [], more: Boolean(d.more[kind]) && !only }); }).catch(() => { if (on) timer = setTimeout(read, 4000); });
+    const read = () => ask('&sort=' + sort).then((d) => { if (on) setSorted({ by: sort, people: d.lists[kind] || [], more: Boolean(d.more[kind]) }); }).catch(() => { if (on) timer = setTimeout(read, 4000); });
     read(); return () => { on = false; clearTimeout(timer); };
   }, [sort, ask]); // eslint-disable-line react-hooks/exhaustive-deps
   const base = sort ? (sorted?.by === sort ? sorted.people : null) : data ? [...justNow, ...(data.lists[kind] || [])] : null;
@@ -162,15 +164,10 @@ function ListPage({ kind, only, path, mine, toWaves, data, failed, again, justNo
   const list = (asks && found?.of === asks ? found.people : (base || []).filter((p) => !needle || says(p.name + ' ' + p.username, needle))).filter((p) => !gone.some((x) => same(x, p)));
   const shut = Boolean(data?.hidden[kind === 'followers' ? 'followers' : 'following']);
 
-  // Yours only: who asked to follow you, and the two categories.
+  // Yours only: who asked to follow you.
   const [asked, setAsked] = useState<Asker[]>(peek<{ people: Asker[] }>('/api/app/w/follow-requests', account.token)?.people || []);
   const readAsked = useCallback(() => { if (mine && kind === 'followers' && account.token) api<{ people: Asker[] }>('/api/app/w/follow-requests', { token: account.token }).then((r) => setAsked(r.people)).catch(() => {}); }, [mine, kind, account.token]);
   useEffect(readAsked, [readAsked]); useFresh(readAsked);
-  const [groups, setGroups] = useState<Record<'least' | 'most', { people: Person[]; n: number } | null>>({ least: null, most: null });
-  useEffect(() => {
-    if (!mine || kind !== 'following' || only) return;
-    for (const g of ['least', 'most'] as const) ask('&sort=' + g).then((d) => setGroups((x) => ({ ...x, [g]: { people: (d.lists.following || []).slice(0, 2), n: Math.min(MOST, d.found?.following || 0) } }))).catch(() => {});
-  }, [mine, kind, only, ask]);
   const stories = useStories();
   const ring = useMemo(() => new Map(stories.filter((g) => !g.mine && !g.muted && g.stories.length).map((g) => [g.owner.id, g])), [stories]);
 
@@ -180,80 +177,134 @@ function ListPage({ kind, only, path, mine, toWaves, data, failed, again, justNo
     else if (p.artistId) router.push({ pathname: '/artist', params: { id: String(p.artistId) } });
     else router.push({ pathname: '/person', params: { id: String(p.id) } });
   };
+  const openMenu = (p: Person) => {
+    setMenu({ person: p }); setBell(undefined);
+    if (p.id > 0) api<{ on: boolean }>(`/api/app/w/bell/${p.id}`, { token: account.token }).then((r) => setBell(Boolean(r.on))).catch(() => {});
+  };
+  const setAlerts = (p: Person, on: boolean) => { setBell(on); api(`/api/app/w/bell/${p.id}`, { method: on ? 'PUT' : 'DELETE', token: account.token }).catch((e: any) => { setBell(!on); toast(sayWhy(e, t)); }); };
+  const less = (p: Person) => { api('/api/app/w/less', { method: 'PUT', body: { kind: 'person', key: p.artistId ? 'a' + p.artistId : 'p' + p.id, label: p.name || p.username }, token: account.token }).then(() => toast(t('lessDone'))).catch((e: any) => toast(sayWhy(e, t))); };
+  const chat = (p: Person) => router.push({ pathname: '/chat', params: { id: String(p.id) } });
   const unfollow = (p: Person) => { (p.artistId ? account.toggleFollow(p.artistId) : followPerson(p.id, false, account.token)).catch((e: any) => toast(e?.message || t('somethingWrong'))); };
   const remove = (p: Person) => { setGone((x) => [...x, p]); onDrop(p).catch(() => setGone((x) => x.filter((y) => !same(y, p)))); };
   const others = (people: Person[], n: number) => { const who = people[0]?.username || people[0]?.name || ''; return n <= 1 ? who : n === 2 ? t('nameAndOne', { name: who }) : t('nameAndOthers', { name: who, n: n - 1 }); };
-  const line = <View style={{ height: 0.5, backgroundColor: colors.line, marginVertical: 8 }} />;
-  const special = (key: string, face: React.ReactNode, title: string, under: string, onPress: () => void, end?: React.ReactNode) => (
-    <Press key={key} onPress={onPress} scaleTo={0.99} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 72 }}>
-      {face}
-      <View style={{ flex: 1, gap: 1 }}><T weight="bold" size={14.5} style={side}>{title}</T><T muted size={13.5} numberOfLines={1} style={side}>{under}</T></View>
-      {end}
-    </Press>
-  );
-  const least = groups.least; const most = groups.most;
-  const sortName = SORTS.find(([k]) => k === sort)?.[1] || 'sortDefault';
-  const header = shut || only ? <View style={{ height: 8 }} /> : (
-    <View>
-      <SearchPeople value={q} onChange={setQ} />
-      {mine && !needle ? <>
-        {kind === 'followers' && asked.length ? <>
-          {special('asked', <TwoFaces people={asked} />, t('followRequests'), others(asked, asked.length), () => router.push('/wave-requests'), <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}><View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: colors.brand }} /><Icon name="chevron-forward" size={18} flip color={colors.muted} /></View>)}
-          {line}
-        </> : null}
-        {kind === 'following' ? <>
-          {special('find', <View style={{ width: 60, alignItems: 'center' }}><View style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name="people" size={24} /></View></View>, t('findPeopleRow'), t('findPeopleRowHint'), () => router.push('/find-people' as any), <RowButton main label={t('findWord')} onPress={() => router.push('/find-people' as any)} />)}
-          {line}
-          {least?.n || most?.n ? <>
-            <T weight="bold" size={15} style={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 4, ...side }}>{t('categoriesWord')}</T>
-            {least?.n ? special('least', <TwoFaces people={least.people} />, t('leastInteracted'), others(least.people, least.n), () => router.push({ pathname: '/people-list', params: { id: String(account.listener?.id), kind: 'following', only: 'least', ...(toWaves ? { waves: '1' } : {}) } })) : null}
-            {most?.n ? special('most', <TwoFaces people={most.people} />, t('mostShown'), others(most.people, most.n), () => router.push({ pathname: '/people-list', params: { id: String(account.listener?.id), kind: 'following', only: 'most', ...(toWaves ? { waves: '1' } : {}) } })) : null}
-            {line}
-          </> : null}
-        </> : null}
-        {(data?.counts[kind] || 0) > 1 ? (
-          <Press onPress={() => setSorting(true)} style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 10 }}>
-            <T size={15} style={side}>{t('sortBy')} <T weight="bold" size={15}>{t(sortName)}</T></T><Icon name="swap-vertical" size={22} />
-          </Press>
-        ) : null}
-      </> : null}
+  const swap = <Icon name="w-sort" size={22} color={sort === 'latest' || sort === 'earliest' ? colors.text : colors.muted} />;
+  const sorts = mine && (data?.counts[kind] || 0) > 1; const fresh = Number(data?.fresh) || 0;
+  const header = shut ? null : (
+    <View style={{ paddingBottom: kind === 'friends' ? 13 : 4 }}>
+      <View style={{ flexDirection: dir, gap: 9, paddingHorizontal: 14 }}>
+        <SearchBox value={q} onChange={setQ} placeholder={t('search')} style={{ flex: 1 }} end={sorts && kind !== 'following' ? <Press onPress={() => setSorting(true)} hitSlop={12} accessibilityLabel={t('sortBy')}>{swap}</Press> : undefined} />
+        {sorts && kind === 'following' ? <Press onPress={() => setSorting(true)} scaleTo={0.92} accessibilityLabel={t('sortBy')} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name="w-sort" size={23} /></Press> : null}
+      </View>
+      {sorts && kind === 'following' && !needle ? <Pills small style={{ marginTop: 12 }} value={part} items={[{ key: 'all', label: t('all') }, ...(fresh || part === 'fresh' ? [{ key: 'fresh' as const, label: fresh ? t('newWavesN', { n: fresh }) : t('newPart') }] : []), { key: 'most', label: t('mostShown') }, { key: 'least', label: t('leastWord') }]}
+        onPick={(k: string) => { if (k === 'least') router.push({ pathname: '/people-list', params: { id: String(account.listener?.id), kind: 'following', only: 'least', ...(toWaves ? { waves: '1' } : {}) } }); else setPart(k as any); }} /> : null}
+      {mine && kind === 'followers' && asked.length && !needle ? (
+        <Press onPress={() => router.push('/wave-requests')} scaleTo={0.985} style={{ marginHorizontal: 14, marginTop: 13, minHeight: 70, borderRadius: 24, paddingHorizontal: 13, paddingVertical: 8, backgroundColor: colors.raised, flexDirection: dir, alignItems: 'center', gap: 12 }}>
+          <TwoFaces people={asked} />
+          <View style={{ flex: 1, minWidth: 0, gap: 1 }}><T weight="semi" size={16} numberOfLines={1} style={side}>{t('followRequests')}</T><T muted size={13.5} numberOfLines={1} style={side}>{others(asked, asked.length)}</T></View>
+          <Count n={asked.length} size={25} /><Icon name="w-next-b" size={17} flip color={colors.muted} />
+        </Press>
+      ) : null}
     </View>
   );
+  const dots = (p: Person) => (mine ? <Press onPress={() => openMenu(p)} hitSlop={12} accessibilityLabel={t('moreOptions')}><Icon name="w-more" size={22} color={colors.muted} /></Press> : null);
+  const said = (n: number) => (n === 1 ? t('newWaveOne') : t('newWaves', { n }));
   const row = (p: Person) => {
-    const on = follows(p);
-    const message = mine && on && p.id > 0;
-    const news = kind !== 'followers' && on ? Number(p.fresh) || 0 : 0;
+    const on = follows(p); const news = kind === 'following' && on ? Number(p.fresh) || 0 : 0;
+    const isNew = kind === 'followers' && p.at && Date.now() - Date.parse(p.at) < WEEK;
     return (
-      <PersonLine person={p} story={ring.get(p.id)} onPress={() => open(p)} under={!p.username && p.artistId ? t('artistLabel') : undefined}
-        extra={news ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}><T muted size={12}>{news === 1 ? t('newWaveOne') : t('newWaves', { n: news })}</T><View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.brand }} /></View> : null}
-        end={<View style={{ flexDirection: dir, alignItems: 'center', gap: 12 }}>
-          {message ? <RowButton label={t('message')} onPress={() => router.push({ pathname: '/chat', params: { id: String(p.id) } })} /> : <FollowButton person={p} back={p.followsMe} />}
-          {!mine ? null : kind === 'followers' ? <Press onPress={() => setMenu({ person: p, drop: true })} hitSlop={10} accessibilityLabel={t('removeFollower')}><Icon name="close" size={20} color={colors.muted} /></Press>
-            : <Press onPress={() => setMenu({ person: p })} hitSlop={10} accessibilityLabel={t('moreOptions')}><Icon name="ellipsis-horizontal" size={19} color={colors.muted} /></Press>}
+      <PersonLine person={p} story={ring.get(p.id)} onPress={() => open(p)} onLongPress={mine ? () => openMenu(p) : undefined} strong={news > 0}
+        under={news ? said(news) : isNew ? t('nameAndMore', { name: p.name, more: ago(p.at!) }) : !p.username && p.artistId ? t('artistLabel') : undefined}
+        end={<View style={{ flexDirection: dir, alignItems: 'center', gap: 13 }}>
+          {mine && kind === 'following' && on && p.id > 0 ? <Press onPress={() => chat(p)} scaleTo={0.92} accessibilityLabel={t('message')} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name="w-inbox" size={22} /></Press> : <FollowButton row person={p} back={p.followsMe || (mine && kind === 'followers')} />}
+          {dots(p)}
         </View>} />
     );
   };
+  // Friends are cards, two to a line; followers come as New and All while they're in their own order.
+  type Item = { key: string; part?: string; one?: Person; pair?: Person[] };
+  const keyOf = (p: Person) => (p.artistId ? 'a' + p.artistId : 'p' + p.id);
+  const items: Item[] = [];
+  if (kind === 'friends') for (let i = 0; i < list.length; i += 2) items.push({ key: keyOf(list[i]), pair: list.slice(i, i + 2) });
+  else {
+    const isNew = (p: Person) => Boolean(p.at) && Date.now() - Date.parse(p.at!) < WEEK;
+    const news = mine && kind === 'followers' && !sort && !needle ? list.filter(isNew) : [];
+    if (news.length) items.push({ key: 'new', part: t('newPart') }, ...news.map((p) => ({ key: keyOf(p), one: p })));
+    const rest = news.length ? list.filter((p) => !isNew(p)) : list;
+    if (news.length && rest.length) items.push({ key: 'all', part: t('all') });
+    items.push(...rest.map((p) => ({ key: keyOf(p), one: p })));
+  }
+  const card = (p: Person) => <FriendCard key={keyOf(p)} person={p} story={ring.get(p.id)} active={p.active} news={Number(p.fresh) ? said(Number(p.fresh)) : undefined} follow={follows(p) ? undefined : <FollowButton row person={p} back />} onPress={() => open(p)} onLongPress={() => openMenu(p)} />;
   const who = menu?.person;
   return (
     <View style={{ flex: 1 }}>
-      <FlatList data={shut || !base ? [] : list} extraData={follows} onEndReached={further} onEndReachedThreshold={0.7} keyExtractor={(p) => (p.artistId ? 'a' + p.artistId : 'p' + p.id)} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: insets.bottom + 60 }} initialNumToRender={12}
+      <FlatList data={shut || !base ? [] : items} extraData={follows} onEndReached={further} onEndReachedThreshold={0.7} keyExtractor={(x) => x.key} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: insets.bottom + 60 }} initialNumToRender={12}
         ListHeaderComponent={header}
         ListEmptyComponent={shut ? <T muted style={{ textAlign: 'center', marginTop: 60, paddingHorizontal: 40 }}>{t('privateAccountTitle')}</T>
-          : !base ? (failed && !data ? <Press onPress={again} style={{ alignItems: 'center', gap: 10, paddingTop: 70 }}><Icon name="cloud-offline-outline" size={38} color={colors.muted} /><T weight="bold" size={15}>{t('tryAgain')}</T></Press> : <PeopleShapes />)
-          : <T muted style={{ textAlign: 'center', marginTop: 40, paddingHorizontal: 40 }}>{needle ? t('noResultsFor', { q: q.trim() }) : t(kind === 'followers' ? 'noFollowersYet' : 'noFollowingYet')}</T>}
-        ListFooterComponent={far && !needle ? <ActivityIndicator color={colors.muted} style={{ marginVertical: 18 }} /> : mine && kind === 'followers' && base && !needle ? (
-          <View style={{ alignItems: 'center', gap: 6, paddingTop: 34, paddingHorizontal: 40 }}>
-            <View style={{ width: 66, height: 66, borderRadius: 33, borderWidth: 2.5, borderColor: colors.brandInk, alignItems: 'center', justifyContent: 'center', marginBottom: 6 }}><Icon name="person-add" size={27} color={colors.brandInk} /></View>
-            <T weight="bold" size={17}>{t('discoverPeople')}</T><T muted size={14} style={{ textAlign: 'center' }}>{t('discoverPeopleHint')}</T>
-            <Press onPress={() => router.push('/find-people' as any)} style={{ alignSelf: 'stretch', marginTop: 10, height: 42, borderRadius: 9, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: colors.brandText }}>{t('findToFollow')}</T></Press>
+          : !base ? (failed && !data ? <Press onPress={again} style={{ alignItems: 'center', gap: 10, paddingTop: 70 }}><Icon name="cloud-offline-outline" size={38} color={colors.muted} /><T weight="bold" size={15}>{t('tryAgain')}</T></Press> : <PeopleShapes cards={kind === 'friends'} />)
+          : <T muted style={{ textAlign: 'center', marginTop: 40, paddingHorizontal: 40 }}>{needle ? t('noResultsFor', { q: q.trim() }) : t(part !== 'all' ? 'nothingYet' : kind === 'followers' ? 'noFollowersYet' : kind === 'friends' ? 'nothingYet' : 'noFollowingYet')}</T>}
+        ListFooterComponent={far && !needle ? <ActivityIndicator color={colors.muted} style={{ marginVertical: 18 }} /> : mine && base && !needle && !list.length && part === 'all' ? <MainButton label={t('findToFollow')} onPress={() => router.push('/find-people' as any)} style={{ marginHorizontal: 14, marginTop: 26 }} /> : null}
+        renderItem={({ item: x }) => (x.part ? <PartName>{x.part}</PartName> : x.pair ? <View style={{ flexDirection: dir, gap: 9, paddingHorizontal: 14, marginBottom: 9 }}>{x.pair.map(card)}{x.pair.length < 2 ? <View style={{ flex: 1 }} /> : null}</View> : row(x.one!))} />
+      <MenuSheet open={sorting} radio onClose={() => setSorting(false)} header={<T weight="bold" size={20} style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 6, ...side }}>{t('sortBy')}</T>} items={SORTS.map(([k, label]) => ({ label: t(label), on: order === k, onPress: () => { setOrder(k); setPart('all'); } }))} />
+      <MenuSheet open={Boolean(menu)} onClose={() => setMenu(null)} header={who ? (
+        <View style={{ flexDirection: dir, alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12 }}>
+          <Avatar name={who.name} uri={who.avatar || undefined} size={60} />
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}><T weight="bold" size={18.5} numberOfLines={1} style={{ flexShrink: 1 }}>{who.username || who.name}</T>{who.verified ? <VerifiedBadge of={who} tone={who.verified} size={15} owner={who.owner} /> : null}</View>
+            <T muted size={14.5} numberOfLines={1} style={side}>{who.followsMe || kind !== 'following' ? t('nameAndMore', { name: who.name, more: rtl ? t('followsYou') : t('followsYou').toLowerCase() }) : who.name}</T>
           </View>
-        ) : null}
-        renderItem={({ item }) => row(item)} />
-      <MenuSheet open={sorting} radio onClose={() => setSorting(false)} title={t('sortBy')} items={SORTS.map(([k, label]) => ({ label: t(label), on: sort === k, onPress: () => setSort(k) }))} />
-      <MenuSheet open={Boolean(menu)} onClose={() => setMenu(null)} title={menu?.drop ? t('removeFollowerAsk', { name: who?.username || who?.name || '' }) : who?.username || who?.name} items={!who ? [] : menu?.drop ? [{ icon: 'person-remove-outline', label: t('removeFollower'), danger: true, onPress: () => remove(who) }] : [
-        { icon: 'person-outline', label: t('viewProfile'), onPress: () => open(who) },
-        ...(follows(who) ? [{ icon: 'person-remove-outline', label: t('unfollowWord'), danger: true, onPress: () => unfollow(who) }] : []),
+        </View>) : undefined} items={!who ? [] : [
+        { icon: 'w-person', label: t('viewProfile'), onPress: () => open(who) },
+        ...(who.id > 0 ? [{ icon: 'w-inbox', label: t('message'), onPress: () => chat(who) }, { icon: 'w-bell', label: t('newWaveAlerts'), on: bell, onSwitch: (on: boolean) => setAlerts(who, on), onPress: () => {} }] : []),
+        { icon: 'w-no-heart', label: t('lessOfThem'), onPress: () => less(who) },
+        ...(follows(who) ? [{ icon: 'w-less-person', label: t('unfollowWord'), danger: true, onPress: () => unfollow(who) }] : []),
+        ...(kind !== 'following' && who.id > 0 ? [{ icon: 'w-block', label: t('removeFollower'), danger: true, onPress: () => setTimeout(() => setDropping(who), 60) }] : []),
       ]} />
+      <MenuSheet open={Boolean(dropping)} onClose={() => setDropping(null)} title={t('removeFollowerAsk', { name: dropping?.username || dropping?.name || '' })} items={dropping ? [{ icon: 'w-less-person', label: t('removeFollower'), danger: true, onPress: () => remove(dropping) }] : []} />
+    </View>
+  );
+}
+
+/** How long since their last wave, in words. */
+const lastWave = (p: Person, t: (k: any, v?: any) => string) => {
+  if (!p.lastWave) return t('wavesNone');
+  const days = Math.max(0, (Date.now() - Date.parse(p.lastWave)) / 864e5);
+  if (days < 14) return days < 1 / 1440 ? t('lastWaveNow') : t('lastWaveAgo', { ago: ago(p.lastWave) });
+  if (days < 21) return t('quietTwoWeeks');
+  if (days < 30) return t('quietWeeks', { n: Math.floor(days / 7) });
+  if (days < 60) return t('quietMonth');
+  if (days < 90) return t('quietTwoMonths');
+  return days < 365 ? t('quietMonths', { n: Math.floor(days / 30) }) : t('quietYear');
+};
+
+/** Who you see least of the ones you follow: pick several and unfollow them together. */
+function LeastPage() {
+  const { waves } = useLocalSearchParams<{ waves?: string }>(); const { t, colors, rtl } = useSettings(); const account = useAccount(); const insets = useSafeAreaInsets(); usePeopleFollows();
+  const path = `/api/app/people/${Number(account.listener?.id)}/follows?kind=following&sort=least`;
+  const [people, setPeople] = useState<Person[] | null>(() => peek<Data>(path, account.token)?.lists.following || null); const [failed, setFailed] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set()); const [asking, setAsking] = useState(false); const [busy, setBusy] = useState(false);
+  const load = useCallback(() => api<Data>(path, { token: account.token }).then((d) => { setFailed(false); setPeople(d.lists.following || []); }).catch(() => setFailed(true)), [path, account.token]);
+  useEffect(() => { load(); }, [load]); useFresh(load);
+  const keyOf = (p: Person) => (p.artistId ? 'a' + p.artistId : 'p' + p.id); const follows = (p: Person) => (p.artistId ? account.isFollowing(p.artistId) : followsPerson(p.id, p.following));
+  const list = (people || []).filter(follows); const chosen = list.filter((p) => picked.has(keyOf(p))); const n = chosen.length; const all = n > 0 && n === list.length;
+  const flip = (p: Person) => setPicked((was) => { const next = new Set(was); const k = keyOf(p); if (!next.delete(k)) next.add(k); return next; });
+  const open = (p: Person) => router.push(waves ? { pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } } : p.artistId ? { pathname: '/artist', params: { id: String(p.artistId) } } : { pathname: '/person', params: { id: String(p.id) } });
+  // One after the other, so each is really done; whoever couldn't be stays picked.
+  const unfollow = async () => {
+    setBusy(true); let why: any = null;
+    for (const p of chosen) { try { if (p.artistId) await account.toggleFollow(p.artistId); else await followPerson(p.id, false, account.token); setPicked((was) => { const next = new Set(was); next.delete(keyOf(p)); return next; }); } catch (e) { why = e; } }
+    setBusy(false); if (why) toast(sayWhy(why, t)); load();
+  };
+  const ask = n === 1 ? t('unfollowOneAsk', { name: chosen[0].username || chosen[0].name }) : t(n < 11 ? 'unfollowNAsk' : 'unfollowManyAsk', { n });
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
+      <PageHead title={t('leastInteracted')} close onBack={() => router.back()} end={list.length ? <Press onPress={() => setPicked(all ? new Set() : new Set(list.map(keyOf)))} hitSlop={10} disabled={busy} style={{ maxWidth: 110 }}><T weight="semi" size={15.5} numberOfLines={1} maxFontSizeMultiplier={1.1}>{t(all ? 'deselectAll' : 'selectAll')}</T></Press> : undefined} />
+      <FlatList data={list} extraData={picked} keyExtractor={keyOf} contentContainerStyle={{ paddingTop: 12, paddingBottom: insets.bottom + 100 }}
+        ListEmptyComponent={people ? <T muted style={{ textAlign: 'center', marginTop: 60, paddingHorizontal: 40 }}>{t('nothingYet')}</T> : failed ? <Press onPress={load} style={{ alignItems: 'center', gap: 10, paddingTop: 70 }}><Icon name="cloud-offline-outline" size={38} color={colors.muted} /><T weight="bold" size={15}>{t('tryAgain')}</T></Press> : <PeopleShapes button={false} />}
+        renderItem={({ item: p }) => { const on = picked.has(keyOf(p)); return (
+          <PersonLine person={p} size={58} tall={76} under={lastWave(p, t)} onPress={() => { if (!busy) flip(p); }} onLongPress={() => open(p)}
+            end={<View accessibilityRole="checkbox" accessibilityState={{ checked: on }} style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.solid : 'transparent', borderWidth: on ? 0 : 2, borderColor: colors.faint }}>{on ? <Icon name="w-check-b" size={17} color={colors.solidText} /> : null}</View>} />); }} />
+      {n ? <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 14, paddingTop: 34, paddingBottom: insets.bottom + 14 }}><LinearGradient pointerEvents="none" colors={[clear(colors.page, 0), colors.page]} locations={[0, 0.55]} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} /><MainButton label={t('unfollowN', { n })} busy={busy} onPress={() => setAsking(true)} /></View> : null}
+      <MenuSheet open={asking} onClose={() => setAsking(false)} title={ask} items={[{ icon: 'w-less-person', label: n > 1 ? t('unfollowN', { n }) : t('unfollowWord'), danger: true, onPress: unfollow }]} />
     </View>
   );
 }
