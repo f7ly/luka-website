@@ -68,7 +68,7 @@ export function StoryHighlights({ kind, id, mine, above = 0 }: { /** Room over t
         })}
         {mine ? (
           <Press onPress={() => router.push('/highlight-edit' as any)} scaleTo={0.94} accessibilityLabel={t('newHighlight')} style={{ width: outer, alignItems: 'center', gap: 5 }}>
-            <View style={{ width: outer, height: outer, borderRadius: outer / 2, borderWidth: 1.5, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' }}><Icon name="w-plus" size={24} /></View>
+            <View style={{ width: outer, height: outer, borderRadius: outer / 2, borderWidth: 1.5, borderColor: colors.dark ? 'rgba(255,255,255,0.26)' : 'rgba(0,0,0,0.26)', alignItems: 'center', justifyContent: 'center' }}><Icon name="w-plus" size={24} /></View>
             <T size={12.5}>{t('newWord')}</T>
           </Press>
         ) : null}

@@ -34,7 +34,6 @@ import { MenuSheet, toast } from '../components/WaveSheets';
 import { apart } from '../lib/words';
 import { arrive, reflow } from '../lib/motion';
 import Animated, { runOnJS, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
-import { AllRound } from '../lib/affiliates';
 import { ink } from '../lib/themes';
 
 export default function Messages({ waves }: { /** As the Inbox behind Waves' bar: stories, new followers and activity over the chats. */ waves?: boolean }) {
@@ -116,7 +115,6 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
     return <>{from ? '…' : ''}{flat.slice(from, i)}<T weight="bold" size={13}>{flat.slice(i, i + needle.length)}</T>{flat.slice(i + needle.length, i + needle.length + 60)}</>;
   };
   return (
-    <AllRound.Provider value>
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       {waves && !searching ? null : <View style={{ paddingTop: insets.top + (waves ? 4 : 8), paddingHorizontal: 16, gap: 12, zIndex: 2 }}>
         {waves ? null : <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}>
@@ -180,8 +178,8 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
           <Animated.View key={x.person.id} entering={arrive(i)} layout={reflow}>
           <InboxRow title={x.person.name} bold={x.unread > 0 && !x.muted} onPressIn={() => warmChat(x.person.id)} onPress={() => { setMenu(false); router.push({ pathname: '/chat', params: { id: String(x.person.id) } }); }} onLongPress={() => setHeld(x)}
             face={ringOf(x.person.id) ? (
-              <Press onPress={() => router.push({ pathname: '/story', params: { key: ringOf(x.person.id)!.key } })} accessibilityLabel={t('yourStory') + ' ' + x.person.name}><StoryRing uri={x.person.avatar || undefined} name={x.person.name} size={fit.face} fresh={!ringOf(x.person.id)!.allSeen} close={ringOf(x.person.id)!.closeFriends} /></Press>
-            ) : <View><Avatar name={x.person.name} uri={x.person.avatar || undefined} size={fit.face} />{x.active?.now ? <View style={{ position: 'absolute', right: 1, bottom: 1, width: 17, height: 17, borderRadius: 9, backgroundColor: '#30d158', borderWidth: 3, borderColor: colors.bg }} /> : null}</View>}
+              <Press onPress={() => router.push({ pathname: '/story', params: { key: ringOf(x.person.id)!.key } })} accessibilityLabel={t('yourStory') + ' ' + x.person.name}><StoryRing uri={x.person.avatar || undefined} name={x.person.name} size={fit.face} fresh={!ringOf(x.person.id)!.allSeen} close={ringOf(x.person.id)!.closeFriends} here={Boolean(x.active?.now)} /></Press>
+            ) : <StoryRing uri={x.person.avatar || undefined} name={x.person.name} size={fit.face} fresh={false} none here={Boolean(x.active?.now)} />}
             marks={<>{x.person.verified ? <VerifiedBadge of={x.person} tone={x.person.verified} size={14} owner={x.person.owner} /> : null}<Streak s={x.streak} name={x.person.name} size={13} still />{x.pinned ? <Icon name="w-pin" size={16} color={colors.muted} /> : null}{x.muted ? <Icon name="notifications-off" size={13} color={colors.muted} /> : null}</>}
             line={writing.has('p' + x.person.id) ? typingLine(t('typingWord')) : draftLine(mineIs + ':p' + x.person.id) || <Said>{statusOf(x) || <>{x.moments?.length && x.unread > 1 ? (x.unread === 2 ? t('twoNewMessages') : t('nNewMessages', { n: x.unread > 4 ? '4+' : x.unread })) : x.story ? storyLine(x) : x.media ? (x.media === 'photo' ? '📷 ' + t('photoOne') : x.media === 'video' ? '🎥 ' + t('videoOne') : x.media === 'poll' ? '📊 ' + t('pollWord') : x.media === 'sticker' ? '🌟 ' + t('stickerWord') : '🎤 ' + t('voiceNoteWord')) : /\/wave\?id=\d+\s*$/.test(x.body || '') ? '🎬 ' + t('sentAWave') : apart(x.body || '🎵')} · {ago(x.at)}</>}</Said>}
             end={x.moments?.length ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 12 }}>{x.unread ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: x.muted ? colors.faint : colors.solid }} /> : null}<Press onPress={() => { setMenu(false); setWatching({ person: x.person, shots: x.moments!.map((m) => ({ id: m.id, at: m.at, once: m.media?.once, ...(m.media?.once ? {} : { made: m.media as Made }) })) }); }} hitSlop={12} scaleTo={0.88} accessibilityLabel={t('watchThem') + ' ' + x.person.name} style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center', paddingLeft: 2 }}><Icon name="play" size={17} color={colors.solidText} /></Press></View> : x.unread ? <Count n={x.unread} quiet={x.muted} /> : x.flagged ? <View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: colors.solid }} /> : waves ? <Press onPress={() => router.push({ pathname: '/chat', params: { id: String(x.person.id), photo: '1' } })} hitSlop={12} accessibilityLabel={t('photoOne')}><Icon name="w-camera" size={26} color={colors.muted} /></Press> : null} />
@@ -218,6 +216,5 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
         { icon: 'exit-outline', label: t('leaveGroup'), onPress: () => { const g = heldGroup; setTimeout(() => Alert.alert(t('leaveGroup'), groupTitle(g), [{ text: t('cancel'), style: 'cancel' }, { text: t('leaveGroup'), style: 'default', onPress: () => onGroup(g, 'leave') }]), 350); } },
       ] as any : []} />
     </View>
-    </AllRound.Provider>
   );
 }

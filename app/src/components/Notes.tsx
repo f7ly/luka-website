@@ -19,10 +19,10 @@ export function Bubble({ note, hint, width = 104, tail = 'left', lines = 3, over
   const { colors } = useSettings();
   const catalog = useCatalog();
   const song = note?.trackId ? catalog.byId(note.trackId) : undefined;
-  const back = ground(colors, '#33353b', over ? '#e7e8eb' : '#ffffff');
+  const back = ground(colors, '#33353b', '#e7e8eb');
   const dot = (size: number, side: number, bottom: number) => <View style={{ position: 'absolute', width: size, height: size, borderRadius: size / 2, backgroundColor: back, bottom, [tail]: side } as any} />;
   return (
-    <Animated.View entering={ZoomIn.duration(180)} style={{ maxWidth: width, borderRadius: over ? 17 : 15, shadowColor: '#000', shadowOpacity: colors.dark ? 0.3 : 0.14, shadowRadius: 7, shadowOffset: { width: 0, height: 2 } }}>
+    <Animated.View entering={ZoomIn.duration(180)} style={{ maxWidth: width, borderRadius: over ? 17 : 15 }}>
       <View style={{ minWidth: 48, borderRadius: over ? 17 : 15, paddingHorizontal: over ? 13 : 11, paddingVertical: over ? 6 : 6.5, backgroundColor: back, alignItems: 'center', gap: 2 }}>
         {song ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Icon name="musical-notes" size={11} color={colors.brandInk} /><T weight="bold" size={11.5} numberOfLines={1} style={{ flexShrink: 1 }}>{song.title}</T></View> : null}
         {note?.body || !note ? <T size={over ? 13.5 : 12.5} weight={note ? 'medium' : 'regular'} muted={!note} numberOfLines={Math.max(1, song ? lines - 1 : lines)} style={{ textAlign: 'center', lineHeight: over ? 20 : 16.5, writingDirection: 'auto' as any }}>{note ? note.body : hint}</T> : null}

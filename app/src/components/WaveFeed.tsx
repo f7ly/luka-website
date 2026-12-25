@@ -9,7 +9,8 @@ import { Translated } from './Translated';
 import { useAwake } from '../lib/awake';
 import { framesOf } from '../lib/videoStill';
 import { SongPanel } from './SongPanel';
-import { cornerOf, useSquare } from '../lib/affiliates';
+import { useHere } from '../lib/here';
+import { HereDot, Ring, ringOf } from './FaceFrame';
 import { handStories, highlightsOf, storiesOf } from '../lib/stories';
 import { warmNow } from '../lib/api';
 import { useAudioPlayer } from 'expo-audio';
@@ -282,7 +283,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
   opened?: boolean;
   wave: Wave; width: number; height: number; /** The one on screen, also while another page is over it: it's held there and carries on from the same moment. */ here: boolean; active: boolean; near: boolean; bottomInset: number; onComments: (w: Wave) => void; onSong: (w: Wave) => void; onMore: (w: Wave) => void; onEnded: (id: number) => void; calm: SharedValue<number>;
 }) {
-  const { t, rtl, lang, colors } = useSettings(); const square = useSquare(wave.author.avatar);
+  const { t, rtl, lang, colors } = useSettings(); const online = useHere(wave.author.id);
   const account = useAccount();
   const catalog = useCatalog();
   const insets = useSafeAreaInsets();
@@ -494,10 +495,9 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
         <View style={{ alignItems: 'center', marginBottom: 23 }}>
           {/* A story of theirs is up: a white ring (faint once watched); a tap watches it, holding goes to the profile. */}
           <Press onPress={wave.author.story ? watchStory : openAuthor} onLongPress={openAuthor} scaleTo={0.92} accessibilityLabel={wave.author.name} style={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center' }}>
-            {wave.author.story ? <View pointerEvents="none" style={{ position: 'absolute', width: 64, height: 64, borderRadius: square ? cornerOf(56) + 5 : 32, borderWidth: storyState(wave) === 'new' ? 2.5 : 1.5, borderColor: storyState(wave) === 'new' ? '#fff' : 'rgba(255,255,255,0.5)' }} /> : null}
-            <View style={{ width: 56, height: 56, borderRadius: square ? cornerOf(56) : 28, overflow: 'hidden', borderWidth: wave.author.story ? 0 : 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
-              <Avatar name={wave.author.name} uri={wave.author.avatar || undefined} size={wave.author.story ? 56 : 52} />
-            </View>
+            {wave.author.story ? <View pointerEvents="none" style={{ position: 'absolute', left: -4, top: -4, width: 64, height: 64 }}><Ring box={64} line={ringOf(64).line} color={storyState(wave) === 'new' ? '#fff' : 'rgba(255,255,255,0.5)'} here={online} /></View> : null}
+            <Avatar name={wave.author.name} uri={wave.author.avatar || undefined} size={wave.author.story ? 50 : 56} />
+            {wave.author.story ? null : <HereDot size={56} on={online} back="#000" />}
           </Press>
           {justFollowed || (!wave.mine && !requested && !(wave.author.artistId ? account.isFollowing(wave.author.artistId) : followsPerson(wave.author.id, wave.author.following))) ? (
             <View style={{ position: 'absolute', bottom: -5 }}><FollowPlus onPress={() => { setJustFollowed(true); follow(); }} onDone={() => setJustFollowed(false)} /></View>

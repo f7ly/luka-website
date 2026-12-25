@@ -1,6 +1,7 @@
 // A Waves profile: a background picture fading into the page, the picture with its note, the name with @username under it, the
 // numbers on one line, the bio and links, Add bio and Drafts (yours), then the tabs with a pill that
 // glides. (Someone else's top is its own: components/PersonHead.) Trdds (an artist's), Waves, Private (yours), Reposts, Tagged, Saved (yours) and Liked (yours, or theirs when they show it).
+import { OnEdge } from '../components/FaceFrame';
 import * as Clipboard from 'expo-clipboard';
 import { GlassMenu, type GlassItem } from '../components/GlassMenu';
 import { useCatalog } from '../lib/catalog';
@@ -441,11 +442,11 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
         <View style={{ flexDirection: dir, paddingHorizontal: 22, gap: 16, alignItems: 'center' }}>
           <View ref={faceRef} collapsable={false}>
             {/* (One button either way, so the picture isn't put up again when a story turns out to be there.) */}
-            <Press onPress={watch ? watchStories : openFace} onLongPress={watch ? openFace : undefined} disabled={!watch && data?.author.gone} scaleTo={0.96} accessibilityLabel={t(watch ? 'yourStory' : 'profilePhoto')}><ProfilePicture uri={a?.avatar || undefined} name={a?.name || ''} ring={watch} turn={ringTurn(ringKey, latest)} onDrawn={() => ringDrawn(ringKey, latest)} /></Press>
+            <Press onPress={watch ? watchStories : openFace} onLongPress={watch ? openFace : undefined} disabled={!watch && data?.author.gone} scaleTo={0.96} accessibilityLabel={t(watch ? 'yourStory' : 'profilePhoto')}><ProfilePicture uri={a?.avatar || undefined} name={a?.name || ''} ring={watch} who={a?.id} turn={ringTurn(ringKey, latest)} onDrawn={() => ringDrawn(ringKey, latest)} /></Press>
             {a?.id && !a.gone && !data?.blocked && !data?.locked && account.token ? <View pointerEvents="box-none" style={{ position: 'absolute', bottom: FACE_BOX - 7, [rtl ? 'right' : 'left']: -2, width: 180, alignItems: rtl ? 'flex-end' : 'flex-start' }}><ProfileNote account={a.id} name={a.name} mine={Boolean(data?.mine)} wide tail={rtl ? 'right' : 'left'} /></View> : null}
             {data?.mine ? (
-              <Press onPress={() => startWave(router.push)} hitSlop={6} accessibilityLabel={t('upload')} style={{ position: 'absolute', right: -3, bottom: -2, width: 29, height: 29, borderRadius: 15, borderWidth: 3, borderColor: colors.bg, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}>
-                <Icon name="w-plus-b" size={15} color={colors.solidText} />
+              <Press onPress={() => startWave(router.push)} hitSlop={6} accessibilityLabel={t('upload')} style={{ position: 'absolute', right: -1, bottom: 0 }}>
+                <OnEdge size={29} rim={3} color={colors.solid}><Icon name="w-plus-b" size={15} color={colors.solidText} /></OnEdge>
               </Press>
             ) : null}
           </View>

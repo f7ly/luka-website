@@ -47,7 +47,7 @@ export function HappenedRow({ x, fresh }: { x: Row; fresh?: boolean }) {
   return (
     <InboxRow bold={fresh} lines={2} onPress={() => openRow(x)}
       face={many ? <Press onPress={() => openPerson(x.person)}><GroupFace faces={[x.person, x.others[0]]} size={face} /></Press>
-        : story ? <Press onPress={() => router.push({ pathname: '/story', params: { key: story.key } })} accessibilityLabel={x.person.name}><StoryRing uri={x.person.avatar || undefined} name={x.person.name} size={face} fresh={!story.allSeen} close={story.closeFriends} /></Press>
+        : story ? <Press onPress={() => router.push({ pathname: '/story', params: { key: story.key } })} accessibilityLabel={x.person.name}><StoryRing uri={x.person.avatar || undefined} name={x.person.name} size={face} fresh={!story.allSeen} close={story.closeFriends} who={x.person.id} /></Press>
         : <Press onPress={() => openPerson(x.person)} accessibilityLabel={x.person.name}><Avatar name={x.person.name} uri={x.person.avatar || undefined} size={face} /></Press>}
       title={many === 1 ? t('twoPeople', { a: apart(x.person.name), b: apart(x.others[0].name) }) : many ? t('andOthers', { a: apart(x.person.name), n: many }) : x.person.name}
       marks={x.person.verified && !many ? <VerifiedBadge of={x.person} tone={x.person.verified} size={14} owner={x.person.owner} /> : null}

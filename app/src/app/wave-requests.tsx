@@ -6,7 +6,6 @@ import { ActivityIndicator, FlatList, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { InboxRow, InboxShapes, PartTitle, useFit } from '../components/InboxRow';
 import { PageHead, SearchBox } from '../components/kit';
-import { AllRound } from '../lib/affiliates';
 import { FollowButton, whySuggested, type Suggested } from '../components/SuggestedPeople';
 import { Avatar, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { toast } from '../components/WaveSheets';
@@ -62,7 +61,6 @@ export default function WaveRequests() {
     <View style={{ paddingHorizontal: 16 }}><InboxRow title={p.name || p.username} marks={p.verified ? <VerifiedBadge of={p} tone={p.verified} size={14} owner={p.owner} /> : null} face={<Avatar name={p.name || p.username} uri={p.avatar || undefined} size={fit.face} />} line={line} onPress={press} end={end} /></View>
   );
   return (
-    <AllRound.Provider value>
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <PageHead plain size={19} close={picking} title={t('followRequests')} onBack={() => (picking ? (setPicking(false), setPicked([])) : router.canGoBack() ? router.back() : router.replace('/waves' as any))}
         end={people?.length ? <Press onPress={() => (!picking ? setPicking(true) : setPicked(all ? [] : people.map((p) => p.id)))} hitSlop={12} style={{ maxWidth: 110 }}><T weight="semi" size={16} numberOfLines={1}>{t(!picking ? 'manage' : all ? 'deselectAll' : 'selectAll')}</T></Press> : null} />
@@ -87,6 +85,5 @@ export default function WaveRequests() {
         </View>
       ) : null}
     </View>
-    </AllRound.Provider>
   );
 }

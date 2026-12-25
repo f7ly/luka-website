@@ -6,7 +6,6 @@ import { Alert, FlatList, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { InboxRow, InboxShapes, useFit } from '../components/InboxRow';
 import { PageHead, Segments } from '../components/kit';
-import { AllRound } from '../lib/affiliates';
 import { Avatar, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { toast } from '../components/WaveSheets';
 import { useAccount } from '../lib/account';
@@ -61,7 +60,6 @@ export default function MessageRequests() {
     </View>
   );
   return (
-    <AllRound.Provider value>
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <PageHead plain size={19} close={picking} title={picking && chosen.length ? t('nPicked', { n: chosen.length }) : t('messageRequests')} onBack={() => (picking ? stop() : router.canGoBack() ? router.back() : router.replace('/messages'))}
         end={<Press disabled={!list.length} onPress={() => (picking ? setPicked(chosen.length === list.length ? [] : list.map((x) => x.person.id)) : setPicking(true))} hitSlop={12} scaleTo={0.88} accessibilityLabel={t(picking ? 'selectAll' : 'edit')} style={{ opacity: list.length ? 1 : 0.4 }}><Icon name={picking ? 'checkmark-done-outline' : 'w-pen'} size={24} /></Press>} />
@@ -83,6 +81,5 @@ export default function MessageRequests() {
         </View>
       ) : null}
     </View>
-    </AllRound.Provider>
   );
 }

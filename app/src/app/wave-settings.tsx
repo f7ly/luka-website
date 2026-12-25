@@ -1,6 +1,7 @@
 // Settings and privacy, laid out like TikTok's: rounded groups (Activity, Account, Visibility,
 // Interactions, Preferences, Support & About, Login), each row opening its own page. Every page is
 // this screen with ?page=…, so the back gesture walks back through them.
+import { askHere } from '../lib/social';
 import Constants from 'expo-constants';
 import { Image } from 'expo-image';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -53,7 +54,7 @@ export default function WaveSettings() {
   useEffect(() => { if (s) return; const id = setInterval(read, 4000); return () => clearInterval(id); }, [!s, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = (patch: Partial<S>) => {
     setS((x) => (x ? { ...x, ...patch } : x));
-    line = line.then(() => api('/api/app/w/settings', { method: 'PATCH', body: patch, token: account.token })).catch(() => { toast(t('somethingWrong')); read(); });
+    line = line.then(() => api('/api/app/w/settings', { method: 'PATCH', body: patch, token: account.token })).then(() => { if (patch.show_active !== undefined) askHere(); }).catch(() => { toast(t('somethingWrong')); read(); });
   };
   const open = (p: Page) => router.push({ pathname: '/wave-settings', params: { page: p } });
 

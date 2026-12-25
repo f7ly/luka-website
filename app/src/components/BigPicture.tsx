@@ -8,7 +8,6 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { afterGone } from '../lib/afterGone';
-import { cornerOf, useSquare } from '../lib/affiliates';
 import { absolute } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { keepPicture } from '../lib/profilePhotos';
@@ -19,7 +18,6 @@ import { Avatar, Icon, Press, T } from './ui';
 export type Big = { kind: 'face' | 'back'; uri: string; name: string; /** Where the round one is on the page. */ from?: { x: number; y: number; size: number } };
 export function BigPicture({ open, mine, link, onClose, onChange }: { open: Big | null; mine: boolean; link: string; onClose: () => void; onChange: () => void }) {
   const { t, colors, rtl } = useSettings();
-  const square = useSquare(open?.uri);
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const go = useSharedValue(0); const y = useSharedValue(0);
@@ -64,7 +62,7 @@ export function BigPicture({ open, mine, link, onClose, onChange }: { open: Big 
         <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000' }, shade]}><Pressable onPress={shut} accessibilityLabel={t('closeWord')} style={{ flex: 1 }} /></Animated.View>
         <GestureDetector gesture={pan}>
           {open.kind === 'face'
-            ? <Animated.View style={[{ position: 'absolute', top, left: (width - BIG) / 2, width: BIG, height: BIG, borderRadius: square ? cornerOf(BIG) : BIG / 2, overflow: 'hidden' }, face]}><Avatar name={open.name} uri={open.uri || undefined} size={BIG} /></Animated.View>
+            ? <Animated.View style={[{ position: 'absolute', top, left: (width - BIG) / 2, width: BIG, height: BIG, borderRadius: BIG / 2, overflow: 'hidden' }, face]}><Avatar name={open.name} uri={open.uri || undefined} size={BIG} /></Animated.View>
             : <Animated.View style={[{ position: 'absolute', top: rest, left: 0, width, height: tall, overflow: 'hidden' }, back]}>
                 <Image source={{ uri: absolute(open.uri) }} onLoad={(e) => { const p = e.source; if (p?.width && p?.height) setShape(p.height / p.width); }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
               </Animated.View>}

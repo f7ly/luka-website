@@ -43,13 +43,13 @@ export type ChatRoom = {
 };
 
 /** The top of a chat: who it's with, and what's behind it. */
-export function ChatHead({ face, name, marks, line, active, onPress, end, onBack }: { face: ReactNode; name: string; marks?: ReactNode; line?: string; /** Here now. */ active?: boolean; onPress: () => void; end: ReactNode; onBack: () => void }) {
+export function ChatHead({ face, name, marks, line, onPress, end, onBack }: { face: ReactNode; name: string; marks?: ReactNode; line?: string; onPress: () => void; end: ReactNode; onBack: () => void }) {
   const { t, colors, rtl } = useSettings(); const insets = useSafeAreaInsets(); const dir = rtl ? 'row-reverse' as const : 'row' as const; const side = { textAlign: rtl ? 'right' as const : 'left' as const };
   return (
     <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 14, paddingBottom: 8, flexDirection: dir, alignItems: 'center', gap: 11, zIndex: 3 }}>
       <GlassIcon icon="chevron-back" flip onPress={onBack} label={t('back')} />
       <Press onPress={onPress} scaleTo={0.98} style={{ flex: 1, minWidth: 0, flexDirection: dir, alignItems: 'center', gap: 11 }}>
-        <View>{face}{active ? <View style={{ position: 'absolute', right: -2, bottom: -2, width: 16, height: 16, borderRadius: 8, backgroundColor: '#2bd467', borderWidth: 3, borderColor: colors.bg }} /> : null}</View>
+        {face}
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><T weight="bold" size={17} numberOfLines={1} style={{ flexShrink: 1, lineHeight: 22, ...side }}>{name}</T>{marks}</View>
           {line ? <T muted size={13} numberOfLines={1} style={{ lineHeight: 17, ...side }}>{line}</T> : null}
