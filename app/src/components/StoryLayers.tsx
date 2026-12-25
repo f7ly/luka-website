@@ -143,7 +143,7 @@ export function StickerLook({ s, k, face, onVote, onAsk, onOpen, editing }: {
           <T allowFontScaling={false} numberOfLines={1} style={word(16, '#111')}>{tr.title}</T>
           <T allowFontScaling={false} numberOfLines={1} style={{ fontFamily: font.regular, fontSize: f(13), color: '#6b6b6b' }}>{catalog.artistOf(tr).name}</T>
         </View>
-        <Icon name="musical-notes" size={f(16)} color="#ee5a6f" />
+        <Icon name="musical-notes" size={f(16)} color="#111" />
       </Press>
     );
   }
@@ -219,7 +219,7 @@ function QuizLook({ s, k, onVote, editing }: { s: Extract<StorySticker, { type: 
         {s.options.map((o, i) => {
           const good = open && s.answer === i; const bad = open && s.voted === i && !good;
           return (
-            <Press key={i} disabled={!onVote || open || s.voted != null} onPress={() => onVote?.(i)} scaleTo={0.97} style={{ minHeight: f(42), borderRadius: f(21), borderWidth: f(1.5), borderColor: good ? '#1fbf4f' : bad ? '#fe2c55' : '#dcdce2', backgroundColor: good ? '#1fbf4f' : bad ? colors.brand : '#fff', flexDirection: 'row', alignItems: 'center', gap: f(10), paddingHorizontal: f(10) }}>
+            <Press key={i} disabled={!onVote || open || s.voted != null} onPress={() => onVote?.(i)} scaleTo={0.97} style={{ minHeight: f(42), borderRadius: f(21), borderWidth: f(1.5), borderColor: good ? '#1fbf4f' : bad ? '#111' : '#dcdce2', backgroundColor: good ? '#1fbf4f' : bad ? '#111' : '#fff', flexDirection: 'row', alignItems: 'center', gap: f(10), paddingHorizontal: f(10) }}>
               <View style={{ width: f(24), height: f(24), borderRadius: f(12), backgroundColor: good || bad ? 'rgba(255,255,255,0.3)' : '#f0eef9', alignItems: 'center', justifyContent: 'center' }}>{good || bad ? <Icon name={good ? 'checkmark' : 'close'} size={f(15)} color="#fff" /> : <T allowFontScaling={false} style={{ fontFamily: font.bold, fontSize: f(12), color: '#5b51d8' }}>{'ABCD'[i]}</T>}</View>
               <T allowFontScaling={false} numberOfLines={1} style={{ fontFamily: font.bold, fontSize: f(15), color: good || bad ? '#fff' : '#111', flex: 1 }}>{o}</T>
               {open && s.results ? <T allowFontScaling={false} style={{ fontFamily: font.bold, fontSize: f(12), color: good || bad ? '#fff' : '#8e8e8e' }}>{s.results[i] || 0}</T> : null}
@@ -434,8 +434,8 @@ export function StoryLayers({ overlays, stickers, w, h, k, face, onVote, onAsk, 
 export function StoryBin({ over, w, h }: { over: boolean; w: number; h: number }) {
   const size = over ? 64 : 50;
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', left: w / 2 - size / 2, top: h - 60 - size / 2, width: size, height: size, borderRadius: size / 2, borderWidth: 1.5, borderColor: '#fff', backgroundColor: over ? 'rgba(255,59,48,0.9)' : 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name="trash-outline" size={over ? 28 : 22} color="#fff" />
+    <View pointerEvents="none" style={{ position: 'absolute', left: w / 2 - size / 2, top: h - 60 - size / 2, width: size, height: size, borderRadius: size / 2, borderWidth: 1.5, borderColor: '#fff', backgroundColor: over ? 'rgba(255,255,255,0.95)' : 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name="trash-outline" size={over ? 28 : 22} color={over ? '#000' : '#fff'} />
     </View>
   );
 }

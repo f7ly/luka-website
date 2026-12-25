@@ -15,8 +15,10 @@ export type Palette = {
   accent: string;
   accentText: string;
   danger: string;
-  /** Buttons and marks (white words on it), the same as words or icons on the page, and over a picture or a video. */
+  /** Buttons and marks, the same as words or icons on the page, and over a picture or a video. */
   brand: string; brandInk: string; brandOver: string; brandSoft: string;
+  /** What's written on `brand`; the same button on what is always dark (a camera, an editor, over a video), and its words. */
+  brandText: string; over: string; overText: string;
   /** A like, a delete, a warning. */
   red: string;
   /** The second action colour, and as words or icons on the page. */
@@ -48,8 +50,8 @@ export const dark: Palette = {
   glassEdge: 'rgba(255,255,255,0.16)',
   accent: '#ffffff',
   accentText: '#0b0b0c',
-  danger: '#ff6b6b',
-  brand: '#fe2c55', brandInk: '#fe2c55', brandOver: '#fe2c55', brandSoft: 'rgba(254,44,85,0.16)', red: '#fe2c55', blue: '#20b8f0', blueInk: '#20b8f0',
+  danger: '#ffffff',
+  brand: '#ffffff', brandInk: '#ffffff', brandOver: '#ffffff', brandSoft: 'rgba(255,255,255,0.16)', brandText: '#000000', over: '#ffffff', overText: '#000000', red: '#ffffff', blue: '#20b8f0', blueInk: '#20b8f0',
   mine: '#ffffff', mineText: '#000000', solid: '#ffffff', solidText: '#000000', solidInk: '#ffffff', on: '#8e9198', theme: '', page: '#000000', art: '', artColor: '',
 };
 
@@ -66,8 +68,8 @@ export const light: Palette = {
   glassEdge: 'rgba(255,255,255,0.9)',
   accent: '#111111',
   accentText: '#ffffff',
-  danger: '#d64545',
-  brand: '#fe2c55', brandInk: '#fe2c55', brandOver: '#fe2c55', brandSoft: 'rgba(254,44,85,0.16)', red: '#fe2c55', blue: '#20b8f0', blueInk: '#20b8f0',
+  danger: '#111111',
+  brand: '#111111', brandInk: '#111111', brandOver: '#ffffff', brandSoft: 'rgba(17,17,17,0.1)', brandText: '#ffffff', over: '#ffffff', overText: '#000000', red: '#111111', blue: '#20b8f0', blueInk: '#20b8f0',
   mine: '#111111', mineText: '#f6f6f7', solid: '#111111', solidText: '#f6f6f7', solidInk: '#111111', on: '#3a3d44', theme: '', page: '#f6f6f7', art: '', artColor: '',
 };
 

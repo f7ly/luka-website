@@ -64,7 +64,7 @@ export default function WaveViewers() {
           </ScrollView>
           <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 16, paddingTop: 10, paddingBottom: insets.bottom + 12 }}>
             <Press onPress={back} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={16}>{t('notNow')}</T></Press>
-            <Press onPress={() => turn(true)} disabled={busy} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" size={16} style={{ color: '#fff' }}>{t('turnOn')}</T>}</Press>
+            <Press onPress={() => turn(true)} disabled={busy} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color={colors.brandText} /> : <T weight="bold" size={16} style={{ color: colors.brandText }}>{t('turnOn')}</T>}</Press>
           </View>
         </Animated.View>
       ) : (

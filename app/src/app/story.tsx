@@ -585,7 +585,7 @@ export default function StoryScreen() {
     const done = () => setMenu(false);
     if (story.mine) {
       Alert.alert(t('yourStory'), undefined, [
-        { text: t('deleteStory'), style: 'destructive', onPress: async () => { done(); try { await deleteStory(story.id, account.token); } catch (e: any) { say(e?.message || t('somethingWrong')); return; } dropFromList(); } },
+        { text: t('deleteStory'), style: 'default', onPress: async () => { done(); try { await deleteStory(story.id, account.token); } catch (e: any) { say(e?.message || t('somethingWrong')); return; } dropFromList(); } },
         { text: t('storySettings'), onPress: () => { done(); close(); setTimeout(() => router.push({ pathname: '/wave-settings', params: { page: 'story' } }), 250); } },
         { text: t('cancel'), style: 'cancel', onPress: done },
       ]);
@@ -593,14 +593,14 @@ export default function StoryScreen() {
     }
     const muted = Boolean(group.muted);
     Alert.alert(group.owner.name, undefined, [
-      ...extra.map((x) => ({ text: x.label, ...(x.danger ? { style: 'destructive' as const } : {}), onPress: () => { done(); if (x.icon === 'create-outline') { close(); setTimeout(x.onPress, 250); } else x.onPress(); } })),
+      ...extra.map((x) => ({ text: x.label, ...(x.danger ? { style: 'default' as const } : {}), onPress: () => { done(); if (x.icon === 'create-outline') { close(); setTimeout(x.onPress, 250); } else x.onPress(); } })),
       { text: muted ? t('unmuteStories') : t('muteStories'), onPress: () => {
         done();
         setList((l) => l.map((g) => (g.key === group.key ? { ...g, muted: !muted } : g)));
         api(`/api/app/w/stories/mute/${group.key}`, { method: muted ? 'DELETE' : 'POST', token: account.token }).then(() => say(muted ? t('storiesUnmuted') : t('storiesMuted', { name: group.owner.name })))
           .catch((problem: any) => { setList((l) => l.map((g) => (g.key === group.key ? { ...g, muted } : g))); say(problem?.message || t('somethingWrong')); });
       } },
-      { text: t('reportWave'), style: 'destructive', onPress: () => {
+      { text: t('reportWave'), style: 'default', onPress: () => {
         Alert.alert(t('reportWhat'), undefined, [
           ...([['spam', t('reportSpam')], ['nudity', t('reportNudity')], ['abuse', t('reportAbuse')], ['violence', t('reportViolence')], ['other', t('reportOther')]] as const).map(([reason, label]) => ({
             text: label, onPress: () => { done(); api(`/api/app/w/stories/${story.id}/report`, { method: 'POST', token: account.token, body: { reason } }).then(() => say(t('reportSent')), (e: any) => say(e?.message || t('somethingWrong'))); },
@@ -749,7 +749,7 @@ export default function StoryScreen() {
               ) : story.mine && story.failed ? (
                 <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 10 }}>
                 <Press onPress={() => { retryStories(); patch(story.id, (s) => ({ ...s, failed: false, uploading: true })); }} style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 10 }} accessibilityLabel={t('tapToRetry')}>
-                  <Icon name="alert-circle" size={22} color="#ff3040" />
+                  <Icon name="alert-circle" size={22} color="#fff" />
                   <T weight="bold" size={14} style={{ color: '#fff' }}>{t('couldntUploadRetry')}</T>
                 </Press>
                 {trash}
@@ -785,7 +785,7 @@ export default function StoryScreen() {
               ) : <T size={13} style={{ flex: 1, color: 'rgba(255,255,255,0.6)', textAlign: rtl ? 'right' : 'left' }}>{t('repliesOff')}</T>}
               {!story.mine && !reply.trim() ? (
                 <Press onPress={like} hitSlop={8} scaleTo={0.85} accessibilityLabel={t('likeWord')}>
-                  <Animated.View style={heartPop}><Icon name={story.liked ? 'heart' : 'heart-outline'} size={28} color={story.liked ? '#ff3040' : '#fff'} /></Animated.View>
+                  <Animated.View style={heartPop}><Icon name={story.liked ? 'heart' : 'heart-outline'} size={28} color={story.liked ? colors.brandOver : '#fff'} /></Animated.View>
                 </Press>
               ) : null}
               {reply.trim() ? <Press onPress={send} hitSlop={8} accessibilityLabel={t('send')}><T weight="bold" size={16} style={{ color: '#fff' }}>{t('send')}</T></Press> : null}
@@ -813,7 +813,7 @@ export default function StoryScreen() {
             </View>
             <TextInput autoFocus value={answer} onChangeText={setAnswer} placeholder={t('typeSomething')} placeholderTextColor="#9b9b9b" multiline maxLength={300}
               style={{ marginHorizontal: 12, minHeight: 46, borderRadius: 12, backgroundColor: '#f1f1f1', paddingHorizontal: 14, paddingVertical: 12, color: '#111', fontSize: 15, textAlign: rtl ? 'right' : 'left' }} />
-            <Press onPress={sendAnswer} disabled={!answer.trim()} style={{ margin: 12, height: 44, borderRadius: 12, backgroundColor: answer.trim() ? '#ee5a6f' : '#f4b6bf', alignItems: 'center', justifyContent: 'center' }}>
+            <Press onPress={sendAnswer} disabled={!answer.trim()} style={{ margin: 12, height: 44, borderRadius: 12, backgroundColor: answer.trim() ? '#111' : '#b9b9bd', alignItems: 'center', justifyContent: 'center' }}>
               <T weight="bold" size={15} style={{ color: '#fff' }}>{t('send')}</T>
             </Press>
           </Animated.View>
@@ -837,8 +837,8 @@ export default function StoryScreen() {
                 [story.replies === false ? 'chatbubble-outline' : 'chatbubble-ellipses-outline', story.replies === false ? t('turnOnReplies') : t('turnOffReplies'), 'replies'],
               ] as const).map(([icon, label, what]) => (
                 <Press key={what} onPress={() => ownAction(what)} scaleTo={0.97} style={{ flexDirection: dir, alignItems: 'center', gap: 14, paddingHorizontal: 18, height: 46 }}>
-                  <Icon name={icon} size={21} color={what === 'delete' ? '#ff5a5f' : '#fff'} />
-                  <T size={16} style={{ color: what === 'delete' ? '#ff5a5f' : '#fff' }}>{label}</T>
+                  <Icon name={icon} size={21} color="#fff" />
+                  <T size={16} style={{ color: '#fff' }}>{label}</T>
                 </Press>
               ))}
             </Glass>

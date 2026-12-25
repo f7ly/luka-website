@@ -430,7 +430,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
           ) : (
             <>
               <Press onPress={follow} style={{ flex: 1, height: 42, borderRadius: 6, backgroundColor: following || asked ? colors.raised : colors.brand, flexDirection: 'row', gap: 5, alignItems: 'center', justifyContent: 'center' }}>
-                <T weight="bold" size={15} style={{ color: following || asked ? colors.text : '#fff' }}>{asked ? t('requestedWord') : following ? (data?.followsMe ? t('friends') : t('followingBtn')) : data?.followsMe ? t('followBack') : t('followBtn')}</T>
+                <T weight="bold" size={15} style={{ color: following || asked ? colors.text : colors.brandText }}>{asked ? t('requestedWord') : following ? (data?.followsMe ? t('friends') : t('followingBtn')) : data?.followsMe ? t('followBack') : t('followBtn')}</T>
                 {following ? <Icon name="chevron-down" size={14} /> : null}
               </Press>
               {a?.id ? (
@@ -500,7 +500,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
             <T weight="bold" size={17}>{empty}</T>
             {data.mine && tab === 'waves' ? (
               <Press onPress={() => startWave(router.push)} style={{ paddingHorizontal: 34, height: 44, borderRadius: 22, backgroundColor: colors.brand, justifyContent: 'center' }}>
-                <T weight="bold" style={{ color: '#fff' }}>{t('upload')}</T>
+                <T weight="bold" style={{ color: colors.brandText }}>{t('upload')}</T>
               </Press>
             ) : null}
           </View>

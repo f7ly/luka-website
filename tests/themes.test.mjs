@@ -2,7 +2,7 @@
 // account keeps its own theme.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { openApp } from './app-lib.mjs';
 import { setup } from './helpers.mjs';
 
@@ -39,10 +39,12 @@ test('the player keeps black or white, with the theme on its buttons', () => {
   for (const [id, p] of all) { const s = T.still(p); const base = p.dark ? dark : light; assert.equal(s.bg, base.bg, id); assert.equal(s.text, base.text); assert.equal(s.accent, p.accent); assert.ok(T.contrast(s.brandInk, s.bg) >= 4.5); }
   assert.equal(T.still(dark), dark);
 });
-test('dark and light are what they always were, and their colours are left alone', () => {
-  assert.deepEqual([dark.bg, dark.surface, dark.raised, dark.text, dark.accent, dark.accentText, dark.danger, dark.brand, dark.brandInk, dark.red], ['#000000', '#0d0e10', '#1a1c20', '#ffffff', '#ffffff', '#0b0b0c', '#ff6b6b', '#fe2c55', '#fe2c55', '#fe2c55']);
-  assert.deepEqual([light.bg, light.surface, light.raised, light.text, light.accent, light.accentText, light.danger, light.brand, light.brandInk, light.red], ['#f6f6f7', '#ffffff', '#ececef', '#111111', '#111111', '#ffffff', '#d64545', '#fe2c55', '#fe2c55', '#fe2c55']);
+test('dark and light are black and white, their buttons too, and their colours are left alone', () => {
+  assert.deepEqual([dark.bg, dark.surface, dark.raised, dark.text, dark.accent, dark.accentText, dark.danger, dark.brand, dark.brandInk, dark.red], ['#000000', '#0d0e10', '#1a1c20', '#ffffff', '#ffffff', '#0b0b0c', '#ffffff', '#ffffff', '#ffffff', '#ffffff']);
+  assert.deepEqual([light.bg, light.surface, light.raised, light.text, light.accent, light.accentText, light.danger, light.brand, light.brandInk, light.red], ['#f6f6f7', '#ffffff', '#ececef', '#111111', '#111111', '#ffffff', '#111111', '#111111', '#111111', '#111111']);
   assert.equal(T.ink(dark, '#30a14e'), '#30a14e'); assert.equal(T.ground(light, '#1', '#2'), '#2'); assert.equal(T.paletteOf('system'), null); assert.equal(T.paletteOf('gone'), null);
+  // What's written on a button is never its own colour, on the pages and on what is always dark.
+  assert.deepEqual([dark.brandText, dark.over, dark.overText, light.brandText, light.over, light.overText], ['#000000', '#ffffff', '#000000', '#ffffff', '#ffffff', '#000000']);
 });
 
 test('a theme of your own is written as one word and read back; what isn\'t there is left out', () => {
@@ -84,4 +86,17 @@ test('each account has its own theme, kept with it', async () => {
     assert.deepEqual(await mine(one), { id: 'mint' });
     assert.equal((await put(undefined, { theme: { id: 'mint' } })).status, 401);
   } finally { s.done(); }
+});
+
+test('no red of the app\'s own is left: only what people pick themselves (words, backgrounds, looks) has it', () => {
+  // The colours to write or paint with, the rainbow button, a look, a story's colours, a group's name.
+  const picked = /COLOURS|_COLORS|BACKS|TONES|STORY_GRADIENT|'#ff3b30', '#ffcc00'|key: 'sunset'|key: 'vivid'/;
+  const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(dir + '/' + f.name) : /\.tsx?$/.test(f.name) && f.name !== 'themes.ts' ? [dir + '/' + f.name] : []));
+  const red = ([r, g, b]) => r > 200 && g < 110 && b < 110 && r - Math.max(g, b) > 100; const left = [];
+  for (const f of files('app/src')) readFileSync(f, 'utf8').split('\n').forEach((line, n) => {
+    if (picked.test(line)) return;
+    if (/style: 'destructive'|destructiveButtonIndex/.test(line)) left.push(f + ':' + (n + 1));
+    for (const m of line.matchAll(/#([0-9a-f]{6})\b|rgba\((\d+), ?(\d+), ?(\d+)/gi)) if (red(m[1] ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : [m[2], m[3], m[4]].map(Number))) left.push(f + ':' + (n + 1) + ' ' + m[0]);
+  });
+  assert.deepEqual(left, []);
 });

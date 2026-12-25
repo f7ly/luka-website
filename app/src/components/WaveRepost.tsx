@@ -91,7 +91,7 @@ export function NoteCard({ wave, me, onClose }: { wave: Wave; me: { name: string
           <View style={{ flexDirection: dir, justifyContent: 'flex-end', alignItems: 'center', gap: 18, marginTop: 10 }}>
             <Press onPress={() => put('@')} hitSlop={8} accessibilityLabel={t('mentionWord')}><Icon name="at" size={24} color="#fff" /></Press>
             <Press onPress={() => setFaces((x) => !x)} hitSlop={8} accessibilityLabel="Emoji"><Icon name="happy-outline" size={24} color="#fff" /></Press>
-            <Press haptic onPress={save} disabled={!can} scaleTo={0.95} accessibilityState={{ disabled: !can }} style={{ height: 38, minWidth: 68, paddingHorizontal: 18, borderRadius: 19, backgroundColor: colors.brand, opacity: can ? 1 : 0.45, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: '#fff' }}>{t(was ? 'save' : 'addShort')}</T></Press>
+            <Press haptic onPress={save} disabled={!can} scaleTo={0.95} accessibilityState={{ disabled: !can }} style={{ height: 38, minWidth: 68, paddingHorizontal: 18, borderRadius: 19, backgroundColor: colors.over, opacity: can ? 1 : 0.45, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: colors.overText }}>{t(was ? 'save' : 'addShort')}</T></Press>
           </View>
         </View>
         <Press onPress={onClose} hitSlop={10} accessibilityLabel={t('closeWord')} style={{ marginTop: 16, marginBottom: 52, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(58,58,60,0.95)', alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={20} color="#fff" /></Press>
@@ -134,7 +134,7 @@ export function Reposts({ wave, me, onClose }: { wave: Wave; me: { name: string;
   const heart = (row: Row) => { if (!need()) return; change(row.person.id, flip); api(`/api/app/w/waves/${wave.id}/reposts/${row.person.id}/like`, { method: row.liked ? 'DELETE' : 'POST', token }).catch(load); };
   const heartReply = (row: Row, y: Reply) => { if (!need() || y.id < 0) return; change(row.person.id, (i) => ({ ...i, replies: (i.replies || []).map((k) => (k.id === y.id ? flip(k) : k)) })); api(`/api/app/w/reposts/replies/${y.id}/like`, { method: y.liked ? 'DELETE' : 'POST', token }).catch(load); };
   const drop = (row: Row, y: Reply) => { change(row.person.id, (i) => ({ ...i, replies: (i.replies || []).filter((k) => k.id !== y.id) })); api(`/api/app/w/reposts/replies/${y.id}`, { method: 'DELETE', token }).then(() => say(t('deletedWord'))).catch((e) => { say(e?.message || t('somethingWrong')); load(); }); };
-  const remove = () => Alert.alert(t('deleteRepostQ'), undefined, [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => {
+  const remove = () => Alert.alert(t('deleteRepostQ'), undefined, [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'default', onPress: () => {
     setRepost(wave, false, token).catch((e) => { say(e?.message || t('somethingWrong')); load(); });
     setR((x) => x && { ...x, total: Math.max(0, x.total - 1), items: x.items.filter((i) => !i.mine) });
     say(t('deletedWord'));
@@ -157,7 +157,7 @@ export function Reposts({ wave, me, onClose }: { wave: Wave; me: { name: string;
   const soft = 'rgba(255,255,255,0.45)';
   const like = (x: { liked: boolean; likes: number }, go: () => void) => (
     <Press haptic onPress={go} hitSlop={8} accessibilityLabel={t('likeWord')} accessibilityState={{ selected: x.liked }} style={{ alignItems: 'center', gap: 1, paddingTop: 3, minWidth: 24 }}>
-      <Icon name={x.liked ? 'heart' : 'heart-outline'} size={19} color={x.liked ? '#fe2c55' : 'rgba(255,255,255,0.6)'} />
+      <Icon name={x.liked ? 'heart' : 'heart-outline'} size={19} color={x.liked ? colors.brandOver : 'rgba(255,255,255,0.6)'} />
       {x.likes ? <T size={11} style={{ color: 'rgba(255,255,255,0.6)' }}>{x.likes}</T> : null}
     </Press>
   );
@@ -237,12 +237,12 @@ export function Reposts({ wave, me, onClose }: { wave: Wave; me: { name: string;
                     style={{ flex: 1, minWidth: 0, color: '#fff', fontSize: 14.5, fontFamily: font.medium, textAlign: align, paddingVertical: 0, height: 40, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
                   {writing ? null : [at, <Press key="face" onPress={() => input.current?.focus()} hitSlop={8} accessibilityLabel="Emoji"><Icon name="happy-outline" size={21} color="#fff" /></Press>]}
                 </View>
-                {!writing && can ? <Press onPress={send} scaleTo={0.95} style={{ height: 36, borderRadius: 18, paddingHorizontal: 16, justifyContent: 'center', backgroundColor: colors.brand }}><T weight="bold" size={14} style={{ color: '#fff' }}>{wave.reposted || to ? t('send') : t('repostWave')}</T></Press> : null}
+                {!writing && can ? <Press onPress={send} scaleTo={0.95} style={{ height: 36, borderRadius: 18, paddingHorizontal: 16, justifyContent: 'center', backgroundColor: colors.over }}><T weight="bold" size={14} style={{ color: colors.overText }}>{wave.reposted || to ? t('send') : t('repostWave')}</T></Press> : null}
               </View>
               {writing ? (
                 <View style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'flex-end', gap: 20, paddingHorizontal: 14 }}>
                   {at}
-                  <Press onPress={send} disabled={!can} scaleTo={0.94} accessibilityLabel={t('send')} accessibilityState={{ disabled: !can }} style={{ width: 46, height: 28, borderRadius: 14, backgroundColor: colors.brand, opacity: can ? 1 : 0.4, alignItems: 'center', justifyContent: 'center' }}><Icon name="arrow-up" size={18} color="#fff" /></Press>
+                  <Press onPress={send} disabled={!can} scaleTo={0.94} accessibilityLabel={t('send')} accessibilityState={{ disabled: !can }} style={{ width: 46, height: 28, borderRadius: 14, backgroundColor: colors.over, opacity: can ? 1 : 0.4, alignItems: 'center', justifyContent: 'center' }}><Icon name="arrow-up" size={18} color={colors.overText} /></Press>
                 </View>
               ) : null}
             </View>

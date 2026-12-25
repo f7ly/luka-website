@@ -66,7 +66,7 @@ export default function LogIn() {
     if (twoStep) { setTicket(twoStep.ticket); setSentTo(twoStep.sentTo); setDigits(twoStep.digits); setCode(''); setBackup(''); setStep('code'); }
   });
   const usernameNote = handleState === 'free' ? <T size={13} weight="bold" style={{ color: ink(colors, '#1ed760') }}>{'✓ ' + t('usernameFree')}</T>
-    : handleState === 'taken' ? <T size={13} weight="bold" style={{ color: ink(colors, '#ff5a5f') }}>{'✕ ' + t('usernameTaken')}</T>
+    : handleState === 'taken' ? <T size={13} weight="bold" style={{ color: colors.red }}>{'✕ ' + t('usernameTaken')}</T>
     : handleState === 'invalid' ? <T size={13} muted>{t('usernameRules')}</T> : null;
   const field = (value: string, onChange: (v: string) => void, extra: object = {}) => (
     <TextInput value={value} onChangeText={onChange} placeholderTextColor={colors.faint}
@@ -128,7 +128,7 @@ export default function LogIn() {
             {creating && (
               <View style={{ gap: 8 }}>
                 <T weight="bold" size={15}>{t('usernameLabel')}</T>
-                <View style={{ flexDirection: 'row', alignItems: 'center', height: 50, borderRadius: 4, paddingHorizontal: 14, borderWidth: 1, borderColor: handleState === 'taken' ? '#ff5a5f' : handleState === 'free' ? '#1ed760' : colors.faint, direction: 'ltr' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', height: 50, borderRadius: 4, paddingHorizontal: 14, borderWidth: 1, borderColor: handleState === 'taken' ? colors.red : handleState === 'free' ? '#1ed760' : colors.faint, direction: 'ltr' }}>
                   <T muted size={16}>@</T>
                   <TextInput value={handle} onChangeText={(v) => setHandle(cleanUsername(v))} maxLength={10} autoCapitalize="none" autoCorrect={false} textContentType="username"
                     style={{ flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 16, paddingHorizontal: 4, textAlign: 'left' }} />

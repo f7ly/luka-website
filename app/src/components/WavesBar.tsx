@@ -62,8 +62,8 @@ export function WavesBar({ inset }: { inset: number }) {
       <View>
         <Icon name={icon} size={25} color={ink} />
         {count > 0 ? (
-          <View style={{ position: 'absolute', top: -7, left: 14, minWidth: 19, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>
-            <T weight="bold" size={11.5} style={{ color: '#fff', lineHeight: 15 }}>{count > 99 ? '99+' : count}</T>
+          <View style={{ position: 'absolute', top: -7, left: 14, minWidth: 19, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: dark ? colors.over : colors.brand, alignItems: 'center', justifyContent: 'center' }}>
+            <T weight="bold" size={11.5} style={{ color: dark ? colors.overText : colors.brandText, lineHeight: 15 }}>{count > 99 ? '99+' : count}</T>
           </View>
         ) : null}
       </View>
@@ -88,10 +88,10 @@ export function WavesBar({ inset }: { inset: number }) {
       {talks ? (
         <Animated.View entering={ZoomIn.duration(200)} exiting={FadeOut.duration(180)} style={{ position: 'absolute', top: -44, left: wideAt - 70, width: 140, alignItems: 'center' }}>
           <Press onPress={() => goWaves('inbox')} accessibilityLabel={`${t('inboxWord')}, ${total}`} style={{ alignItems: 'center' }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9, height: 36, paddingHorizontal: 13, borderRadius: 11, backgroundColor: colors.brand }}>
-              {news.map(([icon, n]) => <View key={icon} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Icon name={icon} size={15} color="#fff" /><T weight="bold" size={14} style={{ color: '#fff' }}>{n > 99 ? '99+' : n}</T></View>)}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9, height: 36, paddingHorizontal: 13, borderRadius: 11, backgroundColor: dark ? colors.over : colors.brand }}>
+              {news.map(([icon, n]) => <View key={icon} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Icon name={icon} size={15} color={(dark ? colors.overText : colors.brandText)} /><T weight="bold" size={14} style={{ color: (dark ? colors.overText : colors.brandText) }}>{n > 99 ? '99+' : n}</T></View>)}
             </View>
-            <View style={{ width: 11, height: 11, marginTop: -6, backgroundColor: colors.brand, transform: [{ rotate: '45deg' }], borderRadius: 2 }} />
+            <View style={{ width: 11, height: 11, marginTop: -6, backgroundColor: dark ? colors.over : colors.brand, transform: [{ rotate: '45deg' }], borderRadius: 2 }} />
           </Press>
         </Animated.View>
       ) : null}

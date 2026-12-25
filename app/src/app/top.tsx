@@ -25,8 +25,8 @@ function Move({ was, now }: { was?: number | null; now: number }) {
   const up = was > now;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <Icon name={up ? 'caret-up' : 'caret-down'} size={10} color={ink(colors, up ? '#1db954' : '#e5484d')} />
-      <T size={10} style={{ color: ink(colors, up ? '#1db954' : '#e5484d') }}>{Math.abs(was - now)}</T>
+      <Icon name={up ? 'caret-up' : 'caret-down'} size={10} color={up ? ink(colors, '#1db954') : colors.red} />
+      <T size={10} style={{ color: up ? ink(colors, '#1db954') : colors.red }}>{Math.abs(was - now)}</T>
     </View>
   );
 }

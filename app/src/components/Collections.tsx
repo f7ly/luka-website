@@ -47,7 +47,7 @@ export function CollectionForm({ open, onClose, start, onSave }: { open: boolean
             <Switch value={open2} onValueChange={setOpen2} />
           </View>
           <Press onPress={save} disabled={!name.trim() || busy} style={{ height: 48, borderRadius: 10, backgroundColor: name.trim() ? colors.brand : colors.raised, alignItems: 'center', justifyContent: 'center' }}>
-            {busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" style={{ color: name.trim() ? '#fff' : colors.muted }}>{t('save')}</T>}
+            {busy ? <ActivityIndicator color={colors.brandText} /> : <T weight="bold" style={{ color: name.trim() ? colors.brandText : colors.muted }}>{t('save')}</T>}
           </Press>
         </View>
       </KeyboardAvoidingView>

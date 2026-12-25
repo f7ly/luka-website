@@ -40,7 +40,7 @@ export default function MessageRequests() {
     const was = both; if (both) setBoth(spam ? { ...both, spam: both.spam.filter(out) } : { ...both, known: both.known.filter(out) }); stop();
     api(PATH, { method: 'POST', body, token }).then(() => { read(); loadInbox(); refreshUnread(); }).catch((e: any) => { setBoth(was); toast(e?.message || t('somethingWrong')); });
   };
-  const clearAll = () => Alert.alert(t('deleteAllRequests'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('deleteAll'), style: 'destructive', onPress: () => settle(older || !spam || !past ? { all: spam ? 'spam' : 'known' } : { ids: list.map((x) => x.person.id) }) }]);
+  const clearAll = () => Alert.alert(t('deleteAllRequests'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('deleteAll'), style: 'default', onPress: () => settle(older || !spam || !past ? { all: spam ? 'spam' : 'known' } : { ids: list.map((x) => x.person.id) }) }]);
   const lineOf = (x: Thread) => (x.media ? t(x.media === 'photo' ? 'sentAPhoto' : x.media === 'video' ? 'sentAVideo' : x.media === 'voice' ? 'sentAVoice' : x.media === 'poll' ? 'sentAPoll' : 'stickersWord') : x.story ? t('sentAStory') : x.trackId && !x.body ? t('sentASong') : /\/wave\?id=\d+\s*$/.test(x.body) ? t('sentAWave') : x.body.replace(/\s+/g, ' '));
   const flip = (id: number) => setPicked((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));
   const tab = (on: boolean, label: string, n: number, press: () => void) => (

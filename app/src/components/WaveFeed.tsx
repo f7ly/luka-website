@@ -446,12 +446,12 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
       {/* Against the rules: taken down; its maker sees why, and can only delete it. */}
       {wave.state === 'blocked' || wave.state === 'review' ? (
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.86)', alignItems: 'center', justifyContent: 'center', gap: 14, paddingHorizontal: 36, zIndex: 6 }}>
-          <Icon name={wave.state === 'review' ? 'hourglass' : 'alert-circle'} size={58} color={wave.state === 'review' ? '#f08c2e' : '#fe2c55'} />
+          <Icon name={wave.state === 'review' ? 'hourglass' : 'alert-circle'} size={58} color={wave.state === 'review' ? '#f08c2e' : '#fff'} />
           <T weight="bold" size={20} style={{ color: '#fff', textAlign: 'center' }}>{t(wave.state === 'review' ? 'sys_waveHeld' : 'waveBlockedTitle')}</T>
           <T size={14.5} style={{ color: 'rgba(255,255,255,0.75)', textAlign: 'center', lineHeight: 22 }}>{t(wave.state === 'review' ? 'sysSaid_waveHeld' : 'waveBlockedBody')}</T>
           {wave.state === 'blocked' ? <Press onPress={() => router.push({ pathname: '/wave-appeal' as any, params: { id: String(wave.id) } })} scaleTo={0.96} style={{ marginTop: 8, height: 50, minWidth: 190, alignItems: 'center', justifyContent: 'center', borderRadius: 25, backgroundColor: '#fff' }}><T weight="bold" size={16} style={{ color: '#111' }}>{t('appealWord')}</T></Press> : null}
-          <Press onPress={drop} scaleTo={0.96} style={{ marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8, height: 50, paddingHorizontal: 34, borderRadius: 25, backgroundColor: colors.brand }}>
-            <Icon name="trash" size={18} color="#fff" /><T weight="bold" size={16} style={{ color: '#fff' }}>{t('deleteWave')}</T>
+          <Press onPress={drop} scaleTo={0.96} style={{ marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8, height: 50, paddingHorizontal: 34, borderRadius: 25, backgroundColor: colors.over }}>
+            <Icon name="trash" size={18} color={colors.overText} /><T weight="bold" size={16} style={{ color: colors.overText }}>{t('deleteWave')}</T>
           </Press>
         </View>
       ) : null}
@@ -920,8 +920,8 @@ function FollowPlus({ onPress, onDone }: { onPress: () => void; onDone: () => vo
   };
   return (
     <Press onPress={press} hitSlop={8} haptic style={{ marginTop: -11 }}>
-      <Animated.View style={[{ width: 22, height: 22, borderRadius: 11, backgroundColor: done ? '#fff' : colors.brand, alignItems: 'center', justifyContent: 'center' }, style]}>
-        <Icon name={done ? 'checkmark' : 'add'} size={16} color={done ? colors.brandOver : '#fff'} />
+      <Animated.View style={[{ width: 22, height: 22, borderRadius: 11, backgroundColor: done ? '#fff' : colors.over, alignItems: 'center', justifyContent: 'center' }, style]}>
+        <Icon name={done ? 'checkmark' : 'add'} size={16} color={done && colors.theme ? colors.over : colors.overText} />
       </Animated.View>
     </Press>
   );
@@ -991,6 +991,7 @@ function Disc({ cover, name, spinning, onPress, onLongPress }: { cover?: string;
 }
 
 function Heart({ x, y }: { x: number; y: number }) {
+  const { colors } = useSettings();
   const s = useSharedValue(0.4); const o = useSharedValue(1);
   const tilt = useMemo(() => (Math.random() - 0.5) * 40, []);
   useEffect(() => {
@@ -1000,7 +1001,7 @@ function Heart({ x, y }: { x: number; y: number }) {
   const style = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ scale: s.value }, { rotate: `${tilt}deg` }, { translateY: (s.value - 1) * -60 }] as any }));
   return (
     <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: x - 50, top: y - 50, width: 100, height: 100, alignItems: 'center', justifyContent: 'center' }, style]}>
-      <Icon name="heart" size={96} color="#fe2c55" />
+      <Icon name="heart" size={96} color={colors.brandOver} />
     </Animated.View>
   );
 }

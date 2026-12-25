@@ -48,7 +48,7 @@ export function BigPicture({ open, mine, link, onClose, onChange }: { open: Big 
   const text = encodeURIComponent(open.name + '\n' + link);
   const apps: [any, string, string, () => void][] = [
     ['link', t('copyLink'), '#5b6cf0', () => { Clipboard.setStringAsync(link).catch(() => {}); toast(t('copied')); }],
-    ['paper-plane', t('friends'), colors.brandOver, () => setPeople(true)],
+    ['paper-plane', t('friends'), '#4b4d58', () => setPeople(true)],
     ['logo-whatsapp', 'WhatsApp', '#25d366', () => { Linking.openURL(`whatsapp://send?text=${text}`).catch(() => {}); }],
     ['paper-plane-outline', 'Telegram', '#2aa3df', () => { Linking.openURL(`tg://msg?text=${text}`).catch(() => {}); }],
     ['chatbubble', 'SMS', '#34c759', () => { Linking.openURL(`sms:&body=${text}`).catch(() => {}); }],
@@ -74,7 +74,7 @@ export function BigPicture({ open, mine, link, onClose, onChange }: { open: Big 
           {open.kind === 'back' ? (mine ? (
             <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 12, paddingTop: 12, borderTopWidth: 0.5, borderTopColor: 'rgba(255,255,255,0.16)' }}>
               <Press onPress={save} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: '#2c2c2e', alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={16} style={{ color: '#fff' }}>{t('download')}</T></Press>
-              <Press onPress={() => close(onChange)} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={16} style={{ color: '#fff' }}>{t('changeWord')}</T></Press>
+              <Press onPress={() => close(onChange)} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: colors.over, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={16} style={{ color: colors.overText }}>{t('changeWord')}</T></Press>
             </View>
           ) : null) : mine && !people ? (
             <View style={{ marginHorizontal: 14, borderRadius: 16, backgroundColor: '#232325', paddingVertical: 6 }}>

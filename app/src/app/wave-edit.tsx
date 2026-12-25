@@ -120,7 +120,7 @@ export default function WaveEdit() {
       </ScrollView>
       <View style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 14 }}>
         <Press onPress={save} disabled={saving} style={{ height: 50, borderRadius: 8, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>
-          {saving ? <ActivityIndicator color="#fff" /> : <T weight="bold" size={16} style={{ color: '#fff' }}>{t('save')}</T>}
+          {saving ? <ActivityIndicator color={colors.brandText} /> : <T weight="bold" size={16} style={{ color: colors.brandText }}>{t('save')}</T>}
         </Press>
       </View>
       {wave.kind !== 'photo' ? <CoverPicker open={covering} uri={wave.video} player={player} from={wave.edits?.trimStart || 0} to={wave.edits?.trimEnd || wave.duration * (wave.edits?.speed || 1)} ratio={wave.height && wave.width ? wave.height / wave.width : 16 / 9} onClose={() => setCovering(false)} onGallery={pickCover} onDone={(uri) => setCover(uri)} /> : null}

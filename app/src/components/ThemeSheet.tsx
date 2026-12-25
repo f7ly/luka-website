@@ -39,7 +39,7 @@ function Chats({ height }: { height: number }) {
       </View>
       <View style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-around', height: 50, marginHorizontal: 16, marginBottom: 12, borderRadius: 25, backgroundColor: colors.raised }}>
         <Icon name="home-outline" size={21} /><Icon name="people-outline" size={21} />
-        <View style={{ width: 24, height: 24, borderRadius: 8, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={18} color="#fff" /></View>
+        <View style={{ width: 24, height: 24, borderRadius: 8, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={18} color={colors.brandText} /></View>
         <Icon name="chatbubble-ellipses" size={21} color={colors.brandInk} /><Icon name="person-outline" size={21} />
       </View>
     </View>

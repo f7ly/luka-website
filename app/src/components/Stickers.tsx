@@ -38,7 +38,7 @@ export function StickerSheet({ open, onClose, onPick }: { open: boolean; onClose
     onClose(); onPick(s);
   };
   const add = async () => { setBusy(true); try { if (await addSticker(token)) await load(); } catch (e: any) { toast(e?.message || t('somethingWrong')); } setBusy(false); };
-  const drop = (s: Sticker) => Alert.alert(t('removeSticker'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => { setList((l) => (l || []).filter((x) => x.id !== s.id)); api(`${LIST}/${s.id}`, { method: 'DELETE', token }).catch(load); } }]);
+  const drop = (s: Sticker) => Alert.alert(t('removeSticker'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'default', onPress: () => { setList((l) => (l || []).filter((x) => x.id !== s.id)); api(`${LIST}/${s.id}`, { method: 'DELETE', token }).catch(load); } }]);
   const cell = { width: '22.75%' as const, aspectRatio: 1, borderRadius: 12, alignItems: 'center' as const, justifyContent: 'center' as const };
   return (
     <Sheet open={open} onClose={onClose} title={t('stickersWord')}>

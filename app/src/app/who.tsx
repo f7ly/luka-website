@@ -24,7 +24,7 @@ export default function Who() {
   };
   const remove = (id: number, name: string) => Alert.alert(name, t('removeAccountAsk'), [
     { text: t('cancel'), style: 'cancel' },
-    { text: t('removeAccount'), style: 'destructive', onPress: () => { account.forget(id); } },
+    { text: t('removeAccount'), style: 'default', onPress: () => { account.forget(id); } },
   ]);
 
   return (

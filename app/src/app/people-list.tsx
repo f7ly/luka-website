@@ -245,7 +245,7 @@ function ListPage({ kind, only, path, mine, toWaves, data, failed, again, justNo
           <View style={{ alignItems: 'center', gap: 6, paddingTop: 34, paddingHorizontal: 40 }}>
             <View style={{ width: 66, height: 66, borderRadius: 33, borderWidth: 2.5, borderColor: colors.brandInk, alignItems: 'center', justifyContent: 'center', marginBottom: 6 }}><Icon name="person-add" size={27} color={colors.brandInk} /></View>
             <T weight="bold" size={17}>{t('discoverPeople')}</T><T muted size={14} style={{ textAlign: 'center' }}>{t('discoverPeopleHint')}</T>
-            <Press onPress={() => router.push('/find-people' as any)} style={{ alignSelf: 'stretch', marginTop: 10, height: 42, borderRadius: 9, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: '#fff' }}>{t('findToFollow')}</T></Press>
+            <Press onPress={() => router.push('/find-people' as any)} style={{ alignSelf: 'stretch', marginTop: 10, height: 42, borderRadius: 9, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: colors.brandText }}>{t('findToFollow')}</T></Press>
           </View>
         ) : null}
         renderItem={({ item }) => row(item)} />

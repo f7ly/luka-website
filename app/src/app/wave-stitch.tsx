@@ -45,9 +45,9 @@ function Part({ wave }: { wave: Wave }) {
           onResponderGrant={(v) => { const x = v.nativeEvent.locationX; const s = (x / wide.current) * length; const near = (20 / wide.current) * length; hand.current = Math.abs(s - part.from) < near ? 'from' : Math.abs(s - part.to) < near ? 'to' : 'both'; grabbed.current = { x: v.nativeEvent.pageX, ...part }; }}
           onResponderMove={(v) => move(v.nativeEvent.pageX)} onResponderRelease={() => { try { player.currentTime = first + now.current.from * speed; player.play(); } catch { /* gone */ } }}>
           <View pointerEvents="none" style={{ height: 40, borderRadius: 9, backgroundColor: 'rgba(255,255,255,0.2)' }} />
-          <View pointerEvents="none" style={{ position: 'absolute', height: 46, left: at(part.from), width: at(part.to - part.from), borderRadius: 9, borderWidth: 3, borderLeftWidth: 11, borderRightWidth: 11, borderColor: colors.brandOver, backgroundColor: colors.theme ? colors.brandSoft : 'rgba(254,44,85,0.25)' }} />
+          <View pointerEvents="none" style={{ position: 'absolute', height: 46, left: at(part.from), width: at(part.to - part.from), borderRadius: 9, borderWidth: 3, borderLeftWidth: 11, borderRightWidth: 11, borderColor: colors.brandOver, backgroundColor: colors.theme ? colors.brandSoft : 'rgba(255,255,255,0.25)' }} />
         </View>
-        <Press onPress={next} scaleTo={0.97} style={{ height: 48, borderRadius: 24, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={16} style={{ color: '#fff' }}>{t('next')}</T></Press>
+        <Press onPress={next} scaleTo={0.97} style={{ height: 48, borderRadius: 24, backgroundColor: colors.over, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={16} style={{ color: colors.overText }}>{t('next')}</T></Press>
       </View>
     </View>
   );

@@ -32,7 +32,7 @@ export function StudioComments({ few, onAll }: { /** Only the newest few (on the
     try { await api(`/api/app/x/studio/comments/${c.id}`, { method: 'PATCH', body: { reply: words.trim() }, token }); put(c.id, { reply: words.trim() }); setWriting(null); setWords(''); }
     catch (e: any) { Alert.alert(e?.message || t('somethingWrong')); } finally { setBusy(false); }
   };
-  const remove = (c: SongComment) => Alert.alert(t('deleteComment'), c.body, [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => { const was = list; setList((l) => (l || []).filter((x) => x.id !== c.id)); api(`/api/app/s/comments/c/${c.id}`, { method: 'DELETE', token }).catch(() => setList(was)); } }]);
+  const remove = (c: SongComment) => Alert.alert(t('deleteComment'), c.body, [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'default', onPress: () => { const was = list; setList((l) => (l || []).filter((x) => x.id !== c.id)); api(`/api/app/s/comments/c/${c.id}`, { method: 'DELETE', token }).catch(() => setList(was)); } }]);
   if (few && !list?.length) return null;
   return (
     <View style={{ gap: 16 }}>
@@ -46,7 +46,7 @@ export function StudioComments({ few, onAll }: { /** Only the newest few (on the
           <View style={{ flex: 1, gap: 5 }}>
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}>
               <T weight="bold" size={13} numberOfLines={1} style={{ flexShrink: 1 }}>{c.person?.name || '?'}</T><T muted size={12}>{ago(c.created)}</T>
-              {c.fresh ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#e5484d' }} /> : null}
+              {c.fresh ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.brand }} /> : null}
             </View>
             <T size={15} style={[side, { writingDirection: 'auto' as any }]}>{c.body}</T>
             <Press onPress={() => router.push(`/track/${c.song.id}` as any)} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}>
@@ -60,7 +60,7 @@ export function StudioComments({ few, onAll }: { /** Only the newest few (on the
               </View>
             ) : null}
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 20, marginTop: 1 }}>
-              <Press onPress={() => heart(c)} hitSlop={10} accessibilityLabel={t('heartIt')}><Icon name={c.hearted ? 'heart' : 'heart-outline'} size={19} color={c.hearted ? ink(colors, '#e5484d') : colors.muted} /></Press>
+              <Press onPress={() => heart(c)} hitSlop={10} accessibilityLabel={t('heartIt')}><Icon name={c.hearted ? 'heart' : 'heart-outline'} size={19} color={c.hearted ? colors.red : colors.muted} /></Press>
               <Press onPress={() => { setWriting(writing === c.id ? null : c.id); setWords(c.reply); }} hitSlop={10}><T weight="bold" size={13} style={{ color: colors.muted }}>{t(writing === c.id ? 'cancel' : c.reply ? 'editAnswer' : 'reply')}</T></Press>
               {few ? null : <Press onPress={() => remove(c)} hitSlop={10}><T weight="bold" size={13} style={{ color: colors.muted }}>{t('delete')}</T></Press>}
             </View>

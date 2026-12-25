@@ -78,7 +78,7 @@ export default function FullEdit() {
           {keys.map((k) => {
             const [what, word] = FIELDS[k]; const label = <T muted size={13.5} style={{ textAlign: start }}>{t(word)}</T>;
             if (what === 'switch') return (
-              <View key={k} style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between', gap: 12 }}><T size={16} style={{ flex: 1, textAlign: start }}>{t(word)}</T><Switch value={Boolean(now[k])} onValueChange={(on) => setNow((x) => ({ ...x, [k]: on ? '1' : '' }))} accessibilityLabel={t(word)} trackColor={{ true: colors.brand, false: colors.raised }} thumbColor="#fff" /></View>
+              <View key={k} style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between', gap: 12 }}><T size={16} style={{ flex: 1, textAlign: start }}>{t(word)}</T><Switch value={Boolean(now[k])} onValueChange={(on) => setNow((x) => ({ ...x, [k]: on ? '1' : '' }))} accessibilityLabel={t(word)} trackColor={{ true: colors.on, false: colors.raised }} thumbColor="#fff" /></View>
             );
             if (PICTURES.includes(what)) {
               const uri = shots[k]?.uri || absolute(plain(was[k])); const round = what === 'round'; const wide = what === 'wide'; const side = round ? 112 : 160;

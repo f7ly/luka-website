@@ -50,7 +50,7 @@ export default function WaveLayout() {
         {kinds.map((k, n) => <Press key={n} onPress={() => { setWhich(n); setPicked(null); }} accessibilityLabel={t('layoutWord') + ' ' + (n + 1)} style={{ width: 34, height: 56, borderRadius: 5, borderWidth: 2, borderColor: n === which ? colors.brandOver : 'rgba(255,255,255,0.4)', overflow: 'hidden' }}>{k.map(([x, y, w, h], i) => <View key={i} style={{ position: 'absolute', left: x * 30, top: y * 52, width: w * 30, height: h * 52, borderWidth: 0.7, borderColor: 'rgba(255,255,255,0.75)' }} />)}</Press>)}
         <Press onPress={() => setGap((v) => !v)} style={{ height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: gap ? '#fff' : 'rgba(255,255,255,0.18)', justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: gap ? '#000' : '#fff' }}>{t('layoutLines')}</T></Press>
       </ScrollView>
-      <Press onPress={next} disabled={busy || !places.length} scaleTo={0.97} style={{ marginHorizontal: 16, marginBottom: insets.bottom + 10, height: 48, borderRadius: 24, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" size={16} style={{ color: '#fff' }}>{t('next')}</T>}</Press>
+      <Press onPress={next} disabled={busy || !places.length} scaleTo={0.97} style={{ marginHorizontal: 16, marginBottom: insets.bottom + 10, height: 48, borderRadius: 24, backgroundColor: colors.over, alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color={colors.overText} /> : <T weight="bold" size={16} style={{ color: colors.overText }}>{t('next')}</T>}</Press>
       <ToastHost />
     </View>
   );

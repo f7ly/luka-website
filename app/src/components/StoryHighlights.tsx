@@ -47,7 +47,7 @@ export function StoryHighlights({ kind, id, mine }: { kind: 'person' | 'artist';
   };
   const remove = (h: Highlight) => Alert.alert(t('deleteHighlightQ'), t('deleteHighlightHint'), [
     { text: t('cancel'), style: 'cancel' },
-    { text: t('delete'), style: 'destructive', onPress: () => { setList(list.filter((x) => x.id !== h.id)); deleteHighlight(h.id, account.token).catch(load); } },
+    { text: t('delete'), style: 'default', onPress: () => { setList(list.filter((x) => x.id !== h.id)); deleteHighlight(h.id, account.token).catch(load); } },
   ]);
   const outer = SIZE + 8;
   return (

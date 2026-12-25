@@ -48,7 +48,7 @@ export default function ShelfScreen() {
 
   const clear = () => Alert.alert(t('clearHistory'), undefined, [
     { text: t('cancel'), style: 'cancel' },
-    { text: t('delete'), style: 'destructive', onPress: async () => { await api('/api/app/x/history', { method: 'DELETE', token: account.token }).catch(() => {}); forgetListens(account.listener?.id || 0); setHistory([]); } },
+    { text: t('delete'), style: 'default', onPress: async () => { await api('/api/app/x/history', { method: 'DELETE', token: account.token }).catch(() => {}); forgetListens(account.listener?.id || 0); setHistory([]); } },
   ]);
 
   return (

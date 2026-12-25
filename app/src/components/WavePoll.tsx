@@ -80,7 +80,7 @@ export function PollMaker({ start, onDone, onRemove }: { start: PollDraft | null
       ))}
       {options.length < 4 ? <Press onPress={() => setOptions((l) => [...l, ''])} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6, paddingVertical: 6 }}><Icon name="add" size={20} /><T weight="bold" size={14}>{t('addOption')}</T></Press> : null}
       <Press disabled={!ready} onPress={() => onDone({ question: question.trim(), options: options.map((o) => o.trim()).filter(Boolean), x: start?.x ?? 0.5, y: start?.y ?? 0.5 })}
-        style={{ height: 48, borderRadius: 10, backgroundColor: ready ? colors.brand : colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" style={{ color: ready ? '#fff' : colors.muted }}>{t('done')}</T></Press>
+        style={{ height: 48, borderRadius: 10, backgroundColor: ready ? colors.brand : colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" style={{ color: ready ? colors.brandText : colors.muted }}>{t('done')}</T></Press>
       {start && onRemove ? <Press onPress={onRemove} style={{ alignItems: 'center', paddingVertical: 8 }}><T weight="bold" size={14} style={{ color: colors.red }}>{t('removePoll')}</T></Press> : null}
     </View>
   );

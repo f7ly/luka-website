@@ -55,7 +55,7 @@ export default function WaveTag() {
             <T muted size={13}>{short(data?.count || 0)} {t('wavesWord')}{follow?.followers ? ' · ' + t('tagFollowers', { n: short(follow.followers) }) : ''}</T>
           </View>
           <Press onPress={flip} haptic style={{ paddingHorizontal: 18, height: 38, borderRadius: 8, backgroundColor: follow?.following ? colors.raised : colors.brand, justifyContent: 'center' }}>
-            <T weight="bold" size={14} style={{ color: follow?.following ? colors.text : '#fff' }}>{follow?.following ? t('followingBtn') : t('followTag')}</T>
+            <T weight="bold" size={14} style={{ color: follow?.following ? colors.text : colors.brandText }}>{follow?.following ? t('followingBtn') : t('followTag')}</T>
           </Press>
         </View>
         <ChallengeBanner tag={name} onSound={setSound} />
@@ -69,7 +69,7 @@ export default function WaveTag() {
       <View style={{ position: 'absolute', top: insets.top + 6, ...(rtl ? { right: 12 } : { left: 12 }) }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 16, alignItems: 'center' }}>
         <Press onPress={() => (account.token ? startWave(router.push, { caption: '#' + name + ' ', ...(sound ? { sound: String(sound) } : {}) }) : router.push('/account'))} style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 26, height: 50, borderRadius: 25, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name="videocam" size={18} color="#fff" /><T weight="bold" size={15} style={{ color: '#fff' }}>{t('joinHashtag')}</T>
+          <Icon name="videocam" size={18} color={colors.brandText} /><T weight="bold" size={15} style={{ color: colors.brandText }}>{t('joinHashtag')}</T>
         </Press>
       </View>
       <ToastHost />

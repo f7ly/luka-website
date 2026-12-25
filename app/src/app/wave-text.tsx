@@ -37,10 +37,10 @@ export default function WaveText() {
       <T weight="bold" size={18} style={{ color: '#111', marginTop: 16, marginHorizontal: 24, textAlign: rtl ? 'right' : 'left', textTransform: 'uppercase' }}>{t('textImageTitle')}</T>
       <View style={{ flex: 1, maxHeight: 462, marginTop: 18, marginHorizontal: 24, marginBottom: Math.max(insets.bottom, 12), borderRadius: 16, backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } }}>
         <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 34, paddingBottom: 40 }}>
-          <TextInput autoFocus multiline value={words} onChangeText={(v) => setWords(v.slice(0, MOST))} maxLength={MOST} placeholder={t('textImageHint')} placeholderTextColor="#b5b5ba" selectionColor="#fe2c55" accessibilityLabel={t('writeHere')}
+          <TextInput autoFocus multiline value={words} onChangeText={(v) => setWords(v.slice(0, MOST))} maxLength={MOST} placeholder={t('textImageHint')} placeholderTextColor="#b5b5ba" selectionColor="#111" accessibilityLabel={t('writeHere')}
             style={{ color: '#111', fontFamily: font.medium, fontSize: 18.5, lineHeight: 28, maxHeight: '100%', textAlign: rtl ? 'right' : 'left', paddingVertical: 0, ...(Platform.OS === 'web' ? { outlineStyle: 'none', height: 28 * Math.max(3, Math.ceil(words.length / 26)) } : {}) } as any} />
         </View>
-        <Press onPress={() => { Keyboard.dismiss(); setWriting(false); }} disabled={!n} scaleTo={0.96} accessibilityLabel={t('next')} style={{ position: 'absolute', right: 19, bottom: 17, width: 116, height: 40, borderRadius: 20, backgroundColor: colors.brand, opacity: n ? 1 : 0.4, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: '#fff' }}>{t('next')}</T></Press>
+        <Press onPress={() => { Keyboard.dismiss(); setWriting(false); }} disabled={!n} scaleTo={0.96} accessibilityLabel={t('next')} style={{ position: 'absolute', right: 19, bottom: 17, width: 116, height: 40, borderRadius: 20, backgroundColor: colors.over, opacity: n ? 1 : 0.4, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: colors.overText }}>{t('next')}</T></Press>
       </View>
     </KeyboardAvoidingView>
   );
@@ -65,7 +65,7 @@ export default function WaveText() {
       <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 16, paddingVertical: 12, flexGrow: 1, justifyContent: 'center' }}>
         {BACKS.map(([x, y], i) => <Press key={i} onPress={() => setBack(i)} accessibilityLabel={t('backgroundWord') + ' ' + (i + 1)} style={{ width: 34, height: 34, borderRadius: 17, padding: 3, borderWidth: 2, borderColor: i === back ? '#fff' : 'transparent' }}><LinearGradient colors={[x, y]} style={{ flex: 1, borderRadius: 14, borderWidth: 0.5, borderColor: 'rgba(255,255,255,0.4)' }} /></Press>)}
       </ScrollView>
-      <Press onPress={next} disabled={!n || busy} scaleTo={0.97} style={{ marginHorizontal: 16, marginBottom: insets.bottom + 10, height: 48, borderRadius: 24, backgroundColor: n ? colors.brand : 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" size={16} style={{ color: '#fff' }}>{t('next')}</T>}</Press>
+      <Press onPress={next} disabled={!n || busy} scaleTo={0.97} style={{ marginHorizontal: 16, marginBottom: insets.bottom + 10, height: 48, borderRadius: 24, backgroundColor: n ? colors.over : 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color={colors.overText} /> : <T weight="bold" size={16} style={{ color: colors.overText }}>{t('next')}</T>}</Press>
       <ToastHost />
     </KeyboardAvoidingView>
   );

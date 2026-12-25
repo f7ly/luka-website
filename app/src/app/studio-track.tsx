@@ -137,7 +137,7 @@ export default function StudioTrack() {
   };
   const remove = () => Alert.alert(track?.title || '', t('studioDeleteAsk'), [
     { text: t('cancel'), style: 'cancel' },
-    { text: t('studioDelete'), style: 'destructive', onPress: async () => {
+    { text: t('studioDelete'), style: 'default', onPress: async () => {
       try { await api(`/api/app/artist/studio/tracks/${track?.id}`, { method: 'DELETE', token: account.token }); router.back(); }
       catch (e: any) { Alert.alert(e?.message || t('somethingWrong')); }
     } },

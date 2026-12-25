@@ -54,7 +54,7 @@ export default function WaveOffline() {
               <View style={{ flexDirection: dir, gap: 8 }}>
                 {CHOICES.map((n) => <Press key={n} onPress={() => setCount(n)} style={{ flex: 1, height: 54, borderRadius: 10, backgroundColor: count === n ? colors.solid : colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={17} style={{ color: count === n ? colors.solidText : colors.text }}>{n}</T></Press>)}
               </View>
-              <Press onPress={get} style={{ height: 48, borderRadius: 10, backgroundColor: colors.brand, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' }}><Icon name="download-outline" size={19} color="#fff" /><T weight="bold" style={{ color: '#fff' }}>{t('offlineGet')}</T></Press>
+              <Press onPress={get} style={{ height: 48, borderRadius: 10, backgroundColor: colors.brand, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' }}><Icon name="download-outline" size={19} color={colors.brandText} /><T weight="bold" style={{ color: colors.brandText }}>{t('offlineGet')}</T></Press>
             </>
           ) : null}
           {list.length ? (

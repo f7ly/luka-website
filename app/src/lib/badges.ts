@@ -24,13 +24,13 @@ export function badgesOf(list: Listen[]): Badge[] {
   }
   const most = (m: Map<number, number>) => Math.max(0, ...m.values());
   return [
-    { key: 'minutes', icon: 'headset', color: '#fe2c55', steps: [60, 600, 3000, 10000], value: minutes },
+    { key: 'minutes', icon: 'headset', color: '#14a098', steps: [60, 600, 3000, 10000], value: minutes },
     { key: 'streak', icon: 'flame', color: '#ff8a00', steps: [3, 7, 30, 100], value: longestRun(list) },
     { key: 'explorer', icon: 'compass', color: '#20b8f0', steps: [10, 50, 150, 400], value: bySong.size },
     { key: 'artists', icon: 'people', color: '#a855f7', steps: [3, 10, 25, 60], value: byArtist.size },
     { key: 'repeat', icon: 'repeat', color: '#2fbf71', steps: [10, 25, 50, 100], value: most(bySong) },
     { key: 'fan', icon: 'star', color: '#f5b301', steps: [20, 75, 200, 500], value: most(byArtist) },
-    { key: 'marathon', icon: 'timer', color: '#ef4444', steps: [60, 120, 240, 480], value: Math.floor(most(perDay) / 60) },
+    { key: 'marathon', icon: 'timer', color: '#64748b', steps: [60, 120, 240, 480], value: Math.floor(most(perDay) / 60) },
     { key: 'night', icon: 'moon', color: '#6366f1', steps: [1, 5, 20, 60], value: nights.size },
     { key: 'morning', icon: 'sunny', color: '#facc15', steps: [1, 5, 20, 60], value: mornings.size },
   ];

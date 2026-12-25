@@ -61,7 +61,7 @@ export default function WavePlaylistPage() {
           </View>
           {waves.length ? (
             <Press onPress={() => open(next || waves[0])} style={{ height: 46, borderRadius: 8, backgroundColor: colors.brand, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name="play" size={17} color="#fff" /><T weight="bold" size={15} style={{ color: '#fff' }}>{next && next.id !== waves[0].id ? t('carryOnFrom', { n: waves.indexOf(next) + 1 }) : t('playAllWaves')}</T>
+              <Icon name="play" size={17} color={colors.brandText} /><T weight="bold" size={15} style={{ color: colors.brandText }}>{next && next.id !== waves[0].id ? t('carryOnFrom', { n: waves.indexOf(next) + 1 }) : t('playAllWaves')}</T>
             </Press>
           ) : null}
         </View>

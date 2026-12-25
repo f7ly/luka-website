@@ -34,7 +34,7 @@ export function CarryOnCard({ draft, onEdit, onGone }: { draft: Draft; onEdit: (
         <View style={{ width: 48, height: 58, borderRadius: 5, overflow: 'hidden', backgroundColor: '#444', alignItems: 'center', justifyContent: 'center' }}>{still ? <Image source={{ uri: still }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <Icon name="film-outline" size={20} color="#bbb" />}</View>
         <View style={{ flex: 1, gap: 9 }}>
           <T weight="medium" size={14.5} numberOfLines={1} style={{ color: '#fff' }}>{t('unsavedTitle')}</T>
-          <View style={{ flexDirection: 'row', gap: 8 }}>{button(t('saveDraft'), keep, 'rgba(255,255,255,0.13)')}{button(t('editWord'), () => leave(onEdit), colors.brand)}</View>
+          <View style={{ flexDirection: 'row', gap: 8 }}>{button(t('saveDraft'), keep, 'rgba(255,255,255,0.13)')}{button(t('editWord'), () => leave(onEdit), colors.over)}</View>
         </View>
       </Animated.View>
     </GestureDetector>

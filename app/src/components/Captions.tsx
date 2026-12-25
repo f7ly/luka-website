@@ -75,7 +75,7 @@ export function CaptionsPanel({ top, uri, start, at, total, playing, onPlay, onS
             <View style={{ height: 56, alignItems: 'center', justifyContent: 'center' }}><W size={16}>{t('stopHearing')}</W></View>
             <View style={{ flexDirection: 'row', borderTopWidth: 0.5, borderColor: 'rgba(255,255,255,0.16)' }}>
               <Press onPress={() => setAsking(false)} style={{ flex: 1, height: 47, alignItems: 'center', justifyContent: 'center', borderRightWidth: 0.5, borderColor: 'rgba(255,255,255,0.16)' }}><W size={16}>{t('cancel')}</W></Press>
-              <Press onPress={onClose} style={{ flex: 1, height: 47, alignItems: 'center', justifyContent: 'center' }}><W size={16} color="#ff5a4d">{t('stopWord')}</W></Press>
+              <Press onPress={onClose} style={{ flex: 1, height: 47, alignItems: 'center', justifyContent: 'center' }}><W size={16}>{t('stopWord')}</W></Press>
             </View>
           </View>
         </Animated.View>

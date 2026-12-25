@@ -4,14 +4,14 @@ import { translate, shownLang } from './i18n';
 
 export type SystemNote = { id: number; kind: string; data: Record<string, any>; link: string; cover: string; unread: boolean; at: string };
 type Look = { icon: string; color: string };
-const RED: Look = { icon: 'alert-circle', color: '#e5484d' }, GREEN: Look = { icon: 'checkmark-circle', color: '#2fa36b' }, GREY: Look = { icon: 'file-tray-full', color: '#4b4b55' }, BLUE: Look = { icon: 'shield-checkmark', color: '#3b82f6' };
+const RED: Look = { icon: 'alert-circle', color: '#4b4b55' }, GREEN: Look = { icon: 'checkmark-circle', color: '#2fa36b' }, GREY: Look = { icon: 'file-tray-full', color: '#4b4b55' }, BLUE: Look = { icon: 'shield-checkmark', color: '#3b82f6' };
 const LOOKS: Record<string, Look> = {
   waveDown: RED, waveBroken: RED, waveFailed: RED, storyDown: RED, storyFailed: RED, commentDown: RED, coverDown: RED, staffDown: RED, appealNo: RED, milestoneViews: { icon: 'trophy', color: '#f5b301' }, milestoneFollowers: { icon: 'trophy', color: '#f5b301' }, postingRest: RED,
   waveHeld: { icon: 'hourglass', color: '#f08c2e' }, storyHeld: { icon: 'hourglass', color: '#f08c2e' }, storyBack: GREEN,
   wavePosted: GREEN, staffBack: GREEN, waveRestored: GREEN, waveDeleted: { icon: 'trash', color: '#4b4b55' },
   soundLinked: { icon: 'musical-notes', color: '#8b5cf6' }, soundFound: { icon: 'musical-notes', color: '#8b5cf6' },
   songReady: GREEN, songFailed: RED,
-  reportGot: { icon: 'flag', color: '#f08c2e' }, reportDone: { icon: 'flag', color: '#f08c2e' }, signIn: BLUE, signInTries: BLUE, passwordNew: BLUE, emailNew: BLUE, twoStepOff: BLUE, welcome: { icon: 'sparkles', color: '#f0527a' },
+  reportGot: { icon: 'flag', color: '#f08c2e' }, reportDone: { icon: 'flag', color: '#f08c2e' }, signIn: BLUE, signInTries: BLUE, passwordNew: BLUE, emailNew: BLUE, twoStepOff: BLUE, welcome: { icon: 'sparkles', color: '#4b4d58' },
 };
 export const lookOf = (kind: string) => LOOKS[kind] || GREY;
 

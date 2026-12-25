@@ -269,8 +269,8 @@ export default function WavesTab() {
   const emptyOf = (of: Tab) => (
           <View style={{ alignItems: 'center', gap: 12, width: width - 60 }}>
             <T weight="bold" size={18} style={{ color: '#fff', textAlign: 'center' }}>{of === 'foryou' ? t('noWavesYet') : needSignIn ? t('signInForFollowing') : of === 'friends' ? t('noFriendsWaves') : of === 'city' ? t('noCityWaves', { name: city ? city[lang === 'ar' ? 'ar' : 'en'] : t('yourCity') }) : of === 'community' ? t('noWavesYet') : t('noFollowingWaves')}</T>
-            <Press onPress={() => (needSignIn ? router.push('/account') : startWave(router.push))} style={{ paddingHorizontal: 22, height: 44, borderRadius: 22, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>
-              <T weight="bold" size={15} style={{ color: '#fff' }}>{needSignIn ? t('signIn') : t('postWave')}</T>
+            <Press onPress={() => (needSignIn ? router.push('/account') : startWave(router.push))} style={{ paddingHorizontal: 22, height: 44, borderRadius: 22, backgroundColor: colors.over, alignItems: 'center', justifyContent: 'center' }}>
+              <T weight="bold" size={15} style={{ color: colors.overText }}>{needSignIn ? t('signIn') : t('postWave')}</T>
             </Press>
             {of === 'foryou' && away.list.length ? (
               <Press onPress={() => { const l = offlineWaves(); router.push({ pathname: '/wave', params: { id: String(l[0].id), list: 'hand:' + handWaves(l) } }); }} style={{ paddingHorizontal: 22, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: '#fff' }}>{t('offlineWaves')} · {away.list.length}</T></Press>

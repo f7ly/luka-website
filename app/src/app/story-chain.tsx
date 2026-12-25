@@ -47,7 +47,7 @@ export default function StoryChain() {
                   <Press onPress={() => watch(g)} scaleTo={0.96} style={{ width: w, aspectRatio: 9 / 16, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.raised }}>
                     <Image source={{ uri: s.poster || s.media }} style={{ flex: 1 }} contentFit="cover" />
                     <View style={{ position: 'absolute', left: 6, right: 6, bottom: 6, flexDirection: dir, alignItems: 'center', gap: 5 }}>
-                      <View style={{ borderRadius: 14, borderWidth: 1.5, borderColor: g.allSeen ? 'rgba(255,255,255,0.5)' : '#ee5a6f' }}><Avatar name={g.owner.name} uri={g.owner.avatar || undefined} size={22} /></View>
+                      <View style={{ borderRadius: 14, borderWidth: 1.5, borderColor: g.allSeen ? 'rgba(255,255,255,0.35)' : '#fff' }}><Avatar name={g.owner.name} uri={g.owner.avatar || undefined} size={22} /></View>
                       <T weight="bold" size={11} numberOfLines={1} style={{ color: '#fff', flex: 1, textShadowColor: 'rgba(0,0,0,0.7)', textShadowRadius: 4 }}>{g.mine ? t('yourStory') : g.owner.name}</T>
                     </View>
                   </Press>

@@ -48,8 +48,8 @@ export function WaveTiles({ waves, list, width, columns = 3, open, gap = 2, firs
           {tag?.id === x.id ? <View style={{ position: 'absolute', left: 6, top: 6, paddingHorizontal: 6, height: 20, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center' }}><T weight="bold" size={11} style={{ color: '#fff' }}>{tag.label}</T></View> : null}
           {tag?.id === x.id && tag.onEdit ? <Press onPress={tag.onEdit} hitSlop={8} accessibilityLabel={t('edit')} style={{ position: 'absolute', right: 6, bottom: 5, width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' }}><Icon name="pencil" size={13} color="#fff" /></Press> : null}
           {x.pinned && !tag ? (
-            <View style={{ position: 'absolute', left: 6, top: 6, paddingHorizontal: 6, height: 20, borderRadius: 4, backgroundColor: colors.brand, justifyContent: 'center' }}>
-              <T weight="bold" size={11} style={{ color: '#fff' }}>{pinned}</T>
+            <View style={{ position: 'absolute', left: 6, top: 6, paddingHorizontal: 6, height: 20, borderRadius: 4, backgroundColor: colors.over, justifyContent: 'center' }}>
+              <T weight="bold" size={11} style={{ color: colors.overText }}>{pinned}</T>
             </View>
           ) : null}
           <View style={{ position: 'absolute', left: 6, bottom: 5, flexDirection: 'row', alignItems: 'center', gap: 3 }}>

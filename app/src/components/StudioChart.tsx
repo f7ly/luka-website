@@ -55,5 +55,5 @@ export function Change({ now, was, size = 13 }: { now: number; was: number; size
   const { t, colors } = useSettings();
   if (!was) return now ? <T weight="bold" size={size} style={{ color: ink(colors, '#30a14e') }}>{t('changeNew')}</T> : <T muted size={size}>—</T>;
   const p = Math.round(((now - was) / was) * 100);
-  return <T weight="bold" size={size} style={{ color: p > 0 ? ink(colors, '#30a14e') : p < 0 ? ink(colors, '#e5484d') : colors.muted, writingDirection: 'ltr' } as any}>{p > 0 ? '▲ ' : p < 0 ? '▼ ' : ''}{Math.abs(p)}%</T>;
+  return <T weight="bold" size={size} style={{ color: p > 0 ? ink(colors, '#30a14e') : p < 0 ? colors.red : colors.muted, writingDirection: 'ltr' } as any}>{p > 0 ? '▲ ' : p < 0 ? '▼ ' : ''}{Math.abs(p)}%</T>;
 }

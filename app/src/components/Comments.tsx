@@ -47,7 +47,7 @@ export function Comments({ trackId }: { trackId: number }) {
   };
   const remove = (c: Comment) => Alert.alert(t('deleteComment'), c.body, [
     { text: t('cancel'), style: 'cancel' },
-    { text: t('delete'), style: 'destructive', onPress: async () => { await api(`/api/app/s/comments/c/${c.id}`, { method: 'DELETE', token: account.token }).catch(() => {}); load(); } },
+    { text: t('delete'), style: 'default', onPress: async () => { await api(`/api/app/s/comments/c/${c.id}`, { method: 'DELETE', token: account.token }).catch(() => {}); load(); } },
   ]);
   const shown = open ? comments : comments.slice(0, 3);
 
@@ -83,7 +83,7 @@ export function Comments({ trackId }: { trackId: number }) {
             <View style={{ flex: 1, gap: 2 }}>
               <T muted size={12}>{c.person?.username ? '@' + c.person.username : c.person?.name}{c.at != null ? ' · ' + clock(c.at) : ''} · {ago(c.created)}</T>
               <T size={14} style={{ writingDirection: 'auto' as any }}>{c.body}</T>
-              {c.hearted ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><Icon name="heart" size={12} color={ink(colors, '#e5484d')} /><T muted size={11}>{t('artistHearted')}</T></View> : null}
+              {c.hearted ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><Icon name="heart" size={12} color={colors.red} /><T muted size={11}>{t('artistHearted')}</T></View> : null}
               {c.reply ? <View style={{ marginTop: 4, gap: 1, borderRadius: 10, padding: 8, backgroundColor: colors.bg }}><T muted size={11}>{t('artistAnswer')}</T><T size={13} style={{ writingDirection: 'auto' as any }}>{c.reply}</T></View> : null}
             </View>
           </Press>

@@ -218,7 +218,7 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
       <MenuSheet open={Boolean(heldGroup)} onClose={() => setHeldGroup(null)} title={heldGroup ? groupTitle(heldGroup) : ''} items={heldGroup ? [
         ...(heldGroup.unread ? [{ icon: 'mail-open-outline', label: t('markRead'), onPress: () => onGroup(heldGroup, 'read') }] : []),
         { icon: heldGroup.muted ? 'notifications-outline' : 'notifications-off-outline', label: t(heldGroup.muted ? 'unmuteChat' : 'muteChat'), onPress: () => onGroup(heldGroup, 'mute', !heldGroup.muted) },
-        { icon: 'exit-outline', label: t('leaveGroup'), onPress: () => { const g = heldGroup; setTimeout(() => Alert.alert(t('leaveGroup'), groupTitle(g), [{ text: t('cancel'), style: 'cancel' }, { text: t('leaveGroup'), style: 'destructive', onPress: () => onGroup(g, 'leave') }]), 350); } },
+        { icon: 'exit-outline', label: t('leaveGroup'), onPress: () => { const g = heldGroup; setTimeout(() => Alert.alert(t('leaveGroup'), groupTitle(g), [{ text: t('cancel'), style: 'cancel' }, { text: t('leaveGroup'), style: 'default', onPress: () => onGroup(g, 'leave') }]), 350); } },
       ] as any : []} />
     </View>
   );

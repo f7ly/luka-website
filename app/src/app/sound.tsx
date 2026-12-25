@@ -105,7 +105,7 @@ export default function SoundPage() {
           <Icon name="headset" size={19} color="#000" /><T weight="bold" size={15.5} style={{ color: '#000' }}>{t('fullTrdd')}</T>
         </Press>}
         <Press onPress={signed(() => startWave(router.push, { sound: String(track.id) }))} scaleTo={0.97} style={{ flex: 1, flexDirection: dir, gap: 7, height: 52, borderRadius: 26, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name="videocam" size={20} color="#fff" /><T weight="bold" size={15.5} style={{ color: '#fff' }}>{t('useSoundWord')}</T>
+          <Icon name="videocam" size={20} color={colors.brandText} /><T weight="bold" size={15.5} style={{ color: colors.brandText }}>{t('useSoundWord')}</T>
         </Press>
       </View>}
     </View>

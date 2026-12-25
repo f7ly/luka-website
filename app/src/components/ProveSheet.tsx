@@ -61,8 +61,8 @@ export function ProveSheet({ open, title, note, action, danger, codeOnly, onClos
               style={{ height: 50, borderRadius: 10, paddingHorizontal: 14, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 16, textAlign: start, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
           )}
           {error ? <T size={14} style={{ color: colors.danger, textAlign: start }}>{error}</T> : null}
-          <Press onPress={() => (byCode ? (sent ? go({ code }) : send()) : go({ password }))} disabled={busy || !ready} style={{ height: 48, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: danger && !(byCode && !sent) ? (colors.theme ? '#d3163e' : '#fe2c55') : colors.solid, opacity: ready ? 1 : 0.4 }}>
-            {busy ? <ActivityIndicator color={danger ? '#fff' : colors.solidText} /> : <T weight="bold" style={{ color: danger && !(byCode && !sent) ? '#fff' : colors.solidText }}>{button}</T>}
+          <Press onPress={() => (byCode ? (sent ? go({ code }) : send()) : go({ password }))} disabled={busy || !ready} style={{ height: 48, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.solid, opacity: ready ? 1 : 0.4 }}>
+            {busy ? <ActivityIndicator color={colors.solidText} /> : <T weight="bold" style={{ color: colors.solidText }}>{button}</T>}
           </Press>
           <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', justifyContent: 'space-between' }}>
             <Press onPress={onClose} disabled={busy} hitSlop={8} style={{ paddingVertical: 6 }}><T weight="bold" size={14}>{t('cancel')}</T></Press>
