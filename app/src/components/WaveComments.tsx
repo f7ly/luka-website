@@ -24,14 +24,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { inWaves, useAccount } from '../lib/account';
 import { api, keepAnswer, lastMade, peek } from '../lib/api';
 import { useFresh } from '../lib/fresh';
-import { useSettings } from '../lib/settings';
+import { Night, useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
 import { clock, patchWave, short, withChanges, type Wave } from '../lib/waves';
 import { startWave } from '../lib/waveDraft';
 import { Pop } from './Moving';
 import { RichText } from './RichText';
 import { fullState, useFullMenu, useFullOf } from './FullMenu';
-import { MenuSheet, RowScroll, reportReasons, ToastHost, toast, type MenuItem } from './WaveSheets';
+import { MenuSheet, reportReasons, ToastHost, toast, type MenuItem } from './WaveSheets';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 import { ink, clear } from '../lib/themes';
 
@@ -48,12 +48,15 @@ type Page = { comments: C[]; creator?: { name: string; avatar: string }; /** Old
 /** Arabic letters written different ways count as the same when searching. */
 const plain = (s: string) => s.toLowerCase().replace(/[\u064b-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').trim();
 
-export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }: {
+type CommentsProps = {
   wave: Wave | null; onClose: () => void;
   /** How much of the screen it takes. */ part?: number;
   /** Follows it up and down (0 closed, 1 open), for the wave behind to shrink with it. */ calm?: SharedValue<number>;
   /** Shown first and lit up for a moment (opened from a notification). */ focus?: number;
-}) {
+};
+/** Over a video: dark, whatever the app is wearing. */
+export function WaveComments(props: CommentsProps) { return <Night><Comments {...props} /></Night>; }
+function Comments({ wave: opened, onClose, part = 0.7, calm, focus }: CommentsProps) {
   const { t, colors, font, rtl } = useSettings();
   const account = useAccount();
   const insets = useSafeAreaInsets();
@@ -427,29 +430,29 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
   const startReply = (c: C) => { setReplyTo(c); setTimeout(() => input.current?.focus(), 50); };
 
   const row = (c: C, small = false) => (
-    <Pressable key={c.id} disabled={c.id < 0} onLongPress={() => menu(c)} delayLongPress={350} style={{ opacity: c.id < 0 ? 0.55 : 1, flexDirection: dir, gap: 10, paddingVertical: 7 }}>
+    <Pressable key={c.id} disabled={c.id < 0} onLongPress={() => menu(c)} delayLongPress={350} style={{ opacity: c.id < 0 ? 0.55 : 1, flexDirection: dir, gap: 11, paddingTop: 9 }}>
       {focus === c.id ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, bottom: 0, left: -16, right: -16, backgroundColor: colors.brand }, litStyle]} /> : null}
       <Press onPress={() => { close(); router.push({ pathname: '/wave-profile', params: (c.person as any).artistId ? { kind: 'artist', id: String((c.person as any).artistId) } : { kind: 'person', id: String(c.person.id) } }); }}>
-        <Avatar name={c.person.name} uri={c.person.avatar || undefined} size={small ? 26 : 34} />
+        <Avatar name={c.person.name} uri={c.person.avatar || undefined} size={small ? 27 : 38} />
       </Press>
-      <View style={{ flex: 1, gap: 3 }}>
-        <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
-          <T muted weight="bold" size={12} numberOfLines={1} style={{ flexShrink: 1 }}>{c.person.name}</T>
-          {c.person.verified ? <VerifiedBadge of={c.person} tone={c.person.verified} size={11} owner={(c.person as any).owner} /> : null}
-          {c.creator ? <T size={12} style={{ color: ink(colors, '#4da3e6') }}>· {t('creator')}</T> : null}
+      <View style={{ flex: 1, gap: 1 }}>
+        <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}>
+          <T muted weight="semi" size={13.5} numberOfLines={1} style={{ flexShrink: 1 }}>{c.person.name}</T>
+          {c.person.verified ? <VerifiedBadge of={c.person} tone={c.person.verified} size={14} owner={(c.person as any).owner} /> : null}
+          {c.creator ? <T weight="semi" size={13.5}>{t('creator')}</T> : null}
           {c.hidden ? <Icon name="eye-off-outline" size={13} color={colors.muted} /> : null}
-          {c.pinned ? <T muted size={12}>· {t('pinnedWord')}</T> : null}
+          {c.pinned ? <Icon name="w-pin-on" size={13} color={colors.muted} /> : null}
         </View>
-        {c.body ? <RichText text={c.body} size={14} /> : null}
+        {c.body ? <RichText text={c.body} size={16} style={{ lineHeight: 22 }} /> : null}
         {c.body ? <Translated text={c.body} /> : null}
         {c.media?.kind === 'image' ? (
           <Press onPress={() => setViewing(c.media!.url)} onLongPress={() => menu(c)} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', marginTop: 2 }}>
-            <Image source={{ uri: c.media.url }} style={{ width: 150, height: Math.min(220, 150 * ((c.media.height || 4) / (c.media.width || 3))), borderRadius: 8, backgroundColor: colors.raised }} contentFit="cover" />
+            <Image source={{ uri: c.media.url }} style={{ width: 150, height: Math.min(220, 150 * ((c.media.height || 4) / (c.media.width || 3))), borderRadius: 8, backgroundColor: colors.card }} contentFit="cover" />
           </Press>
         ) : c.media?.kind === 'sticker' ? (
           <Image source={{ uri: c.media.url }} style={{ width: 110, height: 110, alignSelf: rtl ? 'flex-end' : 'flex-start' }} contentFit="contain" />
         ) : c.media?.kind === 'voice' ? (
-          <Press onPress={() => hear(c)} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, height: 38, borderRadius: 19, backgroundColor: colors.raised, marginTop: 2 }}>
+          <Press onPress={() => hear(c)} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, height: 38, borderRadius: 19, backgroundColor: colors.card, marginTop: 2 }}>
             <Icon name={hearing === c.id && voiceStatus.playing ? 'pause' : 'play'} size={16} />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
               {Array.from({ length: 18 }, (_, i) => {
@@ -460,28 +463,25 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
             <T muted size={12}>{clock(c.media.seconds)}</T>
           </Press>
         ) : null}
-        <View style={{ flexDirection: dir, alignItems: 'center', gap: 14, marginTop: 4 }}>
-          <T muted size={12}>{ago(c.at)}</T>
-          <Press onPress={() => startReply(c)} hitSlop={8}><T muted weight="bold" size={12}>{t('reply')}</T></Press>
+        <View style={{ flexDirection: dir, alignItems: 'center', gap: 16, marginTop: 4 }}>
+          <T muted size={13}>{ago(c.at)}</T>
+          <Press onPress={() => startReply(c)} hitSlop={8}><T muted weight="semi" size={13}>{t('reply')}</T></Press>
           {/* The creator liked it: their picture with a small red heart. */}
           {c.creatorLiked && !c.creator ? (
             <View>
               <Avatar name={maker?.name || ''} uri={maker?.avatar || undefined} size={20} />
-              <View style={{ position: 'absolute', right: -5, bottom: -3, width: 13, height: 13, borderRadius: 7, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ position: 'absolute', right: -5, bottom: -3, width: 13, height: 13, borderRadius: 7, backgroundColor: colors.sheet, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="heart" size={10} color={colors.red} />
               </View>
             </View>
           ) : null}
-          <View style={{ flex: 1 }} />
-          <Press onPress={() => like(c)} hitSlop={8} style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
-            <Pop on={c.liked}><Icon name={c.liked ? 'heart' : 'heart-outline'} size={17} color={c.liked ? colors.red : colors.muted} /></Pop>
-            {c.likes ? <T muted size={12}>{short(c.likes)}</T> : null}
-          </Press>
-          <Press onPress={() => dislike(c)} hitSlop={8}>
-            <Icon name={c.disliked ? 'thumbs-down' : 'thumbs-down-outline'} size={16} color={colors.muted} />
-          </Press>
+          <Press onPress={() => dislike(c)} hitSlop={8} accessibilityState={{ selected: Boolean(c.disliked) }}><Icon name={c.disliked ? 'thumbs-down' : 'thumbs-down-outline'} size={15} color={colors.muted} /></Press>
         </View>
       </View>
+      <Press onPress={() => like(c)} hitSlop={8} accessibilityLabel={t('likeWord')} accessibilityState={{ selected: c.liked }} style={{ width: 34, alignItems: 'center', paddingTop: 8 }}>
+        <Pop on={c.liked}><Icon name={c.liked ? 'w-heart-on' : 'w-heart'} size={21} color={c.liked ? colors.brandOver : colors.muted} /></Pop>
+        <T muted size={12.5}>{c.likes ? short(c.likes) : ' '}</T>
+      </Press>
     </Pressable>
   );
 
@@ -497,13 +497,13 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
   // Photo, sticker, name and voice: inside the box until you write, then in a row under it.
   const small = !writing && !draft && !attach && !panel;
   const tools = [
-    <Press key="0" onPress={pickPhoto} hitSlop={6}><Icon name="image-outline" size={22} color={colors.muted} /></Press>,
-    <Press key="1" onPress={() => { if (!account.token) { close(); router.push('/account'); return; } Keyboard.dismiss(); setPanel((p) => !p); if (!stickers) loadStickers(); }} hitSlop={6}><Icon name="happy-outline" size={22} color={panel ? colors.brandInk : colors.muted} /></Press>,
-    <Press key="2" onPress={() => { setDraft((d) => (d && !/\s$/.test(d) ? d + ' @' : d + '@')); setPanel(false); input.current?.focus(); }} hitSlop={6}><Icon name="at" size={22} color={colors.muted} /></Press>,
-    <Press key="3" onPress={startVoice} hitSlop={6}><Icon name="mic-outline" size={22} color={colors.muted} /></Press>,
+    <Press key="0" onPress={pickPhoto} hitSlop={6}><Icon name="w-photo" size={22} /></Press>,
+    <Press key="1" onPress={() => { if (!account.token) { close(); router.push('/account'); return; } Keyboard.dismiss(); setPanel((p) => !p); if (!stickers) loadStickers(); }} hitSlop={6}><Icon name="w-sticker" size={22} color={panel ? colors.brandInk : colors.text} /></Press>,
+    <Press key="2" onPress={() => { setDraft((d) => (d && !/\s$/.test(d) ? d + ' @' : d + '@')); setPanel(false); input.current?.focus(); }} hitSlop={6}><Icon name="w-at" size={22} /></Press>,
+    <Press key="3" onPress={startVoice} hitSlop={6}><Icon name="w-mic" size={22} /></Press>,
   ];
   const bar = useAnimatedStyle(() => ({ opacity: 1 - slideTo.value }));
-  const chosen = () => setMenuFor({ title: t('filterComments'), items: [...([['top', 'sortTopC', 'flame-outline'], ['new', 'sortNewC', 'time-outline'], ['media', 'withMediaC', 'image-outline']] as [typeof sort, any, string][]).map(([k, label, icon]) => ({ icon, label: t(label), on: sort === k, onPress: () => setSort(k) })), { icon: 'search-outline', label: t('searchComments'), onPress: () => setFinding('') }] as MenuItem[] });
+  const chosen = () => setMenuFor({ title: t('filterComments'), items: [...([['top', 'sortTopC', 'flame-outline'], ['new', 'sortNewC', 'time-outline'], ...(!wave?.mine && (list || []).some((c) => c.creator || c.replies?.some((r) => r.creator)) ? [['creator', 'fromCreator', 'person-outline']] : []), ['media', 'withMediaC', 'image-outline']] as [typeof sort, any, string][]).map(([k, label, icon]) => ({ icon, label: t(label), on: sort === k, onPress: () => setSort(k) })), { icon: 'search-outline', label: t('searchComments'), onPress: () => setFinding('') }] as MenuItem[] });
   const tab = (k: 'comments' | 'likes', label: string) => (
     <Press key={k} onPress={() => turn(k)} accessibilityState={{ selected: page === k }} style={{ height: 44, justifyContent: 'center' }}>
       <T weight="bold" size={14.5} style={{ color: page === k ? colors.text : colors.muted }}>{label}</T>
@@ -514,7 +514,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
     <Modal visible={shown} transparent animationType="none" onRequestClose={close}>
       <GestureHandlerRootView style={{ flex: 1 }}>
       <Pressable style={{ flex: 1 }} onPress={close} />
-      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, height: sheetH, backgroundColor: colors.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, overflow: 'hidden' }, sheet]}>
+      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, height: sheetH, backgroundColor: colors.sheet, borderTopLeftRadius: 30, borderTopRightRadius: 30, overflow: 'hidden' }, sheet]}>
         <GestureDetector gesture={drag}>
         {wave?.mine ? (
         <View collapsable={false} style={{ flexDirection: dir, alignItems: 'center', gap: 24, height: 45, paddingHorizontal: 16, borderBottomWidth: 0.5, borderBottomColor: colors.line }}>
@@ -524,38 +524,31 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
           <Press onPress={close} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="close" size={24} /></Press>
         </View>
         ) : (
-        <View collapsable={false} style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 12 }}>
-          <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: colors.faint, marginBottom: 10 }} />
-          <T weight="bold" size={14}>{count === 1 ? t('oneComment') : short(count) + ' ' + t('commentsWord')}</T>
-          <Press onPress={close} hitSlop={10} style={{ position: 'absolute', [rtl ? 'left' : 'right']: 14, top: 18 }}><Icon name="close" size={22} /></Press>
+        <View collapsable={false} style={{ paddingTop: 10 }}>
+          <View style={{ alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.25)' }} />
+          <View style={{ flexDirection: dir, alignItems: 'center', paddingTop: 13, paddingBottom: 6, paddingHorizontal: 15 }}>
+            <View style={{ width: 58, flexDirection: dir }}>{list?.length ? <Press onPress={chosen} hitSlop={10} accessibilityLabel={t('filterComments')}><Icon name="w-sliders" size={24} /></Press> : null}</View>
+            <T weight="bold" size={16.5} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{count === 1 ? t('oneComment') : short(count) + ' ' + t('commentsWord')}</T>
+            <View style={{ width: 58, flexDirection: dir, justifyContent: 'flex-end', alignItems: 'center', gap: 12 }}>
+              {list?.length ? <Press onPress={() => setFinding((x) => (x === null ? '' : null))} hitSlop={{ top: 10, bottom: 10, left: 8, right: 4 }} accessibilityLabel={t('searchComments')}><Icon name="w-search" size={22} /></Press> : null}
+              <Press onPress={close} hitSlop={{ top: 10, bottom: 10, left: 4, right: 10 }} accessibilityLabel={t('closeWord')}><Icon name="w-close" size={24} /></Press>
+            </View>
+          </View>
         </View>
         )}
         </GestureDetector>
         <GestureDetector gesture={sideways} touchAction="pan-y">
         <Animated.View collapsable={false} onLayout={(e) => setAcross(e.nativeEvent.layout.width)} style={[{ flex: 1 }, pages]}>
         {wave?.mine ? <View style={{ position: 'absolute', top: 0, bottom: 0, [rtl ? 'right' : 'left']: across, width: across } as any}>{across && (page === 'likes' || wave.likes) ? <LikesPage wave={wave} on={page === 'likes'} onClose={close} /> : null}</View> : null}
-        {(wave?.mine ? finding !== null : (list?.length || 0) > 3) ? (
-          <View style={{ height: 40, paddingHorizontal: 12, flexDirection: dir, alignItems: 'center', gap: 8, marginBottom: 4 }}>
-            {finding === null ? (
-              <>
-                <RowScroll style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexDirection: dir, gap: 8, flexGrow: 1 }}>
-                  {([['top', 'sortTopC'], ['new', 'sortNewC'], ...(list!.some((c) => c.creator || c.replies?.some((r) => r.creator)) ? [['creator', 'fromCreator']] : []), ...(list!.some((c) => c.media) ? [['media', 'withMediaC']] : [])] as [typeof sort, any][]).map(([k, label]) => (
-                    <Press key={k} onPress={() => setSort(k)} style={{ paddingHorizontal: 12, height: 30, borderRadius: 15, backgroundColor: sort === k ? colors.solid : colors.raised, justifyContent: 'center' }}><T weight="bold" size={12} style={{ color: sort === k ? colors.solidText : colors.text }}>{t(label)}</T></Press>
-                  ))}
-                </RowScroll>
-                <Press onPress={() => setFinding('')} hitSlop={10} accessibilityLabel={t('searchComments')}><Icon name="search" size={20} /></Press>
-              </>
-            ) : (
-              <View style={{ flex: 1, height: 36, borderRadius: 8, backgroundColor: colors.raised, flexDirection: dir, alignItems: 'center', gap: 8, paddingHorizontal: 10 }}>
-                <Icon name="search" size={15} color={colors.muted} />
-                <TextInput autoFocus value={finding} onChangeText={setFinding} placeholder={t('searchComments')} placeholderTextColor={colors.faint} style={{ flex: 1, minWidth: 0, color: colors.text, ...font.medium, fontSize: 14, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
-                <Press onPress={() => { setFinding(null); Keyboard.dismiss(); }} hitSlop={10}><Icon name="close-circle" size={17} color={colors.muted} /></Press>
-              </View>
-            )}
+        {finding !== null ? (
+          <View style={{ height: 44, marginHorizontal: 12, marginTop: 6, marginBottom: 6, borderRadius: 22, backgroundColor: colors.card, flexDirection: dir, alignItems: 'center', gap: 9, paddingHorizontal: 15 }}>
+            <Icon name="w-search" size={19} color={colors.muted} />
+            <TextInput autoFocus value={finding} onChangeText={setFinding} placeholder={t('searchComments')} placeholderTextColor={colors.muted} style={{ flex: 1, minWidth: 0, color: colors.text, ...font.medium, fontSize: 15.5, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+            <Press onPress={() => { setFinding(null); Keyboard.dismiss(); }} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="w-close" size={19} color={colors.muted} /></Press>
           </View>
         ) : null}
         <GestureDetector gesture={Gesture.Simultaneous(pullList, listGesture)}>
-        <Animated.ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" bounces={false} onScroll={onList} onMomentumScrollEnd={nearEnd} onScrollEndDrag={nearEnd} scrollEventThrottle={16} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: barH + kb + 20 }}>
+        <Animated.ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" bounces={false} onScroll={onList} onMomentumScrollEnd={nearEnd} onScrollEndDrag={nearEnd} scrollEventThrottle={16} contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: barH + kb + 20 }}>
           {wave?.mine ? (
             <View style={{ flexDirection: dir, gap: 9, paddingTop: 15, paddingBottom: 14, marginHorizontal: -4, borderBottomWidth: 0.5, borderBottomColor: colors.line, marginBottom: 8 }}>
               <Avatar name={wave.author.name} uri={wave.author.avatar || undefined} size={36} />
@@ -574,11 +567,11 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
             <View key={c.k || c.id}>
               {row(c)}
               {c.replies?.length ? (
-                <View style={{ [rtl ? 'paddingRight' : 'paddingLeft']: 44 }}>
+                <View style={{ [rtl ? 'paddingRight' : 'paddingLeft']: 46 }}>
                   {open[c.id] ? c.replies.map((r) => row(r, true)) : null}
-                  <Press onPress={() => setOpen((o) => ({ ...o, [c.id]: !o[c.id] }))} style={{ flexDirection: dir, alignItems: 'center', gap: 6, paddingVertical: 4 }}>
+                  <Press onPress={() => setOpen((o) => ({ ...o, [c.id]: !o[c.id] }))} style={{ flexDirection: dir, alignItems: 'center', gap: 6, paddingVertical: 7 }}>
                     <View style={{ width: 22, height: 1, backgroundColor: colors.line }} />
-                    <T muted weight="bold" size={12}>{open[c.id] ? t('hideReplies') : t('viewReplies').replace('{n}', String(c.replies.length))}</T>
+                    <T muted weight="semi" size={13}>{open[c.id] ? t('hideReplies') : t('viewReplies').replace('{n}', String(c.replies.length))}</T>
                     <Icon name={open[c.id] ? 'chevron-up' : 'chevron-down'} size={13} color={colors.muted} />
                   </Press>
                 </View>
@@ -589,7 +582,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
         </GestureDetector>
         </Animated.View>
         </GestureDetector>
-        <Animated.View pointerEvents={page === 'likes' ? 'none' : 'auto'} onLayout={(e) => setBarH(e.nativeEvent.layout.height)} style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg, borderTopWidth: 0.5, borderTopColor: colors.line, paddingBottom: kb ? 8 : insets.bottom + 8 }, rides, bar]}>
+        <Animated.View pointerEvents={page === 'likes' ? 'none' : 'auto'} onLayout={(e) => setBarH(e.nativeEvent.layout.height)} style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.sheet, borderTopWidth: 0.5, borderTopColor: 'rgba(255,255,255,0.1)', paddingBottom: kb ? 8 : insets.bottom + 8 }, rides, bar]}>
           {people.length ? (
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ maxHeight: 220 }}>
               {people.map((p) => (
@@ -609,12 +602,10 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
               <Press onPress={() => setReplyTo(null)} hitSlop={8}><Icon name="close" size={16} color={colors.muted} /></Press>
             </View>
           ) : null}
-          {/* Quick reactions, like TikTok: one tap puts the emoji in the comment. */}
-          <RowScroll style={{ marginTop: 6 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexDirection: dir, gap: 8, paddingHorizontal: 12 }}>
-            {['😁', '🥰', '😂', '😳', '😍', '🔥', '😭', '👏', '❤️', '🥹'].map((e) => (
-              <Press key={e} onPress={() => { setDraft((d) => d + e + e + e); input.current?.focus(); }} scaleTo={0.93} accessibilityLabel={e} style={{ height: 32, paddingHorizontal: 10, borderRadius: 16, backgroundColor: colors.raised, flexDirection: 'row', alignItems: 'center', gap: 6 }}>{[0, 1, 2].map((i) => <T key={i} style={{ fontSize: 19, lineHeight: 25 }}>{e}</T>)}</Press>
-            ))}
-          </RowScroll>
+          {/* One tap puts the emoji in the comment. */}
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 9 }}>
+            {['😂', '🔥', '😍', '👏', '😮', '🥲', '🚗'].map((e) => <Press key={e} onPress={() => { setDraft((d) => d + e); input.current?.focus(); }} hitSlop={6} scaleTo={0.85} accessibilityLabel={e}><T maxFontSizeMultiplier={1.1} style={{ fontSize: 26, lineHeight: 34 }}>{e}</T></Press>)}
+          </View>
           {attach ? (
             <View style={{ flexDirection: dir, paddingHorizontal: 16, paddingTop: 8 }}>
               <View>
@@ -632,14 +623,14 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
               <Press onPress={() => endVoice(true)} hitSlop={8}><Icon name="arrow-up-circle" size={36} color={colors.brandInk} /></Press>
             </View>
           ) : (
-          <View style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingTop: 8 }}>
+          <View style={{ flexDirection: dir, alignItems: 'center', gap: 9, paddingHorizontal: 12, paddingTop: 10 }}>
             {account.listener?.artist
-              ? <Avatar name={inWaves(account.listener.artist).name} uri={inWaves(account.listener.artist).avatar || undefined} size={32} />
-              : <Avatar name={account.listener?.name || ''} uri={account.listener?.avatar || undefined} size={32} />}
+              ? <Avatar name={inWaves(account.listener.artist).name} uri={inWaves(account.listener.artist).avatar || undefined} size={38} />
+              : <Avatar name={account.listener?.name || ''} uri={account.listener?.avatar || undefined} size={38} />}
             <View style={{ flex: 1, justifyContent: 'center' }}>
-            <TextInput ref={input} onFocus={() => { setPanel(false); setWriting(true); }} onBlur={() => setWriting(false)} value={draft} onChangeText={setDraft} placeholder={replyTo ? t('addReply') : t('addComment')} placeholderTextColor={colors.faint} maxLength={500} onSubmitEditing={send} returnKeyType="send" blurOnSubmit={false}
-              style={{ height: 40, paddingHorizontal: 14, [rtl ? 'paddingLeft' : 'paddingRight']: small ? 122 : 14, borderRadius: 20, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 14, writingDirection: 'auto', textAlign: rtl ? 'right' : 'left', outlineStyle: 'none' } as any} />
-            {small ? <View style={{ position: 'absolute', [rtl ? 'left' : 'right']: 12, flexDirection: dir, gap: 14 } as any}>{tools.slice(0, 3)}</View> : null}
+            <TextInput ref={input} onFocus={() => { setPanel(false); setWriting(true); }} onBlur={() => setWriting(false)} value={draft} onChangeText={setDraft} placeholder={replyTo ? t('addReply') : t('addComment')} placeholderTextColor={colors.muted} maxLength={500} onSubmitEditing={send} returnKeyType="send" blurOnSubmit={false}
+              style={{ height: 46, paddingHorizontal: 16, [rtl ? 'paddingLeft' : 'paddingRight']: small ? 152 : 16, borderRadius: 23, backgroundColor: colors.card, color: colors.text, ...font.regular, fontSize: 15.5, writingDirection: 'auto', textAlign: rtl ? 'right' : 'left', outlineStyle: 'none' } as any} />
+            {small ? <View style={{ position: 'absolute', [rtl ? 'left' : 'right']: 13, flexDirection: dir, gap: 12 } as any}>{tools}</View> : null}
             </View>
             {busy ? <ActivityIndicator color={colors.muted} /> : draft.trim() || attach ? <Press onPress={send} hitSlop={8}><Icon name="arrow-up-circle" size={34} color={colors.brandInk} /></Press> : null}
           </View>
@@ -655,17 +646,17 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
               {recent.length ? <T muted weight="bold" size={12} style={{ marginBottom: 6 }}>{t('recentlyUsed')}</T> : null}
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {recent.map((st) => (
-                  <Press key={'r' + st.path} onPress={() => sendSticker(st)} style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: colors.raised, overflow: 'hidden' }}><Image source={{ uri: st.url }} style={{ width: '100%', height: '100%' }} contentFit="contain" /></Press>
+                  <Press key={'r' + st.path} onPress={() => sendSticker(st)} style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: colors.card, overflow: 'hidden' }}><Image source={{ uri: st.url }} style={{ width: '100%', height: '100%' }} contentFit="contain" /></Press>
                 ))}
               </View>
               <T muted weight="bold" size={12} style={{ marginTop: 10, marginBottom: 6 }}>{t('savedStickers')}</T>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                <Press onPress={addSticker} style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+                <Press onPress={addSticker} style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' }}>
                   {busy ? <ActivityIndicator color={colors.muted} /> : <Icon name="add" size={28} color={colors.muted} />}
                 </Press>
                 {(stickers || []).map((st) => (
                   <Press key={'s' + st.path} onPress={() => sendSticker(st)} onLongPress={() => Alert.alert(t('removeSticker'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'default', onPress: () => { setStickers((l) => (l || []).filter((x) => x.path !== st.path)); if (st.id) api(`/api/app/w/stickers/${st.id}`, { method: 'DELETE', token: account.token }).catch(() => {}); } }])}
-                    style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: colors.raised, overflow: 'hidden' }}>
+                    style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: colors.card, overflow: 'hidden' }}>
                     <Image source={{ uri: st.url }} style={{ width: '100%', height: '100%' }} contentFit="contain" />
                   </Press>
                 ))}

@@ -158,6 +158,12 @@ export function Wearing({ colors, children }: { colors: Palette; children: React
 }
 /** The app's own black or white with only the theme's buttons (the player). */
 export function Still({ children }: { children: ReactNode }) { return <Wearing colors={still(useSettings().colors)}>{children}</Wearing>; }
+/** Over a video everything is dark, whatever the app is wearing; what's picked and the main buttons keep the theme's colour. */
+export function Night({ children }: { children: ReactNode }) {
+  const c = useSettings().colors;
+  const night = useMemo(() => ({ ...dark, solid: c.over, solidText: c.overText, solidInk: c.brandOver, brand: c.over, brandText: c.overText, brandInk: c.brandOver, brandOver: c.brandOver, over: c.over, overText: c.overText }), [c]);
+  return <Wearing colors={night}>{children}</Wearing>;
+}
 /** The colours of a theme on this phone right now. */
 export const coloursOf = (id: string, phone: Look) => paletteOf(id) || ((id === 'system' ? phone !== 'light' : id === 'dark') ? dark : light);
 

@@ -10,10 +10,10 @@ import { useSettings } from '../lib/settings';
 import type { Wave } from '../lib/waves';
 import { Avatar, Icon, Press, T } from './ui';
 
-const WHITE = 'rgba(255,255,255,0.94)'; const YELLOW = '#facd00';
+const WHITE = 'rgba(255,255,255,0.94)'; const SPARK = '#fff';
 /** Under the shape itself. A browser would draw it under the whole square, so there it's asked for another way. */
 export const shadow = (Platform.OS === 'web' ? { filter: 'drop-shadow(0px 1px 2.5px rgba(0,0,0,0.3))' } : { shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } }) as any;
-const Under = ({ label }: { label: string }) => <T weight="medium" size={13} numberOfLines={1} style={{ color: '#fff', marginTop: -1, textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 2 }}>{label}</T>;
+const Under = ({ label }: { label: string }) => <T weight="semi" size={13} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ color: '#fff', lineHeight: 17, marginTop: 1, textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 2 }}>{label}</T>;
 
 /** Turned on, the heart jumps up bigger, comes down past its place smaller, and settles. */
 export function LikeButton({ on, label, says, onPress }: { on: boolean; label: string; says: string; onPress: () => void }) {
@@ -27,15 +27,15 @@ export function LikeButton({ on, label, says, onPress }: { on: boolean; label: s
   }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
   const look = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }, { scale: s.value }] as any }));
   return (
-    <Press haptic onPress={onPress} scaleTo={0.94} accessibilityLabel={says + ' ' + label} accessibilityState={{ selected: on }} style={{ alignItems: 'center', width: 56, height: 66 }}>
-      <Animated.View style={[{ height: 36, alignItems: 'center', justifyContent: 'center' }, shadow, look]}><Icon name={on ? 'heart' : 'heart-outline'} size={33} color={on ? colors.brandOver : WHITE} /></Animated.View>
+    <Press haptic onPress={onPress} scaleTo={0.94} accessibilityLabel={says + ' ' + label} accessibilityState={{ selected: on }} style={{ alignItems: 'center', width: 68, height: 64 }}>
+      <Animated.View style={[{ height: 37, alignItems: 'center', justifyContent: 'center' }, shadow, look]}><Icon name="w-heart-on" size={37} color={on ? colors.brandOver : WHITE} /></Animated.View>
       <Under label={label} />
     </Press>
   );
 }
 
 const DOTS = Array.from({ length: 8 }, (_, i) => (i / 8) * Math.PI * 2 + 0.3);
-/** Turned on, the bookmark fills with yellow as a disc behind it opens into a ring that thins away, with a few sparks. */
+/** Turned on, the bookmark fills as a disc behind it opens into a ring that thins away, with a few sparks. */
 export function SaveButton({ on, label, says, onPress }: { on: boolean; label: string; says: string; onPress: () => void }) {
   const p = useSharedValue(1); const was = useRef(on);
   useEffect(() => { const now = on && !was.current; was.current = on; if (now) { p.value = 0; p.value = withTiming(1, { duration: 330, easing: Easing.linear }); } }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -46,11 +46,11 @@ export function SaveButton({ on, label, says, onPress }: { on: boolean; label: s
     return { width: r * 2, height: r * 2, borderRadius: r, borderWidth: Math.max(0, thick), opacity: v >= 1 ? 0 : 1 };
   });
   return (
-    <Press haptic onPress={onPress} scaleTo={0.94} accessibilityLabel={says + ' ' + label} accessibilityState={{ selected: on }} style={{ alignItems: 'center', width: 56, height: 66 }}>
-      <View style={{ width: 56, height: 36, alignItems: 'center', justifyContent: 'center' }}>
-        <View pointerEvents="none" style={{ position: 'absolute', width: 56, height: 36, alignItems: 'center', justifyContent: 'center' }}><Animated.View style={[{ borderColor: YELLOW }, ring]} /></View>
+    <Press haptic onPress={onPress} scaleTo={0.94} accessibilityLabel={says + ' ' + label} accessibilityState={{ selected: on }} style={{ alignItems: 'center', width: 68, height: 64 }}>
+      <View style={{ width: 56, height: 37, alignItems: 'center', justifyContent: 'center' }}>
+        <View pointerEvents="none" style={{ position: 'absolute', width: 56, height: 36, alignItems: 'center', justifyContent: 'center' }}><Animated.View style={[{ borderColor: SPARK }, ring]} /></View>
         {DOTS.map((a, i) => <Spark key={i} p={p} angle={a} big={i % 2 === 0} />)}
-        <Animated.View style={[shadow, mark]}><Icon name="bookmark" size={29} color={on ? YELLOW : WHITE} /></Animated.View>
+        <Animated.View style={[shadow, mark]}><Icon name={on ? 'w-save-on' : 'w-save'} size={35} color={WHITE} /></Animated.View>
       </View>
       <Under label={label} />
     </Press>
@@ -59,7 +59,7 @@ export function SaveButton({ on, label, says, onPress }: { on: boolean; label: s
 function Spark({ p, angle, big }: { p: { value: number }; angle: number; big: boolean }) {
   const look = useAnimatedStyle(() => { const v = p.value; const r = 15 + v * 6; return { opacity: v < 0.18 || v >= 1 ? 0 : 1 - Math.max(0, (v - 0.6) / 0.4), transform: [{ translateX: Math.cos(angle) * r }, { translateY: Math.sin(angle) * r }] as any }; });
   const d = big ? 2.4 : 1.6;
-  return <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 28 - d / 2, top: 18 - d / 2, width: d, height: d, borderRadius: d, backgroundColor: YELLOW }, look]} />;
+  return <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 28 - d / 2, top: 18 - d / 2, width: d, height: d, borderRadius: d, backgroundColor: SPARK }, look]} />;
 }
 
 /** "Saved · View", over the name for three seconds. */
@@ -70,7 +70,7 @@ export function SavedBar({ bottom, onView }: { bottom: number; onView: () => voi
       <Icon name="checkmark-circle" size={21} color="#fff" />
       <T weight="medium" size={15.5} style={{ color: '#fff', flex: 1, textAlign: rtl ? 'right' : 'left' }}>{t('savedShort')}</T>
       <Press onPress={onView} hitSlop={14} accessibilityLabel={t('viewWord')} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 3 }}>
-        <T weight="medium" size={15.5} style={{ color: '#8fb6ff' }}>{t('viewWord')}</T><Icon name="chevron-forward" flip size={16} color="#8fb6ff" />
+        <T weight="medium" size={15.5} style={{ color: '#fff' }}>{t('viewWord')}</T><Icon name="chevron-forward" flip size={16} color="#fff" />
       </Press>
     </Animated.View>
   );
@@ -102,7 +102,7 @@ export const LikerFaces = memo(function LikerFaces({ wave, active, bottom }: { w
   }, [active, ids]); // eslint-disable-line react-hooks/exhaustive-deps
   const gone = (key: number) => setUp((l) => l.filter((x) => x.key !== key));
   if (!active || !up.length) return null;
-  return <View pointerEvents="none" style={{ position: 'absolute', bottom, [rtl ? 'right' : 'left']: 12, width: 50, height: RISE + 60 }}>{up.map((x) => <Face key={x.key} who={x.who} wait={x.first ? HOLD : 0} onDone={() => gone(x.key)} />)}</View>;
+  return <View pointerEvents="none" style={{ position: 'absolute', bottom, [rtl ? 'right' : 'left']: 22, width: 50, height: RISE + 60 }}>{up.map((x) => <Face key={x.key} who={x.who} wait={x.first ? HOLD : 0} onDone={() => gone(x.key)} />)}</View>;
 });
 function Face({ who, wait, onDone }: { who: Liker; wait: number; onDone: () => void }) {
   const { colors } = useSettings(); const p = useSharedValue(0); const o = useSharedValue(0);

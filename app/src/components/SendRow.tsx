@@ -17,13 +17,11 @@ import { RowScroll, toast } from './WaveSheets';
 
 type To = { key: string; name: string; at: string; path: string; person?: Person; streak?: any; here?: boolean; faces?: { name: string; avatar: string }[] };
 
-export function SendRow({ what, onSent, sheet, onClose, off }: { what: { body?: string; track_id?: number }; onSent?: () => void; /** The top of a sheet of its own: a search, the title, a way out, and everyone. */ sheet?: boolean; onClose?: () => void; /** Can't be sent to people yet. */ off?: boolean }) {
-  const [q, setQ] = useState<string | null>(null);
+/** Your chats and groups, the newest first, then the people you follow. */
+function useTo(most: number, all: number) {
   const account = useAccount();
-  const { t, colors, rtl, font } = useSettings();
   const chats = useInbox(); const groups = useGroups();
   const [following, setFollowing] = useState<Person[]>([]);
-  const [sent, setSent] = useState<string[]>([]);
   useEffect(() => {
     if (!account.token || !account.listener) return;
     if (!chats) loadInbox();
@@ -34,11 +32,19 @@ export function SendRow({ what, onSent, sheet, onClose, off }: { what: { body?: 
     const talked: To[] = [
       ...(chats || []).map((x) => ({ key: 'p' + x.person.id, name: x.person.name, at: x.at, path: `/api/app/s/messages/${x.person.id}`, person: x.person as Person, streak: x.streak, here: x.active?.now })),
       ...(groups || []).map((g) => ({ key: 'g' + g.id, name: groupTitle(g), at: g.at, path: `/api/app/s/groups/${g.id}`, faces: g.faces })),
-    ].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, sheet ? 60 : 18);
+    ].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, most);
     const have = new Set(talked.map((x) => x.key));
-    return [...talked, ...following.filter((p) => !have.has('p' + p.id)).map((p) => ({ key: 'p' + p.id, name: p.name, at: '', path: `/api/app/s/messages/${p.id}`, person: p }))].slice(0, sheet ? 200 : 26);
+    return [...talked, ...following.filter((p) => !have.has('p' + p.id)).map((p) => ({ key: 'p' + p.id, name: p.name, at: '', path: `/api/app/s/messages/${p.id}`, person: p }))].slice(0, all);
   }, [chats, groups, following]);
-  if (!sheet && (!account.token || !list.length)) return null;
+  return list;
+}
+
+export function SendRow({ what, onSent }: { what: { body?: string; track_id?: number }; onSent?: () => void }) {
+  const account = useAccount();
+  const { t, colors, rtl } = useSettings();
+  const list = useTo(18, 26);
+  const [sent, setSent] = useState<string[]>([]);
+  if (!account.token || !list.length) return null;
   const send = (x: To) => {
     if (sent.includes(x.key)) return;
     setSent((l) => [...l, x.key]);
@@ -46,38 +52,6 @@ export function SendRow({ what, onSent, sheet, onClose, off }: { what: { body?: 
       .then(() => { onSent?.(); if (x.faces) loadGroups(account.token); else loadInbox(); })
       .catch((e: any) => { setSent((l) => l.filter((k) => k !== x.key)); toast(e?.message || t('somethingWrong')); });
   };
-  if (sheet) {
-    const dir = rtl ? 'row-reverse' as const : 'row' as const;
-    const found = q?.trim() ? list.filter((x) => says(x.name + ' ' + (x.person?.username || ''), q)) : list;
-    return (
-      <View>
-        <View style={{ height: 40, marginTop: -2, flexDirection: dir, alignItems: 'center', paddingHorizontal: 16, gap: 12 }}>
-          <Press onPress={() => setQ((v) => (v === null ? '' : null))} hitSlop={12} disabled={off || !list.length} accessibilityLabel={t('searchPeople2')} style={{ width: 24, opacity: off || !list.length ? 0 : 1 }}><Icon name="search" size={22} /></Press>
-          {q === null ? <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t(off ? 'shareTo' : 'sendTo')}</T>
-            : <TextInput autoFocus value={q} onChangeText={setQ} placeholder={t('searchPeople2')} placeholderTextColor={colors.faint} style={{ flex: 1, minWidth: 0, height: 36, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 0, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 15, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />}
-          <Press onPress={onClose} hitSlop={12} accessibilityLabel={t('closeWord')} style={{ width: 24, alignItems: 'center' }}><Icon name="close" size={23} /></Press>
-        </View>
-        {off || !account.token || !list.length ? null : (
-          <>
-            <RowScroll keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 7, paddingTop: 12, minHeight: 104, flexDirection: dir }}>
-              {found.slice(0, 80).map((x) => (
-                <Press key={x.key} haptic onPress={() => send(x)} scaleTo={0.92} accessibilityLabel={x.name} style={{ width: 68, alignItems: 'center' }}>
-                  <View>
-                    {x.faces ? <GroupFace faces={x.faces} size={48} /> : <Avatar name={x.name} uri={x.person?.avatar || undefined} size={48} />}
-                    {sent.includes(x.key) ? <Animated.View entering={ZoomIn.springify().damping(12)} style={{ position: 'absolute', right: -2, bottom: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.brand, borderWidth: 2, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><Icon name="checkmark" size={11} color={colors.brandText} /></Animated.View>
-                      : x.here ? <View style={{ position: 'absolute', right: -2, bottom: -2, width: 16, height: 16, borderRadius: 8, borderWidth: 2.5, borderColor: colors.bg, backgroundColor: '#35c46a' }} /> : null}
-                  </View>
-                  <T size={12} numberOfLines={1} style={{ textAlign: 'center', marginTop: 7, maxWidth: 64 }}>{sent.includes(x.key) ? t('sentWord') : x.name}</T>
-                  <Streak s={x.streak} name={x.name} size={12.5} still />
-                </Press>
-              ))}
-            </RowScroll>
-            <View style={{ height: 0.5, backgroundColor: colors.line, marginBottom: 12 }} />
-          </>
-        )}
-      </View>
-    );
-  }
   return (
     <View>
       <T weight="bold" size={13} style={{ paddingHorizontal: 16, marginBottom: 10, textAlign: rtl ? 'right' : 'left' }}>{t('sendTo')}</T>
@@ -95,6 +69,57 @@ export function SendRow({ what, onSent, sheet, onClose, off }: { what: { body?: 
         ))}
       </RowScroll>
       <View style={{ height: 0.5, backgroundColor: colors.line, marginTop: 12, marginHorizontal: 16 }} />
+    </View>
+  );
+}
+
+/** The same people to pick from, as many as you like, with something to say; one button sends it to all of them. */
+export function SendPick({ body, onSent, onDone }: { body: string; onSent?: () => void; onDone: () => void }) {
+  const { token } = useAccount(); const { t, colors, rtl, font } = useSettings();
+  const list = useTo(60, 200); const [picked, setPicked] = useState<string[]>([]); const [words, setWords] = useState(''); const [busy, setBusy] = useState(false);
+  const [q, setQ] = useState<string | null>(null); const dir = rtl ? 'row-reverse' as const : 'row' as const;
+  const shown = (q?.trim() ? list.filter((x) => says(x.name + ' ' + (x.person?.username || ''), q)) : list).slice(0, 80);
+  if (!token || !list.length) return null;
+  const send = async () => {
+    if (busy || !picked.length) return;
+    setBusy(true); const said = words.trim(); const failed: string[] = []; let why = '';
+    await Promise.all(list.filter((x) => picked.includes(x.key)).map(async (x) => {
+      try { await api(x.path, { method: 'POST', body: { body }, token }); if (said) await api(x.path, { method: 'POST', body: { body: said }, token }).catch((e: any) => { why = e?.message || t('somethingWrong'); }); }
+      catch (e: any) { failed.push(x.key); why = e?.message || t('somethingWrong'); }
+    }));
+    loadInbox(); loadGroups(token); setBusy(false); setPicked(failed);
+    if (failed.length < picked.length) onSent?.();
+    if (why) { toast(why); return; }
+    toast(t('sentWord')); setTimeout(onDone, 500);
+  };
+  return (
+    <View>
+      {q === null ? null : (
+        <View style={{ height: 44, marginHorizontal: 14, marginBottom: 14, borderRadius: 22, paddingHorizontal: 15, flexDirection: dir, alignItems: 'center', gap: 9, backgroundColor: colors.inSheet }}>
+          <Icon name="w-search" size={19} color={colors.muted} />
+          <TextInput autoFocus value={q} onChangeText={setQ} placeholder={t('searchPeople2')} placeholderTextColor={colors.muted} style={{ flex: 1, minWidth: 0, color: colors.text, ...font.medium, fontSize: 15.5, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+          <Press onPress={() => setQ(null)} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="w-close" size={19} color={colors.muted} /></Press>
+        </View>
+      )}
+      <RowScroll keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 10, paddingTop: 5, gap: 2, flexDirection: dir }}>
+        {q === null && list.length > 12 ? <Press onPress={() => setQ('')} scaleTo={0.92} accessibilityLabel={t('searchPeople2')} style={{ width: 70, alignItems: 'center' }}><View style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: colors.inSheet, alignItems: 'center', justifyContent: 'center' }}><Icon name="w-search" size={24} /></View><T weight="medium" size={12.5} numberOfLines={1} style={{ marginTop: 9 }}>{t('search')}</T></Press> : null}
+        {shown.map((x) => { const on = picked.includes(x.key); return (
+          <Press key={x.key} haptic onPress={() => setPicked((l) => (on ? l.filter((k) => k !== x.key) : [...l, x.key]))} scaleTo={0.92} accessibilityLabel={x.name} accessibilityState={{ selected: on }} style={{ width: 70, alignItems: 'center' }}>
+            <View>
+              {on ? <View pointerEvents="none" style={{ position: 'absolute', top: -5, left: -5, right: -5, bottom: -5, borderRadius: 40, borderWidth: 2.5, borderColor: colors.solid }} /> : null}
+              {x.faces ? <GroupFace faces={x.faces} size={58} /> : <Avatar name={x.name} uri={x.person?.avatar || undefined} size={58} />}
+              {on ? <Animated.View entering={ZoomIn.duration(140)} style={{ position: 'absolute', right: -7, bottom: -7, width: 28, height: 28, borderRadius: 14, borderWidth: 3, borderColor: '#121317', backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}><Icon name="w-check-b" size={15} color={colors.solidText} /></Animated.View>
+                : x.here ? <View style={{ position: 'absolute', right: 0, bottom: 0, width: 16, height: 16, borderRadius: 8, borderWidth: 2.5, borderColor: '#121317', backgroundColor: '#35c46a' }} /> : null}
+            </View>
+            <T weight={on ? 'bold' : 'medium'} size={12.5} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ textAlign: 'center', marginTop: 9, maxWidth: 66 }}>{x.name}</T>
+            <Streak s={x.streak} name={x.name} size={12.5} still />
+          </Press>
+        ); })}
+      </RowScroll>
+      <View style={{ marginTop: 16, marginHorizontal: 14, height: 54, borderRadius: 27, backgroundColor: colors.inSheet, flexDirection: dir, alignItems: 'center', gap: 8, paddingHorizontal: 6 }}>
+        <TextInput value={words} onChangeText={setWords} maxLength={500} placeholder={t('saySomething')} placeholderTextColor={colors.muted} returnKeyType="send" onSubmitEditing={send} style={{ flex: 1, minWidth: 0, height: 54, paddingHorizontal: 12, color: colors.text, ...font.regular, fontSize: 16, writingDirection: 'auto', textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+        {picked.length ? <Press haptic onPress={send} disabled={busy} scaleTo={0.95} accessibilityLabel={t('sendToN', { n: picked.length })} style={{ height: 42, borderRadius: 21, paddingHorizontal: 20, backgroundColor: colors.solid, opacity: busy ? 0.6 : 1, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={15.5} style={{ color: colors.solidText }}>{t('sendToN', { n: picked.length })}</T></Press> : null}
+      </View>
     </View>
   );
 }
