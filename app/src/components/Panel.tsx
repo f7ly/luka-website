@@ -16,7 +16,7 @@ export function Handle({ color }: { color?: string }) {
   return <View style={{ alignSelf: 'center', width: 38, height: 5, borderRadius: 3, marginTop: 10, backgroundColor: color || (colors.dark ? '#4a4d55' : '#c9ccd3') }} />;
 }
 
-export function Panel({ open, onClose, onGone, head, over, children }: { open: boolean; onClose: () => void; /** After it has slid away. */ onGone?: () => void; /** Under the handle; the sheet is pulled by it too. */ head?: ReactNode; /** Drawn over everything, the page behind too. */ over?: ReactNode; children: ReactNode }) {
+export function Panel({ open, onClose, onGone, head, over, children, wide }: { /** From edge to edge, standing on the bottom of the screen. */ wide?: boolean; open: boolean; onClose: () => void; /** After it has slid away. */ onGone?: () => void; /** Under the handle; the sheet is pulled by it too. */ head?: ReactNode; /** Drawn over everything, the page behind too. */ over?: ReactNode; children: ReactNode }) {
   const { colors } = useSettings(); const insets = useSafeAreaInsets(); const { height: H } = useWindowDimensions();
   const [there, setThere] = useState(open);
   const y = useSharedValue(H); const dim = useSharedValue(0); const tall = useSharedValue(400); const placed = useRef(false);
@@ -39,8 +39,8 @@ export function Panel({ open, onClose, onGone, head, over, children }: { open: b
       <GestureHandlerRootView style={{ flex: 1 }}>
         <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: SHADE }, shade]}><Pressable style={{ flex: 1 }} onPress={onClose} accessibilityRole="button" /></Animated.View>
         <KeyboardAvoidingView pointerEvents="box-none" behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end', paddingTop: insets.top + 12 }}>
-          <Animated.View accessibilityViewIsModal onLayout={(e) => measured(e.nativeEvent.layout.height)} style={[{ flexShrink: 1, alignSelf: 'center', width: '100%', maxWidth: 560, paddingHorizontal: SHEET_GAP, paddingBottom: SHEET_GAP }, place]}>
-            <View style={{ flexShrink: 1, borderRadius: SHEET_ROUND, overflow: 'hidden', backgroundColor: colors.sheet, paddingBottom: sheetFoot(insets.bottom) }}>
+          <Animated.View accessibilityViewIsModal onLayout={(e) => measured(e.nativeEvent.layout.height)} style={[{ flexShrink: 1, alignSelf: 'center', width: '100%', maxWidth: 560, paddingHorizontal: wide ? 0 : SHEET_GAP, paddingBottom: wide ? 0 : SHEET_GAP }, place]}>
+            <View style={{ flexShrink: 1, borderRadius: wide ? 0 : SHEET_ROUND, ...(wide ? { borderTopLeftRadius: 32, borderTopRightRadius: 32 } : {}), overflow: 'hidden', backgroundColor: colors.sheet, paddingBottom: wide ? Math.max(insets.bottom, 14) : sheetFoot(insets.bottom) }}>
               <InSheet>
                 <GestureDetector gesture={drag}><View collapsable={false} style={{ paddingBottom: head ? 0 : 10 }}><Handle />{head}</View></GestureDetector>
                 {children}

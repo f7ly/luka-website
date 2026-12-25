@@ -24,6 +24,7 @@ const LIBS = {
   mediaCache: 'const S = globalThis.__phone; export const adoptMedia = async () => {}; export const keepAhead = async (l) => { (S().ahead ||= []).push(...l.map((x) => x.url)); }; export const forgetFile = (u) => { (S().forgot ||= []).push(u); };',
   db: 'const S = globalThis.__phone; export const sqliteReady = true; export const database = () => S().db; export const quietly = (f) => { if (!S().db) return false; try { f(S().db); return true; } catch { return false; } };',
   secure: 'export const getItemAsync = async () => null; export const setItemAsync = async () => {};',
+  chatVideo: 'export const sendChatVideo = async () => ({});',
   messagesDb: 'export const forgetLines = () => {};', metrics: 'export const timeRequest = () => () => {};',
 };
 registerHooks({
