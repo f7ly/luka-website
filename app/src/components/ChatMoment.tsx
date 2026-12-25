@@ -1,68 +1,180 @@
-// What was made in the chat's camera, opened: the photo or video where its maker put it, with its look, what's written
-// and drawn on it and its song. One to look at once closes by itself when it ends; a kept one plays round.
+// What was made in the chat's camera, opened like a story: it rises from the bottom, a line on top for each one, whose it
+// is, and under it a place to answer or react. They play one after another and it closes after the last; a kept one
+// opened in its chat plays round.
 import { useAudioPlayer } from 'expo-audio';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
-import { Modal, useWindowDimensions, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { ActivityIndicator, Keyboard, Modal, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, { cancelAnimation, Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAccount } from '../lib/account';
+import { api } from '../lib/api';
 import { useQuietAway } from '../lib/awake';
 import { useCatalog } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
-import type { Msg } from '../lib/social';
+import { ago, type Msg } from '../lib/social';
+import { apart } from '../lib/words';
+import { SHADE } from './EditorSheets';
+import { KeyboardSpace } from './KeyboardSpace';
 import { placedBox, StoryBackdrop, storyFrame } from './StoryLayers';
 import { FilterTint } from './WaveLook';
-import { SHADE } from './EditorSheets';
-import { Icon, Press, T } from './ui';
+import { toast, ToastHost } from './WaveSheets';
+import { Avatar, Glass, Icon, Press, T } from './ui';
 
 export type Made = Pick<NonNullable<Msg['media']>, 'kind' | 'url' | 'poster' | 'w' | 'h' | 'seconds' | 'over' | 'filter' | 'layout' | 'track' | 'muted'>;
+type Who = { id: number; name: string; avatar?: string | null };
+/** `made` left out: it can be looked at once, and is asked for when its turn comes. */
+type Shot = { id: number; at?: string; once?: boolean; made?: Made };
+export type Run = { /** Who made them; none: nothing to answer. */ person?: Who | null; shots: Shot[]; /** Plays round instead of ending. */ round?: boolean };
 /** Needs this viewer: there's more to it than the file. */
 export const isMade = (m: Msg['media']) => Boolean(m && (m.over || m.filter || m.layout || m.track || m.muted));
 
-export function MomentView({ made, once, onClose }: { made: Made | null; once?: boolean; onClose: () => void }) {
-  if (!made) return null;
-  return <Modal visible transparent={false} animationType="fade" onRequestClose={onClose}><Moment made={made} once={once} onClose={onClose} /></Modal>;
+const BAR = 44; const FIRST = ['❤️', '😂', '😮']; const MORE = ['😍', '😢', '🔥', '👏', '👍', '🎉', '💯'];
+const FILL = { position: 'absolute' as const, top: 0, left: 0, right: 0, bottom: 0 };
+
+export function MomentView({ run, onClose, onCamera }: { run: Run | null; onClose: () => void; /** Answer with a picture. */ onCamera?: (p: Who) => void }) {
+  if (!run) return null;
+  return <Modal visible transparent animationType="none" onRequestClose={onClose}><GestureHandlerRootView style={{ flex: 1 }}><Player run={run} onClose={onClose} onCamera={onCamera} /></GestureHandlerRootView></Modal>;
 }
-function Moment({ made, once, onClose }: { made: Made; once?: boolean; onClose: () => void }) {
-  const insets = useSafeAreaInsets(); const win = useWindowDimensions(); const frame = storyFrame(win.width, win.height, insets);
-  const { t } = useSettings(); const catalog = useCatalog(); const music = usePlayer();
-  const film = made.kind === 'video'; const from = made.layout?.trim?.from || 0; const to = made.layout?.trim?.to || 0;
-  const track = made.track ? catalog.byId(made.track) : undefined; const audio = track?.audioUrl || null;
+
+function Player({ run, onClose, onCamera }: { run: Run; onClose: () => void; onCamera?: (p: Who) => void }) {
+  const insets = useSafeAreaInsets(); const win = useWindowDimensions(); const frame = storyFrame(win.width, win.height, insets); const below = win.height - frame.top - frame.h;
+  const { t, rtl, font, colors } = useSettings(); const { token } = useAccount(); const music = usePlayer(); const dir = rtl ? 'row-reverse' as const : 'row' as const;
+  const [i, setI] = useState(0); const shot = run.shots[i]; const [got, setGot] = useState<Record<number, Made>>({}); const made = shot.made || got[shot.id];
+  const [held, setHeld] = useState(false); const [typing, setTyping] = useState(false); const [more, setMore] = useState(false); const [words, setWords] = useState('');
+  const [flying, setFlying] = useState<{ e: string; n: number } | null>(null);
+  const part = useSharedValue(0); const y = useSharedValue(win.height); const leaving = useRef(false); const here = useRef(true);
+  const leave = (then?: () => void) => {
+    if (leaving.current) return; leaving.current = true; Keyboard.dismiss();
+    const over = () => { onClose(); if (then) setTimeout(then, 320); };
+    y.value = withTiming(win.height, { duration: 220, easing: Easing.in(Easing.quad) }, (done) => { if (done) runOnJS(over)(); });
+  };
+  const go = (n: number) => { if (n >= run.shots.length) { leave(); return; } cancelAnimation(part); part.value = 0; setMore(false); setI(n); };
+  useEffect(() => { if (music.playing) music.hush(); y.value = withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) }); return () => { here.current = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // One that can be looked at once: its file is given now, a single time.
+  const asked = useRef(new Set<number>()); const now = useRef(i); now.current = i;
+  useEffect(() => {
+    if (made || !run.person || asked.current.has(shot.id)) return;
+    asked.current.add(shot.id);
+    api<Made>(`/api/app/s/more/chat/${run.person.id}/open/${shot.id}`, { method: 'POST', token }).then((r) => { if (here.current) setGot((l) => ({ ...l, [shot.id]: { ...r, kind: r.kind || 'photo' } })); })
+      .catch((e: any) => { if (!here.current || now.current !== i) return; if (run.shots.length > 1 && i + 1 < run.shots.length) go(i + 1); else { toast(e?.message || t('somethingWrong')); setTimeout(() => { if (here.current) leave(); }, 1200); } });
+  }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The one before, unless it was to be looked at once.
+  const back = () => { if (i > 0 && !run.shots[i - 1].once) go(i - 1); };
+  const tap = (x: number) => { if (typing || more) { Keyboard.dismiss(); setMore(false); return; } if (run.round) return; if (rtl ? x > win.width * 0.67 : x < win.width * 0.33) back(); else go(i + 1); };
+  const pull = Gesture.Pan().enabled(!typing).activeOffsetY(14).failOffsetX([-24, 24])
+    .onUpdate((e) => { y.value = Math.max(0, e.translationY); })
+    .onEnd((e) => { if (e.translationY > 130 || e.velocityY > 900) runOnJS(leave)(); else y.value = withTiming(0, { duration: 180 }); });
+  const rise = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
+  const ground = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [0, win.height], [1, 0], 'clamp') }));
+
+  const who = run.person;
+  const react = (e: string) => {
+    if (!who) return; setMore(false); if (Platform.OS !== 'web') require('expo-haptics').impactAsync().catch(() => {}); setFlying({ e, n: Date.now() });
+    api(`/api/app/s/message/${shot.id}/react`, { method: 'POST', body: { emoji: e }, token }).catch((x: any) => toast(x?.message || t('somethingWrong')));
+  };
+  const send = () => {
+    const body = words.trim(); if (!body || !who) return; setWords(''); Keyboard.dismiss();
+    api(`/api/app/s/messages/${who.id}`, { method: 'POST', body: { body, reply_to: shot.id }, token }).then(() => toast(t('sentWord'))).catch((x: any) => { setWords((w) => w || body); toast(x?.message || t('somethingWrong')); });
+  };
+  const track = useCatalog().byId(made?.track || 0); const quiet = held && !typing;
+  return (
+    <View style={{ flex: 1 }}>
+      <Animated.View style={[FILL, { backgroundColor: '#000' }, ground]} />
+      <Animated.View style={[{ flex: 1 }, rise]}>
+        <GestureDetector gesture={pull}>
+          <View style={{ position: 'absolute', top: frame.top, left: 0, width: frame.w, height: frame.h, borderRadius: 14, overflow: 'hidden', backgroundColor: '#111' }}>
+            {made ? <Moment key={shot.id} made={made} w={frame.w} h={frame.h} part={part} still={held || typing || more} round={run.round} onEnd={() => go(i + 1)} /> : <View style={[FILL, { alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color="#fff" /></View>}
+            {typing || more ? <View pointerEvents="none" style={[FILL, { backgroundColor: 'rgba(0,0,0,0.5)' }]} /> : null}
+            <Pressable accessibilityLabel={t('next')} onPress={(e) => tap(e.nativeEvent.pageX ?? win.width)} onLongPress={() => setHeld(true)} delayLongPress={180} onPressOut={() => setHeld(false)} style={FILL} />
+            {quiet ? null : <>
+              <View pointerEvents="none" style={{ position: 'absolute', top: 8, left: 8, right: 8, flexDirection: dir, gap: 4 }}>{run.shots.map((x, n) => <Line key={x.id} part={part} state={n < i ? 1 : n > i ? 0 : null} />)}</View>
+              <View pointerEvents="box-none" style={{ position: 'absolute', top: 16, left: 12, right: 6, height: 40, flexDirection: dir, alignItems: 'center', gap: 9 }}>
+                {who ? <Avatar name={who.name} uri={who.avatar || undefined} size={32} /> : null}
+                <View pointerEvents="none" style={{ flex: 1, ...SHADE }}>
+                  {who ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 8 }}><T weight="bold" size={14} numberOfLines={1} style={{ color: '#fff', flexShrink: 1, writingDirection: rtl ? 'rtl' : 'ltr' }}>{t('toYouLine', { name: apart(who.name) })}</T>{shot.at ? <T size={14} style={{ color: 'rgba(255,255,255,0.7)' }}>{ago(shot.at)}</T> : null}</View> : null}
+                  {track ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}><Icon name="musical-notes" size={12} color="#fff" /><T size={12} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{track.title}</T></View> : null}
+                </View>
+                <Press onPress={() => leave()} hitSlop={12} accessibilityLabel={t('closeWord')} style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}><View style={SHADE}><Icon name="close" size={30} color="#fff" /></View></Press>
+              </View>
+            </>}
+          </View>
+        </GestureDetector>
+        {who ? (
+          <KeyboardSpace pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+            {more ? <View style={{ alignItems: 'center', paddingBottom: 8 }}><Glass scheme="dark" radius={27} style={{ flexDirection: 'row', height: 54, paddingHorizontal: 8, alignItems: 'center' }}>{MORE.map((e) => <Emoji key={e} e={e} onPress={() => react(e)} />)}</Glass></View> : null}
+            <View style={{ height: typing ? BAR + 16 : below, paddingTop: typing ? 8 : Math.min(11, Math.max(4, below - BAR - 4)), paddingHorizontal: 8, opacity: quiet ? 0 : 1 }}>
+              <View style={{ height: BAR, borderRadius: BAR / 2, backgroundColor: '#26272b', flexDirection: dir, alignItems: 'center', paddingHorizontal: 4 }}>
+                <Press onPress={() => { if (onCamera) leave(() => onCamera(who)); }} scaleTo={0.9} accessibilityLabel={t('cameraWord')} style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.theme ? colors.solid : '#fff', alignItems: 'center', justifyContent: 'center' }}><Icon name="camera" size={19} color={colors.theme ? colors.solidText : '#000'} /></Press>
+                <TextInput value={words} onChangeText={setWords} onFocus={() => { setMore(false); setTyping(true); }} onBlur={() => setTyping(false)} placeholder={t('sendMessageWord')} placeholderTextColor="rgba(255,255,255,0.75)" returnKeyType="send" onSubmitEditing={send} maxLength={1000}
+                  style={[{ flex: 1, minWidth: 0, height: BAR, paddingHorizontal: 12, color: '#fff', fontFamily: font.medium, fontSize: 15, textAlign: rtl ? 'right' : 'left' }, Platform.OS === 'web' ? { outlineStyle: 'none' } as any : null]} />
+                {words.trim() ? <Press onPress={send} hitSlop={8} accessibilityLabel={t('send')} style={{ paddingHorizontal: 12 }}><T weight="bold" size={15} style={{ color: '#fff' }}>{t('send')}</T></Press>
+                  : <>{FIRST.map((e) => <Emoji key={e} e={e} onPress={() => react(e)} />)}<Press onPress={() => { Keyboard.dismiss(); setMore(!more); }} hitSlop={6} accessibilityLabel={t('more')} style={{ width: 36, height: 38, alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={25} color="#fff" /></Press></>}
+              </View>
+            </View>
+          </KeyboardSpace>
+        ) : null}
+        {flying ? <Flying key={flying.n} e={flying.e} from={below} /> : null}
+      </Animated.View>
+      <ToastHost />
+    </View>
+  );
+}
+
+function Emoji({ e, onPress }: { e: string; onPress: () => void }) {
+  return <Press onPress={onPress} scaleTo={0.8} accessibilityLabel={e} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}><T maxFontSizeMultiplier={1} style={{ fontSize: 23, lineHeight: 30 }}>{e}</T></Press>;
+}
+/** What you answered with goes up over it and away. */
+function Flying({ e, from }: { e: string; from: number }) {
+  const p = useSharedValue(0); useEffect(() => { p.value = withTiming(1, { duration: 1100, easing: Easing.out(Easing.cubic) }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const look = useAnimatedStyle(() => ({ opacity: interpolate(p.value, [0, 0.1, 0.7, 1], [0, 1, 1, 0]), transform: [{ translateY: -320 * p.value }, { scale: interpolate(p.value, [0, 0.35, 1], [0.4, 1.15, 1]) }] as any }));
+  return <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, bottom: from, alignItems: 'center' }, look]}><T maxFontSizeMultiplier={1} style={{ fontSize: 84, lineHeight: 104 }}>{e}</T></Animated.View>;
+}
+function Line({ part, state }: { part: SharedValue<number>; /** Null: the one playing. */ state: number | null }) {
+  const look = useAnimatedStyle(() => ({ width: `${(state ?? part.value) * 100}%` }), [state]);
+  return <View style={{ flex: 1, height: 2, borderRadius: 1, backgroundColor: 'rgba(255,255,255,0.35)', overflow: 'hidden' }}><Animated.View style={[{ height: 2, backgroundColor: '#fff' }, look]} /></View>;
+}
+
+/** The photo or video where its maker put it, with its look, what's written and drawn on it and its song. */
+function Moment({ made, w, h, part, still, round, onEnd }: { made: Made; w: number; h: number; part: SharedValue<number>; /** Held, or something is over it. */ still: boolean; round?: boolean; onEnd: () => void }) {
+  const catalog = useCatalog(); const film = made.kind === 'video'; const from = made.layout?.trim?.from || 0; const to = made.layout?.trim?.to || 0;
+  const audio = (made.track ? catalog.byId(made.track) : undefined)?.audioUrl || null;
   const video = useVideoPlayer(film ? made.url : null, (p) => { p.loop = false; p.muted = Boolean(made.muted || audio); p.timeUpdateEventInterval = 0.1; if (!from) p.play(); });
   const song = useAudioPlayer(audio ? { uri: audio } : null); useQuietAway(song);
-  const [seen, setSeen] = useState(false); const part = useSharedValue(0); const done = useRef(false); const close = useRef(onClose); close.current = onClose;
-  useEffect(() => { if (music.playing) music.hush(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { try { if (audio) { song.loop = true; song.play(); } } catch { /* not ready */ } return () => { try { song.pause(); } catch { /* gone */ } }; }, [audio]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [seen, setSeen] = useState(false); const done = useRef(false); const end = useRef(onEnd); end.current = onEnd; const stop = useRef(still); stop.current = still;
+  useEffect(() => { if (!film) part.value = 1; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { try { if (audio) { song.loop = true; if (!stop.current) song.play(); } } catch { /* not ready */ } return () => { try { song.pause(); } catch { /* gone */ } }; }, [audio]); // eslint-disable-line react-hooks/exhaustive-deps
+  const was = useRef(still);
+  useEffect(() => {
+    if (was.current === still) return; was.current = still;
+    try { if (film) { if (still) video.pause(); else video.play(); } if (audio) { if (still) song.pause(); else song.play(); } } catch { /* gone */ }
+  }, [still]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!film) return;
-    const end = () => { if (done.current) return; if (once) { done.current = true; close.current(); return; } part.value = 0; try { video.currentTime = from; video.play(); if (audio) song.seekTo(0); } catch { /* gone */ } };
-    const a = video.addListener('timeUpdate', (e: any) => { const last = to || video.duration || 0; if (last > from) part.value = withTiming(Math.min(1, Math.max(0, (e.currentTime - from) / (last - from))), { duration: 100, easing: Easing.linear }); if (to && e.currentTime >= to) end(); });
-    const b = video.addListener('playToEnd', end);
+    const over = () => { if (done.current) return; if (!round) { done.current = true; end.current(); return; } part.value = 0; try { video.currentTime = from; video.play(); if (audio) song.seekTo(0); } catch { /* gone */ } };
+    const a = video.addListener('timeUpdate', (e: any) => { if (done.current) return; const last = to || video.duration || 0; if (last > from) part.value = withTiming(Math.min(1, Math.max(0, (e.currentTime - from) / (last - from))), { duration: 100, easing: Easing.linear }); if (to && e.currentTime >= to) over(); });
+    const b = video.addListener('playToEnd', over);
     // Its part starts where it was chosen, once the file is there to be moved in.
-    let ready = false; const begin = () => { if (ready) return; ready = true; try { if (from) video.currentTime = from; video.play(); } catch { /* gone */ } };
+    let ready = false; const begin = () => { if (ready) return; ready = true; try { if (from) video.currentTime = from; if (!stop.current) video.play(); } catch { /* gone */ } };
     const c = video.addListener('statusChange', (e: any) => { if (e.status === 'readyToPlay') begin(); }); if (video.status === 'readyToPlay') begin();
     return () => { a.remove(); b.remove(); c.remove(); };
   }, [video]); // eslint-disable-line react-hooks/exhaustive-deps
-  const line = useAnimatedStyle(() => ({ width: `${part.value * 100}%` }));
-  const box = made.layout ? placedBox(made.layout, frame.w, frame.h) : { position: 'absolute' as const, top: 0, left: 0, width: frame.w, height: frame.h };
+  const box = made.layout ? placedBox(made.layout, w, h) : { position: 'absolute' as const, top: 0, left: 0, width: w, height: h };
   const fit = made.layout ? 'cover' : 'contain';
   return (
-    <View style={{ flex: 1, backgroundColor: '#000' }}>
-      <View style={{ position: 'absolute', top: frame.top, left: 0, width: frame.w, height: frame.h, borderRadius: 14, overflow: 'hidden', backgroundColor: '#111' }}>
-        {made.layout ? <StoryBackdrop layout={made.layout} still={made.poster || null} /> : null}
-        <View pointerEvents="none" style={box}>
-          {film ? <><VideoView allowsVideoFrameAnalysis={false} player={video} style={{ flex: 1 }} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} onFirstFrameRender={() => setSeen(true)} />
-            {made.poster && !seen ? <Image source={{ uri: made.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} /> : null}</>
-            : <Image source={{ uri: made.url }} style={{ flex: 1 }} contentFit={fit} />}
-        </View>
-        <FilterTint filter={made.filter} />
-        {made.over ? <Image pointerEvents="none" source={{ uri: made.over }} style={{ position: 'absolute', top: 0, left: 0, width: frame.w, height: frame.h }} contentFit="fill" /> : null}
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {made.layout ? <StoryBackdrop layout={made.layout} still={made.poster || null} /> : null}
+      <View style={box}>
+        {film ? <><VideoView allowsVideoFrameAnalysis={false} player={video} style={{ flex: 1 }} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} onFirstFrameRender={() => setSeen(true)} />
+          {made.poster && !seen ? <Image source={{ uri: made.poster }} style={FILL} contentFit={fit} /> : null}</>
+          : <Image source={{ uri: made.url }} style={{ flex: 1 }} contentFit={fit} />}
       </View>
-      {film ? <View pointerEvents="none" style={{ position: 'absolute', top: frame.top + 8, left: 10, right: 10, height: 2.5, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.35)', overflow: 'hidden' }}><Animated.View style={[{ height: 2.5, backgroundColor: '#fff' }, line]} /></View> : null}
-      <Press onPress={onClose} hitSlop={12} accessibilityLabel={t('closeWord')} style={{ position: 'absolute', top: frame.top + 18, right: 12, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}><View style={SHADE}><Icon name="close" size={30} color="#fff" /></View></Press>
-      {track ? <View pointerEvents="none" style={{ position: 'absolute', top: frame.top + 28, left: 16, right: 70, flexDirection: 'row', alignItems: 'center', gap: 6, ...SHADE }}><Icon name="musical-notes" size={14} color="#fff" /><T weight="bold" size={13} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{track.title}</T></View> : null}
+      <FilterTint filter={made.filter} />
+      {made.over ? <Image source={{ uri: made.over }} style={{ position: 'absolute', top: 0, left: 0, width: w, height: h }} contentFit="fill" /> : null}
     </View>
   );
 }

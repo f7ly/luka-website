@@ -116,13 +116,13 @@ export default function NewMessage() {
                 <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="medium" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge of={p} tone={p.verified} size={14} owner={p.owner} /> : null}</View>
                 {p.username ? <T muted size={14} numberOfLines={1}>{p.username}</T> : null}
               </View>
-              <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: on ? 0 : 1.7, borderColor: colors.faint, backgroundColor: on ? colors.brand : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{on ? <Icon name="checkmark" size={15} color="#fff" /> : null}</View>
+              <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: on ? 0 : 1.7, borderColor: colors.faint, backgroundColor: on ? colors.solid : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{on ? <Icon name="checkmark" size={15} color={colors.solidText} /> : null}</View>
             </Press>
           ); })}
           {!people.length && q.trim() ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noResultsFor', { q: q.trim() })}</T> : null}
         </ScrollView>
         <View style={{ borderTopWidth: 0.5, borderTopColor: colors.line, paddingHorizontal: 16, paddingTop: 15, paddingBottom: Math.max(insets.bottom, 14) + 6 }}>
-          <Press onPress={make} disabled={!can || busy} scaleTo={0.98} accessibilityState={{ disabled: !can || busy }} style={{ height: 48, borderRadius: 24, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', opacity: can && !busy ? 1 : 0.45 }}><T weight="bold" size={16} style={{ color: '#fff' }}>{into ? t('addN', { n: picked.length }) : t('createShort')}</T></Press>
+          <Press onPress={make} disabled={!can || busy} scaleTo={0.98} accessibilityState={{ disabled: !can || busy }} style={{ height: 48, borderRadius: 24, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center', opacity: can && !busy ? 1 : 0.45 }}><T weight="bold" size={16} style={{ color: colors.solidText }}>{into ? t('addN', { n: picked.length }) : t('createShort')}</T></Press>
         </View>
       </View>
     );

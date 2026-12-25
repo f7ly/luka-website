@@ -54,7 +54,7 @@ export function LaterSheet({ kind, id, open, onClose, draft, track, onSaved }: {
     <Sheet open={open} onClose={onClose} title={t('laterWord')}>
       <View style={{ gap: 14 }}>
         {has ? <><T muted size={14} numberOfLines={2} style={{ textAlign: 'center' }}>{draft.trim() || '🎵'}</T><WhenPicker value={when} onPick={setWhen} />
-          <Press onPress={save} disabled={!when || busy} style={{ height: 48, borderRadius: 24, backgroundColor: when ? colors.brand : colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={15.5} style={{ color: when ? '#fff' : colors.muted }}>{when ? t('laterSend', { when: whenLabel(when, lang) }) : t('laterPick')}</T></Press></>
+          <Press onPress={save} disabled={!when || busy} style={{ height: 48, borderRadius: 24, backgroundColor: when ? colors.solid : colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={15.5} style={{ color: when ? colors.solidText : colors.muted }}>{when ? t('laterSend', { when: whenLabel(when, lang) }) : t('laterPick')}</T></Press></>
           : <T muted size={14} style={{ textAlign: 'center', lineHeight: 21 }}>{t('laterHint')}</T>}
         {list?.length ? <View style={{ gap: 4 }}><T weight="bold" size={14} style={{ textAlign: rtl ? 'right' : 'left' }}>{t('laterWaiting')}</T>
           {list.map((l) => <View key={l.id} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 12, paddingVertical: 9 }}><Icon name="time-outline" size={20} color={colors.muted} /><View style={{ flex: 1, gap: 2 }}><T size={14.5} numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left' }}>{l.body || '🎵'}</T><T muted size={12.5} style={{ textAlign: rtl ? 'right' : 'left' }}>{whenLabel(l.at, lang)}</T></View>

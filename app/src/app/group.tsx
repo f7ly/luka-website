@@ -261,7 +261,7 @@ export default function Group() {
       <PollSheet open={polling} onClose={() => setPolling(false)} onDone={sendPoll} />
       <LaterSheet kind="group" id={id} open={later} onClose={() => setLater(false)} draft={draft} track={attach} onSaved={() => { setDraft(''); setAttach(null); }} />
       <ReadersSheet m={readers} onClose={() => setReaders(null)} people={d?.group.people || []} read={d?.read || []} me={me} />
-      <MomentView made={made} onClose={() => setMade(null)} />
+      <MomentView run={made ? { shots: [{ id: 0, made }], round: true } : null} onClose={() => setMade(null)} />
       <FilmView url={film} onClose={() => setFilm(null)} />
       <PhotoView url={looking} onClose={() => setLooking(null)} />
       <SongPicker open={picker} onClose={() => setPicker(false)} onPick={(tid) => { setAttach(tid); setPicker(false); }} />

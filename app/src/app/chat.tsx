@@ -31,7 +31,7 @@ import { activeLine, chatNow, inboxNow, loadInbox, refreshUnread, setChat, setIn
 import { handStories, oneStory, storiesOf } from '../lib/stories';
 import { ChatBar } from '../components/ChatBar';
 import { RequestBar } from '../components/RequestBar';
-import { isMade, MomentView, type Made } from '../components/ChatMoment';
+import { isMade, MomentView, type Made, type Run } from '../components/ChatMoment';
 import { onLanded, useGoing } from '../lib/chatMoment';
 import { EditingBar, messageItems, MessageMenu, PhotoBubble, PhotoView, VideoBubble, FilmView, Quote, Reactions, RecordingBar, SwipeToReply, VoiceBubble } from '../components/MessageParts';
 import { ForwardSheet, SongPicker, WaveLink } from '../components/ChatParts';
@@ -72,9 +72,11 @@ export default function Chat() {
   const [answering, setAnswering] = useState<Msg | null>(null);
   const [editing, setEditing] = useState<Msg | null>(null);
   const [passing, setPassing] = useState<Msg | null>(null);
-  const [looking, setLooking] = useState<string | null>(null); const [film, setFilm] = useState<string | null>(null); const [made, setMade] = useState<{ of: Made; once: boolean } | null>(null);
+  const [looking, setLooking] = useState<string | null>(null); const [film, setFilm] = useState<string | null>(null); const [made, setMade] = useState<Run | null>(null);
   const [lit, setLit] = useState(0);
   const box = useRef<any>(null); const spots = useRef(new Map<number, number>());
+  /** From them: who it's from and a place to answer. Your own is only shown. */
+  const watch = (m: Msg, x: Made, once?: boolean): Run => ({ person: m.mine || convoRef.current.request ? null : person, shots: [{ id: m.id, at: m.at, once, made: x }], round: !once });
   const bodyMenu = (m: Msg) => { if (m.id < 0 || convoRef.current.request) return; if (Platform.OS !== 'web') require('expo-haptics').impactAsync().catch(() => {}); setHolding(m); };
   const answer = (m: Msg) => { if (m.id < 0) return; stopEditing(); setAnswering(m); setTimeout(() => box.current?.focus(), 60); };
   const goTo = (id: number) => { const y = spots.current.get(id); if (y === undefined) return; scroll.current?.scrollTo({ y: Math.max(0, y - 140), animated: true }); setLit(id); setTimeout(() => setLit(0), 1400); };
@@ -282,20 +284,20 @@ export default function Chat() {
               {m.story ? <StoryAbout s={m.story} mine={m.mine} emoji={bigEmoji ? m.body : ''} /> : null}
               <SwipeToReply mine={m.mine} off={m.id < 0 || shut} onReply={() => answer(m)} onHeart={() => react(m, '❤️')}>
               {m.media?.once ? (
-                <OnceBubble id={other} m={m} onShow={(x) => { if (player.playing) player.toggle(); setMade({ of: x, once: true }); }} onLong={() => bodyMenu(m)} />
+                <OnceBubble id={other} m={m} onShow={(x) => { if (player.playing) player.toggle(); setMade(watch(m, x, true)); }} onLong={() => bodyMenu(m)} />
               ) : m.media?.kind === 'photo' ? (
-                <View style={{ gap: 6, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<PhotoBubble url={m.media.url} w={m.media.w} h={m.media.h} onOpen={() => (isMade(m.media) ? setMade({ of: m.media!, once: false }) : setLooking(m.media!.url))} onLong={() => bodyMenu(m)} /></View>
+                <View style={{ gap: 6, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<PhotoBubble url={m.media.url} w={m.media.w} h={m.media.h} onOpen={() => (isMade(m.media) ? setMade(watch(m, m.media!)) : setLooking(m.media!.url))} onLong={() => bodyMenu(m)} /></View>
               ) : m.media?.kind === 'poll' ? (
                 <PollBubble kind="chat" id={other} m={m} onLong={() => bodyMenu(m)} />
               ) : m.media?.kind === 'video' ? (
-                <View style={{ gap: 6, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<VideoBubble m={m.media} onOpen={() => { if (player.playing) player.toggle(); if (isMade(m.media)) setMade({ of: m.media!, once: false }); else setFilm(m.media!.url); }} onLong={() => bodyMenu(m)} /></View>
+                <View style={{ gap: 6, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<VideoBubble m={m.media} onOpen={() => { if (player.playing) player.toggle(); if (isMade(m.media)) setMade(watch(m, m.media!)); else setFilm(m.media!.url); }} onLong={() => bodyMenu(m)} /></View>
               ) : m.media?.kind === 'sticker' ? (
                 <View style={{ gap: 6, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<StickerBubble url={m.media.url} w={m.media.w} h={m.media.h} onLong={() => bodyMenu(m)} /></View>
               ) : bigEmoji ? <T size={44} style={{ lineHeight: 54 }}>{m.body}</T> : (
               <View style={{ gap: 5, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>
               {m.trackId ? <ChatSong id={m.trackId} onLong={() => bodyMenu(m)} /> : null}
               {m.body || m.replyTo || m.media ? (
-              <Press onLongPress={() => bodyMenu(m)} delayLongPress={350} scaleTo={0.98} style={{ gap: 6, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 18, [m.mine ? 'borderBottomRightRadius' : 'borderBottomLeftRadius']: joins ? 6 : 18, [m.mine ? 'borderTopRightRadius' : 'borderTopLeftRadius']: joined ? 6 : 18, backgroundColor: m.mine ? colors.mine : colors.raised, opacity: m.id < 0 ? 0.75 : 1, ...(foundAt === String(m.id) ? { borderWidth: 2, borderColor: colors.brandInk } : {}) }}>
+              <Press onLongPress={() => bodyMenu(m)} delayLongPress={350} scaleTo={0.98} style={{ gap: 6, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 18, [m.mine ? 'borderBottomRightRadius' : 'borderBottomLeftRadius']: joins ? 6 : 18, [m.mine ? 'borderTopRightRadius' : 'borderTopLeftRadius']: joined ? 6 : 18, backgroundColor: m.mine ? colors.mine : colors.raised, opacity: m.id < 0 ? 0.75 : 1, ...(foundAt === String(m.id) ? { borderWidth: 2, borderColor: colors.solidInk } : {}) }}>
                 {m.replyTo ? <Quote to={m.replyTo} dark={m.mine} onPress={() => goTo(m.replyTo!.id)} /> : null}
                 {m.media?.kind === 'voice' ? <VoiceBubble url={m.media.url} seconds={m.media.seconds} seed={Math.abs(Math.round(m.id)) % 23} mine={m.mine} /> : null}
                 {covered ? (
@@ -395,7 +397,7 @@ export default function Chat() {
       <ForwardSheet message={passing} onClose={() => setPassing(null)} />
       <PollSheet open={polling} onClose={() => setPolling(false)} onDone={sendPoll} />
       <LaterSheet kind="chat" id={other} open={later} onClose={() => setLater(false)} draft={draft} track={attach} onSaved={() => { setDraft(''); setAttach(null); }} />
-      <MomentView made={made?.of || null} once={made?.once} onClose={() => setMade(null)} />
+      <MomentView run={made} onClose={() => { setMade(null); load(); }} onCamera={toCamera} />
       <FilmView url={film} onClose={() => setFilm(null)} />
       <PhotoView url={looking} onClose={() => setLooking(null)} />
       <SongPicker open={picker} onClose={() => setPicker(false)} onPick={(tid) => { setAttach(tid); setPicker(false); }} />

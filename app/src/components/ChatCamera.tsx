@@ -74,7 +74,7 @@ export function ChatCamera({ name, onShot, onGallery }: { name: string; onShot: 
   if (!cam.granted) return (
     <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', gap: 16, padding: 30 }}>
       <Icon name="camera-outline" size={48} color="#fff" /><T weight="bold" size={17} style={{ color: '#fff', textAlign: 'center' }}>{t('cameraAccess')}</T>
-      <Press onPress={() => (cam.canAskAgain ? askCam() : Linking.openSettings())} style={{ paddingHorizontal: 22, height: 44, borderRadius: 22, backgroundColor: colors.brand, justifyContent: 'center' }}><T weight="bold" style={{ color: '#fff' }}>{t('allowAccess')}</T></Press>
+      <Press onPress={() => (cam.canAskAgain ? askCam() : Linking.openSettings())} style={{ paddingHorizontal: 22, height: 44, borderRadius: 22, backgroundColor: colors.theme ? colors.solid : '#fff', justifyContent: 'center' }}><T weight="bold" style={{ color: colors.theme ? colors.solidText : '#000' }}>{t('allowAccess')}</T></Press>
       <Press onPress={onGallery} hitSlop={8}><T weight="bold" style={{ color: '#fff' }}>{t('pickFromGallery')}</T></Press>
       <Press onPress={() => router.back()} hitSlop={12} accessibilityLabel={t('closeWord')} style={{ position: 'absolute', top: insets.top + 12, right: 16 }}><Icon name="close" size={32} color="#fff" /></Press>
     </View>

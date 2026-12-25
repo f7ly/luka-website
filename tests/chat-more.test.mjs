@@ -69,3 +69,14 @@ run('made in the chat’s camera: its look, words and song go with it; one that 
   const row = s.db.rows('app_messages').find((r) => Number(r.id) === id); row.media.opened = new Date(Date.now() - 9 * 60e3).toISOString(); await clock(s);
   const gone = s.db.rows('app_messages').find((r) => Number(r.id) === id).media; assert.deepEqual([gone.path, gone.poster, gone.over], [null, null, null]);
 });
+run('made in the camera and not looked at yet: the list of chats has them in order, none after they are opened or read', async (s) => {
+  const a = await s.person(1); const b = await s.person(2); const f = (n, ext) => `dm/1/${String(n).repeat(8)}-2222-3333-4444-555555555555.${ext}`; s.db.seed('app_people_follows', [{ follower_id: 2, followee_id: 1 }]);
+  const put = async (media) => (await s.call('POST', '/api/app/s/messages/2', { token: a, body: { media } })).data.id; const box = async (token) => (await s.call('GET', '/api/app/s/inbox', { token })).data.threads[0].moments;
+  await put({ kind: 'photo', path: f(1, 'jpg'), w: 1, h: 1 }); assert.equal(await box(b), undefined, 'a plain photo is only a message');
+  const one = await put({ kind: 'photo', path: f(2, 'jpg'), once: true }); const kept = await put({ kind: 'video', path: f(3, 'mp4'), muted: true });
+  for (const [i, m] of s.db.rows('app_messages').entries()) m.created_at = new Date(Date.now() - 60e3 + i * 1000).toISOString();
+  const list = await box(b); assert.deepEqual(list.map((x) => x.id), [one, kept]); assert.equal(list[0].media.url, '', 'its address waits until it is opened'); assert.match(list[1].media.url, /\.mp4$/);
+  assert.equal(await box(a), undefined, 'not on the side of who sent them');
+  await s.call('POST', `${M}/chat/1/open/${one}`, { token: b }); assert.deepEqual((await box(b)).map((x) => x.id), [kept]);
+  await s.call('GET', '/api/app/s/messages/1', { token: b }); assert.equal(await box(b), undefined);
+});

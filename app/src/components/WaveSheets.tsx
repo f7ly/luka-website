@@ -8,7 +8,7 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSettings } from '../lib/settings';
-import { Icon, Press, T } from './ui';
+import { Glass, Icon, liquid, Press, T } from './ui';
 
 type Vis = 'everyone' | 'followers' | 'friends' | 'me';
 
@@ -84,9 +84,11 @@ export function VisibilityChoices({ value, onPick }: { value: Vis; onPick: (v: V
   );
 }
 
+/** Apple's own grey over glass: the same on light and dark. */
+const FILL = 'rgba(120,120,128,0.32)';
 export type MenuItem = { icon?: any; label: string; onPress: () => void; danger?: boolean; hint?: string; on?: boolean };
-/** A menu from the bottom in the app's own look (in place of the phone's alert): slides up, follows the
- *  finger down, and closes with a tap outside. `inside` when it's already over another sheet. */
+/** A menu from the bottom on Apple's Liquid Glass, floating off the edges like the sheets of iOS 26: slides up, follows
+ *  the finger down, and closes with a tap outside. `inside` when it's already over another sheet. */
 export function MenuSheet({ open, onClose, title, items, inside, header, radio }: { /** One of these is chosen: a circle at the end of each. */ radio?: boolean; open: boolean; onClose: () => void; title?: string; items: MenuItem[]; inside?: boolean; /** Something over the rows. */ header?: React.ReactNode }) {
   const { colors, rtl, t } = useSettings();
   const insets = useSafeAreaInsets();
@@ -111,10 +113,11 @@ export function MenuSheet({ open, onClose, title, items, inside, header, radio }
   if (!shown && (inside || Platform.OS !== 'ios')) return null;
   const body = (
     <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 60 }}>
-      <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.45)' }, shade]}><Pressable style={{ flex: 1 }} onPress={close} /></Animated.View>
+      <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: liquid ? 'rgba(0,0,0,0.2)' : 'rgba(0,0,0,0.35)' }, shade]}><Pressable style={{ flex: 1 }} onPress={close} /></Animated.View>
       <GestureDetector gesture={drag}>
-        <Animated.View onLayout={(e) => { height.value = e.nativeEvent.layout.height; }} style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg, borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingTop: 8, paddingBottom: insets.bottom + 8 }, sheet]}>
-          <View style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.faint, marginBottom: 6 }} />
+        <Animated.View onLayout={(e) => { height.value = e.nativeEvent.layout.height; }} style={[{ position: 'absolute', left: 8, right: 8, bottom: Platform.OS === 'android' ? insets.bottom + 8 : 8 }, sheet]}>
+          <Glass radius={36} intensity={90} style={{ paddingTop: 7, paddingBottom: 16, ...(Platform.OS === 'android' ? { backgroundColor: colors.bg } : {}) }}>
+          <View style={{ alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: FILL, marginBottom: 6 }} />
           {title ? <T muted size={13} numberOfLines={2} style={{ textAlign: 'center', paddingHorizontal: 24, paddingVertical: 8 }}>{title}</T> : null}
           {header}
           {kept.current.map((x) => (
@@ -124,10 +127,11 @@ export function MenuSheet({ open, onClose, title, items, inside, header, radio }
                 <T weight="medium" size={16} style={{ color: x.danger ? colors.red : colors.text }}>{x.label}</T>
                 {x.hint ? <T muted size={12}>{x.hint}</T> : null}
               </View>
-              {radio ? <Icon name={x.on ? 'radio-button-on' : 'radio-button-off'} size={24} color={x.on ? colors.text : colors.muted} /> : x.on ? <Icon name="checkmark" size={20} color={colors.brandInk} /> : null}
+              {radio ? <Icon name={x.on ? 'radio-button-on' : 'radio-button-off'} size={24} color={x.on ? colors.text : colors.muted} /> : x.on ? <Icon name="checkmark" size={20} color={colors.solidInk} /> : null}
             </Press>
           ))}
-          <Press onPress={close} style={{ marginTop: 6, marginHorizontal: 16, height: 46, borderRadius: 10, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold">{t('cancel')}</T></Press>
+          <Press onPress={close} style={{ marginTop: 8, marginHorizontal: 16, height: 50, borderRadius: 25, backgroundColor: FILL, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={16}>{t('cancel')}</T></Press>
+          </Glass>
         </Animated.View>
       </GestureDetector>
     </View>
