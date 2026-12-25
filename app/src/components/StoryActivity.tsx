@@ -1,13 +1,13 @@
-// Your story's Activity: who saw it. Your stories stand in a row at the top (the one chosen bigger);
-// under it two tabs: the people (hearts and replies first, found by name or by what they did, with
-// Follow and Message), and the story's numbers (who it reached, what they did, when). It counts up by
-// itself while it's open. Swipe the lower part sideways for your next story, pull the top down to close.
+// Your story's Activity: who saw it. Your stories are cards fanned at the top (swipe between them; the count and the people
+// go along); under them the count, the hearts, and a new story, its numbers, a highlight and the bin; then the people
+// (hearts and replies first, with Follow and Message), or the numbers. It counts up by itself while it's open. Swipe the
+// lower part sideways for your next story, pull it down to close.
 import { Image } from 'expo-image';
 import { says } from '../lib/searchIndex';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { FadeIn, runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { FadeIn, runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming, Easing, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
@@ -21,11 +21,12 @@ import { FollowButton } from './SuggestedPeople';
 import { MenuSheet } from './WaveSheets';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 
-export const ROW = { w: 104, h: 185, small: 82, smallH: 146, gap: 10, head: 6 + 30 + 14 };
-/** How far the row is scrolled for the chosen story to stand in the middle of the screen (always, even alone). */
-const rowOffset = (count: number, i: number, rtl: boolean) => (rtl ? count - i : i) * (ROW.small + ROW.gap);
+/** The card of the story being looked at: where it stands (under the phone's bar), its size, and which part of a tall picture it shows (0 its top, 1 its foot). */
+export const CARD = { w: 160, h: 232, top: 70, round: 34, from: 0.12 };
+/** The ones beside it: smaller, leaning away, a little lower. */
+const STEP = 76, LEAN = 13, LESS = 0.8625, LOWER = 10;
 
-const PANEL = '#1c1c1e', LINE = 'rgba(255,255,255,0.12)', SOFT = 'rgba(255,255,255,0.6)', FILL = 'rgba(255,255,255,0.1)';
+const PANEL = '#000', LINE = 'rgba(255,255,255,0.12)', SOFT = '#8E9199', FILL = '#1D1F24';
 type Filter = 'all' | 'liked' | 'replied' | 'followers' | 'others';
 const NOBODY: Viewers = { count: 0, likes: 0, people: [] };
 type Kept = { people?: Viewers; numbers?: StoryNumbers; failed?: boolean };
@@ -43,7 +44,6 @@ export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCoun
   // fades, the lower part slides away, and the small picture hides so there's only ever one of it.
   const around = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, (open.value - 0.45) / 0.55)) }));
   const below = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - open.value) * height * 0.75 }] }));
-  const settled = useAnimatedStyle(() => ({ opacity: open.value >= 0.999 ? 1 : 0 }));
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const align = rtl ? 'right' as const : 'left' as const;
   const story = stories[si];
@@ -76,19 +76,18 @@ export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCoun
     return () => { off(); clearInterval(tick); if (wait) clearTimeout(wait); };
   }, [id]);
 
-  // The row follows the one chosen.
-  const row = useRef<any>(null);
-  const first = useRef(rowOffset(stories.length, si, rtl));
-  const placed = useRef(false);
-  const place = (animated: boolean) => row.current?.scrollTo({ x: rowOffset(stories.length, si, rtl), animated });
-  useEffect(() => { if (placed.current) place(true); }, [si]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // The row let go: the nearest story comes to the middle and becomes the chosen one.
-  const letGo = (x: number) => {
-    const n = Math.round(x / (ROW.small + ROW.gap)); const i = Math.max(0, Math.min(stories.length - 1, rtl ? stories.length - n : n));
-    if (i !== si) onPick(i); else place(true);
-  };
-  const shut = () => { place(true); onClose(); };
+  // The cards: where the fan stands (a story's place, or between two while a finger moves it).
+  const at = useSharedValue(si); const held = useSharedValue(0);
+  useEffect(() => { at.value = withTiming(si, { duration: 260, easing: Easing.out(Easing.cubic) }); }, [si]); // eslint-disable-line react-hooks/exhaustive-deps
+  const last = stories.length - 1; const way = rtl ? 1 : -1;
+  const fan = Gesture.Pan().activeOffsetX([-10, 10]).failOffsetY([-14, 14])
+    .onStart(() => { held.value = at.value; })
+    .onUpdate((e) => { const to = held.value + (e.translationX * way) / 110; at.value = to < 0 ? to * 0.3 : to > last ? last + (to - last) * 0.3 : to; })
+    .onEnd((e) => {
+      const to = Math.max(0, Math.min(last, Math.round(at.value + Math.max(-0.6, Math.min(0.6, (e.velocityX * way) / 1500)))));
+      at.value = withTiming(to, { duration: 240, easing: Easing.out(Easing.cubic) }); runOnJS(onPick)(to);
+    });
+  const shut = () => { at.value = si; onClose(); };
   const step = (d: number) => { const to = si + d; if (to >= 0 && to < stories.length) onPick(to); };
   // The list scrolls like any other. At its top, pulling on takes the whole page down with the finger and closes it.
   const list = Gesture.Native(); const listY = useSharedValue(0); const from = useSharedValue(-1);
@@ -139,8 +138,8 @@ export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCoun
   const title = (text: string) => <T weight="bold" size={17} style={{ color: '#fff', paddingHorizontal: 16, paddingTop: 18, paddingBottom: 6, textAlign: align }}>{text}</T>;
   const name = (p: { id?: number; artistId?: number; name: string; username: string; verified?: boolean; owner?: boolean }) => (
     <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
-      <T weight="bold" size={15} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{p.username || p.name}</T>
-      {p.verified ? <VerifiedBadge of={p} tone={p.verified} size={13} owner={p.owner} /> : null}
+      <T weight="bold" size={16.5} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{p.username || p.name}</T>
+      {p.verified ? <VerifiedBadge of={p} tone={p.verified} size={14} owner={p.owner} /> : null}
     </View>
   );
   const top = data ? (
@@ -163,88 +162,53 @@ export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCoun
       {(data.stickers || []).map((k) => <Sticker key={k.at} k={k} dir={dir} align={align} onProfile={onProfile} />)}
       {data.people.length ? (
         <>
-          {title(t('whoViewed'))}
+          {data.replies?.length || data.stickers?.length ? title(t('whoViewed')) : null}
           {data.people.length > 7 ? (
-            <View style={{ flexDirection: dir, alignItems: 'center', gap: 8, marginHorizontal: 16, marginTop: 4, marginBottom: 4, height: 38, borderRadius: 11, backgroundColor: FILL, paddingHorizontal: 12 }}>
-              <Icon name="search" size={16} color={SOFT} />
+            <View style={{ flexDirection: dir, alignItems: 'center', gap: 8, marginHorizontal: 16, marginTop: 4, marginBottom: 6, height: 46, borderRadius: 23, backgroundColor: FILL, paddingHorizontal: 15 }}>
+              <Icon name="w-search" size={20} color={SOFT} />
               <TextInput value={q} onChangeText={setQ} placeholder={t('search')} placeholderTextColor={SOFT} autoCorrect={false} style={{ flex: 1, color: '#fff', fontSize: 15, textAlign: align, paddingVertical: 0 }} />
               {q ? <Press onPress={() => setQ('')} hitSlop={10} accessibilityLabel={t('clear')}><Icon name="close-circle" size={17} color={SOFT} /></Press> : null}
             </View>
           ) : null}
-          <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingVertical: 8 }}>
+          {data.people.length > 7 || filter !== 'all' ? <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingVertical: 8 }}>
             {([['all', t('all')], ['liked', t('likedIt')], ['replied', t('repliedWord')], ['followers', t('followersWord')], ['others', t('notFollowers')]] as [Filter, string][]).filter(([f]) => f === 'all' || f === filter || (count(f) > 0 && count(f) < data.people.length)).map(([f, label]) => (
-              <Press key={f} onPress={() => setFilter(f)} scaleTo={0.95} accessibilityState={{ selected: filter === f }} style={{ height: 32, paddingHorizontal: 13, borderRadius: 16, justifyContent: 'center', backgroundColor: filter === f ? '#fff' : FILL }}>
+              <Press key={f} onPress={() => setFilter(f)} scaleTo={0.95} accessibilityState={{ selected: filter === f }} style={{ height: 36, paddingHorizontal: 15, borderRadius: 18, justifyContent: 'center', backgroundColor: filter === f ? '#fff' : FILL }}>
                 <T weight="bold" size={13} style={{ color: filter === f ? '#000' : '#fff' }}>{label + ' ' + compact(count(f))}</T>
               </Press>
             ))}
-          </View>
+          </View> : null}
         </>
       ) : null}
     </>
   ) : null;
 
+  const round = (icon: any, label: string, go: () => void, size: number, ink: number, on = false) => <Press onPress={go} scaleTo={0.92} hitSlop={2} accessibilityLabel={label} accessibilityState={{ selected: on }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: on ? '#fff' : FILL, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={ink} color={on ? '#000' : '#fff'} /></Press>;
   if (!story) return null;
   return (
     <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-      <GestureDetector gesture={drag}>
-        <View collapsable={false}>
-          <Animated.View style={[around, { paddingTop: insets.top + 6, height: insets.top + 36, paddingHorizontal: 16, flexDirection: dir, alignItems: 'center', justifyContent: 'space-between' }]}>
-            <Press onPress={onSettings} hitSlop={10} accessibilityLabel={t('storySettings')}><Icon name="settings-outline" size={26} color="#fff" /></Press>
-            <View style={{ alignItems: 'center' }}>
-              <T weight="bold" size={14} style={{ color: '#fff' }}>{left}</T>
-              <T size={11} style={{ color: SOFT }}>{audience}</T>
+      <GestureDetector gesture={Gesture.Race(drag, fan)}>
+        <View collapsable={false} style={{ height: insets.top + CARD.top + CARD.h + 16 }}>
+          <Animated.View style={[around, { position: 'absolute', top: insets.top + 6, left: 14, right: 14, height: 42, flexDirection: dir, alignItems: 'center' }]}>
+            {round('w-gear', t('storySettings'), onSettings, 42, 23)}
+            <View style={{ flex: 1, alignItems: 'center' }}>
+              <T weight="bold" size={16.5} numberOfLines={1} style={{ color: '#fff' }}>{left}</T>
+              <T weight="medium" size={13.5} numberOfLines={1} style={{ color: SOFT }}>{audience}</T>
             </View>
-            <Press onPress={shut} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="close" size={30} color="#fff" /></Press>
+            {round('w-close-b', t('closeWord'), shut, 42, 21)}
           </Animated.View>
-          <ScrollView ref={row} horizontal style={{ flexGrow: 0 }} decelerationRate="fast" scrollEventThrottle={32}
-            onMomentumScrollEnd={(e) => letGo(e.nativeEvent.contentOffset.x)} onScrollEndDrag={(e) => { if (Math.abs(e.nativeEvent.velocity?.x || 0) < 0.05) letGo(e.nativeEvent.contentOffset.x); }}
-            contentOffset={{ x: first.current, y: 0 }} showsHorizontalScrollIndicator={false}
-            onContentSizeChange={() => { if (!placed.current) { place(false); setTimeout(() => { placed.current = true; }, 400); } }}
-            contentContainerStyle={{ gap: ROW.gap, paddingHorizontal: (width - ROW.w) / 2, paddingTop: 14, paddingBottom: 2, alignItems: 'center', flexDirection: dir }}>
-            {stories.map((s, i) => {
-              const still = s.kind === 'photo' ? s.media : s.poster;
-              const on = i === si;
-              return (
-                <Animated.View key={s.id} style={on ? settled : around}>
-                <Press onPress={() => (on ? shut() : onPick(i))} scaleTo={0.95} accessibilityLabel={t('storyN', { n: i + 1 })} style={{ alignItems: 'center' }}>
-                  <View style={{ width: on ? ROW.w : ROW.small, height: on ? ROW.h : ROW.smallH, borderRadius: 10, overflow: 'hidden', backgroundColor: '#222', opacity: on ? 1 : 0.7 }}>
-                    {still ? <Image source={{ uri: still }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" /> : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={20} color="#fff" /></View>}
-                    {s.id > 0 ? (
-                      <View style={{ position: 'absolute', left: 5, bottom: 5, flexDirection: 'row', alignItems: 'center', gap: 4, height: 22, paddingHorizontal: 7, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.55)' }}>
-                        <Icon name="eye" size={12} color="#fff" />
-                        <T weight="bold" size={11} style={{ color: '#fff' }}>{compact(kept[s.id]?.people?.count ?? s.views ?? 0)}</T>
-                        {(s.likes || 0) > 0 ? <Icon name="heart" size={11} color="#fff" /> : null}
-                      </View>
-                    ) : null}
-                  </View>
-                  {on ? <View style={{ width: 0, height: 0, marginTop: 8, borderLeftWidth: 9, borderRightWidth: 9, borderBottomWidth: 9, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderBottomColor: PANEL }} /> : <View style={{ height: 17 }} />}
-                </Press>
-                </Animated.View>
-              );
-            })}
-            <Animated.View style={[{ alignItems: 'center' }, around]}>
-              <Press onPress={onAdd} scaleTo={0.95} accessibilityLabel={t('addStory')} style={{ width: ROW.small, height: ROW.smallH, borderRadius: 10, backgroundColor: '#141414', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-                <Icon name="camera-outline" size={28} color="#fff" />
-                <T size={11} style={{ color: SOFT }}>{t('newWord')}</T>
-              </Press>
-              <View style={{ height: 17 }} />
-            </Animated.View>
-          </ScrollView>
+          {stories.map((s, i) => (Math.abs(i - si) > 3 ? null : <FanCard key={s.id} s={s} i={i} at={at} open={open} on={i === si} rtl={rtl} top={insets.top + CARD.top} left={(width - CARD.w) / 2} label={t('storyN', { n: i + 1 })} onPress={() => (i === si ? shut() : onPick(i))} />))}
         </View>
       </GestureDetector>
       <GestureDetector gesture={side} touchAction="pan-y">
-        <Animated.View collapsable={false} style={[{ flex: 1, backgroundColor: PANEL, borderTopLeftRadius: 14, borderTopRightRadius: 14, overflow: 'hidden' }, below]}>
-          <View style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 8, borderBottomWidth: 0.5, borderBottomColor: LINE }}>
-            {([['people', 'eye-outline', compact(data?.count ?? story.views ?? 0), t('whoViewed')], ['numbers', 'stats-chart-outline', t('numbersWord'), t('numbersWord')]] as const).map(([k, icon, label, says]) => (
-              <Press key={k} onPress={() => setTab(k)} accessibilityLabel={says} accessibilityState={{ selected: tab === k }} style={{ flexDirection: dir, alignItems: 'center', gap: 7, height: 50, paddingHorizontal: 10, marginHorizontal: 2, borderBottomWidth: 2, borderBottomColor: tab === k ? '#fff' : 'transparent' }}>
-                <Icon name={icon} size={k === 'people' ? 22 : 19} color={tab === k ? '#fff' : SOFT} />
-                <T weight="bold" size={15} style={{ color: tab === k ? '#fff' : SOFT }}>{label}</T>
-                {k === 'people' && data?.likes ? <><Icon name="heart" size={15} color="#fff" /><T weight="bold" size={14} style={{ color: tab === k ? '#fff' : SOFT }}>{compact(data.likes)}</T></> : null}
-              </Press>
-            ))}
+        <Animated.View collapsable={false} style={[{ flex: 1, backgroundColor: PANEL, overflow: 'hidden' }, below]}>
+          <View style={{ flexDirection: dir, alignItems: 'center', gap: 7, paddingLeft: rtl ? 16 : 20, paddingRight: rtl ? 20 : 16, paddingTop: 7, paddingBottom: 8 }}>
+            <Press onPress={() => { setTab('people'); setFilter('all'); }} hitSlop={6} accessibilityLabel={t('whoViewed')} accessibilityState={{ selected: tab === 'people' && filter === 'all' }} style={{ flexDirection: dir, alignItems: 'center', gap: 7 }}><Icon name="w-eye" size={26} color="#fff" /><T weight="bold" size={26} maxFontSizeMultiplier={1.2} style={{ color: '#fff', letterSpacing: -1 }}>{compact(data?.count ?? story.views ?? 0)}</T></Press>
+            {data?.likes ? <Press onPress={() => { setTab('people'); setFilter(filter === 'liked' ? 'all' : 'liked'); }} hitSlop={6} accessibilityLabel={t('likedIt')} accessibilityState={{ selected: filter === 'liked' }} style={{ flexDirection: dir, alignItems: 'center', gap: 6, marginHorizontal: 9 }}><Icon name="w-heart-on" size={23} color="#fff" /><T weight="bold" size={26} maxFontSizeMultiplier={1.2} style={{ color: '#fff', letterSpacing: -1 }}>{compact(data.likes)}</T></Press> : null}
             <View style={{ flex: 1 }} />
-            <Press onPress={onHighlight} hitSlop={6} accessibilityLabel={t('addToHighlight')} style={{ width: 42, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="heart-circle-outline" size={27} color="#fff" /></Press>
-            <Press onPress={onDelete} hitSlop={6} accessibilityLabel={t('deleteStory')} style={{ width: 42, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="trash-outline" size={23} color="#fff" /></Press>
+            {round('w-camera', t('addStory'), onAdd, 46, 23)}
+            {round('w-insights', t('numbersWord'), () => setTab(tab === 'numbers' ? 'people' : 'numbers'), 46, 21, tab === 'numbers')}
+            {round('w-highlight', t('addToHighlight'), onHighlight, 46, 23)}
+            {round('w-bin', t('deleteStory'), onDelete, 46, 22)}
           </View>
           {id < 0 ? <View style={{ alignItems: 'center', padding: 40, gap: 12 }}><ActivityIndicator color="#fff" /><T size={14} style={{ color: SOFT }}>{t('uploadingWord')}</T></View>
             : tab === 'numbers' ? (
@@ -258,20 +222,20 @@ export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCoun
                 ListEmptyComponent={!data ? (now.failed ? trouble : <Rows dir={dir} />) : data.people.length ? <T size={14} style={{ color: SOFT, textAlign: 'center', padding: 30 }}>{t('noOneMatches')}</T> : nobody}
                 renderItem={({ item: p }) => (
                   <Animated.View layout={reflow}>
-                    <Press onPress={() => onProfile(p.id)} onLongPress={() => setAbout(p)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 }}>
+                    <Press onPress={() => onProfile(p.id)} onLongPress={() => setAbout(p)} style={{ flexDirection: dir, alignItems: 'center', gap: 14, paddingHorizontal: 18, minHeight: 72 }}>
                       <View>
                         <Avatar name={p.name} uri={p.avatar || undefined} size={50} />
-                        {p.liked ? <View style={{ position: 'absolute', right: -3, bottom: -2, width: 21, height: 21, borderRadius: 11, backgroundColor: '#fff', borderWidth: 2, borderColor: PANEL, alignItems: 'center', justifyContent: 'center' }}><Icon name="heart" size={10} color="#000" /></View> : null}
+                        {p.liked ? <View style={{ position: 'absolute', right: -6.5, bottom: -6.5, width: 26, height: 26, borderRadius: 13, backgroundColor: '#fff', borderWidth: 2.5, borderColor: PANEL, alignItems: 'center', justifyContent: 'center' }}><Icon name="w-heart-on" size={13} color="#000" /></View> : null}
                       </View>
                       <View style={{ flex: 1, gap: 1 }}>
                         {name(p)}
-                        <T size={13} numberOfLines={1} style={{ color: SOFT, textAlign: align }}>{[p.username ? p.name : '', ago(p.at)].filter(Boolean).join('  ')}</T>
+                        <T size={14} numberOfLines={1} style={{ color: SOFT, textAlign: align }}>{[p.username && p.username !== p.name ? p.name : '', ago(p.at)].filter(Boolean).join(' · ')}</T>
                       </View>
                       {p.reaction ? <T size={22}>{p.reaction}</T> : null}
                       {p.following ? (
-                        <Press onPress={() => onChat(p.id)} hitSlop={6} accessibilityLabel={t('messageWord')} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}><Icon name="chatbubble-outline" size={21} color="#fff" /></Press>
-                      ) : <FollowButton person={p} dark back={p.followsYou} />}
-                      <Press onPress={() => setAbout(p)} hitSlop={8} accessibilityLabel={t('more')}><Icon name="ellipsis-horizontal" size={20} color="#fff" /></Press>
+                        <Press onPress={() => onChat(p.id)} hitSlop={6} accessibilityLabel={t('messageWord')} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}><Icon name="w-inbox" size={25} color="#fff" /></Press>
+                      ) : <FollowButton person={p} dark pill back={p.followsYou} />}
+                      <Press onPress={() => setAbout(p)} hitSlop={8} accessibilityLabel={t('more')}><Icon name="w-more" size={22} color={SOFT} /></Press>
                     </Press>
                   </Animated.View>
                 )} />
@@ -316,12 +280,12 @@ function Sticker({ k, dir, align, onProfile }: { k: StickerResult; dir: 'row' | 
     </Press>
   );
   return (
-    <View style={{ marginHorizontal: 16, marginTop: 16, padding: 14, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.07)', gap: 8 }}>
+    <View style={{ marginHorizontal: 16, marginTop: 16, padding: 14, borderRadius: 24, backgroundColor: '#17181C', gap: 8 }}>
       <T weight="bold" size={15} style={{ color: '#fff', textAlign: align, writingDirection: 'auto' as any }}>{heading}</T>
       {(k.options || []).map((o, i) => (
         <View key={i}>
-          <Press onPress={() => setOpen(open === i ? -1 : i)} disabled={!o.count} style={{ height: 40, borderRadius: 10, overflow: 'hidden', backgroundColor: FILL, justifyContent: 'center' }}>
-            <View style={{ position: 'absolute', top: 0, bottom: 0, [align]: 0, width: `${total ? (o.count / total) * 100 : 0}%`, backgroundColor: k.type === 'quiz' && k.answer === i ? 'rgba(52,199,89,0.55)' : 'rgba(255,255,255,0.22)' } as any} />
+          <Press onPress={() => setOpen(open === i ? -1 : i)} disabled={!o.count} style={{ height: 40, borderRadius: 10, overflow: 'hidden', backgroundColor: '#24262C', justifyContent: 'center' }}>
+            <View style={{ position: 'absolute', top: 0, bottom: 0, [align]: 0, width: `${total ? (o.count / total) * 100 : 0}%`, backgroundColor: k.type === 'quiz' && k.answer === i ? 'rgba(255,255,255,0.42)' : 'rgba(255,255,255,0.22)' } as any} />
             <View style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 12, gap: 8 }}>
               {k.type === 'quiz' && k.answer === i ? <Icon name="checkmark-circle" size={16} color="#fff" /> : null}
               <T weight="bold" size={14} numberOfLines={1} style={{ color: '#fff', flex: 1, textAlign: align }}>{o.label}</T>
@@ -396,5 +360,23 @@ function Numbers({ n, bottom, lang, dir, align }: { n: StoryNumbers; bottom: num
       {part(t('profileActivity'), null, [line(t('profileVisits'), s.profile), line(t('linkTaps'), s.link)])}
       <T size={12} style={{ color: SOFT, textAlign: align, paddingHorizontal: 16, paddingTop: 14 }}>{t('numbersNote')}</T>
     </ScrollView>
+  );
+}
+
+/** One of your stories in the fan. */
+function FanCard({ s, i, at, open, on, rtl, top, left, label, onPress }: { s: Story; i: number; at: SharedValue<number>; open: SharedValue<number>; on: boolean; rtl: boolean; top: number; left: number; label: string; onPress: () => void }) {
+  const still = s.kind === 'photo' ? s.media : s.poster; const way = rtl ? -1 : 1; const tall = CARD.w * 2.17;
+  const look = useAnimatedStyle(() => {
+    const d = (i - at.value) * way; const far = Math.min(1, Math.abs(d)); const past = Math.max(0, Math.abs(d) - 1);
+    // The story itself shrinks into the middle one's place: that one shows once it's there. The others come in around it.
+    return { opacity: (on ? (open.value >= 0.999 ? 1 : 0) : Math.max(0, Math.min(1, (open.value - 0.45) / 0.55))) * Math.max(0, 1 - past), zIndex: 100 - Math.round(Math.abs(d) * 10),
+      transform: [{ translateX: Math.sign(d) * (far * STEP + past * 20) * (0.6 + 0.4 * open.value) }, { translateY: far * LOWER }, { rotate: Math.max(-1, Math.min(1, d)) * LEAN + 'deg' }, { scale: 1 - (1 - LESS) * far }] as any };
+  });
+  return (
+    <Animated.View style={[{ position: 'absolute', top: top - 6, left: left - 6, width: CARD.w + 12, height: CARD.h + 12, borderRadius: CARD.round + 6, backgroundColor: '#000', padding: 6 }, look]}>
+      <Press onPress={onPress} scaleTo={0.97} accessibilityLabel={label} accessibilityState={{ selected: on }} style={{ width: CARD.w, height: CARD.h, borderRadius: CARD.round, overflow: 'hidden', backgroundColor: '#222' }}>
+        {still ? <Image source={{ uri: still }} style={{ position: 'absolute', left: 0, top: -(tall - CARD.h) * CARD.from, width: CARD.w, height: tall }} contentFit="cover" cachePolicy="memory-disk" /> : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="w-play" size={26} color="#fff" /></View>}
+      </Press>
+    </Animated.View>
   );
 }
