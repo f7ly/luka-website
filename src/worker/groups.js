@@ -4,7 +4,7 @@ import { followersAmong } from './ties.js';
 import { endsAt, starsOf, stillHere, timerOf, votesOn } from './chat-more.js';
 import { stickerIn } from './chat-shared.js';
 import { actOn, carriedMedia, hiddenOf } from './message-actions.js';
-import { EMOJI, mediaIn, mediaOut } from './messages-more.js';
+import { EMOJI, filesOf, mediaIn, mediaOut, sentBefore } from './messages-more.js';
 
 const MOST = 50;
 const nums = (rows, k) => (rows || []).map((r) => Number(r[k])).filter(Boolean);
@@ -156,6 +156,7 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
     const data = await body(request);
     const message = text(data.body, 1000); const track = Number(data.track_id) || null; if (data.media?.once) delete data.media.once; const media = Number(data.forward) ? await carriedMedia({ id: data.forward, group: Boolean(data.forward_group), me, db, env }) : mediaIn(data.media, me) || (await stickerIn(db, data.media, me));
     if (!message && !track && !media) return fail('Write a message.');
+    const before = Number(data.forward) ? 0 : await sentBefore(db, 'app_group_messages', me, media); if (before) return reply({ ok: true, id: before });
     if (!(await switchOn(db, 'messages'))) return fail('Messages are paused for a little while. Try again soon.', 503);
     const recent = (await db.select('app_group_messages', 'select=id&from_id=eq.' + me + '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - 60000).toISOString()) + '&limit=30')) || [];
     if (recent.length >= 25) return fail('Slow down a little.', 429);
@@ -243,9 +244,9 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
     const m = ((await db.select('app_group_messages', 'select=id,from_id,media&id=eq.' + target + '&group_id=eq.' + id + '&limit=1')) || [])[0];
     if (!m || Number(m.from_id) !== me) return fail('Only your own messages.', 403);
     await db.update('app_group_messages', 'id=eq.' + target, { body: '', track_id: null, media: null, gone_at: now() }, { returning: false });
-    if (String(m.media?.path || '').startsWith('dm/' + me + '/')) {
+    for (const f of filesOf(m.media)) if (String(f).startsWith('dm/' + me + '/')) {
       const key = env.SUPABASE_SERVICE_ROLE_KEY || '';
-      ctx.waitUntil(fetch(String(env.SUPABASE_URL || '').replace(/\/$/, '') + '/storage/v1/object/luka-media/' + m.media.path, { method: 'DELETE', headers: { apikey: key, ...(key.startsWith('eyJ') ? { authorization: 'Bearer ' + key } : {}) } }).catch(() => {}));
+      ctx.waitUntil(fetch(String(env.SUPABASE_URL || '').replace(/\/$/, '') + '/storage/v1/object/luka-media/' + f, { method: 'DELETE', headers: { apikey: key, ...(key.startsWith('eyJ') ? { authorization: 'Bearer ' + key } : {}) } }).catch(() => {}));
     }
     tell(inside, { t: 'group', id });
     return reply({ ok: true });

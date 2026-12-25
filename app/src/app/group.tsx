@@ -15,6 +15,9 @@ import Animated, { FadeIn, ZoomIn, ZoomOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ForwardSheet, SongPicker, WaveLink } from '../components/ChatParts';
 import { GroupFace } from '../components/GroupFace';
+import { ChatBar } from '../components/ChatBar';
+import { isMade, MomentView, type Made } from '../components/ChatMoment';
+import { onLanded, useGoing } from '../lib/chatMoment';
 import { EditingBar, messageItems, MessageMenu, PhotoBubble, PhotoView, VideoBubble, FilmView, Quote, Reactions, RecordingBar, SwipeToReply, VoiceBubble } from '../components/MessageParts';
 import { Avatar, Cover, GlassIcon, Icon, Press, T } from '../components/ui';
 import { MenuSheet, toast, ToastHost } from '../components/WaveSheets';
@@ -48,7 +51,7 @@ export default function Group() {
   const [waiting, setWaiting] = useState<GroupMsg[]>([]);
   const [draft, setDraft] = useState(() => draftOf(me + ':g' + id)); const [attach, setAttach] = useState<number | null>(null);
   const [answering, setAnswering] = useState<GroupMsg | null>(null); const [holding, setHolding] = useState<GroupMsg | null>(null);
-  const [looking, setLooking] = useState<string | null>(null); const [film, setFilm] = useState<string | null>(null);
+  const [looking, setLooking] = useState<string | null>(null); const [film, setFilm] = useState<string | null>(null); const [made, setMade] = useState<Made | null>(null);
   const [adding, setAdding] = useState(false); const [picker, setPicker] = useState(false); const [info, setInfo] = useState(false);
   const [away, setAway] = useState(false); const [typing, setTyping] = useState('');
   const scroll = useRef<any>(null); const box = useRef<any>(null); const near = useRef(!params.at); const settled = useRef(false); const opened = useRef(Date.now());
@@ -83,6 +86,9 @@ export default function Group() {
     await put(slot.url, { uri: f.uri, type: photo ? 'image/jpeg' : 'audio/mp4' } as any, () => {});
     return { media: { kind: f.kind, path: slot.path, w: f.w, h: f.h, seconds: f.seconds } };
   });
+  // What was made in the camera goes up by itself; shown here until it's in.
+  const going = useGoing(id, true) as GroupMsg[]; useEffect(() => onLanded(id, true, async () => { near.current = true; await load(); loadGroups(token); }), [id, load, token]);
+  const toCamera = () => { stopChatSong(); router.push({ pathname: '/story-create', params: { chat: String(id), group: '1', name: d ? groupTitle(d.group, me) : '' } }); };
   const [sticking, setSticking] = useState(false);
   const sendSticker = (st: Sticker) => push(mineNow({ media: { kind: 'sticker', url: st.url, w: st.width, h: st.height, seconds: 0 } }), async () => ({ media: { kind: 'sticker', path: st.path } }));
   const pickVideo = async () => {
@@ -92,9 +98,8 @@ export default function Group() {
   const [polling, setPolling] = useState(false); const [later, setLater] = useState(false); const [readers, setReaders] = useState<GroupMsg | null>(null);
   const sendPoll = (p: { question: string; options: string[] }) => push(mineNow({ media: { kind: 'poll', url: '', w: 0, h: 0, seconds: 0, ...p, results: p.options.map(() => 0), total: 0, voted: null } }), async () => ({ media: { kind: 'poll', ...p } }));
   const star = (m: GroupMsg) => { put1(m.id, { starred: !m.starred }); starMessage('group', id, m, token).then(() => toast(t(m.starred ? 'unstarred' : 'starredNow'))).catch(() => load()); };
-  const pickPhotos = async (from: 'library' | 'camera' = 'library') => {
-    if (from === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) { toast(t('cameraAccess')); return; }
-    const r = from === 'camera' ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.9 } as any) : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 5, orderedSelection: true, quality: 0.9 } as any);
+  const pickPhotos = async () => {
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 5, orderedSelection: true, quality: 0.9 } as any);
     if (r.canceled) return;
     for (const a of (r.assets || []).slice(0, 5)) {
       let out = { uri: a.uri, width: a.width || 0, height: a.height || 0 };
@@ -153,7 +158,7 @@ export default function Group() {
       </Press>
     );
   };
-  const rows = useMemo(() => [...(d?.messages || []), ...waiting].map((m, i, all) => {
+  const rows = useMemo(() => [...(d?.messages || []), ...waiting, ...going].map((m, i, all) => {
     const prev = all[i - 1]; const next = all[i + 1];
     const newDay = !prev || new Date(prev.at).toDateString() !== new Date(m.at).toDateString();
     const day = newDay ? <T muted size={12} weight="medium" style={{ alignSelf: 'center', marginTop: i ? 14 : 2, marginBottom: 4 }}>{dayOf(m.at)}</T> : null;
@@ -171,11 +176,11 @@ export default function Group() {
             {first && !m.mine ? <T weight="bold" size={12} style={{ color: TONES[m.by.id % TONES.length], paddingHorizontal: 6 }}>{m.by.name}</T> : null}
             <SwipeToReply mine={m.mine} off={m.id < 0} onReply={() => answer(m)} onHeart={() => react(m, '❤️')}>
               {m.media?.kind === 'photo' ? (
-                <View style={{ gap: 6 }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<PhotoBubble url={m.media.url} w={m.media.w} h={m.media.h} onOpen={() => setLooking(m.media!.url)} onLong={() => hold(m)} /></View>
+                <View style={{ gap: 6 }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<PhotoBubble url={m.media.url} w={m.media.w} h={m.media.h} onOpen={() => (isMade(m.media) ? setMade(m.media!) : setLooking(m.media!.url))} onLong={() => hold(m)} /></View>
               ) : m.media?.kind === 'poll' ? (
                 <PollBubble kind="group" id={id} m={m} onLong={() => hold(m)} />
               ) : m.media?.kind === 'video' ? (
-                <View style={{ gap: 6, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<VideoBubble m={m.media} onOpen={() => { if (player.playing) player.toggle(); setFilm(m.media!.url); }} onLong={() => hold(m)} /></View>
+                <View style={{ gap: 6, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<VideoBubble m={m.media} onOpen={() => { if (player.playing) player.toggle(); if (isMade(m.media)) setMade(m.media!); else setFilm(m.media!.url); }} onLong={() => hold(m)} /></View>
               ) : m.media?.kind === 'sticker' ? (
                 <View style={{ gap: 6 }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<StickerBubble url={m.media.url} w={m.media.w} h={m.media.h} onLong={() => hold(m)} /></View>
               ) : waveId ? <WaveLink id={waveId} /> : (
@@ -198,7 +203,7 @@ export default function Group() {
         </Animated.View>
       </Fragment>
     );
-  }), [d, waiting, colors, lang, catalog.tracks]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [d, waiting, going, colors, lang, catalog.tracks]); // eslint-disable-line react-hooks/exhaustive-deps
   const others = (d?.group.people || []).filter((p) => p.id !== me);
 
   if (gone) return (
@@ -238,19 +243,11 @@ export default function Group() {
           </Animated.View>
         ) : null}
         {since !== null ? <RecordingBar seconds={talked} onCancel={() => hush(false)} onSend={() => hush(true)} /> : (
-          <View style={{ flexDirection: dir, alignItems: 'flex-end', gap: 8 }}>
-            <GlassIcon icon="add" size={42} iconSize={22} onPress={() => setAdding(true)} label={t('shareSong')} />
-            <TextInput ref={box} value={draft} onChangeText={onDraft} placeholder={t('writeMessage')} placeholderTextColor={colors.faint} multiline maxLength={1000}
-              style={{ flex: 1, minHeight: 42, maxHeight: 120, paddingHorizontal: 14, paddingTop: 11, paddingBottom: 10, borderRadius: 21, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 15, writingDirection: 'auto' } as any} />
-            {draft.trim() || attach ? <Press onPress={send} hitSlop={8} accessibilityLabel={t('sendWord')}><Icon name={editing ? 'checkmark-circle' : 'arrow-up-circle'} size={40} /></Press> : <GlassIcon icon="mic-outline" size={42} iconSize={21} onPress={talk} label={t('voiceNoteWord')} />}
-          </View>
+          <ChatBar box={box} value={draft} onChange={onDraft} ready={Boolean(draft.trim() || attach)} editing={Boolean(editing)} onSend={send} onCamera={toCamera} onTalk={talk} onPhotos={() => pickPhotos()} onStickers={() => setSticking(true)} onMore={() => setAdding(true)} />
         )}
       </View>
       <MenuSheet open={adding} onClose={() => setAdding(false)} items={[
-        { icon: 'image-outline', label: t('photosWord'), onPress: () => { setTimeout(() => pickPhotos(), 250); } },
-        { icon: 'camera-outline', label: t('cameraWord'), onPress: () => { setTimeout(() => pickPhotos('camera'), 300); } },
         { icon: 'videocam-outline', label: t('videoOne'), onPress: () => { setTimeout(pickVideo, 250); } },
-        { icon: 'happy-outline', label: t('stickersWord'), onPress: () => { setTimeout(() => setSticking(true), 300); } },
         { icon: 'musical-notes-outline', label: t('shareSong'), onPress: () => setPicker(true) },
         { icon: 'stats-chart-outline', label: t('pollWord'), onPress: () => { setTimeout(() => setPolling(true), 320); } },
         { icon: 'time-outline', label: t('laterWord'), onPress: () => { setTimeout(() => setLater(true), 320); } },
@@ -264,6 +261,7 @@ export default function Group() {
       <PollSheet open={polling} onClose={() => setPolling(false)} onDone={sendPoll} />
       <LaterSheet kind="group" id={id} open={later} onClose={() => setLater(false)} draft={draft} track={attach} onSaved={() => { setDraft(''); setAttach(null); }} />
       <ReadersSheet m={readers} onClose={() => setReaders(null)} people={d?.group.people || []} read={d?.read || []} me={me} />
+      <MomentView made={made} onClose={() => setMade(null)} />
       <FilmView url={film} onClose={() => setFilm(null)} />
       <PhotoView url={looking} onClose={() => setLooking(null)} />
       <SongPicker open={picker} onClose={() => setPicker(false)} onPick={(tid) => { setAttach(tid); setPicker(false); }} />

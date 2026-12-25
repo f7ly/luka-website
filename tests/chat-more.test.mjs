@@ -47,3 +47,22 @@ run('groups: an admin takes people out but not the owner; who has read is shown 
   s.db.seed('app_wave_settings', [{ account_id: 3, read_status: false }]); assert.deepEqual((await s.call('GET', `${G}/${id}`, { token: a })).data.read.map((x) => x.id), [2]);
   await s.call('POST', `${G}/${id}/leave`, { token: a }); assert.equal((await s.call('GET', `${G}/${id}`, { token: b })).data.group.mine, true);
 });
+run('made in the chat’s camera: its look, words and song go with it; one that may be replayed opens twice', async (s) => {
+  const a = await s.person(1); const b = await s.person(2); const f = (n, ext) => `dm/1/${String(n).repeat(8)}-2222-3333-4444-555555555555.${ext}`;
+  const video = { kind: 'video', path: f(1, 'mp4'), poster: f(2, 'jpg'), over: f(3, 'png'), filter: 'gold', track: 7, muted: true, w: 1080, h: 1920, seconds: 9, layout: { fit: 'cover', ratio: 0.56, x: 9, y: 0, scale: 1, rotate: 0, trim: { from: 2, to: 11 }, back: { type: 'color', colors: ['#000000', 'red'] } } };
+  await s.call('POST', '/api/app/s/messages/2', { token: a, body: { media: video } });
+  const kept = (await s.call('GET', '/api/app/s/messages/1', { token: b })).data.messages[0].media;
+  assert.match(kept.over, /\.png$/); assert.deepEqual([kept.filter, kept.track, kept.muted, kept.layout.x, kept.layout.trim, kept.layout.back], ['gold', 7, true, 1, { from: 2, to: 11 }, { type: 'color', colors: ['#000000'] }]);
+  // Asked again because the answer was lost: still one message.
+  await s.call('POST', '/api/app/s/messages/2', { token: a, body: { media: video } }); assert.equal(s.db.rows('app_messages').length, 1);
+  // Someone else's file, or a look that isn't one, isn't taken.
+  await s.call('POST', '/api/app/s/messages/2', { token: a, body: { media: { ...video, path: f(4, 'mp4'), over: f(3, 'png').replace('dm/1/', 'dm/2/'), filter: 'x' } } });
+  const other = (await s.call('GET', '/api/app/s/messages/1', { token: b })).data.messages[1].media; assert.deepEqual([other.over, other.filter], [undefined, undefined]);
+  const id = (await s.call('POST', '/api/app/s/messages/2', { token: a, body: { media: { ...video, path: f(5, 'mp4'), once: true, again: true } } })).data.id; const see = async () => (await s.call('GET', '/api/app/s/messages/1', { token: b })).data.messages[2].media;
+  assert.deepEqual(await see(), { kind: 'video', url: '', w: 1080, h: 1920, seconds: 0, once: true, opened: false, again: true, first: false });
+  const one = (await s.call('POST', `${M}/chat/1/open/${id}`, { token: b })).data; assert.match(one.url, /\.mp4$/); assert.match(one.over, /\.png$/); assert.deepEqual([one.kind, one.filter, one.track], ['video', 'gold', 7]);
+  assert.deepEqual([(await see()).first, (await see()).opened], [true, false]);
+  assert.equal((await s.call('POST', `${M}/chat/1/open/${id}`, { token: b })).status, 200); assert.equal((await s.call('POST', `${M}/chat/1/open/${id}`, { token: b })).status, 410);
+  const row = s.db.rows('app_messages').find((r) => Number(r.id) === id); row.media.opened = new Date(Date.now() - 9 * 60e3).toISOString(); await clock(s);
+  const gone = s.db.rows('app_messages').find((r) => Number(r.id) === id).media; assert.deepEqual([gone.path, gone.poster, gone.over], [null, null, null]);
+});

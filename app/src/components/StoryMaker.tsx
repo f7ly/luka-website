@@ -123,7 +123,7 @@ export type StickerKind = 'add' | 'mention' | 'poll' | 'quiz' | 'slider' | 'ques
 
 /** The stickers sheet, like Instagram's: a search, the kinds to fill in, then the iPhone's own emoji
  *  (every one, in its keyboard's groups, with the ones you used last first). */
-export function StickerSheet({ visible, onClose, onPick, onEmoji, onMusic }: { visible: boolean; onClose: () => void; onPick: (kind: StickerKind) => void; onEmoji: (emoji: string) => void; onMusic?: () => void }) {
+export function StickerSheet({ visible, onClose, onPick, onEmoji, onMusic, plain }: { /** In a chat it goes as a picture: only the ones that need no tap. */ plain?: boolean; visible: boolean; onClose: () => void; onPick: (kind: StickerKind) => void; onEmoji: (emoji: string) => void; onMusic?: () => void }) {
   const { t, colors, font, rtl } = useSettings();
   const [q, setQ] = useState('');
   const [recent, setRecent] = useState<string[]>(() => { try { return JSON.parse(readNow(RECENT_EMOJI) || '[]'); } catch { return []; } });
@@ -157,6 +157,7 @@ export function StickerSheet({ visible, onClose, onPick, onEmoji, onMusic }: { v
     { kind: 'link', icon: 'link', label: t('linkWord'), color: '#2f6fde' },
     { kind: 'hashtag', icon: 'pricetag', label: '#' + t('hashtagWord'), color: '#f2762e' },
   ];
+  const offered = plain ? chips.filter((c) => ['place', 'mention', 'music', 'hashtag'].includes(c.kind)) : chips;
   const header = (
     <View style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6, gap: 10 }}>
       <View style={{ height: 38, borderRadius: 10, backgroundColor: colors.dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10 }}>
@@ -183,7 +184,7 @@ export function StickerSheet({ visible, onClose, onPick, onEmoji, onMusic }: { v
         {!term ? (
           // Like Instagram's: a chip for each kind, wrapping in rows.
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, paddingTop: 4 }}>
-            {chips.map((c) => (
+            {offered.map((c) => (
               <Press key={c.kind} onPress={() => (c.kind === 'music' ? onMusic?.() : onPick(c.kind))} scaleTo={0.94} accessibilityLabel={c.label}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)' }}>
                 <Icon name={c.icon} size={16} color={c.color} />

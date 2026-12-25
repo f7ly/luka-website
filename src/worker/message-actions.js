@@ -45,7 +45,8 @@ export async function carriedMedia({ id, group, me, db, env }) {
   };
   const path = await copy(m.media.path); if (!path) return null;
   const poster = m.media.poster ? await copy(m.media.poster).catch(() => null) : null;
-  return { ...m.media, path, ...(m.media.poster ? { poster: poster || undefined } : {}) };
+  const over = m.media.over ? await copy(m.media.over).catch(() => null) : null;
+  return { ...m.media, path, ...(m.media.poster ? { poster: poster || undefined } : {}), ...(m.media.over ? { over: over || undefined } : {}) };
 }
 
 const HERE = 100e3;

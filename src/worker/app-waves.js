@@ -1585,7 +1585,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       duration: num(data.duration, 0, MAX_SECONDS + 5), track_id: trackId, sound_start: num(data.soundStart, 0, 3600), caption: text(data.caption, 300),
       overlays: cleanOverlays(data.overlays), stickers, audience: ['followers', 'friends', 'direct'].includes(data.audience) ? data.audience : 'everyone',
       video_muted: Boolean(data.videoMuted), allow_replies: data.allowReplies !== false,
-      filter: ['warm', 'cool', 'vivid', 'rose', 'fade', 'night'].includes(data.filter) ? data.filter : '', drawing_path: drawing,
+      filter: FILTER_KEYS.includes(data.filter) ? data.filter : '', drawing_path: drawing,
       layout: cleanLayout(data.layout),
       expires_at: new Date(Date.now() + 864e5).toISOString(),
     };

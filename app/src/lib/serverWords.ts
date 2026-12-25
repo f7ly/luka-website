@@ -135,7 +135,7 @@ const AR: Record<string, string> = {
   'The Canvas is too big (25 MB at most).': 'الـ Canvas كبير (25 MB بالكثير).',
   'The group is full.': 'القروب ممتلي.', 'This group is full.': 'القروب ممتلي.', 'They’re already here.': 'موجودين من قبل.', 'This invite has expired.': 'الدعوة انتهت.',
   'This hashtag already has a challenge.': 'هالهاشتاق عليه تحدي من قبل.', 'You have five challenges running. End one first.': 'عندك 5 تحديات شغالة. أنهِ واحد أول.',
-  'This photo was already opened.': 'هالصورة انفتحت من قبل.', 'This playlist is gone.': 'القائمة انحذفت.', 'This reply is gone.': 'الرد انحذف.',
+  'This photo was already opened.': 'هالصورة انفتحت من قبل.', 'This video was already opened.': 'هالفيديو انفتح من قبل.', 'This playlist is gone.': 'القائمة انحذفت.', 'This reply is gone.': 'الرد انحذف.',
   'This video is too long to post.': 'الفيديو أطول من المسموح.',
   'This wave can’t be stitched.': 'هالموجة ما ينسوى عليها ستيتش.', 'This wave isn’t taken down.': 'هالموجة ما انشالت.', 'You already appealed this one.': 'اعترضت على هذي من قبل.',
   'Write a few words.': 'اكتب كم كلمة.',
