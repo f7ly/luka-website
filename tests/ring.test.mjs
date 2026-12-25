@@ -1,6 +1,9 @@
-import test from 'node:test'; import assert from 'node:assert/strict'; import { build } from 'esbuild';
-const out = await build({ entryPoints: [new URL('../app/src/lib/ring.ts', import.meta.url).pathname], bundle: true, write: false, format: 'esm' });
-const { dashAt, placesOf, shadeAt, solidOf, RING_TIME, DASHES } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
+// The story ring's motion: only its numbers.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { openApp } from './app-lib.mjs';
+
+const { lib } = await openApp(); const { dashAt, placesOf, shadeAt, solidOf, RING_TIME, DASHES } = await lib('ring');
 
 test('ring: wiped clockwise, dots behind it, closed at the end', () => {
   for (const at of [0.01, 0.5, 0.99]) { assert.equal(dashAt(0, at, false), 1); assert.equal(dashAt(0, at, true), 0); assert.equal(dashAt(RING_TIME, at, false), 1); assert.equal(dashAt(RING_TIME, at, true), 1); }
