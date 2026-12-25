@@ -53,7 +53,7 @@ export default function WaveNote() {
         <T muted size={13.5} style={{ marginTop: 6 }}>{t('noteDay')}</T>
       </View>
       <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 16 }}>
-        {([['musical-notes-outline', t('addSound'), () => setPicking(true)], [who === 'close' ? 'star-outline' : 'people-outline', seen[who], () => setAsking(true)]] as [any, string, () => void][]).map(([icon, label, go]) => <Press key={icon} onPress={go} style={{ flex: 1, flexDirection: dir, gap: 7, height: 46, borderRadius: 23, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={18} /><T weight="bold" size={14.5} numberOfLines={1}>{label}</T></Press>)}
+        {([['musical-notes', t('addSound'), () => setPicking(true)], [who === 'close' ? 'star-outline' : 'people-outline', seen[who], () => setAsking(true)]] as [any, string, () => void][]).map(([icon, label, go]) => <Press key={icon} onPress={go} style={{ flex: 1, flexDirection: dir, gap: 7, height: 46, borderRadius: 23, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={18} /><T weight="bold" size={14.5} numberOfLines={1}>{label}</T></Press>)}
         {mine ? <Press onPress={drop} disabled={busy} accessibilityLabel={t('noteDelete')} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name="trash-outline" size={19} color={colors.red} /></Press> : null}
       </View>
       <SoundPicker open={picking} onClose={() => setPicking(false)} selected={track || undefined} onPick={(x) => { touched.current = true; setTrack(x.id); setPicking(false); }} />

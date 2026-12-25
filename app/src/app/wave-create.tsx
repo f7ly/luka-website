@@ -229,7 +229,7 @@ function Camera({ t }: { t: (k: any, v?: any) => string }) {
           <View style={SHADE}><W size={16}>{(elapsed / speed).toFixed(1) + 's / ' + Math.round(limit / speed) + 's'}</W></View>
         ) : (
           <Press onPress={() => setPicker(true)} scaleTo={0.95} accessibilityLabel={t('addSound')} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: 200, paddingHorizontal: 15, height: 42, borderRadius: 21, backgroundColor: 'rgba(28,28,30,0.55)' }}>
-            <Icon name="musical-note" size={16} color="#fff" />
+            <Icon name="musical-notes" size={16} color="#fff" />
             <W size={15} style={{ flexShrink: 1 }}>{sound ? sound.title : t('addSound')}</W>
             {sound ? <><View style={{ width: 1, height: 15, marginLeft: 6, backgroundColor: 'rgba(255,255,255,0.3)' }} /><Press onPress={() => setSound(null)} hitSlop={12} accessibilityLabel={t('removeWord')} style={{ paddingLeft: 5 }}><Icon name="close" size={18} color="#fff" /></Press></> : null}
           </Press>

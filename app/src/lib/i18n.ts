@@ -750,7 +750,7 @@ const words = {
   allowReuseHint: ['Stitch, sounds, and add to Story', 'الدمج والصوت والإضافة للستوري'],
   searchStickers: ['Search stickers', 'ابحث عن ملصقات'],
   recommendedWord: ['Recommended', 'مقترحة'],
-  addSound: ['Add sound', 'أضف صوت'],
+  addSound: ['Add Trdd', 'أضف تردد'],
   soundStarts: ['Sound starts at', 'الصوت يبدأ من'],
   soundVolume: ['Sound', 'الصوت'],
   originalVolume: ['Original', 'الأصلي'],

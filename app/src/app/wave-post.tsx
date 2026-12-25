@@ -689,7 +689,7 @@ export default function WavePost() {
       <Press onPress={leave} hitSlop={12} accessibilityLabel={t('cancel')} style={{ position: 'absolute', top: cardTop + 13, left: 8, width: 38, height: 44, alignItems: 'center', justifyContent: 'center' }}><View style={SHADE}><Icon name="chevron-back" size={29} color="#fff" /></View></Press>
       <View pointerEvents="box-none" style={{ position: 'absolute', top: cardTop + 14, left: 0, right: 0, alignItems: 'center' }}>
         <Press onPress={() => { setWordsMenu(null); setPanel(''); setPicker(true); }} scaleTo={0.95} accessibilityLabel={t('addSound')} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: 188, paddingHorizontal: 15, height: 42, borderRadius: 21, backgroundColor: 'rgba(28,28,30,0.55)' }}>
-          <Icon name="musical-note" size={16} color="#fff" />
+          <Icon name="musical-notes" size={16} color="#fff" />
           <W size={15} style={{ flexShrink: 1 }}>{track ? track.title : t('addSound')}</W>
           {track ? <><View style={{ width: 1, height: 15, marginLeft: 6, backgroundColor: 'rgba(255,255,255,0.3)' }} /><Pressable onPress={() => setTrack(null)} hitSlop={12} accessibilityLabel={t('removeWord')} style={{ paddingLeft: 5 }}><Icon name="close" size={18} color="#fff" /></Pressable></> : null}
         </Press>
