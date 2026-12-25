@@ -4,7 +4,7 @@ import { APP_ICONS } from './brand.js';
 import { dropPictures } from './old-pictures.js';
 import { sameOrWhole } from './same.js';
 import { ringCatalog } from './live-notes.js';
-import { countryOf } from './account-about.js';
+import { countryOf, keepCountry } from './account-about.js';
 import { badge, markAs } from './badge.js';
 import { HANDLE_STYLE, handleLine, handleSpecialAccess, labelsOf, OFFICIAL_MARK } from './labels.js';
 import { catalogChanges } from './catalog-delta.js';
@@ -1467,6 +1467,7 @@ async function appApi(request, env, url, ctx) {
     }
     const listener = await listenerFrom(request, db);
     if (!listener) return fail('Sign in first.', 401);
+    if (path === '/api/app/me' && method === 'GET') later(ctx, keepCountry(db, request, listener.id).catch(() => {}));
     if (deviceHash && path === '/api/app/me' && method === 'GET') {
       // Remember this phone for the account (the app asks for /me on sign-in and when it opens).
       const phones = (await db.select('app_devices', 'select=device_hash&listener_id=eq.' + Number(listener.id) + '&limit=50').catch(() => [])) || [];

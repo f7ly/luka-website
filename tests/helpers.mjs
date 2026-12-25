@@ -25,13 +25,14 @@ export function setup() {
   const ctx = { waitUntil: (p) => { pending.push(Promise.resolve(p).catch(() => {})); } };
   const settle = async () => { while (pending.length) { const now = pending; pending = []; await Promise.all(now); } };
 
-  async function call(method, path, { token, body, raw, headers = {} } = {}) {
+  async function call(method, path, { token, body, raw, cf, headers = {} } = {}) {
     const url = new URL('https://app.lukahere.com' + path);
     const request = new Request(url, {
       method,
       headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}), ...headers },
       ...(raw ? { body: raw } : body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
+    if (cf) Object.defineProperty(request, 'cf', { value: cf });
     const response = await handleAppApi(request, ONE_TRIP ? { ...env, TRIP: new OneTrip() } : env, url, ctx);
     await settle();
     const text = await response.text();
