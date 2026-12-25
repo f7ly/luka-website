@@ -13,6 +13,7 @@ import { Avatar, Icon, Press, T } from './ui';
 const GREY = '#1d1d21'; const EDGE = 8; const GAP = 8;
 /** Where each page was left. */
 const leftAt: Record<string, number> = {};
+export const columnsToTop = (name: string) => { leftAt[name] = 0; };
 export const columnsAtTop = (name: string) => (leftAt[name] || 0) < 40;
 
 /** Grey shapes in the same places, breathing until the waves come. */
