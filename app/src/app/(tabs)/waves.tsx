@@ -32,6 +32,7 @@ import { FriendStories } from '../../components/FriendStories';
 import { Ground } from '../../components/Backdrop';
 import Inbox from '../messages';
 import WaveProfile from '../wave-profile';
+import { AuthorSide } from '../../components/AuthorSide';
 import { wavesBarTop } from '../../components/WavesBar';
 import { GlassMenu } from '../../components/GlassMenu';
 import { MenuSheet } from '../../components/WaveSheets';
@@ -57,7 +58,8 @@ function Side({ at, slide, width, behind, children }: { at: number; slide: Share
 
 export default function WavesTab() {
   const { t, lang, rtl, colors } = useSettings();
-  const ORDER = rtl ? BACKWARDS : INORDER;
+  // For You stands last in the row, in either language: past it is whoever made the wave.
+  const ORDER = BACKWARDS;
   const city = useCity();
   const account = useAccount();
   // Your profile opens straight away: an account that runs an artist page is that page.
@@ -201,12 +203,15 @@ export default function WavesTab() {
     if (to === 'friends' ? tab !== 'friends' : tab === 'friends') { if (Platform.OS !== 'web') require('expo-haptics').selectionAsync().catch(() => {}); setTab(to === 'friends' ? 'friends' : home.current); }
     else if (to === 'foryou' && tab !== 'foryou') pick('foryou'); else load(to);
   };
+  // Past the last tab: whoever made the wave on screen, beside it.
+  const [sideOpen, setSideOpen] = useState(false); const beside = (open: boolean) => { if (open && Platform.OS !== 'web') require('expo-haptics').selectionAsync().catch(() => {}); setSideOpen(open); };
+  const isLast = tab === ORDER[ORDER.length - 1];
   const swiped = (left: boolean) => {
     const i = ORDER.indexOf(tab); const back = () => { slide.value = withTiming(place0.value * width, { duration: 240, easing: Easing.out(Easing.cubic) }); };
     if (i < 0 || coming) { back(); return; }
     if (left && i === ORDER.length - 1) {
-      back();
-      const a = lists[tab][feedAt[tab] || 0]?.author; if (a) router.push({ pathname: '/wave-profile', params: a.artistId ? { kind: 'artist', id: String(a.artistId) } : { kind: 'person', id: String(a.id) } });
+      if (!lists[tab][feedAt[tab] || 0]?.author) { back(); return; }
+      slide.value = withTiming((slot + 1) * width, { duration: 240, easing: Easing.out(Easing.cubic) }, (done) => { if (done) runOnJS(beside)(true); });
       return;
     }
     const to = ORDER[i + (left ? 1 : -1)];
@@ -218,7 +223,7 @@ export default function WavesTab() {
   const sideways = Gesture.Pan().withRef(across).activeOffsetX([-22, 22]).failOffsetY([-14, 14]).maxPointers(1)
     // Not over the progress line at the bottom, nor over photos you can swipe through.
     .hitSlop({ bottom: -(wavesBarTop(insets.bottom) + 24) })
-    .enabled(!seeking && tab !== 'friends' && !clear && !coming && !(nowWave?.kind === 'photo' && (nowWave.photos?.length || 0) > 1))
+    .enabled(!seeking && tab !== 'friends' && !clear && !coming && !sideOpen && !(nowWave?.kind === 'photo' && (nowWave.photos?.length || 0) > 1))
     // From where the finger was when it began to count, so the page doesn't start with a jump.
     .onStart((e) => { began.value = e.translationX; })
     .onUpdate((e) => { const x = e.translationX - began.value; slide.value = place0.value * width - (edge && x > 0 ? x * 0.2 : x); })
@@ -248,10 +253,10 @@ export default function WavesTab() {
   const bottomInset = wavesBarTop(insets.bottom) + 6;
   const nameOf = (k: Tab) => (k === 'foryou' ? t('forYou') : k === 'friends' ? t('friends') : k === 'following' ? t('followingTab') : k === 'community' ? t('communityTab') : city ? city[lang === 'ar' ? 'ar' : 'en'] : t('nearYou'));
   const word = (label: string, on: boolean) => <T weight="bold" size={20} numberOfLines={1} style={{ color: on ? '#fff' : 'rgba(255,255,255,0.62)', textShadowColor: 'rgba(0,0,0,0.25)', textShadowRadius: 3 }}>{label}</T>;
-  const line = { flexDirection: rtl ? 'row-reverse' as const : 'row' as const, alignItems: 'center' as const, height: 30 };
+  const line = { flexDirection: 'row-reverse' as const, alignItems: 'center' as const, height: 30 };
   const remove = (id: number) => { kept[tab] = kept[tab].filter((w) => w.id !== id); setLists((l) => ({ ...l, [tab]: kept[tab] })); };
   const feedOf = (of: Tab) => (
-      <WaveFeed across={across} key={of + (of === 'friends' ? '' : fresh)} waves={lists[of]} height={height - bottomInset} focused={focused && onFeed && !resting && tab === of} loading={loading && !tabIsFresh(of, account.token)} calm={calm} startIndex={Math.min(feedAt[of] || 0, Math.max(0, lists[of].length - 1))} onIndex={of === 'friends' ? onFriendsIndex : onIndex}
+      <WaveFeed across={across} key={of + (of === 'friends' ? '' : fresh)} waves={lists[of]} height={height - bottomInset} focused={focused && onFeed && !resting && !sideOpen && tab === of} loading={loading && !tabIsFresh(of, account.token)} calm={calm} startIndex={Math.min(feedAt[of] || 0, Math.max(0, lists[of].length - 1))} onIndex={of === 'friends' ? onFriendsIndex : onIndex}
         onEnd={() => load(of, true)} onRemoved={remove} onRefresh={() => load(of)}
         empty={
           <View style={{ alignItems: 'center', gap: 12, width: width - 60 }}>
@@ -312,6 +317,7 @@ export default function WavesTab() {
       </Animated.View>
       </OverPicture>
       <GlassMenu open={choosing} onClose={() => setChoosing(false)} top={top + 36} from={wordAt} items={(['foryou', 'community', 'city'] as const).map((k) => ({ icon: ({ foryou: 'sparkles-outline', community: 'chatbubbles-outline', city: 'location-outline' } as const)[k], label: nameOf(k), on: k === tab, onPress: () => { if (k !== tab) pick(k); } }))} />
+      {isLast ? <AuthorSide at={slot + 1} slide={slide} width={width} wave={lists[tab][feedAt[tab] || 0] || nowWave} open={sideOpen} onClosed={() => setSideOpen(false)} bar /> : null}
       {/* The bar's other pages, in place. */}
       {account.listener && made.inbox ? <Place on={place === 'inbox'} under={!onFeed}>{inbox}</Place> : null}
       {account.listener && made.profile ? <Place on={place === 'profile'} under={!onFeed}>{profilePage}</Place> : null}

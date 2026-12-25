@@ -5,7 +5,7 @@
 import { StitchIntro } from './StitchIntro';
 import { Translated } from './Translated';
 import { useAwake } from '../lib/awake';
-import { handStories, storiesOf } from '../lib/stories';
+import { handStories, highlightsOf, storiesOf } from '../lib/stories';
 import { warmNow } from '../lib/api';
 import { useAudioPlayer } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
@@ -109,7 +109,7 @@ function useAhead(list: Wave[], active: number, focused: boolean) {
   useEffect(() => {
     if (!on) return;
     const a = setTimeout(() => { if (on.allowComments && on.comments > 0) warmNow(`/api/app/w/waves/${on.id}/comments`, token); }, 700);
-    const b = setTimeout(() => { if (on.author) warmNow(`/api/app/w/profile/${on.author.artistId ? 'artist' : 'person'}/${Number(on.author.artistId || on.author.id)}`, token, 600000); }, 1500);
+    const b = setTimeout(() => { if (!on.author) return; const of = `${on.author.artistId ? 'artist' : 'person'}/${Number(on.author.artistId || on.author.id)}`; warmNow('/api/app/w/profile/' + of, token, 600000); warmNow('/api/app/w/playlists/of/' + of, token, 600000); highlightsOf(on.author.artistId ? 'artist' : 'person', Number(on.author.artistId || on.author.id), token).catch(() => {}); }, 1200);
     return () => { clearTimeout(a); clearTimeout(b); };
   }, [on?.id, token]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -336,7 +336,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
     if (wave.author.artistId) { if (!account.isFollowing(wave.author.artistId)) if ((await account.toggleFollow(wave.author.artistId)) === null) { patchWave(wave.id, { author: { ...wave.author, following: false } }); setJustFollowed(false); toast(t('somethingWrong')); } }
     else await followPerson(wave.author.id, true, account.token).catch((e: any) => { patchWave(wave.id, { author: { ...wave.author, following: false } }); setJustFollowed(false); toast(e?.message || t('somethingWrong')); });
   };
-  const openAuthor = () => router.push({ pathname: '/wave-profile', params: wave.author.artistId ? { kind: 'artist', id: String(wave.author.artistId) } : { kind: 'person', id: String(wave.author.id) } });
+  const openAuthor = () => router.push({ pathname: '/wave-profile', params: wave.author.artistId ? { kind: 'artist', id: String(wave.author.artistId), from: String(wave.id) } : { kind: 'person', id: String(wave.author.id), from: String(wave.id) } });
   const watchStory = async () => {
     const list = await storiesOf(wave.author.artistId ? 'artist' : 'person', wave.author.artistId || wave.author.id, account.token);
     if (!list.length) { openAuthor(); return; }

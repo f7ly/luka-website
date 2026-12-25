@@ -32,7 +32,7 @@ function useRows(count: number, row: number, on: boolean) {
   const last = Math.min(count, Math.max(to, 0)); return { box, from: Math.min(from, Math.max(0, count - some)), to: last };
 }
 
-export function WaveTiles({ waves, list, width, columns = 3, open, gap = 2, first, tag }: { gap?: number; /** A cell before them all. */ first?: React.ReactNode; /** A word on one of them; `onEdit` changes which. */ tag?: { id: number; label: string; onEdit?: () => void }; waves: Wave[]; list: string; width: number; columns?: number; /** Instead of opening the wave. */ open?: (w: Wave) => void }) {
+export function WaveTiles({ waves, list, width, columns = 3, open, gap = 2, first, tag, watched }: { /** The one they've just come from. */ watched?: number; gap?: number; /** A cell before them all. */ first?: React.ReactNode; /** A word on one of them; `onEdit` changes which. */ tag?: { id: number; label: string; onEdit?: () => void }; waves: Wave[]; list: string; width: number; columns?: number; /** Instead of opening the wave. */ open?: (w: Wave) => void }) {
   const { colors, t } = useSettings();
   const pinned = t('pinnedWord');
   const w = (width - gap * (columns - 1)) / columns;
@@ -56,6 +56,7 @@ export function WaveTiles({ waves, list, width, columns = 3, open, gap = 2, firs
             <Icon name="play-outline" size={13} color="#fff" />
             <T weight="bold" size={12} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{short(x.views)}</T>
           </View>
+          {watched === x.id ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', gap: 4 }}><Icon name="play" size={20} color="#fff" /><T weight="bold" size={13} style={{ color: '#fff', textAlign: 'center' }}>{t('justWatched')}</T></View> : null}
           {x.state === 'hidden' || x.state === 'banned' ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}><Icon name={x.state === 'banned' ? 'hand-left-outline' : 'eye-off-outline'} size={26} color="#fff" /></View> : null}
           {x.state === 'blocked' || x.state === 'review' ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.65)', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
             <Icon name="alert-circle" size={24} color={colors.red} />
@@ -66,6 +67,9 @@ export function WaveTiles({ waves, list, width, columns = 3, open, gap = 2, firs
     </View>
   );
 }
+
+/** How tall a row of three is, its gap included. */
+export const tileRow = (width: number, columns = 3, gap = 2) => ((width - gap * (columns - 1)) / columns) * 1.33 + gap;
 
 /** A profile's Waves section (a person or an artist page). Shows nothing when there are none. */
 export function ProfileWaves({ kind, id, title }: { kind: 'person' | 'artist'; id: number; title?: string }) {

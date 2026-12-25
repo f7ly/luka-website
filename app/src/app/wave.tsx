@@ -2,14 +2,16 @@
 // your saved waves), starting at the one tapped. Same feed as the Waves tab, with a back button.
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { Platform, useWindowDimensions, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, Press, T } from '../components/ui';
-import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useResting, WaveRest } from '../components/WaveRest';
 import { LoadFailed } from '../components/LoadFailed';
 import { isDrop } from '../lib/net';
 import { WaveFeed } from '../components/WaveFeed';
+import { AuthorSide } from '../components/AuthorSide';
 import { useAccount } from '../lib/account';
 import { api, ApiError, peek } from '../lib/api';
 import { dropWave, waveById } from '../lib/wavesDb';
@@ -30,11 +32,12 @@ export default function WaveScreen() {
   const bar = useAnimatedStyle(() => ({ opacity: interpolate(calm.value, [0, 0.35], [1, 0], Extrapolation.CLAMP) }));
   const account = useAccount();
   // (Nor does the page slide back from its edge while the progress line is held.)
-  const nav = useNavigation(); const seeking = useSeeking(); useEffect(() => { nav.setOptions({ gestureEnabled: !seeking } as any); }, [seeking]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [beside, setBeside] = useState(false);
+  const nav = useNavigation(); const seeking = useSeeking(); useEffect(() => { nav.setOptions({ gestureEnabled: !seeking && !beside } as any); }, [seeking, beside]); // eslint-disable-line react-hooks/exhaustive-deps
   const resting = useResting();
   const player = usePlayer();
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
   const [kind, key] = String(list || '').split(':');
   const path = kind === 'saved' ? '/api/app/w/saved' : kind === 'liked' ? '/api/app/w/liked' : kind === 'tag' ? `/api/app/w/tag/${encodeURIComponent(key || '')}` : kind && key ? `/api/app/w/${kind}/${Number(key)}` : '';
   const known = kind === 'hand' ? handedWaves(key || '') || undefined : path ? peek<{ waves: Wave[] }>(path, account.token)?.waves : id && !list ? ((w) => (w ? [w] : undefined))(waveById(account.token, Number(id))) : undefined;
@@ -63,10 +66,26 @@ export default function WaveScreen() {
   };
   useEffect(read, [id, list, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const start = Math.max(0, (waves || []).findIndex((w) => w.id === Number(id)));
+  // Drawn to the left: whoever made it, beside it.
+  const [at, setAt] = useState<number | null>(null); const now = waves?.[at ?? start];
+  const slide = useSharedValue(0); const began = useSharedValue(0);
+  const came = () => { if (Platform.OS !== 'web') require('expo-haptics').selectionAsync().catch(() => {}); setBeside(true); };
+  const across = useRef<any>(undefined);
+  const sideways = Gesture.Pan().withRef(across).activeOffsetX([-22, 9999]).failOffsetX(12).failOffsetY([-14, 14]).maxPointers(1).hitSlop({ bottom: -(insets.bottom + 73) })
+    .enabled(!seeking && !beside && !viewing.clear && Boolean(now?.author) && !(now?.kind === 'photo' && (now.photos?.length || 0) > 1))
+    .onStart((e) => { began.value = e.translationX; })
+    .onUpdate((e) => { slide.value = Math.min(width, Math.max(0, began.value - e.translationX)); })
+    .onEnd((e) => {
+      const x = began.value - e.translationX; const go = x > width * 0.28 || (e.velocityX < -700 && x > 0);
+      slide.value = withTiming(go ? width : 0, { duration: 240, easing: Easing.out(Easing.cubic) }, (done) => { if (done && go) runOnJS(came)(); });
+    });
+  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: -slide.value }] }));
   return (
-    <View style={{ flex: 1, backgroundColor: '#000' }}>
+    <View style={{ flex: 1, backgroundColor: '#000', overflow: 'hidden' }}>
+      <GestureDetector gesture={sideways} touchAction="pan-y">
+      <Animated.View style={[{ flex: 1 }, moved]}>
       {waves ? (
-        <WaveFeed waves={waves} height={height} startIndex={start} focused={focused && !resting} bottomInset={insets.bottom + 49} opened calm={calm}
+        <WaveFeed across={across} waves={waves} height={height} startIndex={start} onIndex={setAt} focused={focused && !resting && !beside} bottomInset={insets.bottom + 49} opened calm={calm}
           openComment={Number(comment) || undefined}
           onRemoved={(x) => { const rest = (waves || []).filter((w) => w.id !== x); if (!rest.length) { if (router.canGoBack()) router.back(); else router.replace('/'); } else setWaves(rest); }}
           empty={<T weight="bold" style={{ color: '#fff' }}>{t('waveGone')}</T>} />
@@ -85,6 +104,9 @@ export default function WaveScreen() {
           <T weight="bold" size={15.5} style={{ color: '#fff', marginHorizontal: 5 }}>{t('search')}</T>
         </Press>
       </Animated.View></OverPicture>}
+      </Animated.View>
+      </GestureDetector>
+      <AuthorSide at={1} slide={slide} width={width} wave={now} open={beside} onClosed={() => setBeside(false)} />
     </View>
   );
 }
