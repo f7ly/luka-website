@@ -1,11 +1,13 @@
 // Tagging people in a wave: picking them (who you follow first, then a search), and who's tagged once it's posted.
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useAccount } from '../lib/account';
-import { api } from '../lib/api';
+import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { patchWave, type Wave } from '../lib/waves';
+import { MainButton, SearchBox } from './kit';
+import { Check } from './PublishSheets';
 import { FollowButton } from './SuggestedPeople';
 import { Sheet, toast } from './WaveSheets';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
@@ -13,48 +15,46 @@ import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 export type Tagged = { id: number; artistId?: number; name: string; username: string; avatar: string; verified?: boolean };
 const MAX = 10;
 
-export function TagPeople({ value, onChange, onDone, most = MAX }: { /** How many at most. */ most?: number; value: Tagged[]; onChange: (l: Tagged[]) => void; onDone: () => void }) {
-  const { t, colors, font, rtl } = useSettings();
-  const account = useAccount();
-  const { height } = useWindowDimensions();
-  const dir = rtl ? 'row-reverse' as const : 'row' as const;
-  const [q, setQ] = useState('');
-  const [list, setList] = useState<Tagged[] | null>(null);
+export function TagPeople({ value, onChange, onDone, most = MAX, plain }: { /** How many at most. */ most?: number; /** They're asked to join, not tagged: the button is only Done. */ plain?: boolean; value: Tagged[]; onChange: (l: Tagged[]) => void; onDone: () => void }) {
+  const { t, colors, rtl } = useSettings(); const { width: W, height: H } = useWindowDimensions();
+  const account = useAccount(); const mine = Number(account.listener?.id);
+  const others = (r: any): Tagged[] => (r?.people || []).filter((p: any) => p.id && p.id !== mine);
+  const following = `/api/app/people/${mine}/following`; const known = peek<any>(following, account.token);
+  const [q, setQ] = useState(''); const term = q.trim();
+  const [list, setList] = useState<Tagged[] | null>(known ? others(known) : null);
+  // Those already in it come first, as they were when this opened, wherever they were found.
+  const [were] = useState(value);
   useEffect(() => {
     let old = false;
     const id = setTimeout(() => {
-      (q.trim() ? api<any>('/api/app/w/search?q=' + encodeURIComponent('@' + q.trim()), { token: account.token }) : api<any>(`/api/app/people/${account.listener?.id}/following`, { token: account.token }))
-        .then((r) => { if (!old) setList((r.people || []).filter((p: any) => p.id && p.id !== Number(account.listener?.id))); }).catch(() => { if (!old) setList((l) => l || []); });
-    }, q ? 200 : 0);
+      api<any>(term ? '/api/app/w/search?q=' + encodeURIComponent('@' + term) : following, { token: account.token })
+        .then((r) => { if (!old) setList(others(r)); }).catch(() => { if (!old) setList((l) => l || []); });
+    }, term ? 200 : 0);
     return () => { old = true; clearTimeout(id); };
-  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [term]); // eslint-disable-line react-hooks/exhaustive-deps
   const has = (p: Tagged) => value.some((x) => x.id === p.id);
   const flip = (p: Tagged) => { if (has(p)) onChange(value.filter((x) => x.id !== p.id)); else if (value.length >= most) toast(t('tagLimit', { n: most })); else onChange([...value, p]); };
+  const first = term ? [] : [...were, ...value.filter((p) => !were.some((x) => x.id === p.id) && !(list || []).some((x) => x.id === p.id))];
+  const all = [...first, ...(list || []).filter((p) => !first.some((x) => x.id === p.id))];
+  const cell = Math.min(112, Math.floor((Math.min(W, 560) - 16 - 28) / 3));
   return (
-    <View style={{ gap: 10 }}>
-      <View style={{ flexDirection: dir, alignItems: 'center', gap: 8, paddingHorizontal: 12, height: 42, borderRadius: 8, backgroundColor: colors.surface }}>
-        <Icon name="search" size={16} color={colors.faint} />
-        <TextInput value={q} onChangeText={setQ} autoCapitalize="none" placeholder={t('searchPeopleToTag')} placeholderTextColor={colors.faint} style={{ flex: 1, minWidth: 0, color: colors.text, ...font.medium, fontSize: 15, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
-      </View>
-      {value.length ? (
-        <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 8 }}>
-          {value.map((p) => (
-            <Press key={p.id} onPress={() => flip(p)} style={{ flexDirection: dir, alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 32, borderRadius: 16, backgroundColor: colors.raised }}>
-              <T weight="bold" size={13} numberOfLines={1} style={{ maxWidth: 130 }}>{p.name}</T><Icon name="close" size={14} color={colors.muted} />
+    <View style={{ flexShrink: 1 }}>
+      <SearchBox value={q} onChange={setQ} placeholder={t('searchPeopleToTag')} style={{ marginHorizontal: 14, marginBottom: 8, backgroundColor: colors.card }} />
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ height: Math.min(238, H * 0.36), flexShrink: 1 }} contentContainerStyle={{ flexDirection: rtl ? 'row-reverse' : 'row', flexWrap: 'wrap', alignSelf: 'center', width: cell * 3, rowGap: 16, paddingTop: 10, paddingBottom: 14 }}>
+        {!list && !all.length ? <ActivityIndicator color={colors.muted} style={{ width: '100%', marginTop: 24 }} /> : all.length ? all.map((p) => {
+          const on = has(p);
+          return (
+            <Press key={p.id + '-' + (p.artistId || 0)} haptic onPress={() => flip(p)} scaleTo={0.95} accessibilityLabel={`${p.name}${p.username ? ', @' + p.username : ''}`} accessibilityState={{ selected: on }} style={{ width: cell, alignItems: 'center', gap: 6 }}>
+              <View style={{ width: 74, height: 74, borderRadius: 37, alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderColor: on ? colors.solid : 'transparent' }}>
+                <Avatar name={p.name} uri={p.avatar || undefined} size={64} />
+                {on ? <View style={{ position: 'absolute', right: -5.5, bottom: -5.5 }}><Check size={25} /></View> : null}
+              </View>
+              <T weight="semi" size={12.5} numberOfLines={1} style={{ maxWidth: cell - 8, textAlign: 'center', color: on ? colors.text : colors.muted }}>{p.name}</T>
             </Press>
-          ))}
-        </View>
-      ) : null}
-      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ height: height * 0.36 }}>
-        {!list ? <ActivityIndicator color={colors.muted} style={{ marginTop: 20 }} /> : list.length ? list.map((p) => (
-          <Press key={p.id + '-' + (p.artistId || 0)} onPress={() => flip(p)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
-            <Avatar name={p.name} uri={p.avatar || undefined} size={42} />
-            <View style={{ flex: 1 }}><T weight="bold" size={15} numberOfLines={1}>{p.name}</T>{p.username ? <T muted size={12}>@{p.username}</T> : null}</View>
-            <Icon name={has(p) ? 'checkmark-circle' : 'ellipse-outline'} size={25} color={has(p) ? colors.brandInk : colors.faint} />
-          </Press>
-        )) : <T muted style={{ textAlign: 'center', marginTop: 24 }}>{q.trim() ? t('noResultsFor', { q: q.trim() }) : t('typeANameToTag')}</T>}
+          );
+        }) : <T muted style={{ width: '100%', textAlign: 'center', marginTop: 24 }}>{term ? t('noResultsFor', { q: term }) : t('typeANameToTag')}</T>}
       </ScrollView>
-      <Press onPress={onDone} style={{ height: 48, borderRadius: 10, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" style={{ color: colors.brandText }}>{t('done')}</T></Press>
+      <MainButton label={value.length && !plain ? t('tagSome', { n: value.length }) : t('done')} onPress={onDone} style={{ height: 56, borderRadius: 28, marginHorizontal: 14 }} />
     </View>
   );
 }
