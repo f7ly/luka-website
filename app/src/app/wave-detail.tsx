@@ -2,6 +2,8 @@
 // at the top, the photos (swipe) or the video, the whole description with its #tags, the sound, and
 // at the bottom "Add comment…" with like, comments, save, share and save-to-phone. The wave plays as
 // in the feed: its trdd, its text and stickers, its filter, trim and speed. A tap pauses it.
+import { TuneLayers } from '../components/TuneTool';
+import { pictureArea } from '../lib/tune';
 import { takenOut } from '../lib/waveClips';
 import { Translated } from '../components/Translated';
 import { Image } from 'expo-image';
@@ -101,6 +103,7 @@ export default function WaveDetail() {
           ) : (
             <WaveVideo wave={wave} track={track} active={focused} paused={held} fit="contain" barBottom={12} />
           )}
+          {wave.kind !== 'photo' ? <TuneLayers tune={wave.edits?.tune} area={pictureArea(width, mediaH, wave, false)} /> : null}
           <FilterTint filter={wave.edits?.filter} />
           <WaveOverlays overlays={wave.overlays} width={width} height={mediaH} />
           {wave.kind !== 'photo' || photos.length < 2 ? <Pressable onPress={() => setHeld((h) => !h)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 14 }} /> : null}

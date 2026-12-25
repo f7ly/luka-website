@@ -1448,6 +1448,8 @@ const words = {
   freezeWord: ['Freeze', 'تجميد'],
   rotateWord: ['Rotate', 'تدوير'],
   opacityWord: ['Opacity', 'الشفافية'],
+  tuneWord: ['Adjust', 'ضبط'], tuneLight: ['Brightness', 'الإضاءة'], tuneContrast: ['Contrast', 'التباين'], tuneColor: ['Saturation', 'التشبّع'],
+  tuneHeat: ['Temperature', 'الحرارة'], tuneFade: ['Fade', 'البهتان'], tuneEdge: ['Vignette', 'تعتيم الأطراف'],
   moveWord: ['Animation', 'حركة'],
   moveIn: ['In', 'دخول'],
   moveOut: ['Out', 'خروج'],
