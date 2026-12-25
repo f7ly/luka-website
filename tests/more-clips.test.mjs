@@ -83,7 +83,7 @@ test('sent as several files: its maker sees the first meanwhile, nobody else any
     assert.equal((await done()).status, 200); const now = s.db.rows('app_waves')[0];
     assert.deepEqual([now.status, now.big_parts, now.join_files, now.video_path, now.width, now.height], ['checking', null, null, 'waves/1/abc-1080.mp4', 1080, 1920]);
     assert.deepEqual(now.edits.clips, [{ a: 0, b: 2, crop: { x: 0, y: 0.3, w: 1, h: 0.3 } }, { a: 2.5, b: 2.5, hold: 3 }, { a: 3, b: 5.01 }, { a: 1, b: 2, volume: 0 }]);
-    assert.equal(now.edits.filter, 'warm'); assert.deepEqual([now.edits.trimStart, now.edits.trimEnd], [0, 5.01]); assert.deepEqual(now.words, [{ f: 0.5, t: 1, w: 'one' }, { f: 3.5, t: 4, w: 'two' }]);
+    assert.equal(now.edits.filter, 'warm'); assert.equal(now.edits.trimEnd, undefined, 'all of the joined file plays: no part of it was left out'); assert.deepEqual(now.words, [{ f: 0.5, t: 1, w: 'one' }, { f: 3.5, t: 4, w: 'two' }]);
     assert.deepEqual(gone.sort(), ['waves/1/abc.mp4', 'waves/1/abcj0.jpg', 'waves/1/abcj1.mov.part0', 'waves/1/abcj1.mov.part1']);
     // Told twice: nothing changes.
     await done(); assert.deepEqual(s.db.rows('app_waves')[0], now); assert.equal(gone.length, 4);
@@ -148,4 +148,11 @@ test('its files go up one by one, a heavy one in pieces; cut short and opened ag
   const ups = p.asked.filter((x) => x.path === '/api/app/w/upload'); assert.equal(ups.length, 1, 'the same addresses'); assert.deepEqual(ups[0].body.joins, [{ ext: 'mov', parts: 3 }, { ext: 'jpg', parts: 0 }]);
   const posts = p.asked.filter((x) => x.path === '/api/app/w/waves').map((x) => x.body); assert.equal(posts.length, 2); assert.equal(posts[0].key, posts[1].key);
   assert.deepEqual(posts[1].joins, [{ path: 'waves/1/xj0.mov', parts: 3, seconds: 8 }, { path: 'waves/1/xj1.jpg', parts: 0, seconds: 1 }]);
+});
+
+test('a part taken out stays with its maker: nobody else saves the file it is still in', async () => {
+  const { takenOut, spanOf } = await lib('waveClips');
+  for (const e of [{ trimStart: 2, trimEnd: 8 }, { trimEnd: 5 }, { clips: [{ a: 0, b: 2 }, { a: 5, b: 9 }] }, { clips: [{ a: 1, b: 9 }] }]) assert.equal(takenOut(e), true, JSON.stringify(e));
+  for (const e of [undefined, {}, { speed: 2 }, { clips: [{ a: 5, b: 9 }, { a: 0, b: 5, speed: 2 }, { a: 3, b: 3, hold: 3 }] }]) assert.equal(takenOut(e), false, JSON.stringify(e));
+  assert.deepEqual(spanOf(8, { clips: [{ a: 0, b: 4 }, { a: 0, b: 4 }] }), { from: 0, to: 4 }); assert.deepEqual(spanOf(3, { speed: 2 }), { from: 0, to: 6 }); assert.deepEqual(spanOf(6, { trimStart: 2, trimEnd: 8 }), { from: 2, to: 8 });
 });

@@ -60,6 +60,8 @@ export function placeAt(list: Clip[], t: number) {
   }
   return { i: 0, into: 0, start: 0, src: 0 };
 }
+/** The player went round by itself at the end of its file, in between two looks at it: it was near the clip's end and is back at the file's start. */
+export const wentRound = (c: Clip, was: number, at: number, pace: number) => { const room = 0.2 + Math.max(1, pace) * 0.2; return was >= 0 && was - at > 0.2 && was >= c.b - room && at < room && c.b - c.a > 0.2; };
 /** Two clips that follow on from each other in the file: the player carries on with no jump. */
 export const follows = (a: Clip | undefined, b: Clip | undefined) => Boolean(a && b && !a.hold && !b.hold && Math.abs(a.b - b.a) < 0.02);
 
@@ -125,6 +127,14 @@ export function packed(clips: Clip[], duration: number): Kept {
   const all = a < 0.05 && b > duration - 0.05;
   return { ...(all || b - a < 0.5 ? {} : { trimStart: near(a), trimEnd: near(b) }), ...(one?.speed ? { speed: one.speed } : {}), ...(plain ? {} : { clips: clips.map(tidy) }) };
 }
+/** Its maker took a part out. (The file still has it: only they may save it.) */
+export function takenOut(e: Kept | null | undefined) {
+  if (e?.trimEnd) return true;
+  let at = 0; for (const c of [...(e?.clips || [])].sort((x, y) => x.a - y.a)) { if (c.a - at > 0.3) return true; at = Math.max(at, c.b); }
+  return false;
+}
+/** From the first to the last moment of the file that plays. */
+export const spanOf = (duration: number, e: Kept | null | undefined) => (e?.clips?.length ? { from: Math.min(...e.clips.map((c) => c.a)), to: Math.max(...e.clips.map((c) => c.b), 0.1) } : { from: e?.trimEnd ? e.trimStart || 0 : 0, to: e?.trimEnd || duration * (e?.speed || 1) });
 /** How long a wave plays for, whichever way it was cut. */
 export const waveSeconds = (duration: number, e: Kept | null | undefined) => (e?.clips?.length ? totalSeconds(e.clips) : playedSeconds(duration, e));
 

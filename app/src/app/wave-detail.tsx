@@ -2,6 +2,7 @@
 // at the top, the photos (swipe) or the video, the whole description with its #tags, the sound, and
 // at the bottom "Add comment…" with like, comments, save, share and save-to-phone. The wave plays as
 // in the feed: its trdd, its text and stickers, its filter, trim and speed. A tap pauses it.
+import { takenOut } from '../lib/waveClips';
 import { Translated } from '../components/Translated';
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -135,7 +136,7 @@ export default function WaveDetail() {
         {wave.allowComments ? action('chatbubble-ellipses-outline', short(wave.comments), () => setComments(wave)) : null}
         {action(wave.saved ? 'bookmark' : 'bookmark-outline', short(wave.saves), save, wave.saved ? '#facd00' : undefined)}
         {action('arrow-redo-outline', short(wave.shares), share)}
-        {wave.allowDownload !== false ? action(saving ? 'hourglass-outline' : 'download-outline', '', download) : null}
+        {wave.mine || (wave.allowDownload !== false && !takenOut(wave.edits)) ? action(saving ? 'hourglass-outline' : 'download-outline', '', download) : null}
       </View>
       <WaveComments wave={comments} onClose={() => setComments(null)} />
       <WaveMore wave={more} onClose={() => setMore(null)} onRemoved={() => router.back()} />

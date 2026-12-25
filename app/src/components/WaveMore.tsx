@@ -22,6 +22,7 @@ import { arrive } from '../lib/motion';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
 import { inboxNow, loadInbox } from '../lib/social';
+import { takenOut } from '../lib/waveClips';
 import { downloadWave, patchWave, reportShare, setMark, setViewing, stashWave, subscribeWaves, toggle, useViewing, wavesVersion, withChanges, type Wave, setWords, showsWords } from '../lib/waves';
 import { KeyboardSpace } from './KeyboardSpace';
 import { CollectionPicker } from './Collections';
@@ -107,7 +108,7 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
     setSaving(false);
   };
   const stamped = async (files: string[]) => { setStamping(null); try { if (await downloadWave(wave, files.length ? files : undefined)) { toast(t('savedToPhotos')); setTimeout(close, 900); } } catch { toast(t('somethingWrong')); } setSaving(false); };
-  const canDownload = wave.mine || wave.allowDownload !== false;
+  const canDownload = wave.mine || (wave.allowDownload !== false && !takenOut(wave.edits));
   const pin = need(() => {
     const on = !wave.pinned;
     api<{ ok: boolean; error?: string }>(`/api/app/w/waves/${wave.id}`, { method: 'PATCH', body: { pinned: on }, token: account.token })
