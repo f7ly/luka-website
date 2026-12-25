@@ -12,8 +12,8 @@ export function RequestBar({ id, name, token, onTaken }: { id: number; name: str
   const failed = (e: any) => toast(e?.message || t('somethingWrong'));
   const leave = () => { loadInbox(); refreshUnread(); if (router.canGoBack()) router.back(); else router.replace('/messages'); };
   const answer = (accept: boolean) => api('/api/app/s/requests', { method: 'POST', body: { ids: [id], accept }, token });
-  const block = () => Alert.alert(t('blockWord'), name, [{ text: t('cancel'), style: 'cancel' }, { text: t('blockWord'), style: 'destructive', onPress: () => { api(`/api/app/s/messages/${id}/block`, { method: 'POST', token }).then(() => answer(false)).then(leave).catch(failed); } }]);
-  const clear = () => Alert.alert(t('delete'), name, [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => { answer(false).then(leave).catch(failed); } }]);
+  const block = () => Alert.alert(t('blockWord'), name, [{ text: t('cancel'), style: 'cancel' }, { text: t('blockWord'), style: 'default', onPress: () => { api(`/api/app/s/messages/${id}/block`, { method: 'POST', token }).then(() => answer(false)).then(leave).catch(failed); } }]);
+  const clear = () => Alert.alert(t('delete'), name, [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'default', onPress: () => { answer(false).then(leave).catch(failed); } }]);
   const take = () => { onTaken(); answer(true).then(() => { loadInbox(); refreshUnread(); }).catch(failed); };
   const button = (label: string, press: () => void, color?: string) => <Press key={label} onPress={press} style={{ flex: 1, height: 44, borderRadius: 12, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={15} style={color ? { color } : undefined}>{label}</T></Press>;
   return (

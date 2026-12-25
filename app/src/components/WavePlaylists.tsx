@@ -70,7 +70,7 @@ export function PlaylistMaker({ open, waves, start, onClose, onSave }: { open: b
             return (
               <Press key={x.id} haptic scaleTo={0.96} onPress={() => setPicked((l) => (at >= 0 ? l.filter((i) => i !== x.id) : l.length >= 60 ? l : [...l, x.id]))} style={{ width: w, height: w * 1.33, backgroundColor: colors.raised }}>
                 {x.poster || x.kind === 'photo' ? <Image source={{ uri: x.poster || x.video }} style={{ width: '100%', height: '100%', opacity: at >= 0 ? 0.65 : 1 }} contentFit="cover" /> : null}
-                <View style={{ position: 'absolute', top: 6, right: 6, minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 5, borderWidth: 1.5, borderColor: '#fff', backgroundColor: at >= 0 ? colors.brand : 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' }}>{at >= 0 ? <T weight="bold" size={12} style={{ color: '#fff' }}>{at + 1}</T> : null}</View>
+                <View style={{ position: 'absolute', top: 6, right: 6, minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 5, borderWidth: 1.5, borderColor: '#fff', backgroundColor: at >= 0 ? colors.over : 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' }}>{at >= 0 ? <T weight="bold" size={12} style={{ color: colors.overText }}>{at + 1}</T> : null}</View>
                 <View style={{ position: 'absolute', left: 6, bottom: 5, flexDirection: 'row', gap: 3, alignItems: 'center' }}><Icon name="play-outline" size={12} color="#fff" /><T weight="bold" size={11} style={{ color: '#fff' }}>{short(x.views)}</T></View>
               </Press>
             );

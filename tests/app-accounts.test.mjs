@@ -131,3 +131,14 @@ test('a wave put on your story is for the same people', async () => {
   const app = await openApp(); const S = await app.lib('stories');
   assert.deepEqual(['everyone', 'followers', 'friends', 'me'].map(S.storyAudience), ['everyone', 'followers', 'friends', null]);
 });
+
+test('back from the editor to the gallery: the same ones chosen again carry on as they were left, others start afresh', async () => {
+  const app = await openApp(phoneWith('a.jpg')); const D = await app.lib('waveDraft');
+  const left = { id: 'x', media: [{ uri: 'file:///a.jpg', type: 'photo', width: 1, height: 1, duration: 0 }], overlays: [{ text: 'hi' }] };
+  assert.equal(D.carryOn(':1'), false); D.leaveAs(left);
+  assert.equal(D.carryOn(':1'), true); assert.equal(D.takeDraft().overlays[0].text, 'hi');
+  // Others chosen: what was left goes, and choosing the first again starts afresh.
+  D.leaveAs(left); assert.equal(D.carryOn(':1,2'), false); assert.equal(D.carryOn(':1'), false);
+  // Nothing worth keeping yet.
+  D.leaveAs(null); assert.equal(D.carryOn(':1'), false);
+});

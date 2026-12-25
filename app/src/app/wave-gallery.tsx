@@ -10,7 +10,7 @@ import Animated, { FadeIn, FadeOut, SlideInUp, SlideOutUp, useAnimatedStyle, use
 import { Icon, Press, T } from '../components/ui';
 import { MenuSheet, toast } from '../components/WaveSheets';
 import { useSettings } from '../lib/settings';
-import { handOver, handOverDraft, listDrafts, removeDraft, type Draft, type Media } from '../lib/waveDraft';
+import { carryOn, handOver, handOverDraft, listDrafts, removeDraft, type Draft, type Media } from '../lib/waveDraft';
 import { MAX_WAVE_SECONDS } from '../lib/waves';
 import { pageTurns } from '../lib/waveEdit';
 import { albumsNow, readAlbums, readPhotos, type PhoneAlbum as Album } from '../lib/phonePhotos';
@@ -37,9 +37,8 @@ const long = (s: number) => { const n = Math.round(s || 0); return String(Math.f
 
 export default function WaveGallery() {
   const params = useLocalSearchParams<{ stitch?: string; sound?: string; caption?: string; tab?: string; from?: string; replyTo?: string; replyName?: string; replyText?: string; replyAvatar?: string }>();
-  // Opened from the camera it goes back to it (which carries on to the editor); from anywhere else
-  // (drafts on your profile, or no camera allowed) it goes to the editor itself.
-  const onward = () => { if (params.from === 'camera') { router.back(); return; } const { tab: _t, from: _f, ...rest } = params; router.replace({ pathname: '/wave-post', params: rest as any }); };
+  // The editor comes in over it from the side, and back from there it's here as it was, what was chosen still chosen.
+  const onward = (picked = false) => { const { tab: _t, from: _f, ...rest } = params; router.push({ pathname: '/wave-post', params: { ...rest, ...(picked ? { from: 'gallery' } : {}) } as any }); };
   const ML = require('expo-media-library/legacy');
   const { t, colors, lang, rtl } = useSettings();
   const insets = useSafeAreaInsets();
@@ -144,6 +143,8 @@ export default function WaveGallery() {
   // Straight on, all of them in one picture, or turning on the beat of the sound.
   const next = async (list: any[] = chosen, how: '' | 'layout' | 'cut' = '') => {
     if (!list.length || busy) return;
+    const as = how + ':' + list.map((a) => a.id).join(',');
+    if (how !== 'layout' && carryOn(as)) { onward(true); return; }
     setBusy(true);
     try {
       const media: Media[] = [];
@@ -163,7 +164,7 @@ export default function WaveGallery() {
       }
       handOver(media, how === 'cut' ? { motion: 'zoom', pace: 1 } : null);
       if (how === 'layout') { const { tab: _t, from: _f, ...rest } = params; router.push({ pathname: '/wave-layout' as any, params: rest as any }); setBusy(false); return; }
-      onward();
+      onward(true);
     } catch (problem: any) { toast(problem?.message || t('somethingWrong')); }
     setBusy(false);
   };
@@ -196,7 +197,7 @@ export default function WaveGallery() {
           <Icon name="images-outline" size={48} />
           <T weight="bold" size={16} style={{ textAlign: 'center' }}>{t('videoAccess')}</T>
           <Press onPress={() => (perm.canAskAgain ? askPerm() : Linking.openSettings())} style={{ paddingHorizontal: 22, height: 44, borderRadius: 22, backgroundColor: colors.brand, justifyContent: 'center' }}>
-            <T weight="bold" style={{ color: '#fff' }}>{t('allowAccess')}</T>
+            <T weight="bold" style={{ color: colors.brandText }}>{t('allowAccess')}</T>
           </Press>
         </View>
       </View></View>
@@ -242,7 +243,7 @@ export default function WaveGallery() {
                     {heavy[item.id] ? <T weight="bold" size={11} style={{ position: 'absolute', left: 6, bottom: 5, color: '#fff' }}>{HEAVY_LABEL}</T> : null}
                     {multi ? (
                       <View style={{ position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 11, borderWidth: n >= 0 ? 0 : 1.5, borderColor: '#fff', backgroundColor: n >= 0 ? colors.brand : 'rgba(0,0,0,0.2)', alignItems: 'center', justifyContent: 'center' }}>
-                        {n >= 0 ? <T weight="bold" size={12.5} style={{ color: '#fff' }}>{n + 1}</T> : null}
+                        {n >= 0 ? <T weight="bold" size={12.5} style={{ color: colors.brandText }}>{n + 1}</T> : null}
                       </View>
                     ) : null}
                     {item.mediaType === 'video' ? <T weight="medium" size={12} style={{ position: 'absolute', right: 6, bottom: 4, color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{long(item.duration)}</T> : null}
@@ -291,7 +292,7 @@ export default function WaveGallery() {
             )}
             {multi ? (
               <Press onPress={() => next(chosen, lay ? 'layout' : '')} disabled={busy || !chosen.length} style={{ flex: 1, height: 44, borderRadius: 22, backgroundColor: chosen.length ? colors.brand : colors.raised, alignItems: 'center', justifyContent: 'center' }}>
-                {busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" size={15} style={{ color: chosen.length ? '#fff' : colors.muted, opacity: chosen.length ? 1 : 0.6 }}>{t('next')}{chosen.length > 1 ? ` (${chosen.length})` : ''}</T>}
+                {busy ? <ActivityIndicator color={colors.brandText} /> : <T weight="bold" size={15} style={{ color: chosen.length ? colors.brandText : colors.muted, opacity: chosen.length ? 1 : 0.6 }}>{t('next')}{chosen.length > 1 ? ` (${chosen.length})` : ''}</T>}
               </Press>
             ) : busy ? <ActivityIndicator /> : null}
           </View>

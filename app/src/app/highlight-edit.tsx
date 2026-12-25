@@ -59,7 +59,7 @@ export default function HighlightEdit() {
   };
   const remove = () => Alert.alert(t('deleteHighlightQ'), t('deleteHighlightHint'), [
     { text: t('cancel'), style: 'cancel' },
-    { text: t('delete'), style: 'destructive', onPress: () => { setBusy(true); deleteHighlight(Number(id), account.token).then(() => router.back()).catch((e: any) => { setBusy(false); Alert.alert(e?.message || t('somethingWrong')); }); } },
+    { text: t('delete'), style: 'default', onPress: () => { setBusy(true); deleteHighlight(Number(id), account.token).then(() => router.back()).catch((e: any) => { setBusy(false); Alert.alert(e?.message || t('somethingWrong')); }); } },
   ]);
   const head = (
     <View style={{ alignItems: 'center', paddingTop: 14, paddingBottom: 16, gap: 12 }}>
@@ -94,7 +94,7 @@ export default function HighlightEdit() {
         <FlatList showsVerticalScrollIndicator={false} data={list} numColumns={3} keyExtractor={(s) => String(s.id)} ListHeaderComponent={head} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
           columnWrapperStyle={{ gap: 2, flexDirection: dir }} contentContainerStyle={{ gap: 2, paddingBottom: insets.bottom + 30 }} extraData={[chosen, covering, cover]}
           ListEmptyComponent={<View style={{ alignItems: 'center', padding: 30, gap: 8 }}><T weight="bold" size={16}>{t('archiveEmpty')}</T><T muted size={14} style={{ textAlign: 'center' }}>{t('archiveEmptyHint')}</T></View>}
-          ListFooterComponent={id ? <Press onPress={remove} disabled={busy} style={{ alignItems: 'center', paddingVertical: 24 }}><T weight="bold" size={15} style={{ color: ink(colors, '#ff3b30') }}>{t('deleteHighlight')}</T></Press> : null}
+          ListFooterComponent={id ? <Press onPress={remove} disabled={busy} style={{ alignItems: 'center', paddingVertical: 24 }}><T weight="bold" size={15} style={{ color: colors.red }}>{t('deleteHighlight')}</T></Press> : null}
           renderItem={({ item }) => {
             const at = chosen.indexOf(item.id);
             const d = new Date(item.at);

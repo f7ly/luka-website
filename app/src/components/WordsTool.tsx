@@ -37,7 +37,7 @@ type Person = { id: number; name: string; username: string; avatar?: string | nu
 
 /** Writing. Done (or a tap outside) puts the words on; empty ones come off. */
 export function WordsTool({ start, from, onReady, onDone }: { start: Overlay; /** Where they were on the screen (their middle), how large next to being written, and how turned: they come from there. */ from?: { x: number; y: number; scale: number; rotate: number } | null; /** They're drawn here now. */ onReady?: () => void; onDone: (o: Overlay, /** Their middle on the screen. */ at: { x: number; y: number } | null) => void }) {
-  const { font: fonts } = useSettings(); const { width: W } = useWindowDimensions(); const room = wordsRoom(W);
+  const { font: fonts, colors } = useSettings(); const { width: W } = useWindowDimensions(); const room = wordsRoom(W);
   const spot = useRef<any>(null); const came = useRef(false);
   const dx = useSharedValue(0), dy = useSharedValue(0), ds = useSharedValue(1), dr = useSharedValue(0), seen = useSharedValue(from ? 0 : 1);
   const coming = useAnimatedStyle(() => ({ opacity: seen.value, transform: [{ translateX: dx.value }, { translateY: dy.value }, { rotate: dr.value + 'deg' }, { scale: ds.value }] as any }));
@@ -93,8 +93,8 @@ export function WordsTool({ start, from, onReady, onDone }: { start: Overlay; /*
         {/* What's seen is the very thing that goes on the picture; the field over it, unseen, only takes the typing, so nothing moves as it grows. */}
         <View style={{ width: room, alignItems: place }}>
           <Animated.View ref={spot} collapsable={false} onLayout={arrive} style={[{ minWidth: 2 }, coming]}><OverlayText o={{ ...o, text: o.text || '\u200b', style: o.text ? o.style : 'plain' }} max={room} /></Animated.View>
-          <TextInput autoFocus value={o.text} onChangeText={(text) => setO((v) => ({ ...v, text }))} multiline scrollEnabled={false} maxLength={120} selectionColor="#fe2c55" accessibilityLabel={t('typeSomething')}
-            style={[wordLook(o, fonts.bold), { position: 'absolute', top: 0, left: 0, width: room, bottom: -o.size, color: 'transparent', padding: 0, paddingTop: 0, margin: 0, writingDirection: 'auto' }, Platform.OS === 'web' ? { outlineStyle: 'none', overflow: 'hidden', caretColor: '#fe2c55' } : null] as any} />
+          <TextInput autoFocus value={o.text} onChangeText={(text) => setO((v) => ({ ...v, text }))} multiline scrollEnabled={false} maxLength={120} selectionColor={colors.over} accessibilityLabel={t('typeSomething')}
+            style={[wordLook(o, fonts.bold), { position: 'absolute', top: 0, left: 0, width: room, bottom: -o.size, color: 'transparent', padding: 0, paddingTop: 0, margin: 0, writingDirection: 'auto' }, Platform.OS === 'web' ? { outlineStyle: 'none', overflow: 'hidden', caretColor: colors.over } : null] as any} />
         </View>
       </Pressable>
       <View ref={bar} onLayout={() => bar.current?.measure((_x: number, _y: number, _w: number, _h: number, _px: number, py: number) => { top.current = py || 0; })} accessibilityLabel={t('textSize')}

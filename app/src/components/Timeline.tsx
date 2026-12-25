@@ -128,7 +128,7 @@ export function Timeline({ player, uri, shape, duration, clips, onClips, cuts, p
       {panel ? null : (
         <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={{ position: 'absolute', top: stage.top, left: 12, right: 12, flexDirection: 'row', justifyContent: 'space-between' }}>
           <Press onPress={onClose} accessibilityLabel={t('back')} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#2f2f31', alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={21} color="#fff" /></Press>
-          <Press onPress={onNext} accessibilityLabel={t('next')} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><Icon name="arrow-forward" size={21} color="#fff" /></Press>
+          <Press onPress={onNext} accessibilityLabel={t('next')} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.over, alignItems: 'center', justifyContent: 'center' }}><Icon name="arrow-forward" size={21} color={colors.overText} /></Press>
         </Animated.View>
       )}
       {note ? <Animated.View key={note} entering={FadeIn.duration(120)} exiting={FadeOut.duration(200)} pointerEvents="none" style={{ position: 'absolute', top: stage.top + stage.height - 46, left: 0, right: 0, alignItems: 'center' }}><View style={{ paddingHorizontal: 14, height: 34, borderRadius: 8, justifyContent: 'center', backgroundColor: 'rgba(66,66,68,0.94)' }}><T weight="medium" size={12.5} style={{ color: '#fff' }}>{note}</T></View></Animated.View> : null}

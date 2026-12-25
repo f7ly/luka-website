@@ -84,7 +84,7 @@ export function VoicePanel({ length, at, value, onChange, onRecord, onSeek, canP
         onStartShouldSetResponder={() => canPlace && !recording} onMoveShouldSetResponder={() => canPlace && !recording}
         onResponderGrant={(e) => onSeek((e.nativeEvent.locationX / width.current) * length)} onResponderMove={(e) => onSeek(Math.max(0, Math.min(1, e.nativeEvent.locationX / width.current)) * length)}>
         <View pointerEvents="none" style={{ height: 22, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}>
-          {shown ? <View style={{ position: 'absolute', top: 0, bottom: 0, left: part(shown.from), width: part(shown.seconds), backgroundColor: colors.brand }} /> : null}
+          {shown ? <View style={{ position: 'absolute', top: 0, bottom: 0, left: part(shown.from), width: part(shown.seconds), backgroundColor: colors.over }} /> : null}
         </View>
         {canPlace ? <View pointerEvents="none" style={{ position: 'absolute', left: part(recording ? from.current + sec : at), marginLeft: -1.5, width: 3, height: 34, borderRadius: 2, backgroundColor: '#fff' }} /> : null}
       </View>
@@ -92,8 +92,8 @@ export function VoicePanel({ length, at, value, onChange, onRecord, onSeek, canP
       <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 34 }}>
         <View style={{ width: 44 }} />
         <Press onPress={() => (recording ? stop() : start())} haptic accessibilityLabel={t('voiceOver')} style={{ width: 66, height: 66, alignItems: 'center', justifyContent: 'center' }}>
-          {recording ? <Animated.View style={[{ position: 'absolute', width: 62, height: 62, borderRadius: 31, backgroundColor: colors.brand }, ring]} /> : null}
-          <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: colors.brand, borderWidth: 3, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' }}><Icon name={recording ? 'stop' : 'mic'} size={26} color="#fff" /></View>
+          {recording ? <Animated.View style={[{ position: 'absolute', width: 62, height: 62, borderRadius: 31, backgroundColor: colors.over }, ring]} /> : null}
+          <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: colors.over, borderWidth: 3, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' }}><Icon name={recording ? 'stop' : 'mic'} size={26} color={colors.overText} /></View>
         </Press>
         {value && !recording ? <Press onPress={() => onChange(undefined)} hitSlop={8} accessibilityLabel={t('delete')} style={{ width: 44, alignItems: 'center' }}><Icon name="trash-outline" size={24} color="#fff" /></Press> : <View style={{ width: 44 }} />}
       </View>

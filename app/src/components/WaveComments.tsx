@@ -664,7 +664,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
                   {busy ? <ActivityIndicator color={colors.muted} /> : <Icon name="add" size={28} color={colors.muted} />}
                 </Press>
                 {(stickers || []).map((st) => (
-                  <Press key={'s' + st.path} onPress={() => sendSticker(st)} onLongPress={() => Alert.alert(t('removeSticker'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => { setStickers((l) => (l || []).filter((x) => x.path !== st.path)); if (st.id) api(`/api/app/w/stickers/${st.id}`, { method: 'DELETE', token: account.token }).catch(() => {}); } }])}
+                  <Press key={'s' + st.path} onPress={() => sendSticker(st)} onLongPress={() => Alert.alert(t('removeSticker'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'default', onPress: () => { setStickers((l) => (l || []).filter((x) => x.path !== st.path)); if (st.id) api(`/api/app/w/stickers/${st.id}`, { method: 'DELETE', token: account.token }).catch(() => {}); } }])}
                     style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: colors.raised, overflow: 'hidden' }}>
                     <Image source={{ uri: st.url }} style={{ width: '100%', height: '100%' }} contentFit="contain" />
                   </Press>

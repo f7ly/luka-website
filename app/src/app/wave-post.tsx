@@ -46,7 +46,7 @@ import { API_BASE, api } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
-import { cameraReady, noteUnsaved, removeDraft, saveDraft, takeDraft, takeEdits, takeHandOver, type Media, type Overlay } from '../lib/waveDraft';
+import { cameraReady, leaveAs, noteUnsaved, removeDraft, saveDraft, takeDraft, takeEdits, takeHandOver, type Media, type Overlay } from '../lib/waveDraft';
 import { startUpload, uploading } from '../lib/waveUpload';
 import { ownFiles, postStories, storyAudience } from '../lib/stories';
 import { firstLayout } from '../components/StoryLayers';
@@ -72,7 +72,7 @@ async function asJpeg(a: { uri: string; width?: number; height?: number }): Prom
 }
 
 export default function WavePost() {
-  const params = useLocalSearchParams<{ stitch?: string; alt?: string; sound?: string; caption?: string; pick?: string; replyTo?: string; replyName?: string; replyText?: string; replyAvatar?: string }>();
+  const params = useLocalSearchParams<{ from?: string; stitch?: string; alt?: string; sound?: string; caption?: string; pick?: string; replyTo?: string; replyName?: string; replyText?: string; replyAvatar?: string }>();
   const { t, colors, font, rtl, lang } = useSettings();
   const account = useAccount();
   const catalog = useCatalog();
@@ -96,17 +96,19 @@ export default function WavePost() {
   const [start, setStart] = useState(d?.soundStart || 0);
   // Photos open with a sound already on (a popular trdd right now, or one you like); tap it to change it, or the × to post
   // without one. A video keeps its own sound.
+  const [finding, setFinding] = useState(false);
   const autoSound = useRef(Boolean(d) || Boolean(params.sound) || Boolean(params.stitch));
   useEffect(() => {
     if (autoSound.current || track || !media.length) return;
     autoSound.current = true;
     if (media.some((m) => m.type === 'video')) return;
     const usable = (id: number) => { const x = catalog.byId(id); return x && x.audioUrl && x.kind !== 'video' ? x : null; };
+    setFinding(true);
     soundsList(account.token).then((r) => {
       const pool = [...(r.hot || []).slice(0, 6), ...(account.likes || []).slice(0, 6)].map(usable).filter(Boolean) as Track[];
       const pick = pool.length ? pool[Math.floor(Math.random() * Math.min(pool.length, 4))] : catalog.tracks.find((x) => x.audioUrl && x.kind !== 'video');
       setTrack((cur) => cur || pick || null);
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => setFinding(false));
   }, [media.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   const [soundVol, setSoundVol] = useState(d?.soundVolume ?? 1);
   const [videoVol, setVideoVol] = useState(d?.videoVolume ?? 1);
@@ -287,10 +289,13 @@ export default function WavePost() {
   const keepDraft = async () => {
     try { player.pause(); sound.pause(); } catch { /* gone */ }
     try { await saveDraft(draftNow(), undefined, false); } catch (e: any) { Alert.alert(t(e?.message === 'draftsFull' ? 'draftsFull' : 'somethingWrong')); return; }
-    router.back();
+    // The gallery under it goes too.
+    if (params.from === 'gallery' && router.canGoBack()) router.dismiss(2); else router.back();
   };
   const leave = () => {
     if (!media.length) { router.back(); return; }
+    // From the gallery it slides back to it, with nothing asked: what was done here waits for the same ones.
+    if (params.from === 'gallery') { try { player.pause(); sound.pause(); } catch { /* gone */ } leaveAs(finding ? null : draftNow()); router.back(); return; }
     setLeaving(true);
   };
 
@@ -426,8 +431,8 @@ export default function WavePost() {
     return (
       <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
         {(
-          <Press onPress={pick} style={{ paddingHorizontal: 22, height: 46, borderRadius: 23, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>
-            <T weight="bold" style={{ color: '#fff' }}>{t('pickVideo')}</T>
+          <Press onPress={pick} style={{ paddingHorizontal: 22, height: 46, borderRadius: 23, backgroundColor: colors.over, alignItems: 'center', justifyContent: 'center' }}>
+            <T weight="bold" style={{ color: colors.overText }}>{t('pickVideo')}</T>
           </Press>
         )}
         <View style={{ position: 'absolute', top: insets.top + 6, left: 12 }}><GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} /></View>
@@ -539,7 +544,7 @@ export default function WavePost() {
               <T muted size={12.5} style={{ textAlign: rtl ? 'right' : 'left' }}>{checked.busy ? t('checkingWord') : checked.found.length ? checked.found.map((f) => t(('found_' + f.key) as any)).join(' · ') : t('checkAllGood')}</T>
               {!track && !isPhoto ? <T muted size={12.5} style={{ textAlign: rtl ? 'right' : 'left' }}>{t('soundCheckedAfter')}</T> : null}
             </View>
-            {checked.busy ? <ActivityIndicator size="small" color={colors.muted} /> : <Icon name={checked.found.some((f) => f.stops) ? 'alert-circle' : checked.found.length ? 'warning' : 'checkmark-circle'} size={20} color={checked.found.some((f) => f.stops) ? '#fe2c55' : checked.found.length ? '#f5a623' : '#22b573'} />}
+            {checked.busy ? <ActivityIndicator size="small" color={colors.muted} /> : <Icon name={checked.found.some((f) => f.stops) ? 'alert-circle' : checked.found.length ? 'warning' : 'checkmark-circle'} size={20} color={checked.found.some((f) => f.stops) ? colors.red : checked.found.length ? '#f5a623' : '#22b573'} />}
           </Press>
           ) : null}
           {track ? (
@@ -555,8 +560,8 @@ export default function WavePost() {
             <T weight="bold" size={16}>{t('drafts')}</T>
           </Press>
           <Press onPress={post} disabled={Boolean(posting)} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}>
-            {posting ? <ActivityIndicator color="#fff" /> : <Icon name="arrow-up-circle" size={20} color="#fff" />}
-            <T weight="bold" size={16} numberOfLines={1} style={{ color: '#fff' }}>{posting || (publishAt ? t('scheduleWord') : t('post'))}</T>
+            {posting ? <ActivityIndicator color={colors.brandText} /> : <Icon name="arrow-up-circle" size={20} color={colors.brandText} />}
+            <T weight="bold" size={16} numberOfLines={1} style={{ color: colors.brandText }}>{posting || (publishAt ? t('scheduleWord') : t('post'))}</T>
           </Press>
         </View>
         {/* Off screen: the still used for the wave's cover. */}
@@ -689,7 +694,7 @@ export default function WavePost() {
       <Press onPress={leave} hitSlop={12} accessibilityLabel={t('cancel')} style={{ position: 'absolute', top: cardTop + 13, left: 8, width: 38, height: 44, alignItems: 'center', justifyContent: 'center' }}><View style={SHADE}><Icon name="chevron-back" size={29} color="#fff" /></View></Press>
       <View pointerEvents="box-none" style={{ position: 'absolute', top: cardTop + 14, left: 0, right: 0, alignItems: 'center' }}>
         <Press onPress={() => { setWordsMenu(null); setPanel(''); setPicker(true); }} scaleTo={0.95} accessibilityLabel={t('addSound')} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: 188, paddingHorizontal: 15, height: 42, borderRadius: 21, backgroundColor: 'rgba(28,28,30,0.55)' }}>
-          <Icon name="musical-notes" size={16} color="#fff" />
+          {finding && !track ? <ActivityIndicator size="small" color="#fff" style={{ width: 16, height: 16 }} /> : <Icon name="musical-notes" size={16} color="#fff" />}
           <W size={15} style={{ flexShrink: 1 }}>{track ? track.title : t('addSound')}</W>
           {track ? <><View style={{ width: 1, height: 15, marginLeft: 6, backgroundColor: 'rgba(255,255,255,0.3)' }} /><Pressable onPress={() => setTrack(null)} hitSlop={12} accessibilityLabel={t('removeWord')} style={{ paddingLeft: 5 }}><Icon name="close" size={18} color="#fff" /></Pressable></> : null}
         </Press>
@@ -709,12 +714,12 @@ export default function WavePost() {
 
       <View style={{ position: 'absolute', left: 12, right: 12, bottom: Math.max(insets.bottom, 8), flexDirection: 'row', gap: 8 }}>
         {/* Straight to your story, as it is here; the draft is in the way out. */}
-        <Press onPress={toStory} disabled={Boolean(posting)} scaleTo={0.96} accessibilityLabel={t('yourStory')} style={{ flex: 1, height: 42, borderRadius: 21, backgroundColor: '#fff', flexDirection: dir, gap: 7, alignItems: 'center', justifyContent: 'center' }}>
+        <Press onPress={toStory} disabled={Boolean(posting)} scaleTo={0.96} accessibilityLabel={t('yourStory')} style={{ flex: 1, height: 42, borderRadius: 21, backgroundColor: colors.theme ? '#fff' : '#2c2c2e', flexDirection: dir, gap: 7, alignItems: 'center', justifyContent: 'center' }}>
           <View style={{ width: 31, height: 31, borderRadius: 16, borderWidth: 2, borderColor: '#25c8d8', alignItems: 'center', justifyContent: 'center' }}><Avatar name={(asArtist && artist ? artist.name : account.listener?.name) || ''} uri={(asArtist && artist ? artist.avatar : account.listener?.avatar) || undefined} size={25} /></View>
-          <W size={15.5} color="#111">{t('yourStory')}</W>
+          <W size={15.5} color={colors.theme ? '#111' : '#fff'}>{t('yourStory')}</W>
         </Press>
-        <Press onPress={() => { setEditing(null); setPanel(''); setStep('details'); }} accessibilityLabel={t('next')} style={{ flex: 1, height: 42, borderRadius: 21, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>
-          <W size={15.5}>{t('next')}</W>
+        <Press onPress={() => { setEditing(null); setPanel(''); setStep('details'); }} accessibilityLabel={t('next')} style={{ flex: 1, height: 42, borderRadius: 21, backgroundColor: colors.over, alignItems: 'center', justifyContent: 'center' }}>
+          <W size={15.5} color={colors.overText}>{t('next')}</W>
         </Press>
       </View>
       {isPhoto && !panel ? (
@@ -770,7 +775,7 @@ export default function WavePost() {
         onSeek={(src) => { let s = src; if (clips.length) { let n = 0; for (const c of clips) { if (!c.hold && src >= c.a && src < c.b) { s = n + intoClip(c, src); break; } n += clipSeconds(c); } } cuts.seek(Math.min(s, span - 0.1)); setAt(s); }}
         onLines={setWrittenNow} onDone={(l) => { setSpoken(l); setPanel(''); setHeld(timeline); }} /> : null}
       <StickersSheet open={panel === 'stickers'} onClose={() => setPanel('')} onEmoji={(e) => put({ ...NEW_WORDS, text: e, style: 'emoji', size: 64 })} pills={[
-        { key: 'mention', label: t('mentionWord'), icon: 'at', tint: '#fe2c55', onPress: () => write('@') }, { key: 'hashtag', label: t('hashtagWord'), icon: 'pricetag', tint: '#5b5bf0', onPress: () => write('#') },
+        { key: 'mention', label: t('mentionWord'), icon: 'at', tint: '#4b4d58', onPress: () => write('@') }, { key: 'hashtag', label: t('hashtagWord'), icon: 'pricetag', tint: '#5b5bf0', onPress: () => write('#') },
         { key: 'poll', label: t('pollWord'), icon: 'stats-chart', tint: '#ff7a45', onPress: () => { setPanel(''); setPolling(true); } }, { key: 'place', label: t('placeWord'), icon: 'location', tint: '#12a594', onPress: () => setPanel('place') },
         { key: 'time', label: clockNow(), icon: 'time', tint: '#111', onPress: () => put({ ...NEW_WORDS, text: clockNow(), style: 'box', size: 34, base: 34 }) },
       ]} />

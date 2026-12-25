@@ -122,8 +122,8 @@ export function ChatCamera({ name, onShot, onGallery }: { name: string; onShot: 
         </View>
       </>}
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: frame.top + frame.h - 118, height: 84 }}>
-        <LooksRow value={filter} onChange={setFilter} onShoot={photo} onHold={film} onLetGo={release} still={filming} fill={filming ? colors.brand : '#fff'} />
-        <View pointerEvents="none" style={{ position: 'absolute', alignSelf: 'center', width: 84, height: 84, borderRadius: 42, borderWidth: 4.5, borderColor: filming ? colors.brand : '#fff' }} />
+        <LooksRow value={filter} onChange={setFilter} onShoot={photo} onHold={film} onLetGo={release} still={filming} fill={filming ? colors.over : '#fff'} />
+        <View pointerEvents="none" style={{ position: 'absolute', alignSelf: 'center', width: 84, height: 84, borderRadius: 42, borderWidth: 4.5, borderColor: filming ? colors.over : '#fff' }} />
       </View>
       {filming ? null : <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: frame.top + frame.h + 8, height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14 }}>
         <Press onPress={onGallery} hitSlop={10} accessibilityLabel={t('photosWord')} style={{ width: 40, height: 40, borderRadius: 9, borderWidth: 2, borderColor: '#fff', overflow: 'hidden', backgroundColor: '#1c1c1e', alignItems: 'center', justifyContent: 'center' }}>{newest ? <Image source={{ uri: newest }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <Icon name="images" size={18} color="#fff" />}</Press>

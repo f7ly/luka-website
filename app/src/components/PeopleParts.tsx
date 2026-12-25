@@ -42,7 +42,7 @@ export function PersonLine({ person: p, story, under, extra, end, onPress }: { p
 /** A button beside someone. */
 export function RowButton({ label, onPress, main, off }: { label: string; onPress: () => void; main?: boolean; off?: boolean }) {
   const { colors } = useSettings();
-  return <Press haptic={main} onPress={onPress} disabled={off} scaleTo={0.95} style={{ height: 34, minWidth: 84, paddingHorizontal: 13, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: main ? colors.brand : colors.raised, opacity: off ? 0.45 : 1 }}><T weight="bold" size={13.5} numberOfLines={1} style={main ? { color: '#fff' } : undefined}>{label}</T></Press>;
+  return <Press haptic={main} onPress={onPress} disabled={off} scaleTo={0.95} style={{ height: 34, minWidth: 84, paddingHorizontal: 13, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: main ? colors.brand : colors.raised, opacity: off ? 0.45 : 1 }}><T weight="bold" size={13.5} numberOfLines={1} style={main ? { color: colors.brandText } : undefined}>{label}</T></Press>;
 }
 
 /** Two pictures, one over the other. */

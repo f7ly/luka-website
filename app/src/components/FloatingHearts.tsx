@@ -3,12 +3,13 @@
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import { useSettings } from '../lib/settings';
 import { Avatar, Icon } from './ui';
 
-const SHADES = ['#ff3040', '#ff6b81', '#ff8a3d', '#d6249f', '#ff4f6d', '#c13584'];
+const SHADES = ['#ffffff', '#e6e6ea', '#f6f6f8', '#d8d8de'];
 
 function Heart({ i, height, face }: { i: number; height: number; face?: { name: string; avatar: string } }) {
-  const p = useSharedValue(0);
+  const { colors } = useSettings(); const p = useSharedValue(0); const shade = colors.theme ? colors.over : SHADES[i % SHADES.length];
   const drift = (i % 2 ? 1 : -1) * (10 + (i * 7) % 14);
   useEffect(() => { p.value = withDelay(i * 260, withTiming(1, { duration: 1900, easing: Easing.out(Easing.quad) })); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const look = useAnimatedStyle(() => ({
@@ -26,11 +27,11 @@ function Heart({ i, height, face }: { i: number; height: number; face?: { name: 
         // Who liked it, with a heart on their picture (like Instagram's).
         <View>
           <Avatar name={face.name} uri={face.avatar || undefined} size={30} />
-          <View style={{ position: 'absolute', right: -5, bottom: -4, width: 17, height: 17, borderRadius: 9, backgroundColor: SHADES[i % SHADES.length], alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: '#000' }}>
-            <Icon name="heart" size={9} color="#fff" />
+          <View style={{ position: 'absolute', right: -5, bottom: -4, width: 17, height: 17, borderRadius: 9, backgroundColor: shade, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: '#000' }}>
+            <Icon name="heart" size={9} color={colors.overText} />
           </View>
         </View>
-      ) : <Icon name="heart" size={26} color={SHADES[i % SHADES.length]} />}
+      ) : <Icon name="heart" size={26} color={shade} />}
     </Animated.View>
   );
 }

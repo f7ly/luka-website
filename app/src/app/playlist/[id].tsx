@@ -66,7 +66,7 @@ export default function PlaylistScreen() {
   const sheet = (title: string, entries: { label: string; run: () => void; danger?: boolean }[]) => {
     const options = [...entries.map((e) => e.label), t('cancel')];
     const danger = entries.findIndex((e) => e.danger);
-    if (Platform.OS === 'ios') ActionSheetIOS.showActionSheetWithOptions({ title, options, destructiveButtonIndex: danger >= 0 ? danger : undefined, cancelButtonIndex: options.length - 1 }, (i) => entries[i]?.run());
+    if (Platform.OS === 'ios') ActionSheetIOS.showActionSheetWithOptions({ title, options, cancelButtonIndex: options.length - 1 }, (i) => entries[i]?.run());
     else Alert.alert(title, undefined, [...entries.map((e) => ({ text: e.label, onPress: e.run })), { text: t('cancel'), style: 'cancel' as const }]);
   };
   const manage = () => {
@@ -82,7 +82,7 @@ export default function PlaylistScreen() {
         ? { label: t('collabShare'), run: () => shareInvite(playlist.invite || '') }
         : { label: t('collabOn'), run: async () => { const code = await account.setCollab(playlist.id, true).catch(() => ''); shareInvite(code); } },
       ...(playlist.collab ? [{ label: t('collabOff'), run: () => { account.setCollab(playlist.id, false).catch(() => {}); } }] : []),
-      { label: t('delete'), danger: true, run: () => Alert.alert(t('delete'), playlist.name, [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: async () => { await account.deletePlaylist(playlist.id); router.back(); } }]) },
+      { label: t('delete'), danger: true, run: () => Alert.alert(t('delete'), playlist.name, [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'default', onPress: async () => { await account.deletePlaylist(playlist.id); router.back(); } }]) },
     ]);
   };
 

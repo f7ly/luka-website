@@ -106,6 +106,18 @@ function webNext() {
 }
 
 // Always black, whatever the look: the clock and battery stay white over them.
+// Making a wave: the camera and the gallery come up from below, the editor in from the side over them, all in one line of
+// pages. Opened from a page that stands over the rest (a story, the player), they have to stand over it too.
+const STANDING = new Set(['player', 'edit-profile', 'studio-track', 'new-playlist', 'gift', 'edit-track', 'new-message', 'story', 'story-create', 'wave-edit', 'featured-wave', 'wave-note', 'jam/index', 'join/[code]']);
+const standsOver = new Map<string, boolean>();
+const making = (animation: 'slide_from_right' | 'slide_from_bottom') => ({ route, navigation }: any) => {
+  let over = standsOver.get(route.key);
+  if (over === undefined) {
+    const all = navigation.getState()?.routes || []; const at = all.findIndex((r: any) => r.key === route.key);
+    over = (at < 0 ? all : all.slice(0, at)).some((r: any) => STANDING.has(r.name)) as boolean; standsOver.set(route.key, over);
+  }
+  return { presentation: over ? 'fullScreenModal' : 'card', animation, animationDuration: 300, gestureEnabled: false, contentStyle: { backgroundColor: '#000' } } as const;
+};
 const BLACK = /^\/(wave|story|story-create|wave-post|wave-create|wave-stitch|wave-text|wave-layout|wave-gallery|wrapped)$/;
 function Bar() {
   const { colors } = useSettings(); const at = usePathname(); const place = useWavesPlace();
@@ -221,14 +233,14 @@ if (back?.waves) {
         <Stack.Screen name="chat-info" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="new-message" options={{ presentation: 'modal' }} />
         <Stack.Screen name="wave" options={{ animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />
-        <Stack.Screen name="wave-post" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
-        <Stack.Screen name="wave-create" dangerouslySingular options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
+        <Stack.Screen name="wave-post" options={making('slide_from_right')} />
+        <Stack.Screen name="wave-create" dangerouslySingular options={making('slide_from_bottom')} />
         <Stack.Screen name="story" options={{ presentation: 'transparentModal', animation: 'fade', animationDuration: 180, gestureEnabled: false, contentStyle: { backgroundColor: 'transparent' } }} />
         <Stack.Screen name="story-create" dangerouslySingular options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
-        <Stack.Screen name="wave-stitch" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
-        <Stack.Screen name="wave-text" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
-        <Stack.Screen name="wave-layout" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
-        <Stack.Screen name="wave-gallery" dangerouslySingular options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
+        <Stack.Screen name="wave-stitch" options={making('slide_from_bottom')} />
+        <Stack.Screen name="wave-text" options={making('slide_from_bottom')} />
+        <Stack.Screen name="wave-layout" options={making('slide_from_right')} />
+        <Stack.Screen name="wave-gallery" dangerouslySingular options={making('slide_from_bottom')} />
         <Stack.Screen name="wave-edit" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="featured-wave" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="sound" options={{ animation: 'slide_from_right' }} />

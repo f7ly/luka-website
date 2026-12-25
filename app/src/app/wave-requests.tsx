@@ -51,7 +51,7 @@ export default function WaveRequests() {
   const more = picking || needle ? [] : suggested.filter((p) => !gone.includes(p.id) && !people?.some((x) => x.id === p.id));
   const big = (label: string, main: boolean, on: boolean, go: () => void) => (
     <Press onPress={go} disabled={!on || Boolean(busy)} style={{ flex: 1, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: main ? colors.brand : colors.raised, opacity: on ? 1 : 0.45 }}>
-      {busy === (main ? 'yes' : 'no') ? <ActivityIndicator color={main ? '#fff' : colors.text} /> : <T weight="bold" size={15} style={main ? { color: '#fff' } : undefined}>{label}</T>}
+      {busy === (main ? 'yes' : 'no') ? <ActivityIndicator color={main ? colors.brandText : colors.text} /> : <T weight="bold" size={15} style={main ? { color: colors.brandText } : undefined}>{label}</T>}
     </Press>
   );
   return (

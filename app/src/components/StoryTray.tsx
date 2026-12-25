@@ -102,7 +102,7 @@ export function StoryTray({ dark, notes }: { /** Over black, whatever the theme.
     const s = mine?.stories.find((x) => x.failed);
     if (mine && s) { router.push({ pathname: '/story', params: { key: mine.key, start: String(s.id) } }); return; }
     if (!failedToSend()) { retryStories(); return; }
-    Alert.alert(t('storyFailed'), undefined, [{ text: t('tryAgain'), onPress: retryStories }, { text: t('deleteStory'), style: 'destructive', onPress: dropFailedToSend }, { text: t('cancel'), style: 'cancel' }]);
+    Alert.alert(t('storyFailed'), undefined, [{ text: t('tryAgain'), onPress: retryStories }, { text: t('deleteStory'), style: 'default', onPress: dropFailedToSend }, { text: t('cancel'), style: 'cancel' }]);
   };
   // In the Inbox its middle is over the middle of the pictures in the list under it.
   const SIZE = notes ? 88 : 68; const FACE = 78; const EACH = notes ? 98 : 74;
@@ -112,8 +112,8 @@ export function StoryTray({ dark, notes }: { /** Over black, whatever the theme.
   const over = (note: Note | null, go: () => void, hint?: string) => (notes ? <View style={{ height: 34, width: EACH, zIndex: 2, marginBottom: -18, justifyContent: 'flex-end', alignItems: 'center' }}>{note || hint ? <Press onPress={go} hitSlop={4} scaleTo={0.94} accessibilityLabel={note ? note.body || t('noteWord') : t('noteAdd')}><Bubble note={note} hint={hint} width={92} lines={2} /></Press> : null}</View> : null);
   const plus = (
     <Press onPress={posting === 'failed' ? retryStories : add} hitSlop={6} accessibilityLabel={posting === 'failed' ? t('tapToRetry') : t('addStory')}
-      style={{ position: 'absolute', right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, backgroundColor: posting === 'failed' ? '#ff3040' : colors.accent, borderWidth: 2.5, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name={posting === 'failed' ? 'refresh' : 'add'} size={14} color={posting === 'failed' ? '#fff' : colors.accentText} />
+      style={{ position: 'absolute', right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, backgroundColor: colors.accent, borderWidth: 2.5, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name={posting === 'failed' ? 'refresh' : 'add'} size={14} color={colors.accentText} />
     </Press>
   );
   const mute = (g: StoryGroup) => { api(`/api/app/w/stories/mute/${g.key}`, { method: g.muted ? 'DELETE' : 'POST', token: account.token }).then(() => loadStories(account.token)).catch(() => {}); };

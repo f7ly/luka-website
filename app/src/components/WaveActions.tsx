@@ -10,14 +10,14 @@ import { useSettings } from '../lib/settings';
 import type { Wave } from '../lib/waves';
 import { Avatar, Icon, Press, T } from './ui';
 
-const WHITE = 'rgba(255,255,255,0.94)'; const YELLOW = '#facd00'; const RED = '#fe2c55';
+const WHITE = 'rgba(255,255,255,0.94)'; const YELLOW = '#facd00';
 /** Under the shape itself. A browser would draw it under the whole square, so there it's asked for another way. */
 export const shadow = (Platform.OS === 'web' ? { filter: 'drop-shadow(0px 1px 2.5px rgba(0,0,0,0.3))' } : { shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } }) as any;
 const Under = ({ label }: { label: string }) => <T weight="medium" size={13} numberOfLines={1} style={{ color: '#fff', marginTop: -1, textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 2 }}>{label}</T>;
 
 /** Turned on, the heart jumps up bigger, comes down past its place smaller, and settles. */
 export function LikeButton({ on, label, says, onPress }: { on: boolean; label: string; says: string; onPress: () => void }) {
-  const y = useSharedValue(0); const s = useSharedValue(1); const was = useRef(on);
+  const { colors } = useSettings(); const y = useSharedValue(0); const s = useSharedValue(1); const was = useRef(on);
   useEffect(() => {
     const now = on && !was.current; was.current = on;
     if (now) {
@@ -28,7 +28,7 @@ export function LikeButton({ on, label, says, onPress }: { on: boolean; label: s
   const look = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }, { scale: s.value }] as any }));
   return (
     <Press haptic onPress={onPress} scaleTo={0.94} accessibilityLabel={says + ' ' + label} accessibilityState={{ selected: on }} style={{ alignItems: 'center', width: 56, height: 66 }}>
-      <Animated.View style={[{ height: 36, alignItems: 'center', justifyContent: 'center' }, shadow, look]}><Icon name="heart" size={33} color={on ? RED : WHITE} /></Animated.View>
+      <Animated.View style={[{ height: 36, alignItems: 'center', justifyContent: 'center' }, shadow, look]}><Icon name={on ? 'heart' : 'heart-outline'} size={33} color={on ? colors.brandOver : WHITE} /></Animated.View>
       <Under label={label} />
     </Press>
   );
@@ -105,7 +105,7 @@ export const LikerFaces = memo(function LikerFaces({ wave, active, bottom }: { w
   return <View pointerEvents="none" style={{ position: 'absolute', bottom, [rtl ? 'right' : 'left']: 12, width: 50, height: RISE + 60 }}>{up.map((x) => <Face key={x.key} who={x.who} wait={x.first ? HOLD : 0} onDone={() => gone(x.key)} />)}</View>;
 });
 function Face({ who, wait, onDone }: { who: Liker; wait: number; onDone: () => void }) {
-  const p = useSharedValue(0); const o = useSharedValue(0);
+  const { colors } = useSettings(); const p = useSharedValue(0); const o = useSharedValue(0);
   const life = (RISE / SPEED) * 1000;
   useEffect(() => {
     p.value = withDelay(wait, withTiming(1, { duration: life, easing: Easing.linear }, (done) => { if (done) runOnJS(onDone)(); }));
@@ -115,7 +115,7 @@ function Face({ who, wait, onDone }: { who: Liker; wait: number; onDone: () => v
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, bottom: 0, width: 47, height: 47, borderRadius: 23.5, backgroundColor: 'rgba(255,255,255,0.26)', alignItems: 'center', justifyContent: 'center' }, look]}>
       <Avatar name={who.name} uri={who.avatar || undefined} size={40} />
-      <View style={{ position: 'absolute', left: 30, top: 24, width: 20, height: 20, borderRadius: 10, backgroundColor: '#ff5168', alignItems: 'center', justifyContent: 'center' }}><Icon name="heart" size={12.5} color="#fff" /></View>
+      <View style={{ position: 'absolute', left: 30, top: 24, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.over, alignItems: 'center', justifyContent: 'center' }}><Icon name="heart" size={12.5} color={colors.overText} /></View>
     </Animated.View>
   );
 }

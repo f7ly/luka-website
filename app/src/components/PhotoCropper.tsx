@@ -64,7 +64,7 @@ function Fitter({ photo, shape, onDone, onCancel }: Props) {
           <View pointerEvents="none" style={{ position: 'absolute', left: (S - W) / 2 + 1, top: (H - D) / 2 + 1, width: W - 2, height: D - 2, borderRadius: round ? W / 2 : 0, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.7)' }} />
         </View>
       </GestureDetector>
-      <T size={14} style={{ color: bad ? '#ff6b6b' : 'rgba(255,255,255,0.6)', textAlign: 'center', marginTop: 12, paddingHorizontal: 24 }}>{t(bad ? 'somethingWrong' : 'fitPhotoHint')}</T>
+      <T size={14} style={{ color: bad ? '#fff' : 'rgba(255,255,255,0.6)', textAlign: 'center', marginTop: 12, paddingHorizontal: 24 }}>{t(bad ? 'somethingWrong' : 'fitPhotoHint')}</T>
     </GestureHandlerRootView>
   );
 }

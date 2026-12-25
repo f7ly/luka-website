@@ -47,7 +47,7 @@ export function PhotoStrip({ photos, current, onGo, onMove, onDelete, onAdd, can
   );
 
   const floating = useAnimatedStyle(() => ({ transform: [{ translateX: x.value - (W * 1.3) / 2 }, { translateY: y.value - (H * 1.3) / 2 }] as any }));
-  const bin = useAnimatedStyle(() => ({ backgroundColor: y.value > deleteTop ? '#fe2c55' : 'rgba(20,20,22,0.92)' }));
+  const bin = useAnimatedStyle(() => ({ backgroundColor: y.value > deleteTop ? '#77777d' : 'rgba(20,20,22,0.92)' }));
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
       <View style={{ position: 'absolute', left: 0, right: 0, bottom, alignItems: 'center' }}>

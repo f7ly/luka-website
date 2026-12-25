@@ -54,7 +54,7 @@ export function TagPeople({ value, onChange, onDone, most = MAX }: { /** How man
           </Press>
         )) : <T muted style={{ textAlign: 'center', marginTop: 24 }}>{q.trim() ? t('noResultsFor', { q: q.trim() }) : t('typeANameToTag')}</T>}
       </ScrollView>
-      <Press onPress={onDone} style={{ height: 48, borderRadius: 10, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" style={{ color: '#fff' }}>{t('done')}</T></Press>
+      <Press onPress={onDone} style={{ height: 48, borderRadius: 10, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" style={{ color: colors.brandText }}>{t('done')}</T></Press>
     </View>
   );
 }

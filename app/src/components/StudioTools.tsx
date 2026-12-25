@@ -97,7 +97,7 @@ export function StudioTools({ tracks }: { tracks: Song[] | null }) {
             <T weight="bold" size={14} numberOfLines={1}>{p.title}</T>
             <T muted size={12}>{fmt(p.releaseAt)} · {t('savers', { n: p.count })}{p.trackId ? ' · ' + t('outNow') : ''}</T>
           </View>
-          <Press onPress={() => Alert.alert(t('delete'), p.title, [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => call(`/api/app/x/studio/presaves/${p.id}`, 'DELETE') }])} hitSlop={8}><Icon name="trash-outline" size={19} color={colors.muted} /></Press>
+          <Press onPress={() => Alert.alert(t('delete'), p.title, [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'default', onPress: () => call(`/api/app/x/studio/presaves/${p.id}`, 'DELETE') }])} hitSlop={8}><Icon name="trash-outline" size={19} color={colors.muted} /></Press>
         </View>
       ))}
 

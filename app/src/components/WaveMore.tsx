@@ -87,7 +87,7 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
 
   const text = encodeURIComponent((wave.title || wave.caption || '').slice(0, 120) + '\n' + link);
   const apps: [any, string, () => void, string?][] = [
-    ['link', t('copyLink'), () => { Clipboard.setStringAsync(link).catch(() => {}); counted(); toast(t('copied')); setTimeout(close, 700); }, colors.brand],
+    ['link', t('copyLink'), () => { Clipboard.setStringAsync(link).catch(() => {}); counted(); toast(t('copied')); setTimeout(close, 700); }, '#4b4d58'],
     ['logo-whatsapp', 'WhatsApp', () => { close(); Linking.openURL(`whatsapp://send?text=${text}`).then(counted).catch(() => {}); }, '#25d366'],
     ['paper-plane', 'Telegram', () => { close(); Linking.openURL(`tg://msg?text=${text}`).then(counted).catch(() => {}); }, '#2aa3df'],
     ['logo-snapchat', 'Snapchat', async () => {
@@ -138,7 +138,7 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
     ['scan-outline', t('clearDisplay'), () => { setViewing({ clear: true }); close(); }],
     ...(wave.mine ? [
       ['trash-outline', t('deleteWave'), () => {
-        Alert.alert(t('deleteWave'), t('deleteWaveConfirm'), [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => {
+        Alert.alert(t('deleteWave'), t('deleteWaveConfirm'), [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'default', onPress: () => {
           deleteWave(wave.id, account.token).then(() => { close(); onRemoved?.(wave.id); }, trouble);
         } }]);
       }, colors.red],
@@ -250,7 +250,7 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
             <View style={{ flexDirection: dir, gap: 8, paddingVertical: 10 }}>
               {[0.5, 0.75, 1, 1.5, 2].map((v) => (
                 <Press key={v} onPress={() => { setViewing({ speed: v }); close(); }} style={{ flex: 1, height: 46, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: viewing.speed === v ? colors.brand : colors.raised }}>
-                  <T weight="bold" style={{ color: viewing.speed === v ? '#fff' : colors.text }}>{v}x</T>
+                  <T weight="bold" style={{ color: viewing.speed === v ? colors.brandText : colors.text }}>{v}x</T>
                 </Press>
               ))}
             </View>

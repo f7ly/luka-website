@@ -38,6 +38,10 @@ export const handOver = (media: Media[], edits: Draft['edits'] | null = null) =>
 const soon = (clear: () => void) => { setTimeout(clear, 1200); };
 export const takeEdits = () => { const e = pendingEdits; if (e) soon(() => { if (pendingEdits === e) pendingEdits = null; }); return e; };
 export const handOverDraft = (d: Draft) => { pendingDraft = d; pending = null; };
+// Back from the editor to the gallery, still open under it: the same ones chosen again carry on as they were left.
+let chosenAs = ''; let left: { as: string; d: Draft } | null = null;
+export const carryOn = (as: string) => { const it = left?.as === as ? left.d : null; left = null; chosenAs = as; if (it) handOverDraft(it); return Boolean(it); };
+export const leaveAs = (d: Draft | null) => { left = d && chosenAs ? { as: chosenAs, d } : null; };
 export const takeHandOver = () => { const m = pending; if (m) soon(() => { if (pending === m) pending = null; }); return m; };
 export const hasHandOver = () => Boolean(pending || pendingDraft);
 /** Where making a wave starts: the camera in the app, or the photo library on builds without it. */

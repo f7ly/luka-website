@@ -52,7 +52,7 @@ function Figure({ label, value, before, now }: { label: string; value: string; b
     <View style={{ flexGrow: 1, flexBasis: '46%', borderRadius: 12, backgroundColor: colors.surface, padding: 14, gap: 4 }}>
       <T muted size={13} numberOfLines={1}>{label}</T>
       <T weight="bold" size={22} numberOfLines={1}>{value}</T>
-      {change !== null ? <T weight="bold" size={12} style={{ color: ink(colors, change >= 0 ? '#20d56b' : '#ff6b6b') }}>{change >= 0 ? '+' : ''}{change}%</T> : null}
+      {change !== null ? <T weight="bold" size={12} style={{ color: change >= 0 ? ink(colors, '#20d56b') : colors.red }}>{change >= 0 ? '+' : ''}{change}%</T> : null}
     </View>
   );
 }
@@ -129,7 +129,7 @@ function BestTimes() {
       {d.times.map((x, i) => (
         <View key={x.day + '-' + x.hour} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 10 }}>
           <T weight="bold" size={14} numberOfLines={1} style={{ width: 178 }}>{whenLabel(x.next, lang)}</T>
-          <View style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.raised, overflow: 'hidden', flexDirection: rtl ? 'row-reverse' : 'row' }}><View style={{ width: `${x.strength}%`, borderRadius: 4, backgroundColor: i ? (colors.theme ? colors.muted : 'rgba(254,44,85,0.55)') : colors.brand }} /></View>
+          <View style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.raised, overflow: 'hidden', flexDirection: rtl ? 'row-reverse' : 'row' }}><View style={{ width: `${x.strength}%`, borderRadius: 4, backgroundColor: i ? colors.muted : colors.brand }} /></View>
         </View>
       ))}
     </Card>

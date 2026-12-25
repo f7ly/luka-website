@@ -63,7 +63,7 @@ export default function FeaturedWave() {
           {waves.map((x) => { const on = picked === x.id; return (
             <Press key={x.id} onPress={() => setPicked(on ? 0 : x.id)} scaleTo={0.97} accessibilityLabel={x.caption || t('wavesTitle')} style={{ width: w, height: w * 1.33, backgroundColor: colors.raised }}>
               <Image source={{ uri: x.poster || (x.kind === 'photo' ? x.video : '') }} style={{ width: '100%', height: '100%', opacity: on ? 0.6 : 1 }} contentFit="cover" />
-              <View style={{ position: 'absolute', right: 6, top: 6, width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: '#fff', backgroundColor: on ? colors.brand : 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' }}>{on ? <Icon name="checkmark" size={15} color="#fff" /> : null}</View>
+              <View style={{ position: 'absolute', right: 6, top: 6, width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: '#fff', backgroundColor: on ? colors.over : 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' }}>{on ? <Icon name="checkmark" size={15} color={colors.overText} /> : null}</View>
               <View style={{ position: 'absolute', left: 6, bottom: 5, flexDirection: 'row', alignItems: 'center', gap: 3 }}><Icon name="play-outline" size={13} color="#fff" /><T weight="bold" size={12} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{short(x.views)}</T></View>
             </Press>
           ); })}

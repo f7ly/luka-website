@@ -38,7 +38,7 @@ export function SoundTrim({ duration, length, start, seed, onChange, onDone }: {
             {Array.from({ length: bars }, (_, i) => <View key={i} style={{ width: 3, height: 10 + Math.abs(Math.sin(i * 0.9 + seed) * Math.cos(i * 0.23 + seed * 2)) * 38, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.55)' }} />)}
           </View>
         </ScrollView>
-        <View pointerEvents="none" style={{ position: 'absolute', left: side - 3, width: box + 6, top: 2, bottom: 2, borderRadius: 10, borderWidth: 3, borderColor: colors.brandOver, backgroundColor: colors.theme ? colors.brandSoft : 'rgba(254,44,85,0.16)' }} />
+        <View pointerEvents="none" style={{ position: 'absolute', left: side - 3, width: box + 6, top: 2, bottom: 2, borderRadius: 10, borderWidth: 3, borderColor: colors.brandOver, backgroundColor: colors.theme ? colors.brandSoft : 'rgba(255,255,255,0.16)' }} />
       </View>
     </View>
   );

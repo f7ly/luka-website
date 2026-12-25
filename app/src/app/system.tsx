@@ -41,7 +41,7 @@ export default function System() {
   };
   const drop = (n: SystemNote) => Alert.alert(t('deleteNote'), '', [
     { text: t('cancel'), style: 'cancel' },
-    { text: t('delete'), style: 'destructive', onPress: () => { setNotes((l) => (l || []).filter((x) => x.id !== n.id)); api(`${PATH}/${n.id}`, { method: 'DELETE', token }).catch(() => load()); } },
+    { text: t('delete'), style: 'default', onPress: () => { setNotes((l) => (l || []).filter((x) => x.id !== n.id)); api(`${PATH}/${n.id}`, { method: 'DELETE', token }).catch(() => load()); } },
   ]);
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
@@ -69,7 +69,7 @@ export default function System() {
                   {fresh.current.has(n.id) ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand }} /> : null}
                 </View>
                 <T size={14} style={[{ color: colors.text, opacity: 0.86, lineHeight: 20 }, side]}>{said.body}</T>
-                {why ? <T weight="bold" size={13} style={[{ color: ink(colors, '#e5484d') }, side]}>{t('reasonIs', { why })}</T> : null}
+                {why ? <T weight="bold" size={13} style={[{ color: colors.red }, side]}>{t('reasonIs', { why })}</T> : null}
                 <T muted size={12} style={side}>{ago(n.at)}</T>
               </View>
               {n.cover ? <Image source={{ uri: n.cover }} style={{ width: 44, height: 58, borderRadius: 5, backgroundColor: colors.raised }} contentFit="cover" blurRadius={['waveDown', 'storyDown', 'coverDown', 'staffDown'].includes(n.kind) ? 14 : 0} /> : null}

@@ -50,7 +50,7 @@ export function StudioContent({ tracks, reload, add, first }: { tracks: StudioTr
       toast(r.left ? t(act === 'show' ? 'someNoSound' : 'someFromYoutube', { n: r.done, left: r.left }) : t('songsChanged', { n: r.done })); setChosen(null); reload();
     } catch (e: any) { Alert.alert(e?.message || t('somethingWrong')); } finally { setBusy(false); }
   };
-  const drop = (ids: number[], title: string) => Alert.alert(title, t(ids.length > 1 ? 'deleteManyAsk' : 'studioDeleteAsk', { n: ids.length }), [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => change(ids, 'delete') }]);
+  const drop = (ids: number[], title: string) => Alert.alert(title, t(ids.length > 1 ? 'deleteManyAsk' : 'studioDeleteAsk', { n: ids.length }), [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'default', onPress: () => change(ids, 'delete') }]);
   const songMenu = (x: StudioTrack): MenuItem[] => [
     { icon: 'create-outline', label: t('editSong'), onPress: () => router.push({ pathname: '/studio-track', params: { id: String(x.id) } }) },
     { icon: 'options-outline', label: t('songDetails'), hint: t('songDetailsHint'), onPress: () => router.push({ pathname: '/edit-track', params: { id: String(x.id) } }) },
@@ -73,7 +73,7 @@ export function StudioContent({ tracks, reload, add, first }: { tracks: StudioTr
     const next = new Set(chosen); if (next.has(x.id)) next.delete(x.id); else next.add(x.id); setChosen(next.size ? next : null);
   };
   const day = (iso: string) => { try { return new Date(iso).toLocaleDateString(lang === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' }); } catch { return ''; } };
-  const state = (x: StudioTrack): [string, string] => (x.fileState === 'processing' ? [t('songNearly'), '#f08c2e'] : !soundOf(x) ? [t('studioNoFile'), '#e5484d'] : !x.published ? [t('studioHidden'), colors.muted] : dated(x) ? [whenLabel(x.publishAt!, lang), '#3b82f6'] : x.isPrivate ? [t('privateTrack'), colors.muted] : [day(x.released), '']);
+  const state = (x: StudioTrack): [string, string] => (x.fileState === 'processing' ? [t('songNearly'), '#f08c2e'] : !soundOf(x) ? [t('studioNoFile'), colors.red] : !x.published ? [t('studioHidden'), colors.muted] : dated(x) ? [whenLabel(x.publishAt!, lang), '#3b82f6'] : x.isPrivate ? [t('privateTrack'), colors.muted] : [day(x.released), '']);
 
   return (
     <View style={{ gap: 14 }}>

@@ -340,7 +340,7 @@ export default function WaveSettings() {
                 await Share.share({ message: JSON.stringify(r, null, 2), title: t('lukaData') });
               } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
             }, '', null, undefined, t('getACopyOfYour'))}
-            {row('', t('pauseAccount'), () => Alert.alert(t('pauseAccount'), t('pauseAccountAsk'), [{ text: t('cancel'), style: 'cancel' }, { text: t('pauseWord'), style: 'destructive', onPress: async () => { try { await api('/api/app/w/pause', { method: 'POST', token: account.token }); await account.signOut(); router.replace('/'); } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); } } }]), '', null, undefined, t('pauseAccountHint'))}
+            {row('', t('pauseAccount'), () => Alert.alert(t('pauseAccount'), t('pauseAccountAsk'), [{ text: t('cancel'), style: 'cancel' }, { text: t('pauseWord'), style: 'default', onPress: async () => { try { await api('/api/app/w/pause', { method: 'POST', token: account.token }); await account.signOut(); router.replace('/'); } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); } } }]), '', null, undefined, t('pauseAccountHint'))}
             {row('', t('deleteAccount'), () => setLeaving(true), '', null, colors.red)}
           </>)}
         </>;
@@ -364,7 +364,7 @@ export default function WaveSettings() {
                 {!x.current ? <Press onPress={() => { setData({ sessions: data.sessions.filter((y: any) => y.id !== x.id) }); api('/api/app/w/history/account/' + x.id, { method: 'DELETE', token: account.token }).catch((e: any) => { toast(e?.message || t('somethingWrong')); load(); }); }} style={{ paddingHorizontal: 14, height: 34, borderRadius: 8, backgroundColor: colors.bg, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: colors.red }}>{t('signOut')}</T></Press> : null}
               </View>
             )))}
-            {list.length > 1 ? group('', row('', t('logOutOfOtherDevices'), () => Alert.alert(t('logOutOfOtherDevices2'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'destructive', onPress: async () => { await send('/api/app/w/history/account', 'DELETE'); load(); } }]), '', null, colors.red)) : null}
+            {list.length > 1 ? group('', row('', t('logOutOfOtherDevices'), () => Alert.alert(t('logOutOfOtherDevices2'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'default', onPress: async () => { await send('/api/app/w/history/account', 'DELETE'); load(); } }]), '', null, colors.red)) : null}
           </>;
         }
         case 'activity': return group('', <>
@@ -414,7 +414,7 @@ export default function WaveSettings() {
     matches += shown.length;
     return shown.length ? group(title, shown) : null;
   };
-  const signOut = () => Alert.alert(t('signOut'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'destructive', onPress: () => { account.signOut(); router.back(); } }]);
+  const signOut = () => Alert.alert(t('signOut'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'default', onPress: () => { account.signOut(); router.back(); } }]);
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       {header(t('privacyTitle'), true)}
@@ -521,7 +521,7 @@ function ManagePosts({ kind, data, reload, visOptions }: { kind: 'manage-visibil
       {picked.length ? (
         <View style={{ marginTop: 16, paddingHorizontal: 16, paddingBottom: insets.bottom }}>
           <Press onPress={ask} disabled={busy} style={{ height: 48, borderRadius: 8, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>
-            {busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" style={{ color: '#fff' }}>{t('changeN', { n: picked.length })}</T>}
+            {busy ? <ActivityIndicator color={colors.brandText} /> : <T weight="bold" style={{ color: colors.brandText }}>{t('changeN', { n: picked.length })}</T>}
           </Press>
         </View>
       ) : null}

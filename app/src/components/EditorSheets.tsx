@@ -93,7 +93,7 @@ function LoudBar({ icon, label, value, onChange, off }: { icon: any; label: stri
       <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6 }}><Icon name={icon} size={18} color="#fff" /><W size={15.5}>{label}</W></View>
       <GestureDetector gesture={pan}>
         <View collapsable={false} accessibilityLabel={label} onLayout={(e) => setWide(e.nativeEvent.layout.width)} style={{ height: 45, borderRadius: 7, backgroundColor: '#333335', justifyContent: 'center' }}>
-          <Animated.View style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, borderTopLeftRadius: 7, borderBottomLeftRadius: 7, backgroundColor: colors.brand }, fill]} />
+          <Animated.View style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, borderTopLeftRadius: 7, borderBottomLeftRadius: 7, backgroundColor: colors.over }, fill]} />
           <Animated.View style={[{ position: 'absolute', left: 0, width: KNOB, height: 45, borderRadius: 7, backgroundColor: '#fff' }, knob]} />
         </View>
       </GestureDetector>
@@ -191,7 +191,7 @@ export function PostSettings({ open, onClose, visibility, onVisibility, toggles 
       <Press onPress={onClose} hitSlop={10} accessibilityLabel={t('closeWord')} style={{ position: 'absolute', right: 12, width: 28, height: 28, borderRadius: 14, backgroundColor: '#353537', alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={17} color="#fff" /></Press>
     </View>}>
       <ScrollView style={{ flex: 1 }} indicatorStyle="white" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: insets.bottom + 24, gap: 30 }}>
-        {section(t('whoCanWatch'), who.map(([k, icon, label, hint]) => line(icon, label, hint, <View style={{ width: 21, height: 21, borderRadius: 11, borderWidth: visibility === k ? 6.5 : 1.3, borderColor: visibility === k ? colors.brand : '#77777a', backgroundColor: visibility === k ? '#fff' : 'transparent' }} />, () => onVisibility(k))))}
+        {section(t('whoCanWatch'), who.map(([k, icon, label, hint]) => line(icon, label, hint, <View style={{ width: 21, height: 21, borderRadius: 11, borderWidth: visibility === k ? 6.5 : 1.3, borderColor: visibility === k ? colors.over : '#77777a', backgroundColor: visibility === k ? '#fff' : 'transparent' }} />, () => onVisibility(k))))}
         {section(t('videoPrivacy'), toggles.filter((x) => !x.more).map(flip))}
         {section(t('advancedSettings'), toggles.filter((x) => x.more).map(flip))}
       </ScrollView>

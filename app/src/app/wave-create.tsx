@@ -185,8 +185,8 @@ function Camera({ t }: { t: (k: any, v?: any) => string }) {
       <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', gap: 14, padding: 30 }}>
         <Icon name="camera-outline" size={48} color="#fff" />
         <T weight="bold" size={17} style={{ color: '#fff', textAlign: 'center' }}>{t('cameraAccess')}</T>
-        <Press onPress={() => (cam.canAskAgain ? askCam() : Linking.openSettings())} style={{ paddingHorizontal: 22, height: 44, borderRadius: 22, backgroundColor: colors.brand, justifyContent: 'center' }}>
-          <T weight="bold" style={{ color: '#fff' }}>{t('allowAccess')}</T>
+        <Press onPress={() => (cam.canAskAgain ? askCam() : Linking.openSettings())} style={{ paddingHorizontal: 22, height: 44, borderRadius: 22, backgroundColor: colors.over, justifyContent: 'center' }}>
+          <T weight="bold" style={{ color: colors.overText }}>{t('allowAccess')}</T>
         </Press>
         <Press onPress={() => router.push({ pathname: '/wave-gallery', params: carry() })}><T weight="bold" style={{ color: '#fff' }}>{t('pickFromGallery')}</T></Press>
         <View style={{ position: 'absolute', top: insets.top + 6, left: 12 }}><GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} /></View>
@@ -255,7 +255,7 @@ function Camera({ t }: { t: (k: any, v?: any) => string }) {
         </View>
       ) : null}
       {/* Progress while filming */}
-      {recording ? <View style={{ position: 'absolute', top: insets.top + 5, left: 16, right: 10, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.3)' }}><View style={{ width: `${Math.min(100, (elapsed / limit) * 100)}%`, height: 4, borderRadius: 2, backgroundColor: colors.brand }} />{parts.map((x, i) => <View key={i} style={{ position: 'absolute', left: `${Math.min(99, (x / limit) * 100)}%`, width: 2.5, height: 4, backgroundColor: '#fff' }} />)}</View> : null}
+      {recording ? <View style={{ position: 'absolute', top: insets.top + 5, left: 16, right: 10, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.3)' }}><View style={{ width: `${Math.min(100, (elapsed / limit) * 100)}%`, height: 4, borderRadius: 2, backgroundColor: colors.over }} />{parts.map((x, i) => <View key={i} style={{ position: 'absolute', left: `${Math.min(99, (x / limit) * 100)}%`, width: 2.5, height: 4, backgroundColor: '#fff' }} />)}</View> : null}
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: insets.top, height: cardH }}>
         {!recording && (speeds || choosing) ? (
           <Animated.View entering={FadeIn.duration(140)} style={{ position: 'absolute', bottom: 172, alignSelf: 'center', flexDirection: 'row', borderRadius: 12, overflow: 'hidden', backgroundColor: 'rgba(0,0,0,0.5)' }}>
@@ -277,13 +277,13 @@ function Camera({ t }: { t: (k: any, v?: any) => string }) {
           </View>
         ) : null}
         <View style={{ position: 'absolute', bottom: 26, left: 0, right: 0, height: 84 }}>
-          <LooksRow value={filter} onChange={setFilter} onShoot={press} hidden={recording} fill={mode === 'photo' ? '#fff' : colors.brand} />
+          <LooksRow value={filter} onChange={setFilter} onShoot={press} hidden={recording} fill={mode === 'photo' ? '#fff' : colors.over} />
           <View pointerEvents="none" style={{ position: 'absolute', alignSelf: 'center', width: 84, height: 84, borderRadius: 42, borderWidth: 4.5, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
-            {recording ? <Animated.View style={[{ width: held ? 66 : 34, height: held ? 66 : 34, borderRadius: held ? 33 : 8, backgroundColor: colors.brand }, inner]} /> : null}
+            {recording ? <Animated.View style={[{ width: held ? 66 : 34, height: held ? 66 : 34, borderRadius: held ? 33 : 8, backgroundColor: colors.over }, inner]} /> : null}
           </View>
           {recording ? <Press onPress={press} accessibilityLabel={t('stopWord')} style={{ position: 'absolute', alignSelf: 'center', width: 84, height: 84 }}><View style={{ flex: 1 }} /></Press> : null}
           {recording && held ? (
-            <Press haptic onPress={() => ref.current?.stopRecording()} scaleTo={0.9} accessibilityLabel={t('done')} style={{ position: 'absolute', right: 40, top: 18, width: 48, height: 48, borderRadius: 24, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><Icon name="checkmark" size={28} color="#fff" /></Press>
+            <Press haptic onPress={() => ref.current?.stopRecording()} scaleTo={0.9} accessibilityLabel={t('done')} style={{ position: 'absolute', right: 40, top: 18, width: 48, height: 48, borderRadius: 24, backgroundColor: colors.over, alignItems: 'center', justifyContent: 'center' }}><Icon name="checkmark" size={28} color={colors.overText} /></Press>
           ) : null}
         </View>
       </View>

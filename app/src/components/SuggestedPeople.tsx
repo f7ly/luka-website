@@ -30,8 +30,8 @@ export function FollowButton({ person, dark, wide, pill, back, onChange }: { per
   };
   const quiet = on || asked;
   return (
-    <Press haptic onPress={press} scaleTo={0.95} style={{ height: 34, minWidth: 92, alignSelf: wide ? 'stretch' : 'auto', paddingHorizontal: 14, borderRadius: pill ? 17 : 7, alignItems: 'center', justifyContent: 'center', backgroundColor: quiet ? (dark ? 'rgba(255,255,255,0.16)' : colors.raised) : colors.brand }}>
-      <T weight="bold" size={13} style={{ color: quiet ? (dark ? '#fff' : colors.text) : '#fff' }}>{asked ? t('requestedWord') : on ? (back ? t('friends') : t('followingBtn')) : back ? t('followBack') : t('followBtn')}</T>
+    <Press haptic onPress={press} scaleTo={0.95} style={{ height: 34, minWidth: 92, alignSelf: wide ? 'stretch' : 'auto', paddingHorizontal: 14, borderRadius: pill ? 17 : 7, alignItems: 'center', justifyContent: 'center', backgroundColor: quiet ? (dark ? 'rgba(255,255,255,0.16)' : colors.raised) : dark ? colors.over : colors.brand }}>
+      <T weight="bold" size={13} style={{ color: quiet ? (dark ? '#fff' : colors.text) : dark ? colors.overText : colors.brandText }}>{asked ? t('requestedWord') : on ? (back ? t('friends') : t('followingBtn')) : back ? t('followBack') : t('followBtn')}</T>
     </Press>
   );
 }

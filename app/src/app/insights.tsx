@@ -44,7 +44,7 @@ export default function Insights() {
           <>
             <T weight="bold" size={28} style={{ lineHeight: 36 }}>
               {t('playsInLast', { n: data.plays.toLocaleString('en-US'), d: data.days })}
-              {change !== null ? <T weight="bold" size={28} style={{ color: ink(colors, change >= 0 ? '#4cd964' : '#ff6b6b') }}>{' (' + (change >= 0 ? '+' : '') + change + '%)'}</T> : null}
+              {change !== null ? <T weight="bold" size={28} style={{ color: change >= 0 ? ink(colors, '#4cd964') : colors.red }}>{' (' + (change >= 0 ? '+' : '') + change + '%)'}</T> : null}
             </T>
             <View style={{ flexDirection: dir, gap: 8, flexWrap: 'wrap' }}>
               {[['play', t('playsN', { n: data.plays.toLocaleString('en-US') } as any)], ['heart', t('likesN', { n: data.likes })], ['chatbubble', t('commentsN', { n: data.comments })]].map(([icon, text]) => (

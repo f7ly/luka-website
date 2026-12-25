@@ -50,7 +50,7 @@ export default function ChatInfo() {
   const pin = (on: boolean) => { setPinned(on); send('pin', on, () => setPinned(!on)).then(() => { keep({ pinned: on }); toast(t(on ? 'chatPinned' : 'chatUnpinned')); loadInbox(); }).catch(() => {}); };
   const block = () => {
     const on = !blocked; const go = () => { setBlocked(on); send('block', on, () => setBlocked(!on)).then(() => keep({ blocked: on })).catch(() => {}); };
-    if (!on) go(); else Alert.alert(t('blockChat'), t('blockConfirm'), [{ text: t('cancel'), style: 'cancel' }, { text: t('blockChat'), style: 'destructive', onPress: go }]);
+    if (!on) go(); else Alert.alert(t('blockChat'), t('blockConfirm'), [{ text: t('cancel'), style: 'cancel' }, { text: t('blockChat'), style: 'default', onPress: go }]);
   };
   const archive = () => { send('archive', true).then(() => { const list = inboxNow(); if (list) setInbox(list.filter((x) => x.person.id !== id)); if (router.canDismiss()) router.dismiss(2); toast(t('archivedDone')); }).catch(() => {}); };
   const profile = () => { if (person) router.push({ pathname: '/wave-profile', params: person.artistId ? { kind: 'artist', id: String(person.artistId) } : { kind: 'person', id: String(person.id) } }); };

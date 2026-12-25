@@ -205,7 +205,7 @@ function StoryPicker({ onPick, onDraft, chat, onClose }: { /** For a chat: only 
           <T weight="bold" size={15} style={{ color: '#fff', paddingHorizontal: 14, textAlign: rtl ? 'right' : 'left' }}>{t('drafts')}</T>
           <RowScroll contentContainerStyle={{ gap: 8, paddingHorizontal: 10, flexDirection: dir }}>
             {drafts.map((d) => (
-              <Press key={d.id} onPress={() => onDraft(d)} onLongPress={() => Alert.alert(t('deleteDraftQ'), undefined, [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => { deleteStoryDraft(d.id); setDrafts(storyDrafts()); } }])}
+              <Press key={d.id} onPress={() => onDraft(d)} onLongPress={() => Alert.alert(t('deleteDraftQ'), undefined, [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'default', onPress: () => { deleteStoryDraft(d.id); setDrafts(storyDrafts()); } }])}
                 scaleTo={0.95} style={{ width: 74, height: 118, borderRadius: 10, overflow: 'hidden', backgroundColor: '#222' }}>
                 {d.cover ? <Image source={{ uri: d.cover }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
                   : <LinearGradient colors={[...STORY_GRADIENT]} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name={(d.data.items || []).some((x: any) => x.kind === 'video') ? 'videocam' : 'text'} size={22} color="#fff" /></LinearGradient>}
@@ -508,10 +508,10 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
   };
   const leave = () => {
     if (!edited && !saved) { onBack(); return; }
-    if (chat) { Alert.alert(t('discardClip'), undefined, [{ text: t('discardWord'), style: 'destructive', onPress: onBack }, { text: t('keepEditing'), style: 'cancel' }]); return; }
+    if (chat) { Alert.alert(t('discardClip'), undefined, [{ text: t('discardWord'), style: 'default', onPress: onBack }, { text: t('keepEditing'), style: 'cancel' }]); return; }
     Alert.alert(t('discardStory'), t('discardStoryHint'), [
       { text: t('saveDraft'), onPress: keepDraft },
-      { text: t('discardWord'), style: 'destructive', onPress: () => { if (saved) deleteStoryDraft(saved.id); onBack(); } },
+      { text: t('discardWord'), style: 'default', onPress: () => { if (saved) deleteStoryDraft(saved.id); onBack(); } },
       { text: t('keepEditing'), style: 'cancel' },
     ]);
   };

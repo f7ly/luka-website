@@ -25,7 +25,7 @@ export const ROW = { w: 104, h: 185, small: 82, smallH: 146, gap: 10, head: 6 + 
 /** How far the row is scrolled for the chosen story to stand in the middle of the screen (always, even alone). */
 const rowOffset = (count: number, i: number, rtl: boolean) => (rtl ? count - i : i) * (ROW.small + ROW.gap);
 
-const PANEL = '#1c1c1e', LINE = 'rgba(255,255,255,0.12)', SOFT = 'rgba(255,255,255,0.6)', FILL = 'rgba(255,255,255,0.1)', RED = '#ff3040';
+const PANEL = '#1c1c1e', LINE = 'rgba(255,255,255,0.12)', SOFT = 'rgba(255,255,255,0.6)', FILL = 'rgba(255,255,255,0.1)';
 type Filter = 'all' | 'liked' | 'replied' | 'followers' | 'others';
 const NOBODY: Viewers = { count: 0, likes: 0, people: [] };
 type Kept = { people?: Viewers; numbers?: StoryNumbers; failed?: boolean };
@@ -213,7 +213,7 @@ export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCoun
                       <View style={{ position: 'absolute', left: 5, bottom: 5, flexDirection: 'row', alignItems: 'center', gap: 4, height: 22, paddingHorizontal: 7, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.55)' }}>
                         <Icon name="eye" size={12} color="#fff" />
                         <T weight="bold" size={11} style={{ color: '#fff' }}>{compact(kept[s.id]?.people?.count ?? s.views ?? 0)}</T>
-                        {(s.likes || 0) > 0 ? <Icon name="heart" size={11} color={RED} /> : null}
+                        {(s.likes || 0) > 0 ? <Icon name="heart" size={11} color="#fff" /> : null}
                       </View>
                     ) : null}
                   </View>
@@ -239,7 +239,7 @@ export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCoun
               <Press key={k} onPress={() => setTab(k)} accessibilityLabel={says} accessibilityState={{ selected: tab === k }} style={{ flexDirection: dir, alignItems: 'center', gap: 7, height: 50, paddingHorizontal: 10, marginHorizontal: 2, borderBottomWidth: 2, borderBottomColor: tab === k ? '#fff' : 'transparent' }}>
                 <Icon name={icon} size={k === 'people' ? 22 : 19} color={tab === k ? '#fff' : SOFT} />
                 <T weight="bold" size={15} style={{ color: tab === k ? '#fff' : SOFT }}>{label}</T>
-                {k === 'people' && data?.likes ? <><Icon name="heart" size={15} color={RED} /><T weight="bold" size={14} style={{ color: tab === k ? '#fff' : SOFT }}>{compact(data.likes)}</T></> : null}
+                {k === 'people' && data?.likes ? <><Icon name="heart" size={15} color="#fff" /><T weight="bold" size={14} style={{ color: tab === k ? '#fff' : SOFT }}>{compact(data.likes)}</T></> : null}
               </Press>
             ))}
             <View style={{ flex: 1 }} />
@@ -261,7 +261,7 @@ export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCoun
                     <Press onPress={() => onProfile(p.id)} onLongPress={() => setAbout(p)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 }}>
                       <View>
                         <Avatar name={p.name} uri={p.avatar || undefined} size={50} />
-                        {p.liked ? <View style={{ position: 'absolute', right: -3, bottom: -2, width: 21, height: 21, borderRadius: 11, backgroundColor: RED, borderWidth: 2, borderColor: PANEL, alignItems: 'center', justifyContent: 'center' }}><Icon name="heart" size={10} color="#fff" /></View> : null}
+                        {p.liked ? <View style={{ position: 'absolute', right: -3, bottom: -2, width: 21, height: 21, borderRadius: 11, backgroundColor: '#fff', borderWidth: 2, borderColor: PANEL, alignItems: 'center', justifyContent: 'center' }}><Icon name="heart" size={10} color="#000" /></View> : null}
                       </View>
                       <View style={{ flex: 1, gap: 1 }}>
                         {name(p)}

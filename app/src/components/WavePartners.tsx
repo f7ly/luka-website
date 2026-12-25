@@ -72,7 +72,7 @@ export function JoinCard({ wave, top }: { wave: Wave; top: number }) {
         <Icon name="people" size={20} color="#fff" />
       </View>
       <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: 10, opacity: busy ? 0.6 : 1 }}>
-        <Press onPress={() => answer(true)} style={{ flex: 1, height: 42, borderRadius: 12, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={14} style={{ color: '#fff' }}>{t('acceptWord')}</T></Press>
+        <Press onPress={() => answer(true)} style={{ flex: 1, height: 42, borderRadius: 12, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={14} style={{ color: colors.brandText }}>{t('acceptWord')}</T></Press>
         <Press onPress={() => answer(false)} style={{ flex: 1, height: 42, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={14} style={{ color: '#fff' }}>{t('noThanks')}</T></Press>
       </View>
     </Animated.View>

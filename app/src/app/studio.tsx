@@ -162,7 +162,7 @@ export default function StudioPage() {
   };
   const deletePost = (id: number) => Alert.alert(t('deletePostAsk'), undefined, [
     { text: t('cancel'), style: 'cancel' },
-    { text: t('delete'), style: 'destructive', onPress: async () => { await api(`/api/app/artist/studio/posts/${id}`, { method: 'DELETE', token: account.token }).catch(() => {}); load(); } },
+    { text: t('delete'), style: 'default', onPress: async () => { await api(`/api/app/artist/studio/posts/${id}`, { method: 'DELETE', token: account.token }).catch(() => {}); load(); } },
   ]);
 
   const switchAccount = () => Alert.alert(account.listener?.artist?.name || '', undefined, [
@@ -399,7 +399,7 @@ export default function StudioPage() {
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: insets.bottom + 4, paddingTop: 8, flexDirection: dir, backgroundColor: colors.bg, borderTopWidth: 0.5, borderTopColor: colors.faint }}>
         {tabs.map(([key, label, icon]) => (
           <Press key={key} onPress={() => { if (key === 'content') setFirst('all'); go(key); }} scaleTo={0.92} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
-            <View><Icon name={(tab === key ? String(icon).replace('-outline', '') : icon) as any} size={24} color={tab === key ? colors.text : colors.muted} />{(key === 'community' && todo.comments) || (key === 'tools' && todo.questions) ? <View style={{ position: 'absolute', top: -1, right: -4, width: 9, height: 9, borderRadius: 5, backgroundColor: '#e5484d', borderWidth: 1.5, borderColor: colors.bg }} /> : null}</View>
+            <View><Icon name={(tab === key ? String(icon).replace('-outline', '') : icon) as any} size={24} color={tab === key ? colors.text : colors.muted} />{(key === 'community' && todo.comments) || (key === 'tools' && todo.questions) ? <View style={{ position: 'absolute', top: -1, right: -4, width: 9, height: 9, borderRadius: 5, backgroundColor: colors.brand, borderWidth: 1.5, borderColor: colors.bg }} /> : null}</View>
             <T size={11} weight={tab === key ? 'bold' : 'medium'} style={{ color: tab === key ? colors.text : colors.muted }}>{label}</T>
           </Press>
         ))}

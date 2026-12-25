@@ -9,7 +9,7 @@ import { ink } from '../lib/themes';
 import { dropSong, retrySong, type SongJob } from '../lib/songUpload';
 import { Icon, Press, T } from './ui';
 
-const GREEN = '#30a14e', RED = '#e5484d';
+const GREEN = '#30a14e';
 const mb = (n: number) => (n / 1048576 >= 100 ? Math.round(n / 1048576) : (n / 1048576).toFixed(1));
 
 function Bar({ part, moving, color }: { part: number; moving?: boolean; color: string }) {
@@ -33,7 +33,7 @@ export function SongProgress({ job, small }: { job: SongJob; /** On a row in the
   return (
     <View style={{ gap: small ? 6 : 10 }} accessibilityLabel={said}>
       <View style={{ flexDirection: dir, alignItems: 'center', gap: 8 }}>
-        {job.state === 'ready' ? <Icon name="checkmark-circle" size={20} color={ink(colors, GREEN)} /> : job.state === 'failed' ? <Icon name="alert-circle" size={20} color={ink(colors, RED)} /> : job.state === 'processing' ? <ActivityIndicator size="small" color={colors.muted} /> : null}
+        {job.state === 'ready' ? <Icon name="checkmark-circle" size={20} color={ink(colors, GREEN)} /> : job.state === 'failed' ? <Icon name="alert-circle" size={20} color={colors.red} /> : job.state === 'processing' ? <ActivityIndicator size="small" color={colors.muted} /> : null}
         <T weight="bold" size={small ? 13 : 15} style={[{ flex: 1 }, side]}>{t(job.state === 'up' ? 'songUp' : job.state === 'processing' ? 'songProcessing' : job.state === 'ready' ? 'songDone' : 'songFailed')}</T>
         {job.state === 'up' ? <T weight="bold" size={small ? 13 : 16}>{Math.min(99, Math.floor(job.part * 100))}%</T> : null}
       </View>

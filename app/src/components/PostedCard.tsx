@@ -68,7 +68,7 @@ export function PostedCard({ top, bannerTop }: { top: number; bannerTop: number 
         <View style={{ width: 44, height: 58, borderRadius: 7, overflow: 'hidden', backgroundColor: '#222' }}>
           {job.cover ? <Image source={typeof job.cover === 'string' ? { uri: job.cover } : job.cover} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}
           <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.4)' }}>
-            {said ? <Icon name={job.scheduled ? 'time' : 'alert-circle'} size={22} color={job.scheduled ? '#fff' : '#fe2c55'} /> : <Ring part={job.progress} />}
+            {said ? <Icon name={job.scheduled ? 'time' : 'alert-circle'} size={22} color={'#fff'} /> : <Ring part={job.progress} />}
           </View>
         </View>
         {said ? <View style={{ gap: 2 }}><T weight="bold" size={13} style={{ color: '#fff' }}>{said[0]}</T><T size={12} style={{ color: 'rgba(255,255,255,0.75)' }}>{said[1]}</T></View> : null}
@@ -114,7 +114,7 @@ function Banner({ wave, top }: { wave: Wave; top: number }) {
           <RowScroll onScrollBeginDrag={() => setHeld(true)} contentContainerStyle={{ paddingHorizontal: 8, flexDirection: rtl ? 'row-reverse' : 'row' }}>
             {(chats || []).slice(0, 8).map((x) => item('p' + x.person.id, (
               <View><Avatar name={x.person.name} uri={x.person.avatar || undefined} size={46} />
-                <View style={{ position: 'absolute', right: -3, bottom: -1, width: 19, height: 19, borderRadius: 10, backgroundColor: colors.brand, borderWidth: 2, borderColor: '#262628', alignItems: 'center', justifyContent: 'center' }}><Icon name={sent.includes(x.person.id) ? 'checkmark' : 'paper-plane'} size={9} color="#fff" /></View></View>
+                <View style={{ position: 'absolute', right: -3, bottom: -1, width: 19, height: 19, borderRadius: 10, backgroundColor: colors.over, borderWidth: 2, borderColor: '#262628', alignItems: 'center', justifyContent: 'center' }}><Icon name={sent.includes(x.person.id) ? 'checkmark' : 'paper-plane'} size={9} color={colors.overText} /></View></View>
             ), sent.includes(x.person.id) ? t('sentWord') : x.person.name, () => send(x.person.id)))}
             {apps.map(([icon, label, color, go]) => item(label, <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={22} color="#fff" /></View>, label, go))}
           </RowScroll>

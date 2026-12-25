@@ -147,11 +147,11 @@ export function StickerSheet({ visible, onClose, onPick, onEmoji, onMusic, plain
   const chips: { kind: StickerKind | 'music'; icon: any; label: string; color: string }[] = [
     { kind: 'place', icon: 'location', label: t('placeWord'), color: '#8a3ab9' },
     { kind: 'mention', icon: 'at', label: t('mentionWord'), color: '#c2399b' },
-    { kind: 'music', icon: 'musical-notes', label: t('musicWord'), color: '#ee5a6f' },
+    { kind: 'music', icon: 'musical-notes', label: t('musicWord'), color: '#111' },
     { kind: 'add', icon: 'camera', label: t('addYours'), color: '#b34fd8' },
-    { kind: 'poll', icon: 'stats-chart', label: t('pollWord'), color: '#ee5a6f' },
+    { kind: 'poll', icon: 'stats-chart', label: t('pollWord'), color: '#111' },
     { kind: 'quiz', icon: 'school', label: t('quizWord'), color: '#5b51d8' },
-    { kind: 'slider', icon: 'happy', label: t('sliderWord'), color: '#ee5a6f' },
+    { kind: 'slider', icon: 'happy', label: t('sliderWord'), color: '#111' },
     { kind: 'question', icon: 'help-circle', label: t('questionsWord'), color: '#b34fd8' },
     { kind: 'countdown', icon: 'timer-outline', label: t('countdownWord'), color: '#f2762e' },
     { kind: 'link', icon: 'link', label: t('linkWord'), color: '#2f6fde' },
@@ -310,7 +310,7 @@ export function StickerForm({ kind, start, k, face, onDone, onCancel }: {
             ))}
             {options.length < 4 ? (
               <Press onPress={() => setOptions([...options, ''])} style={{ height: f(38), alignItems: 'center', justifyContent: 'center' }}>
-                <T weight="bold" size={14} style={{ color: '#ee5a6f' }}>+ {t('addOption')}</T>
+                <T weight="bold" size={14} style={{ color: '#111' }}>+ {t('addOption')}</T>
               </Press>
             ) : null}
           </View>

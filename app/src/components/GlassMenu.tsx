@@ -19,7 +19,7 @@ export function GlassMenu({ open, onClose, top, from, items, wide: WIDE = 208, s
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const left = Math.max(10, Math.min(width - WIDE - 10, rtl ? from.x + from.width + 26 - WIDE : from.x - 26));
   const middle = from.x + from.width / 2 - left - WIDE / 2;
-  const ink = own ? colors.text : scheme === 'dark' ? '#fff' : '#111'; const red = own ? colors.red : scheme === 'dark' ? '#ff5a6e' : '#e0143c';
+  const ink = own ? colors.text : scheme === 'dark' ? '#fff' : '#111'; const red = ink;
   const whole = items.length * 48 + 12 + items.filter((x) => x.line).length * 13;
   const tall = Math.min(whole, height - top - 30); // more than fits: it scrolls
   const look = useAnimatedStyle(() => { const s = 0.12 + 0.88 * p.value; return { opacity: Math.min(1, p.value * 3), transform: [{ translateX: middle * (1 - s) }, { translateY: (-tall / 2) * (1 - s) }, { scale: s }] as any }; }, [middle, tall]);

@@ -35,7 +35,7 @@ export default function WaveScheduled() {
   };
   const remove = (w: Waiting) => Alert.alert(t('cancelSchedule'), undefined, [
     { text: t('cancel'), style: 'cancel' },
-    { text: t('cancelSchedule'), style: 'destructive', onPress: async () => { setList((l) => (l || []).filter((x) => x.id !== w.id)); await api(`/api/app/w/scheduled/${w.id}`, { method: 'DELETE', token: account.token }).catch(() => load()); } },
+    { text: t('cancelSchedule'), style: 'default', onPress: async () => { setList((l) => (l || []).filter((x) => x.id !== w.id)); await api(`/api/app/w/scheduled/${w.id}`, { method: 'DELETE', token: account.token }).catch(() => load()); } },
   ]);
   const move = async (w: Waiting, at: Date | null) => {
     setMoving(null);

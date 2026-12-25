@@ -281,7 +281,7 @@ function Info({ open, onClose, page, me, path, token, reload }: { open: boolean;
   useEffect(() => { if (open) { setName(g.name); setMuted(g.muted); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const act = (p: string, method: 'POST' | 'DELETE' | 'PATCH', body?: any) => api(path + p, { method, ...(body ? { body } : {}), token }).then(() => { reload(); loadGroups(token); }).catch((e: any) => toast(e?.message || t('somethingWrong')));
   const saveName = () => { if (name.trim() !== g.name) act('', 'PATCH', { name: name.trim() }); };
-  const sure = (title: string, yes: string, go: () => void) => Alert.alert(title, undefined, [{ text: t('cancel'), style: 'cancel' }, { text: yes, style: 'destructive', onPress: go }]);
+  const sure = (title: string, yes: string, go: () => void) => Alert.alert(title, undefined, [{ text: t('cancel'), style: 'cancel' }, { text: yes, style: 'default', onPress: go }]);
   const line = { flexDirection: dir, alignItems: 'center' as const, gap: 12, paddingHorizontal: 16, paddingVertical: 12 };
   return (
     <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => { saveName(); onClose(); }}>

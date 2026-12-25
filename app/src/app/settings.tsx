@@ -169,7 +169,7 @@ export default function SettingsScreen() {
           {group(t('historyGroup'))}
           {linkRow(t('clearHistory'), t('clearHistoryHint'), () => Alert.alert(t('clearHistory'), t('clearHistoryHint'), [
             { text: t('cancel'), style: 'cancel' },
-            { text: t('delete'), style: 'destructive', onPress: () => { player.clearHistory(); } },
+            { text: t('delete'), style: 'default', onPress: () => { player.clearHistory(); } },
           ]))}
           {linkRow(t('trackingLabel'), t('trackingHint'), () => Linking.openSettings())}
         </>
@@ -261,7 +261,7 @@ export default function SettingsScreen() {
           {downloadsSupported && valueRow(t('downloadsSpace'), space ? t('songsCount', { n: space.count }) + ' · ' + size(space.downloads) : '…')}
           {downloadsSupported && space && space.count > 0 && item({ label: t('removeAllDownloads'), danger: true, onPress: () => Alert.alert(t('removeAllDownloads'), t('removeAllDownloadsAsk'), [
             { text: t('cancel'), style: 'cancel' },
-            { text: t('remove'), style: 'destructive', onPress: async () => { await removeAllDownloads(); countSpace(); } },
+            { text: t('remove'), style: 'default', onPress: async () => { await removeAllDownloads(); countSpace(); } },
           ]) })}
           {downloadsSupported && linkRow(t('songCacheLabel') + (space ? ' · ' + size(space.cache) : ''), t('songCacheHint'), async () => { await clearSongCache(); await clearMedia(); if (Platform.OS !== 'web') { try { await clearVideoCacheAsync(); } catch { /* a video is open: kept */ } } countSpace(); Alert.alert(t('cleared')); })}
           {linkRow(t('clearCache'), t('clearCacheHint'), async () => { await Promise.all([Image.clearDiskCache(), Image.clearMemoryCache()]).catch(() => {}); Alert.alert(t('cleared')); })}
@@ -386,7 +386,7 @@ export default function SettingsScreen() {
                 })}
 
                 <View style={{ marginTop: 28, gap: 10 }}>
-                  <Press onPress={() => (me ? Alert.alert(t('signOut'), undefined, [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'destructive', onPress: () => account.signOut() }]) : router.push('/account'))} scaleTo={0.97}
+                  <Press onPress={() => (me ? Alert.alert(t('signOut'), undefined, [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'default', onPress: () => account.signOut() }]) : router.push('/account'))} scaleTo={0.97}
                     style={{ height: 52, borderRadius: 18, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
                     <T weight="bold" size={16} style={{ color: me ? colors.danger : colors.text }}>{me ? t('signOut') : t('signIn')}</T>
                   </Press>

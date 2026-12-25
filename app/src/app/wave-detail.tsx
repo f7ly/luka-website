@@ -121,7 +121,7 @@ export default function WaveDetail() {
           {wave.ai ? <T muted size={12}>{t('aiGeneratedLabel')}</T> : null}
           {track ? (
             <Press onPress={() => router.push({ pathname: '/sound', params: { id: String(track.id) } })} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', flexDirection: dir, alignItems: 'center', gap: 8, paddingHorizontal: 10, height: 34, borderRadius: 6, backgroundColor: colors.surface }}>
-              <View style={{ width: 22, height: 22, borderRadius: 5, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><Icon name="musical-note" size={13} color="#fff" /></View>
+              <View style={{ width: 22, height: 22, borderRadius: 5, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><Icon name="musical-note" size={13} color={colors.brandText} /></View>
               <T weight="medium" size={14} numberOfLines={1} style={{ maxWidth: width - 120 }}>{track.title} - {catalog.artistOf(track).name}</T>
             </Press>
           ) : null}
