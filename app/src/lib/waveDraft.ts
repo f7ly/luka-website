@@ -17,6 +17,7 @@ export type Draft = {
   title: string; caption: string; location: string; visibility: 'everyone' | 'followers' | 'friends' | 'me'; allowComments: boolean;
   allowDownload: boolean; ai: boolean; overlays: Overlay[]; cover: string | null; savedAt: string;
   edits?: Edits;
+  /** What's said in it, written by its maker's leave before it's posted. */ words?: { f: number; t: number; w: string }[];
   poll?: { question: string; options: string[]; x: number; y: number } | null;
   partners?: { id: number; artistId?: number; name: string; username: string; avatar: string }[];
   people?: { id: number; artistId?: number; name: string; username: string; avatar: string }[];

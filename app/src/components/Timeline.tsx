@@ -13,6 +13,7 @@ import { framesOf } from '../lib/videoStill';
 import { change, clipSeconds, type Clip, type Crop, cropTo, CURVES, doubled, frozen, placeAt, pulled, speedFrom, speedPlace, splitAt, srcAt, startOf, totalSeconds, without } from '../lib/waveClips';
 import type { Overlay } from '../lib/waveDraft';
 import { type Cuts, loopStyle, moveStyle } from './ClipPlayer';
+import { EditIcon } from './EditorSheets';
 import { Icon, Press, T } from './ui';
 
 const PX = 43; // one second along the line
@@ -33,9 +34,9 @@ const RATIOS: [string, number][] = [['9:16', 9 / 16], ['1:1', 1], ['3:4', 3 / 4]
 const BACKS = ['', '#ffffff', '#3a3a3c', '#fe2c55', '#ff8a00', '#facd00', '#20d56b', '#19b7c9', '#3b82f6', '#a855f7', '#f472b6'];
 
 type Panel = '' | 'speed' | 'moves' | 'volume' | 'opacity' | 'crop' | 'back';
-export function Timeline({ player, uri, shape, duration, clips, onClips, cuts, playing, onPlay, words, onWords, onEditWords, sound, onSound, onText, onStickers, onFilters, muted, onMute, back, onBack, undo, redo, onClose, onNext, onFull, note }: {
+export function Timeline({ player, uri, shape, duration, clips, onClips, cuts, playing, onPlay, words, onWords, onEditWords, sound, onSound, onText, onStickers, onFilters, onCaptions, captions, muted, onMute, back, onBack, undo, redo, onClose, onNext, onFull, note }: {
   player: any; uri: string; shape: { width: number; height: number }; duration: number; clips: Clip[]; onClips: (next: Clip[], what: string) => void; cuts: Cuts; playing: boolean; onPlay: (on: boolean) => void;
-  words: Overlay[]; onWords: (next: Overlay[], what: string) => void; onEditWords: (i: number) => void; sound: string; onSound: () => void; onText: () => void; onStickers: () => void; onFilters: () => void;
+  words: Overlay[]; onWords: (next: Overlay[], what: string) => void; onEditWords: (i: number) => void; sound: string; onSound: () => void; onText: () => void; onStickers: () => void; onFilters: () => void; onCaptions: () => void; captions?: boolean;
   muted: boolean; onMute: () => void; back?: string; onBack: (color: string) => void; undo?: () => void; redo?: () => void; onClose: () => void; onNext: () => void; onFull: () => void; /** What a step back just undid. */ note: string;
 }) {
   const { t, colors } = useSettings(); const insets = useSafeAreaInsets(); const { width, height } = useWindowDimensions();
@@ -117,7 +118,7 @@ export function Timeline({ player, uri, shape, duration, clips, onClips, cuts, p
   ] : [
     button('cut-outline', t('editWord'), edit), button('musical-notes-outline', t('soundWord'), onSound),
     button('', t('text'), onText, { node: <T weight="medium" size={18} style={{ color: '#fff', lineHeight: 23 }}>Aa</T> }),
-    button('happy-outline', t('stickers'), onStickers), button('color-filter-outline', t('filters'), onFilters),
+    button('happy-outline', t('stickers'), onStickers), button('color-filter-outline', t('filters'), onFilters), button('', t('captionsWord'), onCaptions, { dot: captions, node: <EditIcon name="captions" size={23} /> }),
   ];
 
   const grip = (side: 'a' | 'b') => ({ width: 17, height: STRIP + 4, backgroundColor: '#f1f1f2', alignItems: 'center' as const, justifyContent: 'center' as const, ...(side === 'a' ? { borderTopLeftRadius: 9, borderBottomLeftRadius: 9 } : { borderTopRightRadius: 9, borderBottomRightRadius: 9 }) });

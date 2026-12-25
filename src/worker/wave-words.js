@@ -34,14 +34,28 @@ export function linesOf(res) {
 /** Lines sent back by its maker after changing them. */
 export const cleanLines = (list) => (Array.isArray(list) ? list : []).slice(0, MOST).map((l) => ({ f: num(l?.f), t: num(l?.t), w: text(l?.w, 120) })).filter((l) => l.w && l.t > l.f);
 
+const written = async (env, bytes, lang) => {
+  let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return env.AI.run(MODEL, { audio: btoa(bin), task: 'transcribe', vad_filter: true, condition_on_previous_text: false, ...(lang ? { language: lang } : {}) }).catch((e) => { console.error('words: ' + (e?.message || e)); return null; });
+};
+export const LANGUAGES = ['ar', 'en', 'fr', 'es', 'tr', 'ur', 'hi', 'id', 'fa', 'de', 'pt', 'ko', 'ja'];
+/** The voice of a video that isn't up yet: its lines go back to its maker, and nothing is kept. */
+export async function hearDraft({ url, request, env, reply, fail, allowed }) {
+  if (Number(request.headers.get('content-length')) > 3e6) return fail('This video is too long for that.');
+  if (!(await allowed('hear', 15, 60, 0))) return fail('Slow down a little.', 429);
+  const bytes = new Uint8Array(await request.arrayBuffer()); if (bytes.length > 3e6) return fail('This video is too long for that.');
+  if (bytes.length < 800) return reply({ lines: [], lang: '' });
+  const lang = String(url.searchParams.get('lang') || ''); const res = env.AI ? await written(env, bytes, LANGUAGES.includes(lang) ? lang : '') : null;
+  if (!res) return fail('Couldn’t write what’s said right now. Try again in a bit.', 503);
+  return reply({ lines: linesOf(res), lang: text(res.transcription_info?.language, 8) });
+}
 /** The voice of one wave, from the workflow. */
 export async function hearWords({ id, request, env, db, reply, fail }) {
   const w = ((await db.select('app_waves', 'select=id,account_id,words&id=eq.' + id + '&limit=1')) || [])[0];
   if (!w) return fail('Not found.', 404);
   const bytes = new Uint8Array(await request.arrayBuffer());
   if (!env.AI || w.words || bytes.length < 800 || bytes.length > 3e6) return reply({ lines: (w.words || []).length });
-  let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-  const res = await env.AI.run(MODEL, { audio: btoa(bin), task: 'transcribe', vad_filter: true, condition_on_previous_text: false }).catch((e) => { console.error('words: ' + (e?.message || e)); return null; });
+  const res = await written(env, bytes, '');
   if (!res) return reply({ lines: 0, failed: true });
   const lines = linesOf(res); const change = { words: lines, words_lang: text(res.transcription_info?.language, 8) || null };
   // Said out loud against the rules: written words can be heard wrong, so a person looks before anything goes.

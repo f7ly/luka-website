@@ -53,6 +53,8 @@ const AR: Record<string, string> = {
   'Send a photo or a video.': 'أرسل صورة أو فيديو.', 'Send a photo.': 'أرسل صورة.',
   'Send an audio file (mp3, m4a, wav).': 'أرسل ملف صوت (mp3 أو m4a أو wav).',
   'Sign in first.': 'سجّل دخولك أول.',
+  'This video is too long for that.': 'هالمقطع أطول من اللازم.',
+  'Couldn’t write what’s said right now. Try again in a bit.': 'ما قدرنا نكتب الكلام الحين. جرّب بعد شوي.',
   'Slow down a little.': 'شوي شوي، انتظر لحظة.',
   'Something went wrong. Try again.': 'صار خطأ. جرّب مرة ثانية.',
   'That code is wrong or has expired.': 'الرمز غلط أو انتهى وقته.',

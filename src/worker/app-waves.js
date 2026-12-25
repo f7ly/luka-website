@@ -20,7 +20,7 @@ import { blockersOf, lockedOnes, nobody, pausedOnes, sure } from './blocks.js';
 import { bannedOnes, handlePower, powersFor } from './powers.js';
 import { fullFor, handleFull } from './full-access.js';
 import { withHeld } from './full-waves.js';
-import { cleanLines } from './wave-words.js';
+import { cleanLines, hearDraft } from './wave-words.js';
 import { handleSystemNotes, systemNote, systemNow } from './system-notes.js';
 import { settleWave, verdict } from './wave-gate.js';
 import { judge, logLook, noteStrike, restingUntil, storyLooked } from './judge.js';
@@ -270,7 +270,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   // At the gate: a wave's cover (or photos) and words, looked at now; a video's own pictures and sound by the workflow.
   const atGate = async (w) => {
     const photo = w.kind === 'photo';
-    const seen = await lookAt(photo ? [w.video_path, ...(w.media || [])] : [w.poster_path || w.video_path].filter((p) => /\.(jpe?g|png|webp|heic)$/.test(p)), [w.caption, w.alt, ...(w.overlays || []).map((o) => o.text), w.title, w.poll?.question, ...(w.poll?.options || [])].filter(Boolean).join(' '), { kind: 'wave', ref: Number(w.id) });
+    const seen = await lookAt(photo ? [w.video_path, ...(w.media || [])] : [w.poster_path || w.video_path].filter((p) => /\.(jpe?g|png|webp|heic)$/.test(p)), [w.caption, w.alt, ...(w.overlays || []).map((o) => o.text), ...(w.words || []).map((l) => l.w), w.title, w.poll?.question, ...(w.poll?.options || [])].filter(Boolean).join(' '), { kind: 'wave', ref: Number(w.id) });
     // (A video's own pictures may have been looked at first: 'fine so far' never replaces what was found.)
     const said = verdict(seen, photo ? 'ok' : 'cover');
     if (seen.done) await db.update('app_waves', 'id=eq.' + Number(w.id) + (said === 'cover' ? '&check_rules=is.null' : ''), { check_rules: said }, { returning: false });
@@ -970,6 +970,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     for (const r of all) totals[Number(r.track_id)] = (totals[Number(r.track_id)] || 0) + 1;
     return reply({ hot, saved: nums(saved, 'track_id'), recent: nums(mineUsed, 'track_id'), counts: totals });
   }
+  if (path === '/api/app/w/hear' && method === 'POST') return me ? hearDraft({ url, request, env, reply, fail, allowed }) : fail('Sign in first.', 401);
   // How long some songs are, where it's known.
   if (path === '/api/app/w/lengths' && method === 'GET') {
     const ids = [...new Set(String(url.searchParams.get('ids') || '').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 100);
@@ -2285,6 +2286,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       })(),
       overlays: Array.isArray(data.overlays) ? data.overlays.slice(0, 10).map((o) => ({ text: text(o.text, 120), x: num(o.x, 0, 1, 0.5), y: num(o.y, 0, 1, 0.5), color: /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color : '#ffffff', style: ['plain', 'box', 'outline', 'soft', 'lift', 'emoji'].includes(o.style) ? o.style : 'plain', size: num(o.size, 12, 220, 26), rotate: num(o.rotate, -180, 180, 0), font: text(o.font, 30), ...(Number(o.base) >= 10 ? { base: num(o.base, 10, 90, 26) } : {}), align: ['left', 'center', 'right'].includes(o.align) ? o.align : 'center', ...(TEXT_MOVES.includes(o.move) ? { move: o.move } : {}), ...(num(o.to, 0, MAX_SECONDS, 0) > num(o.from, 0, MAX_SECONDS, 0) ? { from: num(o.from, 0, MAX_SECONDS, 0), to: num(o.to, 0, MAX_SECONDS, 0) } : {}) })).filter((o) => o.text) : [],
     };
+    // What's said in it, already written (and put right) by its maker.
+    if (!photo && Array.isArray(data.words)) { const lines = cleanLines(data.words); if (lines.length) { row.words = lines; row.words_show = true; } }
     if (data.stitch && !photo) { const s = await stitchIn(data.stitch, { db, num, canSee, mayReuse }); if (!s) return fail('This wave can’t be stitched.'); row.stitch = s; }
     Object.assign(row, await carried(data, { text, num, db, me, settingsOf, blockedWith, nums }));
     // Shared with others: invited once it's up (only a wave everyone can watch, so they can open it).
