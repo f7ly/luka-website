@@ -9,7 +9,7 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type Pr
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { usePagePull } from '../lib/pageScroll';
 import { lift, useOverPicture } from '../lib/onPicture';
-import { cornerOf, useMain, useSquare, type Tied, type Whose } from '../lib/affiliates';
+import { cornerOf, useLogo, useMain, useSquare, type Tied, type Whose } from '../lib/affiliates';
 import { useSettings } from '../lib/settings';
 import { spring, type Weight } from '../lib/theme';
 import { clear } from '../lib/themes';
@@ -204,13 +204,13 @@ export function Cover({ uri: original, size, radius = 6, style, natural = false,
 
 /** A listener's round picture, or the first letter of their name when there is none. */
 export function Avatar({ name, uri, size }: { name: string; uri?: string; size: number }) {
-  const { colors, font, flags } = useSettings(); const square = useSquare(uri);
+  const { colors, font, flags } = useSettings(); const square = useSquare(uri); const logo = useLogo(uri);
   if (uri === 'gone') return <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: '#c9cacd', alignItems: 'center' }}><View style={{ marginTop: size * 0.24, width: size * 0.34, height: size * 0.34, borderRadius: size, backgroundColor: '#f1f1f2' }} /><View style={{ marginTop: size * 0.06, width: size * 0.74, height: size * 0.6, borderRadius: size, backgroundColor: '#f1f1f2' }} /></View>;
   const src = uri ? lighter(absoluteUrl(uri), flags.dataSaver) ?? '' : '';
   return (
-    <View style={{ width: size, height: size, borderRadius: square ? cornerOf(size) : size / 2, overflow: 'hidden', backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size, height: size, borderRadius: square ? cornerOf(size) : size / 2, overflow: 'hidden', backgroundColor: logo ? '#000' : colors.accent, alignItems: 'center', justifyContent: 'center' }}>
       {src
-        ? <Image source={{ uri: src }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} cachePolicy="memory-disk" />
+        ? <Image source={{ uri: src }} style={logo ? { width: '77%', height: '77%' } : StyleSheet.absoluteFill} contentFit="cover" transition={200} cachePolicy="memory-disk" />
         : <Text style={{ ...font.bold, fontSize: size * 0.42, color: colors.accentText }}>{(name || '?').slice(0, 1).toUpperCase()}</Text>}
     </View>
   );

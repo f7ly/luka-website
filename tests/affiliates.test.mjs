@@ -1,6 +1,7 @@
 // Affiliates: one list for everyone; only the app's own account ties one to its main account and unties it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { setup } from './helpers.mjs';
 import { openApp } from './app-lib.mjs';
 
@@ -21,4 +22,8 @@ test('the list shows who belongs with whom, and only the app\'s own account chan
 test('on the phone: an account and its page both carry the main one, and pictures are matched by address', async () => {
   const { lib } = await openApp(); const A = await lib('affiliates');
   assert.equal(A.pictureKey('https://app.lukahere.com/a/logo.png?v=2'), A.pictureKey('/a/logo.png')); assert.equal(A.mainOf({ id: 6 }), undefined); assert.ok(A.cornerOf(100) > 15 && A.cornerOf(100) < 35);
+});
+test('Requests stand over the chats whether or not anyone is asking', () => {
+  const page = readFileSync(new URL('../app/src/app/messages.tsx', import.meta.url), 'utf8');
+  assert.match(page, /\{waves && !searching \? <View[^\n]*requestsWord[^\n]*asks \? <Count/);
 });
