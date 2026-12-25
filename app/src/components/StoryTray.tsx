@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, useWindowDimensions, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { inWaves, useAccount } from '../lib/account';
+import { cornerOf, useSquare } from '../lib/affiliates';
 import { useSettings } from '../lib/settings';
 import { dropFailedToSend, failedToSend, loadStories, retryStories, useStories, useStoryPosting, type StoryGroup } from '../lib/stories';
 import { api } from '../lib/api';
@@ -29,12 +30,13 @@ export function StoryRing({ uri, name, size, fresh, close, children, spinning, t
   }, [spinning]); // eslint-disable-line react-hooks/exhaustive-deps
   const spin = useAnimatedStyle(() => ({ transform: [{ rotate: turn.value + 'deg' }] }));
   const { colors } = useSettings();
+  const square = useSquare(uri); const round = square ? cornerOf(size) + 2 : size / 2;
   const ring = Math.max(2, Math.round(size * 0.045));
   const shades = colors.dark ? STORY_RING : RING_LIGHT;
   const gap = tight ? 0 : Math.max(2, Math.round(size * 0.04));
   const inner = size - (ring + gap) * 2;
   const face = (
-    <View style={{ width: size - ring * 2, height: size - ring * 2, borderRadius: size, backgroundColor: tight ? 'transparent' : colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size - ring * 2, height: size - ring * 2, borderRadius: square ? round - ring : size, backgroundColor: tight ? 'transparent' : colors.bg, alignItems: 'center', justifyContent: 'center' }}>
       <Avatar name={name} uri={uri} size={inner} />
     </View>
   );
@@ -43,15 +45,15 @@ export function StoryRing({ uri, name, size, fresh, close, children, spinning, t
       {spinning ? (
         <>
           <Animated.View style={[{ position: 'absolute', width: size, height: size }, spin]}>
-            <LinearGradient colors={[...shades, 'transparent']} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={{ width: size, height: size, borderRadius: size / 2 }} />
+            <LinearGradient colors={[...shades, 'transparent']} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={{ width: size, height: size, borderRadius: round }} />
           </Animated.View>
           <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>{face}</View>
         </>
       ) : fresh && close
-        ? <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: CLOSE_GREEN, alignItems: 'center', justifyContent: 'center' }}>{face}</View>
+        ? <View style={{ width: size, height: size, borderRadius: round, backgroundColor: CLOSE_GREEN, alignItems: 'center', justifyContent: 'center' }}>{face}</View>
         : fresh
-        ? <LinearGradient colors={[...shades]} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' }}>{face}</LinearGradient>
-        : <View style={{ width: size, height: size, borderRadius: size / 2, ...(tight ? { backgroundColor: colors.faint } : { borderWidth: 1.5, borderColor: colors.faint }), alignItems: 'center', justifyContent: 'center' }}>{face}</View>}
+        ? <LinearGradient colors={[...shades]} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={{ width: size, height: size, borderRadius: round, alignItems: 'center', justifyContent: 'center' }}>{face}</LinearGradient>
+        : <View style={{ width: size, height: size, borderRadius: round, ...(tight ? { backgroundColor: colors.faint } : { borderWidth: 1.5, borderColor: colors.faint }), alignItems: 'center', justifyContent: 'center' }}>{face}</View>}
       {children}
     </View>
   );

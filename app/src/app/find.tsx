@@ -167,7 +167,7 @@ export default function Find() {
       <View style={{ flex: 1, gap: 2 }}>
         <View style={[row, { gap: 5 }]}>
           <T weight="medium" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{a.name}</T>
-          {a.verified || a.owner ? <VerifiedBadge tone={a.verified} size={13} owner={a.owner} /> : null}
+          {a.verified || a.owner ? <VerifiedBadge page={a} tone={a.verified} size={13} owner={a.owner} /> : null}
         </View>
         <T muted size={13} numberOfLines={1}>{a.username ? '@' + a.username + ' · ' : ''}{t('artistLabel')}</T>
       </View>
@@ -205,7 +205,7 @@ export default function Find() {
       <View style={{ flex: 1, gap: 2 }}>
         <View style={[row, { gap: 5 }]}>
           <T weight="medium" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>
-          {p.verified ? <VerifiedBadge tone={p.verified} size={13} /> : null}
+          {p.verified ? <VerifiedBadge of={p} tone={p.verified} size={13} /> : null}
         </View>
         <T muted size={13} numberOfLines={1}>{p.username ? '@' + p.username + ' · ' : ''}{t('listenerLabel')}</T>
       </View>

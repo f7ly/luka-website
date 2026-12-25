@@ -160,7 +160,7 @@ export default function TicketPage() {
                   ? <Avatar name={me?.name || ''} uri={me?.avatar} size={28} />
                   : <Logo size={28} />}
                 <T weight="bold" size={15}>{mine ? me?.name : 'LuKa Studio'}</T>
-                {mine && me?.verified ? <VerifiedBadge tone={me?.verified} size={14} /> : null}
+                {mine && me?.verified ? <VerifiedBadge of={me} tone={me?.verified} size={14} /> : null}
                 {m.from === 'ai' ? <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 7, borderWidth: 1, borderColor: colors.faint }}><T muted weight="bold" size={10}>AI</T></View> : null}
                 <T muted size={11}>{time(m.at)}</T>
               </View>

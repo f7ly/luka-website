@@ -27,6 +27,7 @@ import { TabIcon, TabLine } from '../components/Moving';
 import { SuggestedPeople } from '../components/SuggestedPeople';
 import { useFullMenu, type Full } from '../components/FullMenu';
 import { MenuSheet, reportReasons, toast, type MenuItem } from '../components/WaveSheets';
+import { useAffiliates, type Tied } from '../lib/affiliates';
 import { API_BASE, api, keepAnswer, making, peek } from '../lib/api';
 import { SwitchAccount } from '../components/SwitchAccount';
 import { BigPicture, type Big } from '../components/BigPicture';
@@ -250,11 +251,13 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
     { icon: 'qr-code-outline', label: t('qrCode'), onPress: () => router.push({ pathname: '/wave-qr' as any, params: { kind: which, id: String(Number(id)), name: a?.name || '', username: a?.username || '', avatar: a?.avatar || '', verified: typeof (a?.verified as unknown) === 'string' ? String(a?.verified) : a?.verified ? '1' : '', owner: a?.owner ? '1' : '' } }) },
     ...[...powerItems, ...fullMenu.items(theirId ? data?.full : null)].map((x, i) => ({ ...x, line: i === 0 })),
   ] as GlassItem[];
+  const theirs = useAffiliates(Number(a?.id) || 0); const four = theirs.length > 0;
+  const toMain = (m: Tied) => router.push({ pathname: '/wave-profile', params: m.artistId ? { kind: 'artist', id: String(m.artistId) } : { kind: 'person', id: String(m.id) } });
   const ringed = stories.length ? { fresh: !stories[0].allSeen, close: stories[0].closeFriends } : !asked1 && came?.author.story ? { fresh: came.author.story === 'new', close: false } : null;
   const stat = (n: number, label: string, onPress?: () => void) => (
     <Press onPress={onPress} disabled={!onPress} style={{ gap: 2 }}>
       {n < 0 ? <T weight="bold" size={19}>-</T> : !data?.mine ? <T weight="bold" size={19}>{short(n)}</T> : <Count value={n} format={short} weight="bold" size={19} />}
-      <T muted size={14}>{label}</T>
+      <T muted size={four ? 12.5 : 14}>{label}</T>
     </Press>
   );
   const catalog = useCatalog();
@@ -353,14 +356,17 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
               <Press onPress={() => setSwitcher(true)} disabled={!data?.mine} scaleTo={0.97} accessibilityLabel={data?.mine ? t('switchAccount') : a?.name || ''} style={{ flexShrink: 1, flexDirection: dir, alignItems: 'center', gap: 6 }}>
                 {data?.private ? <LockIcon size={21} /> : null}
                 <T weight="bold" size={30} numberOfLines={2} style={{ flexShrink: 1 }}>{a?.name || ''}</T>
-                {a?.verified ? <VerifiedBadge tone={a?.verified} size={22} owner={a.owner} /> : null}
+                {data?.mine && a?.verified ? <VerifiedBadge of={a} tone={a?.verified} size={22} owner={a.owner} onMain={toMain} /> : null}
                 {data?.mine ? <View><Icon name="caret-down" size={14} />{others ? <View style={{ position: 'absolute', top: -5, right: -5, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand }} /> : null}</View> : null}
               </Press>
+              {/* (Someone else's name isn't a button: the mark stands beside it, so the little picture can be tapped.) */}
+              {!data?.mine && a?.verified ? <VerifiedBadge of={a} tone={a.verified} size={22} owner={a.owner} onMain={toMain} /> : null}
             </View>
             <View style={{ marginTop: rtl ? 0 : -3 }}><HandleLine username={a?.username} labels={a?.labels} /></View>
-            <View style={{ flexDirection: dir, gap: 26, marginTop: rtl ? 0 : 3 }}>
+            <View style={{ flexDirection: dir, gap: four ? 12 : 26, marginTop: rtl ? 0 : 3 }}>
               {stat(data?.stats.following || 0, t('followingTab'), a && a.id ? () => router.push({ pathname: '/people-list', params: { id: String(a.id), kind: 'following', waves: '1', name: a.name } }) : undefined)}
               {stat(data?.stats.followers || 0, t('followers'), a && a.id ? () => router.push({ pathname: '/people-list', params: { id: String(a.id), kind: 'followers', waves: '1', name: a.name } }) : undefined)}
+              {four && !data?.blocked ? stat(theirs.length, t(theirs.length === 1 ? 'affiliateOne' : 'affiliatesWord'), () => router.push({ pathname: '/affiliates' as any, params: { id: String(a!.id) } })) : null}
               {stat(data?.stats.posts ?? ((data?.stats.followers ?? 0) < 0 ? -1 : data?.waves.length ?? 0), t('postsTab'), () => setTab('waves'))}
             </View>
           </View>
@@ -543,7 +549,7 @@ export function ProfileFace({ wave }: { wave: Wave }) {
       <View style={{ height: insets.top + 56 }} />
       <View style={{ flexDirection: dir, paddingHorizontal: 16, gap: 12, alignItems: 'flex-start' }}>
         <View style={{ flex: 1, gap: 4 }}>
-          <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><T weight="bold" size={30} numberOfLines={2} style={{ flexShrink: 1 }}>{a.name}</T>{a.verified ? <VerifiedBadge tone={a.verified} size={22} owner={a.owner} /> : null}</View>
+          <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><T weight="bold" size={30} numberOfLines={2} style={{ flexShrink: 1 }}>{a.name}</T>{a.verified ? <VerifiedBadge of={a} tone={a.verified} size={22} owner={a.owner} /> : null}</View>
           <View style={{ marginTop: rtl ? 0 : -3 }}><HandleLine username={a.username} labels={a.labels} /></View>
           <View style={{ flexDirection: dir, gap: 26, marginTop: rtl ? 0 : 3 }}>{(['followingTab', 'followers', 'postsTab'] as const).map((k) => <View key={k} style={{ gap: 2 }}><T weight="bold" size={19}>-</T><T muted size={14}>{t(k)}</T></View>)}</View>
         </View>

@@ -320,7 +320,7 @@ export default function Chat() {
           <View style={{ flexShrink: 1 }}>
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
               <T weight="bold" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{person?.name}</T>
-              {person?.verified ? <VerifiedBadge tone={person?.verified} size={14} owner={person.owner} /> : null}
+              {person?.verified ? <VerifiedBadge of={person} tone={person?.verified} size={14} owner={person.owner} /> : null}
               <Streak s={convo.streak} name={person?.name || ''} size={15} />
             </View>
             {typing && !shut ? <T weight="bold" size={12} style={{ color: ink(colors, '#30a14e'), textAlign: rtl ? 'right' : 'left' }}>{t('typingWord')}</T> : activeLine(convo.active, t) ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}>{convo.active?.now ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#30d158' }} /> : null}<T muted size={12}>{activeLine(convo.active, t)}</T></View> : null}

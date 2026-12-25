@@ -33,7 +33,7 @@ function Chats({ height }: { height: number }) {
       <View style={{ flex: 1, paddingHorizontal: 16, overflow: 'hidden' }}>
         {threads.length ? threads.map((x) => (
           <InboxRow key={x.person.id} title={x.person.name} bold={x.unread > 0} onPress={() => {}} face={<Avatar name={x.person.name} uri={x.person.avatar || undefined} size={52} />}
-            marks={x.person.verified ? <VerifiedBadge tone={x.person.verified} size={14} owner={x.person.owner} /> : null}
+            marks={x.person.verified ? <VerifiedBadge of={x.person} tone={x.person.verified} size={14} owner={x.person.owner} /> : null}
             line={(x.mine ? t('youWord') + ': ' : '') + (x.media || x.story || x.trackId ? '🎵' : x.body) + ' · ' + ago(x.at)} end={x.unread ? <Count n={x.unread} /> : <Icon name="camera-outline" size={23} color={colors.muted} />} />
         )) : <InboxShapes />}
       </View>

@@ -62,7 +62,7 @@ export default function NewMessage() {
       <View style={{ flex: 1 }}>
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}>
           <T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>
-          {p.verified ? <VerifiedBadge tone={p.verified} size={13} owner={p.owner} /> : null}
+          {p.verified ? <VerifiedBadge of={p} tone={p.verified} size={13} owner={p.owner} /> : null}
         </View>
         {p.username ? <T muted size={12} numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left' }}>@{p.username}</T> : null}
       </View>
@@ -113,7 +113,7 @@ export default function NewMessage() {
             <Press key={p.id} onPress={() => flip(p)} scaleTo={0.99} accessibilityRole="checkbox" accessibilityState={{ checked: on }} style={{ flexDirection: dir, alignItems: 'center', gap: 12, height: 64 }}>
               <Avatar name={p.name} uri={p.avatar || undefined} size={48} />
               <View style={{ flex: 1, gap: 1 }}>
-                <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="medium" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge tone={p.verified} size={14} owner={p.owner} /> : null}</View>
+                <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="medium" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge of={p} tone={p.verified} size={14} owner={p.owner} /> : null}</View>
                 {p.username ? <T muted size={14} numberOfLines={1}>{p.username}</T> : null}
               </View>
               <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: on ? 0 : 1.7, borderColor: colors.faint, backgroundColor: on ? colors.brand : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{on ? <Icon name="checkmark" size={15} color="#fff" /> : null}</View>

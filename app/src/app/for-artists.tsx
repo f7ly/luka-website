@@ -110,7 +110,7 @@ export default function ForArtists() {
               <Avatar name={artist.name} uri={artist.avatar || undefined} size={120} />
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                 <T weight="bold" size={26}>{artist.name}</T>
-                {artist.verified ? <VerifiedBadge tone={artist.verified} size={20} owner={artist.owner} /> : null}
+                {artist.verified ? <VerifiedBadge page={artist} tone={artist.verified} size={20} owner={artist.owner} /> : null}
               </View>
               {artist.username ? <T muted size={14}>@{artist.username}</T> : null}
             </View>

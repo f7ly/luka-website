@@ -5,6 +5,7 @@
 import { StitchIntro } from './StitchIntro';
 import { Translated } from './Translated';
 import { useAwake } from '../lib/awake';
+import { cornerOf, useSquare } from '../lib/affiliates';
 import { handStories, highlightsOf, storiesOf } from '../lib/stories';
 import { warmNow } from '../lib/api';
 import { useAudioPlayer } from 'expo-audio';
@@ -258,7 +259,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
   opened?: boolean;
   wave: Wave; width: number; height: number; /** The one on screen, also while another page is over it: it's held there and carries on from the same moment. */ here: boolean; active: boolean; near: boolean; bottomInset: number; onComments: (w: Wave) => void; onMore: (w: Wave) => void; onEnded: (id: number) => void; calm: SharedValue<number>;
 }) {
-  const { t, rtl, lang, colors } = useSettings();
+  const { t, rtl, lang, colors } = useSettings(); const square = useSquare(wave.author.avatar);
   const account = useAccount();
   const catalog = useCatalog();
   const insets = useSafeAreaInsets();
@@ -466,9 +467,10 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
         <View style={{ alignItems: 'center', marginBottom: 25 }}>
           {/* A story of theirs is up: a coloured ring (grey once watched); a tap watches it, holding goes to the profile. */}
           <Press onPress={wave.author.story ? watchStory : openAuthor} onLongPress={openAuthor} scaleTo={0.92} accessibilityLabel={wave.author.name} style={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center' }}>
-            {wave.author.story && storyState(wave) === 'new' ? <Image pointerEvents="none" source={require('../../assets/story-ring.png')} style={{ position: 'absolute', width: 56, height: 56 }} />
+            {square && wave.author.story ? <LinearGradient pointerEvents="none" colors={storyState(wave) === 'new' ? ['#2f8dff', '#59c8e0', '#86f0b8'] : ['rgba(255,255,255,0.5)', 'rgba(255,255,255,0.5)']} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={{ position: 'absolute', width: 50, height: 50, borderRadius: 14 }} />
+              : wave.author.story && storyState(wave) === 'new' ? <Image pointerEvents="none" source={require('../../assets/story-ring.png')} style={{ position: 'absolute', width: 56, height: 56 }} />
               : wave.author.story ? <View pointerEvents="none" style={{ position: 'absolute', width: 54, height: 54, borderRadius: 27, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.5)' }} /> : null}
-            <View style={{ width: 44, height: 44, borderRadius: 22, overflow: 'hidden', borderWidth: wave.author.story ? 0 : 0.5, borderColor: 'rgba(255,255,255,0.45)' }}>
+            <View style={{ width: 44, height: 44, borderRadius: square ? cornerOf(44) : 22, overflow: 'hidden', borderWidth: wave.author.story ? 0 : 0.5, borderColor: 'rgba(255,255,255,0.45)' }}>
               <Avatar name={wave.author.name} uri={wave.author.avatar || undefined} size={44} />
             </View>
           </Press>
@@ -513,7 +515,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
         ) : null}
         <Press onPress={() => (wave.partners?.length || wave.partnersAsked?.length ? setTogether(true) : openAuthor())} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 5, alignSelf: rtl ? 'flex-end' : 'flex-start' }}>
           <T weight="bold" size={16.5} style={{ color: '#fff', flexShrink: 1 }} numberOfLines={1}>{partnersName(wave, t)}</T>
-          {wave.author.verified && !wave.partners?.length ? <VerifiedBadge tone={wave.author.verified} size={14} owner={wave.author.owner} /> : null}
+          {wave.author.verified && !wave.partners?.length ? <VerifiedBadge of={wave.author} tone={wave.author.verified} size={14} owner={wave.author.owner} /> : null}
           {/* Like TikTok: a Photo mark on photo posts, and when it was posted. */}
           {wave.kind === 'photo' ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 5, height: 20, borderRadius: 5, backgroundColor: 'rgba(40,40,40,0.5)', marginStart: 3 }}>

@@ -712,7 +712,7 @@ export default function StoryScreen() {
             <Press onPress={() => { const o = group.owner; openProfile(o.artistId ? { kind: 'artist', id: o.artistId } : { kind: 'person', id: o.id }); }} style={{ flexDirection: dir, alignItems: 'center', gap: 8, flexShrink: 1 }}>
               <Avatar name={group.owner.name} uri={group.owner.avatar || undefined} size={32} />
               <T weight="bold" size={14} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{group.owner.name}</T>
-              {group.owner.verified ? <VerifiedBadge tone={group.owner.verified} size={13} owner={group.owner.owner} /> : null}
+              {group.owner.verified ? <VerifiedBadge of={group.owner} tone={group.owner.verified} size={13} owner={group.owner.owner} /> : null}
               <T size={13} style={{ color: 'rgba(255,255,255,0.7)' }}>{ago(story.at)}</T>
             </Press>
             {group.highlight && group.title ? <T weight="bold" size={13} numberOfLines={1} style={{ color: 'rgba(255,255,255,0.85)', flexShrink: 1 }}>{group.title}</T> : null}

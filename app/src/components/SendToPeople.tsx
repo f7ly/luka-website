@@ -67,7 +67,7 @@ export function SendToPeople({ chosen, onToggle, dark, limit = 40, action }: { c
             <View style={{ flex: 1 }}>
               <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
                 <T weight="bold" size={15} numberOfLines={1} style={{ color: ink, flexShrink: 1 }}>{p.name}</T>
-                {p.verified ? <VerifiedBadge tone={p.verified} size={12} owner={p.owner} /> : null}
+                {p.verified ? <VerifiedBadge of={p} tone={p.verified} size={12} owner={p.owner} /> : null}
               </View>
               {p.username ? <T size={13} numberOfLines={1} style={{ color: faint }}>@{p.username}</T> : null}
             </View>

@@ -34,6 +34,7 @@ import { putTogether, qualityOf, tasteSay } from './waves-rank.js';
 import { switchOn } from './app-config.js';
 import { shutLive, tellLive } from './live-notes.js';
 import { handleNotes } from './wave-notes.js';
+import { handleAffiliates } from './affiliates.js';
 import { handleAbout } from './account-about.js';
 import { handleArtistMusic, soundFirst } from './artist-music.js';
 import { handleAppeals } from './wave-appeals.js';
@@ -922,6 +923,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     });
   }
 
+  { const answer = await handleAffiliates({ path, method, db, reply, faces }); if (answer) return answer; }
   { const answer = await handleAbout({ path, method, db, me, reply, fail, faces, blockedWith }); if (answer) return answer; }
   { const answer = await handleArtistMusic({ db, me, path, method, request, reply, fail, body, tools: { WAVE_COLUMNS, shownToAll, visible, dress, blockedWith, settingsOf, myFollows } }); if (answer) return answer; }
 

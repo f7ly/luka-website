@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { router } from 'expo-router';
 import { useAccount } from '../lib/account';
+import { readAffiliates } from '../lib/affiliates';
 import { api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { againHidden, onAgain, setHiddenMusic } from '../lib/hiddenMusic';
@@ -10,7 +11,7 @@ import { sayWhy } from '../lib/sayWhy';
 import { useSettings } from '../lib/settings';
 import { MenuSheet, reportReasons, toast, type MenuItem } from './WaveSheets';
 
-export type Full = { edit?: boolean; verify?: string; label?: string; special?: string; hide?: string; ban?: string; delete?: string; /** A page no account runs. */ alone?: boolean };
+export type Full = { main?: string; edit?: boolean; verify?: string; label?: string; special?: string; hide?: string; ban?: string; delete?: string; /** A page no account runs. */ alone?: boolean };
 
 /** Only decides whether to ask: the server refuses everyone else. */
 export const useIsOfficial = () => { const account = useAccount(); return Boolean(account.token) && Number(account.listener?.id) === 19; };
@@ -34,7 +35,7 @@ export function useFullMenu({ kind, id, name, done, inside }: { /** Shown in a w
   const [menu, setMenu] = useState<{ title: string; items: MenuItem[] } | null>(null);
   const run = (act: string, more: object = {}) => {
     api<{ full: Full | null }>(`/api/app/w/full/${kind}/${id}`, { method: 'POST', body: { act, ...more }, token: account.token })
-      .then((r) => { toast(t('powerDone')); if (!post && (kind !== 'person' || act.includes('ban'))) againHidden(); done(act === 'delete', r.full); }).catch((e) => toast(sayWhy(e, t)));
+      .then((r) => { toast(t('powerDone')); if (act === 'untie') readAffiliates(); if (!post && (kind !== 'person' || act.includes('ban'))) againHidden(); done(act === 'delete', r.full); }).catch((e) => toast(sayWhy(e, t)));
   };
   // Asked before what hides, shuts out or deletes.
   const sure = (title: string, item: Omit<MenuItem, 'onPress'>, go: () => void) => setMenu({ title, items: [{ ...item, onPress: go }] });
@@ -44,6 +45,7 @@ export function useFullMenu({ kind, id, name, done, inside }: { /** Shown in a w
     ...(f.verify ? [{ icon: 'checkmark-circle-outline', label: t(f.verify === 'verify' ? 'giveVerify' : 'takeVerify'), onPress: () => run(f.verify!) }] : []),
     ...(f.label ? [{ icon: 'musical-note-outline', label: t(f.label === 'label' ? 'giveArtist' : 'takeArtist'), onPress: () => run(f.label!) }] : []),
     ...(f.special ? [{ icon: 'key-outline', label: t(f.special === 'special' ? 'giveSpecial' : 'takeSpecial'), onPress: () => run(f.special!) }] : []),
+    ...(f.main && kind === 'person' ? [{ icon: 'link-outline', label: t(f.main === 'tie' ? 'tieWord' : 'untieWord'), onPress: () => (f.main === 'tie' ? router.push({ pathname: '/affiliates' as any, params: { tie: String(id) } }) : run('untie')) }] : []),
     ...(f.hide ? [f.hide === 'show' ? { icon: 'eye-outline', label: t('showAgain'), onPress: () => run('show') } : { icon: 'eye-off-outline', label: t(kind !== 'person' && kind !== 'artist' ? 'hideForAll' : 'hideIt'), onPress: () => run('hide') }] : []),
     ...(f.ban === 'unban' ? [{ icon: 'hand-left-outline', label: t(unban), onPress: () => sure(t(post ? 'unbanPostSure' : 'unbanSure', { name }), { icon: 'hand-left-outline', label: t(unban) } as any, () => run('unban')) }] : []),
     ...(f.ban === 'ban' ? [{ icon: 'hand-left-outline', label: t(ban), danger: true, onPress: () => setMenu({ title: t('banWhy'), items: reportReasons(t as any, (reason) => sure(t(f.alone ? 'banPageSure' : post ? 'banPostSure' : 'banSure', { name }), { icon: 'hand-left-outline', label: t(ban), danger: true } as any, () => run('ban', { reason }))) }) }] : []),

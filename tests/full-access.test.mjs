@@ -22,7 +22,7 @@ run('every other account is refused, whatever it asks and whatever it wears', as
   for (const who of [undefined, t[1], t[5], t[6], t[17], 'made-up']) {
     assert.equal((await s.call('GET', P + 7, { token: who })).status, 403);
     assert.equal((await s.call('PATCH', P + 7, { token: who, body: { name: 'x' } })).status, 403);
-    for (const act of ['ban', 'hide', 'show', 'delete', 'special', 'verify', 'label']) assert.equal((await s.call('POST', P + 7, { token: who, body: { act, reason: 'spam', sure: true, me: 19, actor: 19 } })).status, 403, act);
+    for (const act of ['ban', 'hide', 'show', 'delete', 'special', 'verify', 'label', 'tie', 'untie']) assert.equal((await s.call('POST', P + 7, { token: who, body: { act, reason: 'spam', sure: true, me: 19, actor: 19 } })).status, 403, act);
     assert.equal('full' in (await profile(s, 7, who)), false);
   }
   assert.deepEqual([s.asked.length, s.noted.length], [0, 0]); assert.equal(s.db.rows('app_listeners').find((x) => x.id === 7).name, 'Person 7');
@@ -30,8 +30,8 @@ run('every other account is refused, whatever it asks and whatever it wears', as
 
 run('the options on each account, and nothing that shuts out or deletes on the owner or itself', async (s) => {
   const t = await everyone(s);
-  assert.deepEqual((await profile(s, 7, t[19])).full, { edit: true, verify: 'verify', label: 'label', special: 'special', hide: 'hide', ban: 'ban', delete: 'delete' });
-  assert.deepEqual((await profile(s, 6, t[19])).full, { edit: true, verify: 'verify', special: 'unspecial' });
+  assert.deepEqual((await profile(s, 7, t[19])).full, { edit: true, main: 'tie', verify: 'verify', label: 'label', special: 'special', hide: 'hide', ban: 'ban', delete: 'delete' });
+  assert.deepEqual((await profile(s, 6, t[19])).full, { edit: true, main: 'tie', verify: 'verify', special: 'unspecial' });
   assert.equal('full' in (await profile(s, 19, t[19])), false);
   assert.equal((await s.call('POST', P + 7, { token: t[19], body: { act: 'delete' } })).status, 400, 'not without confirming'); assert.equal(s.asked.length, 0);
   assert.equal((await s.call('POST', P + 7, { token: t[19], body: { act: 'delete', sure: true } })).status, 200);
