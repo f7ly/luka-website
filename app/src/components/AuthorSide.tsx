@@ -1,11 +1,12 @@
 // Who made a wave, beside it: the wave drawn to the left brings their profile in with the finger, and drawn back to the
 // right it's the same wave, at the same second. (It stands `at` screens along the row `slide` moves.)
-import { useEffect, useState } from 'react';
-import { BackHandler } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { BackHandler, Platform, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import WaveProfile, { ProfileFace } from '../app/wave-profile';
 import { sideAt } from '../lib/wavesNav';
+import { useSeeking } from '../lib/seeking';
 import type { Wave } from '../lib/waves';
 import { Ground } from './Backdrop';
 
@@ -40,4 +41,21 @@ export function AuthorSide({ at, slide, width, wave, open, onClosed, bar }: { at
       </Animated.View>
     </GestureDetector>
   );
+}
+
+/** One page of waves by itself: drawn to the left, whoever made the one on screen stands beside it. */
+export function useAuthorSide({ wave, on, bottom, bar }: { wave?: Wave; on: boolean; /** Not over the progress line. */ bottom: number; bar?: boolean }) {
+  const { width } = useWindowDimensions(); const seeking = useSeeking(); const [open, setOpen] = useState(false); const across = useRef<any>(undefined);
+  const slide = useSharedValue(0); const began = useSharedValue(0);
+  const came = () => { if (Platform.OS !== 'web') require('expo-haptics').selectionAsync().catch(() => {}); setOpen(true); };
+  const gesture = Gesture.Pan().withRef(across).activeOffsetX([-22, 9999]).failOffsetX(12).failOffsetY([-14, 14]).maxPointers(1).hitSlop({ bottom: -bottom })
+    .enabled(on && !seeking && !open && Boolean(wave?.author) && !(wave?.kind === 'photo' && (wave.photos?.length || 0) > 1))
+    .onStart((e) => { began.value = e.translationX; })
+    .onUpdate((e) => { slide.value = Math.min(width, Math.max(0, began.value - e.translationX)); })
+    .onEnd((e) => {
+      const x = began.value - e.translationX; const go = x > width * 0.28 || (e.velocityX < -700 && x > 0);
+      slide.value = withTiming(go ? width : 0, { duration: 240, easing: Easing.out(Easing.cubic) }, (done) => { if (done && go) runOnJS(came)(); });
+    });
+  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: -slide.value }] }));
+  return { gesture, moved, open, across, page: <AuthorSide at={1} slide={slide} width={width} wave={wave} open={open} onClosed={() => setOpen(false)} bar={bar} /> };
 }
