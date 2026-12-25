@@ -36,14 +36,14 @@ export function TextTiming({ length, from, to, at, onChange, onSeek, onHold, onD
   const handle = (which: 'from' | 'to', left: number) => (
     <View {...grab(which)} hitSlop={{ top: 12, bottom: 12, left: which === 'from' ? 16 : 4, right: which === 'to' ? 16 : 4 }} accessibilityLabel={t(which === 'from' ? 'textStarts' : 'textEnds')}
       style={{ position: 'absolute', left, top: 0, bottom: 0, width: EDGE, backgroundColor: colors.over, alignItems: 'center', justifyContent: 'center',
-        ...(which === 'from' ? { borderTopLeftRadius: 8, borderBottomLeftRadius: 8 } : { borderTopRightRadius: 8, borderBottomRightRadius: 8 }) }}>
+        ...(which === 'from' ? { borderTopLeftRadius: 14, borderBottomLeftRadius: 14 } : { borderTopRightRadius: 14, borderBottomRightRadius: 14 }) }}>
       <View style={{ width: 2.5, height: 16, borderRadius: 2, backgroundColor: colors.overText }} />
     </View>
   );
   return (
     <View style={{ gap: 12, paddingHorizontal: 16 }}>
       <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <T weight="bold" size={13} style={{ color: '#fff' }}>{t('textShows', { from: say(from), to: say(to) })}</T>
+        <T weight="bold" size={13} style={{ color: colors.over }}>{t('textShows', { from: say(from), to: say(to) })}</T>
         <Press onPress={onDone} hitSlop={10}><T weight="bold" size={15} style={{ color: colors.brandOver }}>{t('done')}</T></Press>
       </View>
       <View style={{ height: 52, justifyContent: 'center' }}>
@@ -51,7 +51,7 @@ export function TextTiming({ length, from, to, at, onChange, onSeek, onHold, onD
         <View {...grab('both')} style={{ position: 'absolute', left: EDGE + px(from), width: Math.max(2, px(to) - px(from)), top: 0, bottom: 0, borderTopWidth: 2.5, borderBottomWidth: 2.5, borderColor: colors.brandOver, backgroundColor: held === 'both' ? colors.theme ? colors.brandSoft : 'rgba(255,255,255,0.34)' : colors.theme ? colors.brandSoft : 'rgba(255,255,255,0.2)' }} />
         {handle('from', px(from))}
         {handle('to', EDGE + px(to))}
-        <View pointerEvents="none" style={{ position: 'absolute', left: EDGE + px(at) - 1, top: -4, bottom: -4, width: 2, borderRadius: 1, backgroundColor: '#fff' }} />
+        <View pointerEvents="none" style={{ position: 'absolute', left: EDGE + px(at) - 1, top: -4, bottom: -4, width: 2, borderRadius: 1, backgroundColor: colors.over }} />
       </View>
     </View>
   );

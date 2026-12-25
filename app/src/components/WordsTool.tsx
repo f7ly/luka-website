@@ -1,10 +1,8 @@
-// Writing on a wave, like TikTok's: the tools over the picture (style, colour, behind the words, side), the size on the
-// right edge, the styles or colours over the keyboard, and a way to mention someone; and the little menu over words
-// that were put on.
+// Writing on a wave: what's behind the words, their side and a mention over the picture; how large they are down the left;
+// the colours and the letters over the keyboard; and the little menu over words that were put on.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
@@ -14,8 +12,9 @@ import { wordsFont } from '../lib/theme';
 import type { Overlay } from '../lib/waveDraft';
 import { mentioning, withMention } from '../lib/wordMention';
 import { KeyboardSpace } from './KeyboardSpace';
-import { FONT_STYLES, OverlayText, sansFor, WAVE_FONTS, wordLook, wordsRoom } from './WaveOverlays';
+import { FONT_STYLES, OverlayText, WAVE_FONTS, wordLook, wordsRoom } from './WaveOverlays';
 import { NEW_WORDS as WORDS } from './StoryMaker';
+import { Main, Round } from './EditorParts';
 import { Avatar, Icon, Press, T } from './ui';
 
 const COLOURS = ['#ffffff', '#000000', '#ea4040', '#ff933d', '#f2cd46', '#78c25e', '#17c3b2', '#1aa7c9', '#3496f0', '#2444b3', '#5756d4', '#8a5cd6', '#b833d6', '#d36aa0', '#5b3a34', '#a3553f', '#a8895a', '#3f5a43', '#3f6b8a', '#253552', '#92cbd3', '#8fa3e8', '#b3a4ee', '#e0a6d6', '#eba39a', '#e6e29a', '#92979e', '#33363b'];
@@ -24,7 +23,7 @@ export const NEW_WORDS: Overlay = { ...WORDS, font: 'sans', size: 26, y: 0.5 };
 const LOOKS: Overlay['style'][] = ['plain', 'outline', 'box', 'soft', 'lift'];
 const GLIDE = { duration: 240, easing: Easing.out(Easing.cubic) };
 const SIDES: NonNullable<Overlay['align']>[] = ['center', 'left', 'right'];
-const TALL = 235, SMALL = 14, BIG = 80;
+const TALL = 230, SMALL = 14, BIG = 80;
 
 /** The letter that shows what's behind the words now. */
 function LookIcon({ look }: { look: Overlay['style'] }) {
@@ -37,7 +36,7 @@ function LookIcon({ look }: { look: Overlay['style'] }) {
 type Person = { id: number; name: string; username: string; avatar?: string | null };
 
 /** Writing. Done (or a tap outside) puts the words on; empty ones come off. */
-export function WordsTool({ start, from, onReady, onDone }: { start: Overlay; /** Where they were on the screen (their middle), how large next to being written, and how turned: they come from there. */ from?: { x: number; y: number; scale: number; rotate: number } | null; /** They're drawn here now. */ onReady?: () => void; onDone: (o: Overlay, /** Their middle on the screen. */ at: { x: number; y: number } | null) => void }) {
+export function WordsTool({ start, from, onReady, onDone, onCancel }: { /** As they were before. */ onCancel: () => void; start: Overlay; /** Where they were on the screen (their middle), how large next to being written, and how turned: they come from there. */ from?: { x: number; y: number; scale: number; rotate: number } | null; /** They're drawn here now. */ onReady?: () => void; onDone: (o: Overlay, /** Their middle on the screen. */ at: { x: number; y: number } | null) => void }) {
   const { rtl, colors } = useSettings(); const { width: W } = useWindowDimensions(); const room = wordsRoom(W);
   const spot = useRef<any>(null); const came = useRef(false);
   const dx = useSharedValue(0), dy = useSharedValue(0), ds = useSharedValue(1), dr = useSharedValue(0), seen = useSharedValue(from ? 0 : 1);
@@ -54,12 +53,9 @@ export function WordsTool({ start, from, onReady, onDone }: { start: Overlay; /*
   const leaving = useRef(false);
   const finish = () => { if (leaving.current) return; leaving.current = true; middle((p) => onDone({ ...o, text: o.text.trim() ? o.text : '' }, p)); };
   const { t } = useSettings(); const insets = useSafeAreaInsets(); const account = useAccount();
-  const [o, setO] = useState<Overlay>({ ...NEW_WORDS, ...start }); const [colours, setColours] = useState(false);
-  // The size: half of its bar stands outside the edge until it's held.
-  const bar = useRef<any>(null); const top = useRef(0); const slide = useSharedValue(1);
-  const barLook = useAnimatedStyle(() => ({ transform: [{ translateX: slide.value * 22 }] }));
+  const [o, setO] = useState<Overlay>({ ...NEW_WORDS, ...start }); const dir = rtl ? 'row-reverse' as const : 'row' as const;
+  const bar = useRef<any>(null); const top = useRef(0);
   const size = (y: number) => { const part = 1 - Math.max(0, Math.min(1, (y - top.current) / TALL)); setO((v) => ({ ...v, size: Math.round(SMALL + part * (BIG - SMALL)) })); };
-  const hold = (on: boolean) => { slide.value = withTiming(on ? 0 : 1, { duration: 180 }); };
   const part = Math.max(0, Math.min(1, (o.size - SMALL) / (BIG - SMALL)));
   // Someone being named: an @ and what's written after it.
   const naming = mentioning(o.text); const [people, setPeople] = useState<Person[]>([]);
@@ -77,17 +73,17 @@ export function WordsTool({ start, from, onReady, onDone }: { start: Overlay; /*
   const side = o.align || 'center'; const place = side === 'left' ? 'flex-start' : side === 'right' ? 'flex-end' : 'center';
   const font = o.font || 'sans';
   return (
-    <KeyboardSpace style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)' }}>
-      <View style={{ height: insets.top + 60, paddingTop: insets.top + 18, flexDirection: 'row', justifyContent: 'center', gap: 19 }}>
-        <Press onPress={() => setColours(false)} hitSlop={9} accessibilityLabel={t('textStyle')} style={{ width: 28, height: 36, alignItems: 'center', justifyContent: 'center' }}><OverlayText o={{ ...NEW_WORDS, text: 'A', size: 24, font: 'typewriter' }} /></Press>
-        <Press onPress={() => setColours(true)} hitSlop={9} accessibilityLabel={t('colourWord')} style={{ width: 28, height: 36, alignItems: 'center', justifyContent: 'center' }}>
-          <LinearGradient colors={['#ff3b30', '#ffcc00', '#34c759', '#0a84ff', '#af52de']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 25, height: 25, borderRadius: 12.5, borderWidth: 2, borderColor: '#fff' }} />
-        </Press>
-        <Press onPress={() => setO({ ...o, style: LOOKS[(LOOKS.indexOf(o.style) + 1) % LOOKS.length] })} hitSlop={9} accessibilityLabel={t('textBackground')} style={{ width: 28, height: 36, alignItems: 'center', justifyContent: 'center' }}><LookIcon look={o.style} /></Press>
-        <Press onPress={() => setO({ ...o, align: SIDES[(SIDES.indexOf(side) + 1) % SIDES.length] })} hitSlop={9} accessibilityLabel={t('alignWord')} style={{ width: 28, height: 36, justifyContent: 'center', gap: 4, alignItems: place }}>
-          {[23, 14, 23, 14].map((wide, i) => <View key={i} style={{ width: wide, height: 2.2, borderRadius: 1.1, backgroundColor: '#fff' }} />)}
-        </Press>
-        <Press onPress={finish} hitSlop={12} style={{ position: 'absolute', right: 16, top: insets.top + 18, height: 36, justifyContent: 'center' }}><T size={15.5} style={{ color: '#fff', ...sansFor(t('done')) }}>{t('done')}</T></Press>
+    <KeyboardSpace style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.45)' }}>
+      <View style={{ height: insets.top + 64, paddingTop: insets.top + 14, paddingHorizontal: 16, flexDirection: dir, justifyContent: 'space-between' }}>
+        <Round icon="w-close-b" label={t('cancel')} onPress={onCancel} />
+        <Main label={t('done')} onPress={finish} />
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: insets.top + 14, alignItems: 'center' }}><View style={{ height: 42, borderRadius: 21, paddingHorizontal: 18, gap: 24, flexDirection: dir, alignItems: 'center', backgroundColor: colors.veil }}>
+          <Press onPress={() => setO({ ...o, style: LOOKS[(LOOKS.indexOf(o.style) + 1) % LOOKS.length] })} hitSlop={11} accessibilityLabel={t('textBackground')} style={{ width: 25, height: 36, alignItems: 'center', justifyContent: 'center' }}><LookIcon look={o.style} /></Press>
+          <Press onPress={() => setO({ ...o, align: SIDES[(SIDES.indexOf(side) + 1) % SIDES.length] })} hitSlop={11} accessibilityLabel={t('alignWord')} style={{ width: 22, height: 36, justifyContent: 'center', gap: 4.4, alignItems: place }}>
+            {[20, 12, 20].map((wide, i) => <View key={i} style={{ width: wide, height: 2.2, borderRadius: 1.1, backgroundColor: colors.over }} />)}
+          </Press>
+          <Press onPress={() => setO((v) => (mentioning(v.text) !== null ? v : { ...v, text: (v.text && !/\s$/.test(v.text) ? v.text + ' ' : v.text) + '@' }))} hitSlop={11} accessibilityLabel={t('mentionWord')} style={{ width: 23, height: 36, alignItems: 'center', justifyContent: 'center' }}><Icon name="w-at" size={23} color={colors.text} /></Press>
+        </View></View>
       </View>
       {/* A tap around the words puts them on. */}
       <Pressable onPress={finish} style={{ flex: 1, justifyContent: 'center', paddingHorizontal: (W - room) / 2, paddingBottom: 26 }}>
@@ -100,31 +96,31 @@ export function WordsTool({ start, from, onReady, onDone }: { start: Overlay; /*
       </Pressable>
       <View ref={bar} onLayout={() => bar.current?.measure((_x: number, _y: number, _w: number, _h: number, _px: number, py: number) => { top.current = py || 0; })} accessibilityLabel={t('textSize')}
         onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false}
-        onResponderGrant={(e) => { hold(true); size(e.nativeEvent.pageY); }} onResponderMove={(e) => size(e.nativeEvent.pageY)} onResponderRelease={() => hold(false)} onResponderTerminate={() => hold(false)}
-        style={{ position: 'absolute', right: 0, top: insets.top + 104, width: 44, height: TALL }}>
-        <Animated.View style={[{ flex: 1, alignItems: 'center' }, barLook]}>
-          <View style={{ width: 0, height: 0, borderLeftWidth: 10, borderRightWidth: 10, borderTopWidth: TALL, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: 'rgba(255,255,255,0.4)' }} />
-          <View style={{ position: 'absolute', top: (1 - part) * TALL - 15, width: 30, height: 30, borderRadius: 15, backgroundColor: '#fff' }} />
-        </Animated.View>
+        onResponderGrant={(e) => size(e.nativeEvent.pageY)} onResponderMove={(e) => size(e.nativeEvent.pageY)}
+        style={{ position: 'absolute', left: 6, top: insets.top + 96, width: 46, height: TALL, alignItems: 'center' }}>
+        <View pointerEvents="none" style={{ width: 5, height: 0, borderLeftWidth: 6, borderRightWidth: 6, borderTopWidth: TALL, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: 'rgba(255,255,255,0.4)' }} />
+        <View pointerEvents="none" style={{ position: 'absolute', top: (1 - part) * (TALL - 28), width: 28, height: 28, borderRadius: 14, backgroundColor: colors.over, boxShadow: '0 1px 6px rgba(0,0,0,0.35)' }} />
       </View>
-      <View style={{ height: 32, marginBottom: 14 }}>
-        <ScrollView key={colours ? 'c' : 's'} horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: colours ? 13 : 12, paddingHorizontal: 16, alignItems: 'center' }}>
-          {colours ? COLOURS.map((c) => { const on = o.color === c; const d = on ? 28 : 23; return (
-            <Press key={c} onPress={() => setO({ ...o, color: c })} hitSlop={6} accessibilityLabel={c} style={{ width: d, height: d, borderRadius: d / 2, backgroundColor: c, borderWidth: 2, borderColor: '#fff' }}><View /></Press>
-          ); }) : (WAVE_FONTS.includes(font) ? WAVE_FONTS : [font, ...WAVE_FONTS]).map((key) => { const f = FONT_STYLES.find((x) => x.key === key); if (!f) return null; const on = font === key; return (
-            <Press key={key} onPress={() => setO({ ...o, font: key })} style={{ height: 32, minWidth: 74, paddingHorizontal: 12, borderRadius: 6, borderWidth: 1.2, borderColor: on ? '#fff' : 'rgba(255,255,255,0.32)', backgroundColor: 'rgba(0,0,0,0.2)', alignItems: 'center', justifyContent: 'center' }}>
-              <OverlayText o={{ ...NEW_WORDS, text: t(f.word), size: 13, font: key }} />
-            </Press>
-          ); })}
+      <View style={{ height: 38, marginBottom: 11 }}>
+        <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 11, paddingHorizontal: 18, alignItems: 'center' }}>
+          {COLOURS.map((c) => (
+            <Press key={c} onPress={() => setO({ ...o, color: c })} hitSlop={5} accessibilityLabel={c} style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: c, borderWidth: 2, borderColor: colors.over }}>{o.color === c ? <View pointerEvents="none" style={{ position: 'absolute', top: -7, left: -7, right: -7, bottom: -7, borderRadius: 19, borderWidth: 2, borderColor: colors.over }} /> : null}</Press>
+          ))}
         </ScrollView>
       </View>
-      <View style={{ height: 48, backgroundColor: 'rgba(60,56,52,0.75)', justifyContent: 'center' }}>
+      <View style={{ height: 54, marginBottom: 20 }}>
         {naming !== null && people.length ? (
-          <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 16, paddingHorizontal: 16, alignItems: 'center' }}>
-            {people.map((p) => <Press key={p.id} onPress={() => setO((v) => ({ ...v, text: withMention(v.text, p.username).slice(0, 120) }))} style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><Avatar name={p.name} uri={p.avatar || undefined} size={30} /><T weight="medium" size={14} style={{ color: '#fff' }}>{p.username}</T></Press>)}
+          <ScrollView key="p" horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, alignItems: 'center' }}>
+            {people.map((p) => <Press key={p.id} onPress={() => setO((v) => ({ ...v, text: withMention(v.text, p.username).slice(0, 120) }))} style={{ height: 46, borderRadius: 23, paddingLeft: 7, paddingRight: 15, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.veil }}><Avatar name={p.name} uri={p.avatar || undefined} size={32} /><T weight="bold" size={14.5} style={{ color: colors.text }}>{p.username}</T></Press>)}
           </ScrollView>
         ) : (
-          <Press onPress={() => setO((v) => (mentioning(v.text) !== null ? v : { ...v, text: (v.text && !/\s$/.test(v.text) ? v.text + ' ' : v.text) + '@' }))} style={{ height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 }}><Icon name="at" size={18} color="#fff" /><T size={14.5} style={{ color: '#fff', ...sansFor(t('mentionWord')) }}>{t('mentionWord')}</T></Press>
+          <ScrollView key="f" horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingHorizontal: 16, alignItems: 'center' }}>
+            {(WAVE_FONTS.includes(font) ? WAVE_FONTS : [font, ...WAVE_FONTS]).map((key) => { const f = FONT_STYLES.find((x) => x.key === key); if (!f) return null; const on = font === key; return (
+              <Press key={key} onPress={() => setO({ ...o, font: key })} scaleTo={0.93} accessibilityLabel={t(f.word)} style={{ width: 54, height: 54, borderRadius: 27, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.over : colors.veil }}>
+                <OverlayText o={{ ...NEW_WORDS, text: rtl ? 'أب' : 'Aa', size: 21, font: key, color: on && !f.glow ? colors.overText : colors.over }} />
+              </Press>
+            ); })}
+          </ScrollView>
         )}
       </View>
     </KeyboardSpace>
@@ -142,20 +138,20 @@ export function Chosen({ on, k = 1, children, onTall }: { on: boolean; /** How m
   );
 }
 
-const WIDE = 164, ROW = 47;
+const WIDE = 180, ROW = 50;
 /** What can be done with words on the picture, over them (under them near the top). A tap anywhere else closes it. */
 export function WordsMenu({ x, y, tall, w, h, items, onClose }: { /** The middle of the words, in points. */ x: number; y: number; tall: number; w: number; h: number; items: { icon: any; label: string; onPress: () => void }[]; onClose: () => void }) {
-  const long = items.length * ROW; const over = y - tall / 2 - 20 - long > 50; const left = Math.max(10, Math.min(w - WIDE - 10, x - WIDE / 2));
-  const top = over ? y - tall / 2 - 20 - long : Math.min(h - long - 14, y + tall / 2 + 20); const back = 'rgba(72,70,70,0.97)';
+  const { rtl, colors } = useSettings(); const long = items.length * ROW + 10; const over = y - tall / 2 - 20 - long > 50; const left = Math.max(10, Math.min(w - WIDE - 10, x - WIDE / 2));
+  const top = over ? y - tall / 2 - 20 - long : Math.min(h - long - 14, y + tall / 2 + 20); const back = colors.sheet;
   const arrow = Math.max(left + 16, Math.min(left + WIDE - 16, x)) - 7;
   return (
     <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
       <Pressable onPress={onClose} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
       <View pointerEvents="none" style={{ position: 'absolute', left: arrow, top: over ? top + long : top - 7, width: 0, height: 0, borderLeftWidth: 7, borderRightWidth: 7, borderLeftColor: 'transparent', borderRightColor: 'transparent', ...(over ? { borderTopWidth: 7, borderTopColor: back } : { borderBottomWidth: 7, borderBottomColor: back }) }} />
-      <View style={{ position: 'absolute', left, top, width: WIDE, borderRadius: 9, backgroundColor: back }}>
-        {items.map((x2, i) => (
-          <Press key={x2.label} onPress={() => { onClose(); x2.onPress(); }} style={{ height: ROW, flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 13, borderTopWidth: i ? 0.5 : 0, borderTopColor: 'rgba(255,255,255,0.18)' }}>
-            <Icon name={x2.icon} size={19} color="#fff" /><T weight="medium" size={14.5} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{x2.label}</T>
+      <View style={{ position: 'absolute', left, top, width: WIDE, borderRadius: 26, paddingVertical: 5, backgroundColor: back }}>
+        {items.map((x2) => (
+          <Press key={x2.label} onPress={() => { onClose(); x2.onPress(); }} style={{ height: ROW, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 13, paddingHorizontal: 18 }}>
+            <Icon name={x2.icon} size={21} color={colors.text} /><T weight="bold" size={15.5} numberOfLines={1} style={{ color: colors.text, flexShrink: 1 }}>{x2.label}</T>
           </Press>
         ))}
       </View>

@@ -1,18 +1,20 @@
-// The phone's photos and videos inside the app, laid out like TikTok's upload screen: a sheet over the camera with
-// Recents (or another album) at the top, All / Videos / Photos / Live Photos / Drafts, and the pictures with the
-// newest at the bottom, older ones going up. Tap to pick (several photos make a slideshow; a video goes alone).
+// The phone's photos and videos inside the app: Recents (or another album) at the top, All / Videos / Photos / Live /
+// Drafts, and the pictures with the newest first; today's stand under their own name. Tap to pick (several photos make a
+// slideshow; a video goes alone); what's picked waits in the bar at the foot.
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LinearGradient } from 'expo-linear-gradient';
 import { ActivityIndicator, FlatList, Linking, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { FadeIn, FadeOut, SlideInUp, SlideOutUp, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import { MainButton, Pills } from '../components/kit';
 import { Icon, Press, T } from '../components/ui';
 import { MenuSheet, toast } from '../components/WaveSheets';
 import { useSettings } from '../lib/settings';
 import { carryOn, giveMore, handOver, handOverDraft, listDrafts, removeDraft, type Draft, type Media } from '../lib/waveDraft';
 import { MOST_FILES } from '../lib/clipFiles';
-import { MAX_WAVE_SECONDS } from '../lib/waves';
+import { clock, MAX_WAVE_SECONDS } from '../lib/waves';
 import { pageTurns } from '../lib/waveEdit';
 import { albumsNow, readAlbums, readPhotos, type PhoneAlbum as Album } from '../lib/phonePhotos';
 import { HEAVY_LABEL, heavyBuzz, photoFor, trimVideo } from '../lib/videoShrink';
@@ -33,8 +35,8 @@ async function readFaces(ML: any, ids: string[], changed: () => void) {
   await Promise.all([one(), one(), one(), one()]);
 }
 const MAX_PHOTOS = 35;
-/** 00:05, 02:31. */
-const long = (s: number) => { const n = Math.round(s || 0); return String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0'); };
+const GAP = 6, PAD = 14, TITLE = 52, BREAK = 14; // between the pictures, at the sides, over today's, and after them
+const midnight = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
 
 export default function WaveGallery() {
   const params = useLocalSearchParams<{ /** For the video being edited: more of them (`add`), or one in another's place (`replace`). */ more?: string; stitch?: string; sound?: string; caption?: string; tab?: string; from?: string; replyTo?: string; replyName?: string; replyText?: string; replyAvatar?: string }>();
@@ -44,8 +46,8 @@ export default function WaveGallery() {
   const ML = require('expo-media-library/legacy');
   const { t, colors, lang, rtl } = useSettings();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const size = Math.floor(width / 3);
+  const { width, height } = useWindowDimensions();
+  const size = Math.floor(((width - PAD * 2 - GAP * 2) / 3) * 10) / 10; const step = size + GAP;
   const [perm, askPerm] = ML.usePermissions({ granularPermissions: ['photo', 'video'] });
   const [tab, setTab] = useState<Tab>(params.tab === 'drafts' ? 'drafts' : 'all');
   const [albums, setAlbums] = useState<Album[]>(albumsNow);
@@ -92,24 +94,25 @@ export default function WaveGallery() {
   useEffect(() => { setAssets([]); setCount(0); setAfter(undefined); setMore(true); load(true); }, [perm?.granted, tab, album?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [total, setTotal] = useState(0); const [count, setCount] = useState(0);
-  // Oldest first across each row, the newest last at the very bottom (the bottom row may be short), like the phone's own.
-  const rows = useMemo(() => {
-    const out: any[][] = []; const first = count % 3 || 3;
-    for (let i = 0, n = first; i < assets.length; i += n, n = i ? 3 : first) out.push(assets.slice(i, i + (i ? 3 : first)).reverse());
-    return out;
-  }, [assets, count]);
+  // Today's first (the ones saved today, whenever they were taken), then the rest carry on with no more names.
+  const { rows, today } = useMemo(() => {
+    const from = midnight(new Date()); let n = 0; while (n < assets.length && Math.max(assets[n].creationTime || 0, assets[n].modificationTime || 0) >= from) n++;
+    const out: any[][] = []; for (let i = 0; i < n; i += 3) out.push(assets.slice(i, Math.min(n, i + 3))); for (let i = n; i < assets.length; i += 3) out.push(assets.slice(i, i + 3));
+    return { rows: out, today: assets.slice(0, n) };
+  }, [assets]);
+  const lines = Math.ceil(today.length / 3); const head = today.length ? TITLE : 10; const topOf = (i: number) => head + step * i + (lines && i >= lines ? BREAK : 0);
   // Scrolling through years: the day you're at, on a handle that says how far back you are.
   const [day, setDay] = useState('');
   const dayOff = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shown = useRef<any[][]>([]); shown.current = rows;
-  const handle = useSharedValue(0); const slid = useAnimatedStyle(() => ({ transform: [{ translateY: -handle.value }] }));
+  const handle = useSharedValue(0); const slid = useAnimatedStyle(() => ({ transform: [{ translateY: handle.value }] }));
   useEffect(() => () => { if (dayOff.current) clearTimeout(dayOff.current); }, []);
   const scrolled = (e: any) => {
     const { contentOffset, layoutMeasurement } = e.nativeEvent; const y = Math.max(0, contentOffset.y);
-    const at = shown.current[Math.min(shown.current.length - 1, Math.floor((y + layoutMeasurement.height / 2) / size))]?.[0];
+    const at = shown.current[Math.min(shown.current.length - 1, Math.max(0, Math.floor((y - head + layoutMeasurement.height / 2) / step)))]?.[0];
     if (!at?.creationTime || y < 4) return;
-    handle.value = Math.min(1, y / Math.max(1, Math.ceil(count / 3) * size - layoutMeasurement.height)) * Math.max(0, layoutMeasurement.height - 56);
-    const d = new Date(at.creationTime); const place = lang === 'ar' ? 'ar-u-nu-latn-ca-gregory' : 'en-US'; const midnight = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    handle.value = Math.min(1, y / Math.max(1, Math.ceil(count / 3) * step - layoutMeasurement.height)) * Math.max(0, layoutMeasurement.height - insets.bottom - 170);
+    const d = new Date(at.creationTime); const place = lang === 'ar' ? 'ar-u-nu-latn-ca-gregory' : 'en-US';
     const ago = Math.round((midnight(new Date()) - midnight(d)) / 864e5);
     setDay(ago <= 0 ? t('todayWord') : ago === 1 ? t('yesterdayWord') : ago < 7 ? d.toLocaleDateString(place, { weekday: 'long' }) : d.toLocaleDateString(place, { month: 'short', day: 'numeric', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }));
     if (dayOff.current) clearTimeout(dayOff.current); dayOff.current = setTimeout(() => setDay(''), 1100);
@@ -144,6 +147,9 @@ export default function WaveGallery() {
     setChosen([...photos, a]);
   };
 
+  // Everything from today at once, as many as a wave takes (photos, unless the video being edited takes both).
+  const wanted = (adding ? today.filter((a) => !heavy[a.id] && !(a.mediaType === 'video' && a.duration > MAX_WAVE_SECONDS + 1)).slice(0, MOST_FILES - 1) : today.filter((a) => a.mediaType !== 'video').slice(0, MAX_PHOTOS)); const allIn = wanted.length > 0 && wanted.every((a) => chosen.some((x) => x.id === a.id));
+  const takeAll = () => { setMulti(true); setChosen(allIn ? [] : wanted); };
   // Straight on, all of them in one picture, or turning on the beat of the sound.
   const next = async (list: any[] = chosen, how: '' | 'layout' | 'cut' = '') => {
     if (!list.length || busy) return;
@@ -178,146 +184,119 @@ export default function WaveGallery() {
   const [dropping, setDropping] = useState<Draft | null>(null);
   const dropDraft = (d: Draft) => setDropping(d);
 
-  const sheet = { flex: 1, marginTop: insets.top, borderTopLeftRadius: 12, borderTopRightRadius: 12, overflow: 'hidden' as const, backgroundColor: colors.bg };
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
+  const round = (icon: any, label: string, onPress: () => void, on = false) => <Press onPress={onPress} hitSlop={8} scaleTo={0.93} accessibilityLabel={label} accessibilityState={{ selected: on }} style={{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.solid : colors.raised }}><Icon name={icon} size={21} color={on ? colors.solidText : colors.text} /></Press>;
   const header = (
-    <View style={{ height: 50, paddingHorizontal: 12, flexDirection: dir, alignItems: 'center' }}>
-      <Press onPress={() => router.back()} hitSlop={10} accessibilityLabel={t('closeWord')} style={{ width: 40, alignItems: rtl ? 'flex-end' : 'flex-start' }}><Icon name="close" size={27} /></Press>
+    <View style={{ height: 58, paddingTop: 8, paddingHorizontal: 16, gap: 10, flexDirection: dir, alignItems: 'flex-start' }}>
+      {round('w-close-b', t('closeWord'), () => router.back())}
       <View style={{ flex: 1, alignItems: 'center' }}>
-        <Press onPress={() => setAlbumsOpen((x) => !x)} disabled={!perm?.granted} scaleTo={0.96} style={{ flexDirection: dir, alignItems: 'center', gap: 5, height: 34, maxWidth: '100%', paddingHorizontal: 15, borderRadius: 17, backgroundColor: colors.raised }}>
-          <T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{album ? album.title : t('galleryRecents')}</T>
-          <Icon name={albumsOpen ? 'chevron-up' : 'chevron-down'} size={14} />
+        <Press onPress={() => setAlbumsOpen((x) => !x)} disabled={!perm?.granted} scaleTo={0.96} style={{ flexDirection: dir, alignItems: 'center', gap: 7, height: 42, maxWidth: '100%', paddingHorizontal: 17, borderRadius: 21, backgroundColor: colors.raised }}>
+          <T weight="semi" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{album ? album.title : t('galleryRecents')}</T>
+          <Icon name={albumsOpen ? 'w-up' : 'w-down'} size={19} />
         </Press>
       </View>
-      <View style={{ width: 40 }} />
+      {params.more === 'replace' || !perm?.granted || tab === 'drafts' ? <View style={{ width: 42 }} /> : round('w-copy', t('selectMultiple'), () => { setMulti((m) => !m); setChosen([]); }, multi)}
     </View>
   );
   const tabs: [Tab, string][] = [['all', t('all')], ['video', t('videos')], ['photo', t('photos')], ['live', t('livePhotos')], ...(adding ? [] : [['drafts', t('drafts')] as [Tab, string]])];
 
   if (perm && !perm.granted) {
     return (
-      <View style={{ flex: 1, backgroundColor: '#000' }}><View style={sheet}>
+      <View style={{ flex: 1, paddingTop: insets.top, backgroundColor: colors.page }}>
         {header}
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 30 }}>
-          <Icon name="images-outline" size={48} />
-          <T weight="bold" size={16} style={{ textAlign: 'center' }}>{t('videoAccess')}</T>
-          <Press onPress={() => (perm.canAskAgain ? askPerm() : Linking.openSettings())} style={{ paddingHorizontal: 22, height: 44, borderRadius: 22, backgroundColor: colors.brand, justifyContent: 'center' }}>
-            <T weight="bold" style={{ color: colors.brandText }}>{t('allowAccess')}</T>
-          </Press>
+          <Icon name="w-photo" size={46} />
+          <T weight="bold" size={17} style={{ textAlign: 'center' }}>{t('videoAccess')}</T>
+          <MainButton label={t('allowAccess')} onPress={() => (perm.canAskAgain ? askPerm() : Linking.openSettings())} style={{ paddingHorizontal: 28 }} />
         </View>
-      </View></View>
+      </View>
     );
   }
 
+  const bar = tab !== 'drafts' && multi && chosen.length > 0; const foot = Math.max(insets.bottom - 6, 14);
+  const pill = (icon: any, label: string, onPress: () => void, on: boolean) => <Press key={label} onPress={onPress} disabled={busy} scaleTo={0.95} accessibilityLabel={label} accessibilityState={{ selected: on }} style={{ height: 38, borderRadius: 19, paddingHorizontal: 15, gap: 7, flexDirection: dir, alignItems: 'center', backgroundColor: on ? colors.solid : colors.raised }}><Icon name={icon} size={18} color={on ? colors.solidText : colors.text} /><T weight="semi" size={14.5} style={{ color: on ? colors.solidText : colors.text }}>{label}</T></Press>;
   return (
-    <View style={{ flex: 1, backgroundColor: '#000' }}><View style={sheet}>
+    <View style={{ flex: 1, paddingTop: insets.top, backgroundColor: colors.page }}>
       {header}
-      <View style={{ borderBottomWidth: 0.5, borderColor: colors.line }}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, flexDirection: dir, paddingHorizontal: 6 }}>
-          {tabs.map(([k, label]) => (
-            <Pressable key={k} onPress={() => { setTab(k); setAlbumsOpen(false); }} style={{ alignItems: 'center', justifyContent: 'center', height: 41, paddingHorizontal: 13, borderBottomWidth: 2, borderColor: tab === k ? colors.text : 'transparent' }}>
-              <T weight={tab === k ? 'bold' : 'medium'} size={14.5} muted={tab !== k}>{label}{k === 'drafts' && drafts.length ? ` (${drafts.length})` : ''}</T>
-            </Pressable>
-          ))}
-        </ScrollView>
-      </View>
+      <Pills items={tabs.map(([key, label]) => ({ key, label: key === 'drafts' && drafts.length ? label + ' ' + drafts.length : label }))} value={tab} onPick={(k) => { setTab(k); setAlbumsOpen(false); }} pad={16} style={{ flexGrow: 0, height: 44 }} />
       <View style={{ flex: 1, overflow: 'hidden' }}>
       {tab === 'drafts' ? (
         <FlatList showsVerticalScrollIndicator={false} data={drafts} keyExtractor={(d) => d.id} numColumns={3}
           ListEmptyComponent={<T muted style={{ textAlign: 'center', marginTop: 60 }}>{t('noDrafts')}</T>}
+          columnWrapperStyle={{ gap: GAP, paddingHorizontal: PAD, flexDirection: dir }} contentContainerStyle={{ gap: GAP, paddingTop: 10, paddingBottom: insets.bottom + 20 }}
           renderItem={({ item }) => (
-            <Pressable onPress={() => openDraft(item)} onLongPress={() => dropDraft(item)} style={{ width: size, height: size * 1.33, padding: 0.5 }}>
-              <Image source={{ uri: item.cover || item.media[0]?.uri }} style={{ flex: 1, backgroundColor: '#111' }} contentFit="cover" />
-              <View style={{ position: 'absolute', left: 6, bottom: 6, paddingHorizontal: 6, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.55)' }}>
-                <T size={11} weight="bold" style={{ color: '#fff' }}>{t('draft')}</T>
-              </View>
+            <Pressable onPress={() => openDraft(item)} onLongPress={() => dropDraft(item)} style={{ width: size, height: size * 1.33, borderRadius: 20, overflow: 'hidden', backgroundColor: colors.raised }}>
+              <Image source={{ uri: item.cover || item.media[0]?.uri }} style={{ flex: 1 }} contentFit="cover" />
+              <View style={{ position: 'absolute', left: 7, bottom: 7, height: 22, paddingHorizontal: 8, borderRadius: 11, justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.62)' }}><T size={12} weight="semi" style={{ color: '#fff' }}>{t('draft')}</T></View>
             </Pressable>
           )} />
       ) : (
         <View style={{ flex: 1 }}>
-        <FlatList key={tab + (album?.id || '')} inverted showsVerticalScrollIndicator={false} data={rows} keyExtractor={(r) => r[r.length - 1].id} getItemLayout={(_, i) => ({ length: size, offset: size * i, index: i })}
-          onEndReached={() => { if (more) load(false); }} onEndReachedThreshold={1.5} onScroll={scrolled} scrollEventThrottle={32} windowSize={9} contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end' }}
-          ListEmptyComponent={more ? <ActivityIndicator style={{ marginBottom: 60 }} /> : <T muted style={{ textAlign: 'center', marginBottom: 60 }}>{t('nothingHere')}</T>}
-          renderItem={({ item: row }) => (
-            <View style={{ flexDirection: 'row', height: size }}>
+        <FlatList key={tab + (album?.id || '')} showsVerticalScrollIndicator={false} data={rows} keyExtractor={(r) => r[0].id} getItemLayout={(_, i) => ({ length: step + (lines && i === lines - 1 ? BREAK : 0), offset: topOf(i), index: i })}
+          onEndReached={() => { if (more) load(false); }} onEndReachedThreshold={1.5} onScroll={scrolled} scrollEventThrottle={32} windowSize={9} contentContainerStyle={{ paddingBottom: insets.bottom + (bar ? 170 : 20) }}
+          ListHeaderComponent={<View style={{ height: head, paddingHorizontal: PAD + 4, paddingTop: 6, flexDirection: dir, alignItems: 'center', justifyContent: 'space-between' }}>{today.length ? <><T weight="bold" size={19} style={{ letterSpacing: -0.5 }}>{t('todayWord')}</T>{params.more !== 'replace' && wanted.length ? <Press onPress={takeAll} hitSlop={12}><T muted size={14}>{t(allIn ? 'deselectAll' : 'selectAll')}</T></Press> : null}</> : null}</View>}
+          ListEmptyComponent={more ? <ActivityIndicator color={colors.muted} style={{ marginTop: 60 }} /> : <T muted style={{ textAlign: 'center', marginTop: 60 }}>{t('nothingHere')}</T>}
+          renderItem={({ item: row, index }) => (
+            <View style={{ flexDirection: dir, height: size, gap: GAP, paddingHorizontal: PAD, marginBottom: GAP + (lines && index === lines - 1 ? BREAK : 0) }}>
               {row.map((item) => {
                 const n = chosen.findIndex((x) => x.id === item.id);
                 return (
-                  <Pressable key={item.id} onPress={() => pick(item)} style={{ width: size, height: size, padding: 0.5 }}>
-                    <Image source={{ uri: item.uri }} style={{ flex: 1, backgroundColor: colors.raised, opacity: heavy[item.id] ? 0.4 : 1 }} contentFit="cover" recyclingKey={item.id} />
-                    {heavy[item.id] ? <T weight="bold" size={11} style={{ position: 'absolute', left: 6, bottom: 5, color: '#fff' }}>{HEAVY_LABEL}</T> : null}
+                  <Pressable key={item.id} onPress={() => pick(item)} accessibilityState={{ selected: n >= 0 }} style={{ width: size, height: size, borderRadius: 20, overflow: 'hidden', backgroundColor: colors.raised }}>
+                    <Image source={{ uri: item.uri }} style={{ flex: 1, opacity: heavy[item.id] ? 0.4 : 1 }} contentFit="cover" recyclingKey={item.id} />
+                    {n >= 0 && multi ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.3)' }} /> : null}
                     {multi ? (
-                      <View style={{ position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 11, borderWidth: n >= 0 ? 0 : 1.5, borderColor: '#fff', backgroundColor: n >= 0 ? colors.brand : 'rgba(0,0,0,0.2)', alignItems: 'center', justifyContent: 'center' }}>
-                        {n >= 0 ? <T weight="bold" size={12.5} style={{ color: colors.brandText }}>{n + 1}</T> : null}
+                      <View style={{ position: 'absolute', top: 8, right: 8, width: 26, height: 26, borderRadius: 13, borderWidth: n >= 0 ? 0 : 2, borderColor: '#fff', backgroundColor: n >= 0 ? colors.over : 'rgba(0,0,0,0.22)', alignItems: 'center', justifyContent: 'center' }}>
+                        {n >= 0 ? <T weight="bold" size={14} maxFontSizeMultiplier={1.1} style={{ color: colors.overText }}>{n + 1}</T> : null}
                       </View>
                     ) : null}
-                    {item.mediaType === 'video' ? <T weight="medium" size={12} style={{ position: 'absolute', right: 6, bottom: 4, color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{long(item.duration)}</T> : null}
+                    {heavy[item.id] || item.mediaType === 'video' ? <View style={{ position: 'absolute', left: 7, bottom: 7, height: 22, paddingHorizontal: 8, borderRadius: 11, justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.62)' }}><T weight="semi" size={12} maxFontSizeMultiplier={1.15} style={{ color: '#fff' }}>{heavy[item.id] ? HEAVY_LABEL : clock(item.duration)}</T></View> : null}
                   </Pressable>
                 );
               })}
             </View>
           )} />
         {day && !albumsOpen ? (
-          <Animated.View pointerEvents="none" entering={FadeIn.duration(120)} exiting={FadeOut.duration(200)} style={[{ position: 'absolute', right: 3, bottom: 8, flexDirection: 'row', alignItems: 'center', gap: 5 }, slid]}>
-            <View style={{ height: 30, paddingHorizontal: 12, borderRadius: 15, justifyContent: 'center', backgroundColor: '#fff', boxShadow: '0 1px 5px rgba(0,0,0,0.25)' }}><T weight="medium" size={14} style={{ color: '#161823' }}>{day}</T></View>
-            <View style={{ width: 3, height: 32, borderRadius: 2, backgroundColor: '#fff' }} />
+          <Animated.View pointerEvents="none" entering={FadeIn.duration(120)} exiting={FadeOut.duration(200)} style={[{ position: 'absolute', right: 5, top: 8, flexDirection: 'row', alignItems: 'center', gap: 5 }, slid]}>
+            <View style={{ height: 30, paddingHorizontal: 12, borderRadius: 15, justifyContent: 'center', backgroundColor: colors.solid, boxShadow: '0 1px 5px rgba(0,0,0,0.25)' }}><T weight="semi" size={14} style={{ color: colors.solidText }}>{day}</T></View>
+            <View style={{ width: 3, height: 32, borderRadius: 2, backgroundColor: colors.solid }} />
           </Animated.View>
         ) : null}
         </View>
       )}
-      {tab !== 'drafts' ? (
-        <View style={{ paddingBottom: insets.bottom + 8, paddingTop: 10, paddingHorizontal: 11, gap: 10 }}>
-          {multi && chosen.length ? (
-            <>
-              {adding ? null : <Pressable onPress={() => setLay((x) => !x)} disabled={!canLay} hitSlop={6} style={{ flexDirection: dir, alignItems: 'center', gap: 6, height: 24, opacity: canLay ? 1 : 0.45 }}>
-                <Icon name={lay ? 'checkmark-circle' : 'ellipse-outline'} size={19} color={lay ? colors.brandInk : colors.text} />
-                <T weight="medium" size={14.5}>{t('useLayout')}</T>
-              </Pressable>}
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, flexDirection: dir, gap: 8 }}>
-                {chosen.map((a) => (
-                  <Pressable key={a.id} onPress={() => pick(a)} accessibilityLabel={t('delete')}>
-                    <Image source={{ uri: a.uri }} style={{ width: 62, height: 62, borderRadius: 6 }} contentFit="cover" />
-                    <View style={{ position: 'absolute', top: 0, right: 0, width: 20, height: 20, borderTopRightRadius: 6, borderBottomLeftRadius: 6, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={13} color="#fff" /></View>
-                    {a.mediaType === 'video' ? <T weight="medium" size={11} style={{ position: 'absolute', right: 4, bottom: 2, color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{long(a.duration)}</T> : null}
-                  </Pressable>
-                ))}
-              </ScrollView>
-            </>
-          ) : null}
-          <View style={{ flexDirection: dir, alignItems: 'center', gap: 8, height: 44 }}>
-            {adding ? null : multi && chosen.length ? (
-              <Press onPress={() => next(chosen, 'cut')} disabled={busy || !photosOnly} style={{ flex: 1, height: 44, borderRadius: 22, flexDirection: dir, gap: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.raised }}>
-                <Icon name="film-outline" size={18} color={photosOnly ? colors.text : colors.muted} /><T weight="bold" size={15} style={{ color: photosOnly ? colors.text : colors.muted }}>AutoCut</T>
-              </Press>
-            ) : (
-              <Pressable onPress={() => { setMulti((m) => !m); setChosen([]); }} hitSlop={8} style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 7 }}>
-                <Icon name={multi ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={multi ? colors.brandInk : colors.muted} />
-                <T weight="medium" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{t('selectMultiple')}</T>
-              </Pressable>
-            )}
-            {multi ? (
-              <Press onPress={() => next(chosen, lay ? 'layout' : '')} disabled={busy || !chosen.length} style={{ flex: 1, height: 44, borderRadius: 22, backgroundColor: chosen.length ? colors.brand : colors.raised, alignItems: 'center', justifyContent: 'center' }}>
-                {busy ? <ActivityIndicator color={colors.brandText} /> : <T weight="bold" size={15} style={{ color: chosen.length ? colors.brandText : colors.muted, opacity: chosen.length ? 1 : 0.6 }}>{t('next')}{chosen.length > 1 ? ` (${chosen.length})` : ''}</T>}
-              </Press>
-            ) : busy ? <ActivityIndicator /> : null}
+      {bar ? <LinearGradient pointerEvents="none" colors={[colors.page + '00', colors.page]} locations={[0, 0.75]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: foot + (photosOnly && !adding ? 168 : 122) }} /> : null}
+      {bar ? (
+        <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={{ position: 'absolute', left: 14, right: 14, bottom: foot, gap: 10 }}>
+          {photosOnly && !adding ? <View style={{ flexDirection: dir, gap: 8, justifyContent: 'center' }}>
+            {canLay ? pill('w-layout', t('useLayout'), () => setLay((x) => !x), lay) : null}{pill('w-video', 'AutoCut', () => next(chosen, 'cut'), false)}
+          </View> : null}
+          <View style={{ height: 74, borderRadius: 37, paddingHorizontal: 12, gap: 10, flexDirection: dir, alignItems: 'center', backgroundColor: colors.sheet, boxShadow: colors.dark ? undefined : '0 4px 22px rgba(0,0,0,0.14)' }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1, borderRadius: 14 }} contentContainerStyle={{ flexGrow: 1, flexDirection: dir, gap: 7, alignItems: 'center' }}>
+              {chosen.map((a) => <Pressable key={a.id} onPress={() => pick(a)} accessibilityLabel={t('delete')}><Image source={{ uri: a.uri }} style={{ width: 46, height: 46, borderRadius: 14, backgroundColor: colors.card }} contentFit="cover" /></Pressable>)}
+            </ScrollView>
+            <Press onPress={() => next(chosen, lay ? 'layout' : '')} disabled={busy} scaleTo={0.96} accessibilityLabel={t('next')} style={{ height: 50, minWidth: 96, borderRadius: 25, paddingHorizontal: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.solid }}>
+              {busy ? <ActivityIndicator color={colors.solidText} /> : <T weight="bold" size={16} style={{ color: colors.solidText }}>{t('next')}{chosen.length > 1 ? ' ' + chosen.length : ''}</T>}
+            </Press>
           </View>
-        </View>
-      ) : null}
-      {/* The albums come down over the pictures, each with its newest one and how many there are. */}
+        </Animated.View>
+      ) : busy && !multi ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: foot + 20, alignItems: 'center' }}><View style={{ width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.solid }}><ActivityIndicator color={colors.solidText} /></View></View> : null}
+      </View>
+      {/* The albums, each with its newest picture and how many there are. */}
       {albumsOpen ? (
-        <Animated.View entering={SlideInUp.duration(240)} exiting={SlideOutUp.duration(200)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.bg }}>
-          <FlatList showsVerticalScrollIndicator={false} data={[{ id: '', title: t('galleryRecents'), assetCount: total } as Album, ...albums]} initialNumToRender={12} keyExtractor={(a) => a.id || 'recents'} contentContainerStyle={{ paddingVertical: 8, paddingBottom: insets.bottom + 20 }}
+        <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(130)} style={{ position: 'absolute', top: insets.top + 58, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.66)' }}>
+          <Pressable onPress={() => setAlbumsOpen(false)} accessibilityLabel={t('closeWord')} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+          <View style={{ marginTop: 4, marginHorizontal: 36, maxHeight: Math.min(62 * 9 + 16, height - insets.top - insets.bottom - 110), borderRadius: 32, overflow: 'hidden', backgroundColor: colors.sheet }}>
+          <FlatList style={{ flexGrow: 0 }} showsVerticalScrollIndicator={false} data={[{ id: '', title: t('galleryRecents'), assetCount: total } as Album, ...albums]} initialNumToRender={12} keyExtractor={(a) => a.id || 'recents'} contentContainerStyle={{ paddingVertical: 8 }}
             renderItem={({ item: a }) => (
-              <Press onPress={() => { setAlbum(a.id ? a : null); setAlbumsOpen(false); if (tab === 'drafts') setTab('all'); }} scaleTo={0.985} style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 14, paddingVertical: 5, gap: 13 }}>
-                <Image source={faces.get(a.id) ? { uri: faces.get(a.id) } : null} style={{ width: 62, height: 62, borderRadius: 9, backgroundColor: colors.raised }} contentFit="cover" recyclingKey={a.id || 'recents'} />
-                <View style={{ flex: 1, gap: 3, alignItems: rtl ? 'flex-end' : 'flex-start' }}><T weight="bold" size={15.5} numberOfLines={1}>{a.title}</T>{a.assetCount ? <T muted size={13.5}>{a.assetCount.toLocaleString('en-US')}</T> : null}</View>
-                {(album?.id || '') === a.id ? <Icon name="checkmark" size={20} color={colors.brandInk} /> : null}
+              <Press onPress={() => { setAlbum(a.id ? a : null); setAlbumsOpen(false); if (tab === 'drafts') setTab('all'); }} scaleTo={0.985} style={{ height: 62, flexDirection: dir, alignItems: 'center', paddingHorizontal: 14, gap: 13 }}>
+                <Image source={faces.get(a.id) ? { uri: faces.get(a.id) } : null} style={{ width: 46, height: 46, borderRadius: 15, backgroundColor: colors.card }} contentFit="cover" recyclingKey={a.id || 'recents'} />
+                <T weight="semi" size={16.5} numberOfLines={1} style={{ flex: 1, letterSpacing: rtl ? 0 : -0.3, textAlign: rtl ? 'right' : 'left' }}>{a.title}</T>
+                {(album?.id || '') === a.id ? <Icon name="w-check-b" size={19} /> : a.assetCount ? <T muted size={14}>{a.assetCount.toLocaleString('en-US')}</T> : null}
               </Press>
             )} />
+          </View>
         </Animated.View>
       ) : null}
-      </View>
       <MenuSheet open={Boolean(dropping)} onClose={() => setDropping(null)} title={t('deleteDraft')} items={dropping ? [{ icon: 'trash-outline', label: t('delete'), danger: true, onPress: async () => { await removeDraft(dropping.id); setDrafts(await listDrafts()); } }] : []} />
-    </View></View>
+    </View>
   );
 }

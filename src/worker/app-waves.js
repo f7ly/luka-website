@@ -20,7 +20,6 @@ import { blockersOf, lockedOnes, nobody, pausedOnes, sure } from './blocks.js';
 import { bannedOnes, handlePower, powersFor } from './powers.js';
 import { fullFor, handleFull } from './full-access.js';
 import { withHeld } from './full-waves.js';
-import { cleanLines, hearDraft } from './wave-words.js';
 import { joinsIn, meanwhile, MOST_FILES } from './join-files.js';
 import { handleSystemNotes, systemNote, systemNow } from './system-notes.js';
 import { settleWave, verdict } from './wave-gate.js';
@@ -973,7 +972,6 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     for (const r of all) totals[Number(r.track_id)] = (totals[Number(r.track_id)] || 0) + 1;
     return reply({ hot, saved: nums(saved, 'track_id'), recent: nums(mineUsed, 'track_id'), counts: totals });
   }
-  if (path === '/api/app/w/hear' && method === 'POST') return me ? hearDraft({ url, request, env, reply, fail, allowed }) : fail('Sign in first.', 401);
   // How long some songs are, where it's known.
   if (path === '/api/app/w/lengths' && method === 'GET') {
     const ids = [...new Set(String(url.searchParams.get('ids') || '').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 100);
@@ -2296,8 +2294,6 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       })(),
       overlays: Array.isArray(data.overlays) ? data.overlays.slice(0, 10).map((o) => ({ text: text(o.text, 120), x: num(o.x, 0, 1, 0.5), y: num(o.y, 0, 1, 0.5), color: /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color : '#ffffff', style: ['plain', 'box', 'outline', 'soft', 'lift', 'emoji'].includes(o.style) ? o.style : 'plain', size: num(o.size, 12, 220, 26), rotate: num(o.rotate, -180, 180, 0), font: text(o.font, 30), ...(Number(o.base) >= 10 ? { base: num(o.base, 10, 90, 26) } : {}), align: ['left', 'center', 'right'].includes(o.align) ? o.align : 'center', ...(TEXT_MOVES.includes(o.move) ? { move: o.move } : {}), ...(num(o.to, 0, MAX_SECONDS, 0) > num(o.from, 0, MAX_SECONDS, 0) ? { from: num(o.from, 0, MAX_SECONDS, 0), to: num(o.to, 0, MAX_SECONDS, 0) } : {}) })).filter((o) => o.text) : [],
     };
-    // What's said in it, already written (and put right) by its maker.
-    if (!photo && Array.isArray(data.words)) { const lines = cleanLines(data.words); if (lines.length) { row.words = lines; row.words_show = true; } }
     if (data.stitch && !photo) { const s = await stitchIn(data.stitch, { db, num, canSee, mayReuse }); if (!s) return fail('This wave can’t be stitched.'); row.stitch = s; }
     Object.assign(row, await carried(data, { text, num, db, me, settingsOf, blockedWith, nums }));
     // Shared with others: invited once it's up (only a wave everyone can watch, so they can open it).
@@ -2317,7 +2313,6 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       if (!join) return fail('Send the video first.');
       row.join_files = join; row.big_parts = Math.max(1, pieces); if (row.status !== 'scheduled') row.status = 'processing';
       const now = meanwhile(join, row); const { trimStart: _a, trimEnd: _b, speed: _s, clips: _c, ...rest } = row.edits; row.edits = { ...rest, ...(now.clips ? { clips: now.clips } : {}) };
-      delete row.words; if (now.lines.length) row.words = now.lines; if (join.lines.length) row.words_show = true;
     } else if (pieces > 1) { row.big_parts = pieces; if (row.status !== 'scheduled') row.status = 'processing'; }
     if (row.status !== 'scheduled' && row.status !== 'processing') row.status = 'checking';
     if (postKey(data.key)) row.post_key = data.key;
@@ -2585,13 +2580,6 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       for (const to of (patch.people || []).filter((x) => !had.has(x))) ctx.waitUntil(tellTagged(to, id));
     }
     if (data.poll === null) patch.poll = null;
-    // What's said in it: shown to everyone or not, and its lines put right by its maker.
-    if (data.wordsShow !== undefined) patch.words_show = Boolean(data.wordsShow);
-    if (Array.isArray(data.words)) {
-      patch.words = cleanLines(data.words);
-      const seen = patch.words.length ? await judge(env, [], patch.words.map((l) => l.w).join(' '), db, me) : null;
-      if (seen?.hits.length) return fail('Some words here break the community rules.', 400);
-    }
     // Only between shown and hidden: one held for review, still processing or scheduled stays as it is.
     if (data.hidden !== undefined && ['live', 'hidden'].includes(w.status)) patch.status = data.hidden ? 'hidden' : 'live';
     // Pinned to the top of your profile, like TikTok: up to three.

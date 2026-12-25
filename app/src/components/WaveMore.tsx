@@ -129,7 +129,6 @@ function More({ wave: given, onClose, onRemoved }: MoreProps) {
     ...(wave.mine ? [
       ['stats-chart-outline', t('insightsWord'), () => { close(); router.push({ pathname: '/wave-insights', params: { id: String(wave.id) } }); }],
       ['shield-checkmark-outline', t('checksWord'), () => { api<any>(`/api/app/w/waves/${wave.id}/checks`, { token: account.token }).then((r) => Alert.alert(t('checksWord'), [t(('checkFile_' + r.file) as any), t(('checkRules_' + (['ok', 'review'].includes(r.rules) ? r.rules : 'review')) as any), t(('checkSound_' + r.sound) as any)].join('\n\n'))).catch(() => Alert.alert(t('somethingWrong'))); }],
-      ...(wave.kind !== 'photo' ? [['chatbox-ellipses-outline', t('waveWords'), () => { stashWave(wave); close(); router.push({ pathname: '/wave-words', params: { id: String(wave.id) } }); }] as [any, string, () => void]] : []),
       saveRow, sortRow,
       ['pencil', t('editPost'), () => { stashWave(wave); close(); router.push({ pathname: '/wave-edit', params: { id: String(wave.id) } }); }],
       ['lock-closed-outline', t('privacySettings'), () => { setPv({ visibility: wave.visibility || 'everyone', allowComments: wave.allowComments, allowDownload: wave.allowDownload !== false }); setView('privacy'); }],

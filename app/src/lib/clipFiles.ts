@@ -68,17 +68,15 @@ export function withMore(files: Media[], clips: Clip[], more: Media[], most: num
 /** A change that makes it longer than it may be isn't made (one already longer can still be made shorter). */
 export const tooLong = (was: Clip[], next: Clip[], most: number) => totalSeconds(next) > Math.max(most, totalSeconds(was)) + 0.05;
 
-type Line = { f: number; t: number; w: string };
-/** As it goes up: only the files in use, a video first, and the clips and what's said moved to where those stand. */
-export function goingUp(files: Media[], clips: Clip[], lines: Line[]): { files: Media[]; clips: Clip[]; lines: Line[]; canvas: Shape } {
+/** As it goes up: only the files in use, a video first, and the clips moved to where those stand. */
+export function goingUp(files: Media[], clips: Clip[]): { files: Media[]; clips: Clip[]; canvas: Shape } {
   const used = files.map((_, i) => clips.some((c) => fileAt(files, c.a).i === i)); const first = files.findIndex((m, i) => used[i] && m.type === 'video');
   const order = [Math.max(0, first), ...files.map((_, i) => i).filter((i) => used[i] && i !== Math.max(0, first))];
   const list = order.map((i) => files[i]); const from = startsOf(files); const to = startsOf(list); const by = (i: number) => to[order.indexOf(i)] - from[i];
   // One file left: it's that file's own shape again.
   const was = canvasOf(files); const now = list.length < 2 ? canvasOf(list) : was;
   const moved = clips.map((c) => { const i = fileAt(files, c.a).i; const d = by(i); return tidy({ ...c, a: near(c.a + d), b: near(c.b + d), crop: said(c.crop, files[i], was, now) }); });
-  const kept = lines.flatMap((l) => { const i = fileAt(files, l.f).i; return order.includes(i) ? [{ ...l, f: near(l.f + by(i)), t: near(l.t + by(i)) }] : []; }).sort((a, b) => a.f - b.f);
-  return { files: list, clips: moved, lines: kept, canvas: now };
+  return { files: list, clips: moved, canvas: now };
 }
 /** The part of one file the clips use (for what can only take one: a story). */
 export function partOf(files: Media[], clips: Clip[], i: number) {

@@ -18,11 +18,11 @@ import { Switch } from '../components/Switch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CaptionHelp } from '../components/CaptionHelp';
 import { CoverPicker } from '../components/CoverPicker';
-import { EditIcon, type EditIconName, PlaceSheet, SHADE, PostSettings, SoundSheet, StickersSheet, W } from '../components/EditorSheets';
-import { CaptionLine, CaptionsPanel } from '../components/Captions';
+import { PlaceSheet, PostSettings, StickersSheet } from '../components/EditorSheets';
+import { Main, Round, SideTool, TrddPill } from '../components/EditorParts';
+import { SoundPage } from '../components/SoundPage';
 import { WordSpot } from '../components/WordSpot';
 import { roomAt, toWrite, withBase, written } from '../lib/wordPlace';
-import { SoundTrim } from '../components/SoundTrim';
 import { Placed, StoryBin } from '../components/StoryLayers';
 import { Chosen, NEW_WORDS, WordsMenu, WordsTool } from '../components/WordsTool';
 import { Timeline, timelineStage } from '../components/Timeline';
@@ -40,7 +40,7 @@ import { lineFrames, useJoined } from '../lib/joinedPlayer';
 import { type Clip, clipSeconds, intoClip, noSteps, opened, packed, placeAt, startOf, stepBack, stepOn, stepped, totalSeconds } from '../lib/waveClips';
 import { MovingWords, OverlayText, showsAt, wordsRoom, waveWords } from '../components/WaveOverlays';
 import { TextTiming } from '../components/TextTiming';
-import { FILTERS, FilterTint, fitFor, MovingPhoto, type Edits } from '../components/WaveLook';
+import { fitFor, MovingPhoto, type Edits } from '../components/WaveLook';
 import { PhotoStrip } from '../components/PhotoStrip';
 import { WaveCrop } from '../components/WaveCrop';
 import { LocationPicker, Sheet, VisibilityChoices } from '../components/WaveSheets';
@@ -48,17 +48,17 @@ import { inWaves, useAccount } from '../lib/account';
 import { API_BASE, api } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
-import { useSettings } from '../lib/settings';
+import { Night, useSettings } from '../lib/settings';
 import { askMore, cameraReady, leaveAs, noteUnsaved, removeDraft, saveDraft, takeDraft, takeEdits, takeHandOver, type Media, type Overlay } from '../lib/waveDraft';
 import { startUpload, uploading } from '../lib/waveUpload';
 import { ownFiles, postStories, storyAudience } from '../lib/stories';
 import { firstLayout } from '../components/StoryLayers';
-import { FilterSwipe } from '../components/FilterSwipe';
+import { FilterCompare, FilterSwipe } from '../components/FilterSwipe';
 import { TuneLayers, TunePanel } from '../components/TuneTool';
 import { pictureArea } from '../lib/tune';
 import { goWaves } from '../lib/wavesNav';
 import { WhenPicker, whenLabel } from '../components/WhenPicker';
-import { clock, MAX_WAVE_SECONDS, short, soundsList, type Said, type Wave } from '../lib/waves';
+import { MAX_WAVE_SECONDS, soundsList } from '../lib/waves';
 
 const PHOTO_SECONDS = 10;
 const MAX_PHOTOS = 35;
@@ -77,7 +77,9 @@ async function asJpeg(a: { uri: string; width?: number; height?: number }): Prom
 }
 
 const NONE: Media[] = [];
-export default function WavePost() {
+/** The picture is dark all round, whatever the app is wearing. */
+export default function WavePostPage() { return <Night><WavePost /></Night>; }
+function WavePost() {
   const params = useLocalSearchParams<{ from?: string; stitch?: string; alt?: string; sound?: string; caption?: string; pick?: string; replyTo?: string; replyName?: string; replyText?: string; replyAvatar?: string }>();
   const { t, colors, font, rtl, lang } = useSettings();
   const account = useAccount();
@@ -128,8 +130,6 @@ export default function WavePost() {
   const [downloads, setDownloads] = useState(d?.allowDownload ?? true); const [reuse, setReuse] = useState((d as any)?.allowReuse ?? true);
   const [ai, setAi] = useState(d?.ai ?? false);
   const [overlays, setOverlays] = useState<Overlay[]>(() => (begun?.words || d?.overlays || []).map((o) => named(withBase(waveWords(o)))));
-  // What's said in the video, with its times.
-  const [spoken, setSpoken] = useState<Said[]>(d?.words || []); const [writtenNow, setWrittenNow] = useState<Said[]>([]);
   // Where words were just written, to glide from there to their place.
   const [wrote, setWrote] = useState<{ k: string; x: number; y: number } | null>(null);
   const [poll, setPoll] = useState<PollDraft | null>(d?.poll || null);
@@ -160,7 +160,7 @@ export default function WavePost() {
   // Paused by a tap on the picture (TikTok: tap to pause, tap again to play).
   const [held, setHeld] = useState(false);
   const [shareTo, setShareTo] = useState<'whatsapp' | 'telegram' | null>(d?.shareTo || null);
-  const [panel, setPanel] = useState<'' | 'filters' | 'stickers' | 'sound' | 'timing' | 'settings' | 'place' | 'captions' | 'tune'>('');
+  const [panel, setPanel] = useState<'' | 'filters' | 'stickers' | 'timing' | 'settings' | 'place' | 'tune'>('');
   // Words whose menu is open, words having their time set, and where the video is.
   const [wordsMenu, setWordsMenu] = useState<number | null>(null); const [wordsTall, setWordsTall] = useState(40);
   const [words, setWords] = useState<number | null>(null);
@@ -168,6 +168,8 @@ export default function WavePost() {
   const [covering, setCovering] = useState(false);
   const coverAt = useRef<number | undefined>(undefined);
   const [dragging, setDragging] = useState(false);
+  // As it was before the songs or the filters were opened: the arrow brings that back, Use and Done keep what's chosen.
+  const before = useRef<{ track: Track | null; start: number; soundVol: number; videoVol: number } | null>(null); const lookWas = useRef<{ filter?: string; timeline: boolean }>({ timeline: false });
   const [over, setOver] = useState(false);
   // The timeline is open; `full`: the picture fills the screen for a look, from there.
   const [timeline, setTimeline] = useState(false); const [full, setFull] = useState(false);
@@ -247,7 +249,7 @@ export default function WavePost() {
     try { if (playingNow) { if (track?.audioUrl) sound.play(); } else sound.pause(); } catch { /* not ready */ }
   }, [playingNow]); // eslint-disable-line react-hooks/exhaustive-deps
   // The editor follows the video closely only while something on it has its own time.
-  const following = Boolean(video) && step === 'edit' && (panel === 'timing' || panel === 'captions' || spoken.length > 0 || Boolean(edits.voice) || overlays.some((o) => Number(o.to) > 0));
+  const following = Boolean(video) && step === 'edit' && (panel === 'timing' || Boolean(edits.voice) || overlays.some((o) => Number(o.to) > 0));
   const follow = useRef(following); follow.current = following; const [seeking, setSeeking] = useState(false);
   const cuts = useCuts(player, clips, { off: !video || !clips.length, on: playingNow && !seeking, volume: videoVol, muted: videoVol <= 0.01, sound: track?.audioUrl ? sound : undefined, soundStart: start,
     onTime: (n) => { if (follow.current) setAt((v) => (Math.abs(v - n) > 0.04 ? n : v)); } });
@@ -312,7 +314,7 @@ export default function WavePost() {
 
   const draftNow = () => ({
     id: draftId, media, trackId: track?.id || null, soundStart: start, soundVolume: soundVol, videoVolume: videoVol,
-    alt, stitch, title, caption, location, visibility, allowComments: comments, allowDownload: downloads, allowReuse: reuse, ai, overlays, words: spoken, cover, edits: editsOut, replyTo, poll, people: tagged, partners, savedAt: '',
+    alt, stitch, title, caption, location, visibility, allowComments: comments, allowDownload: downloads, allowReuse: reuse, ai, overlays, cover, edits: editsOut, replyTo, poll, people: tagged, partners, savedAt: '',
     publishAt: publishAt?.toISOString() || null, asArtist, shareTo,
   });
   const [leaving, setLeaving] = useState(false);
@@ -385,7 +387,7 @@ export default function WavePost() {
     try {
       try { player.pause(); sound.pause(); } catch { /* gone */ }
       const poster = video ? await makePoster() : null; const page = Boolean(asArtist && artist); const l = account.listener;
-      const up = many ? goingUp(files, clips, []) : null; const has = Boolean(up?.clips.some((c) => fileAt(up.files, c.a).i === 0)); const only = up ? (has ? up.files[0] : opening) : video;
+      const up = many ? goingUp(files, clips) : null; const has = Boolean(up?.clips.some((c) => fileAt(up.files, c.a).i === 0)); const only = up ? (has ? up.files[0] : opening) : video;
       const part = up && has ? partOf(up.files, up.clips, 0) : { from: trimFrom, to: trimTo };
       const list = (video ? [only!] : photos.slice(0, 10)).map((m, i) => {
         const ext = m.type === 'photo' ? 'jpg' : /\.mov$/i.test(m.uri) ? 'mov' : 'mp4'; const long = m.type === 'video' && (part.to - part.from > 60 || part.from > 0 || part.to < m.duration - 0.05);
@@ -425,8 +427,8 @@ export default function WavePost() {
       setPosting(t('postingWave'));
       try { player.pause(); sound.pause(); } catch { /* gone */ }
       // Of several files, the ones in use; with one left it goes up like any other.
-      const out = many ? goingUp(files, clips, spoken) : null; const main = out ? out.files[0] : media[0]; const joined = out && out.files.length > 1 ? out : null;
-      const lines = out ? out.lines : spoken; const shapeUp = out ? out.canvas : main;
+      const out = many ? goingUp(files, clips) : null; const main = out ? out.files[0] : media[0]; const joined = out && out.files.length > 1 ? out : null;
+      const shapeUp = out ? out.canvas : main;
       const ext = main.type === 'photo' ? 'jpg' : /\.mov$/i.test(main.uri) ? 'mov' : /\.webm$/i.test(main.uri) ? 'webm' : 'mp4';
       const type = main.type === 'photo' ? 'image/jpeg' : ext === 'mov' ? 'video/quicktime' : ext === 'webm' ? 'video/webm' : 'video/mp4';
       const extra = isPhoto ? photos.slice(1) : [];
@@ -440,7 +442,7 @@ export default function WavePost() {
         body: {
           ...(stitch && video ? { stitch } : {}), alt: alt.trim(), title: title.trim(), caption: caption.trim(), location: location.trim(), trackId: track?.id || null, soundStart: start,
           soundVolume: track ? soundVol : 0, videoVolume: videoVol, duration: length, width: main.width, height: main.height, ...(joined ? { mainSeconds: secondsOf(main), canvas: [shapeUp.width, shapeUp.height] } : {}),
-          allowComments: comments, allowDownload: downloads, allowReuse: reuse, ai, asArtist, visibility, overlays: overlays.map(({ k: _k, ...o }) => o), ...(video && lines.length ? { words: lines } : {}), edits: joined ? { ...edits, clips: joined.clips } : out ? { ...edits, ...packed(out.clips, main.duration) } : editsOut, replyTo: replyTo?.id, poll, people: tagged.map((p) => p.id), partners: visibility === 'everyone' ? partners.map((p) => p.id) : [],
+          allowComments: comments, allowDownload: downloads, allowReuse: reuse, ai, asArtist, visibility, overlays: overlays.map(({ k: _k, ...o }) => o), edits: joined ? { ...edits, clips: joined.clips } : out ? { ...edits, ...packed(out.clips, main.duration) } : editsOut, replyTo: replyTo?.id, poll, people: tagged.map((p) => p.id), partners: visibility === 'everyone' ? partners.map((p) => p.id) : [],
           ...(publishAt && publishAt.getTime() > Date.now() + 5 * 60e3 ? { publishAt: publishAt.toISOString() } : {}),
         },
       });
@@ -459,14 +461,16 @@ export default function WavePost() {
 
   // The picture stands on a card with round corners; the buttons are on the black under it. On the timeline the same card
   // goes small at the top, and back.
-  const cardTop = insets.top; const cardH = screen.height - cardTop - Math.max(insets.bottom, 8) - 60;
-  // What's said is heard in the files in use.
-  const starts = startsOf(files); const inUse = files.flatMap((m, i) => (m.type === 'video' && (!many || clips.some((c) => fileAt(files, c.a).i === i)) ? [{ uri: m.uri, from: starts[i], seconds: secondsOf(m) }] : [])); const toHear = inUse.length ? inUse : [{ uri: video?.uri || '', from: 0, seconds: line }];
-  const captioning = panel === 'captions' && Boolean(video); const capTop = Math.round(screen.height * 0.485);
-  const stage = captioning ? { top: insets.top + 2, height: capTop - 43 - insets.top } : timelineStage(screen.height, insets); const shrink = Math.min(stage.height / cardH, 0.8);
-  const smaller = useSharedValue(0); useEffect(() => { smaller.value = withTiming(captioning || (timeline && !full) ? 1 : 0, { duration: 260, easing: Easing.out(Easing.cubic) }); }, [timeline, full, captioning]); // eslint-disable-line react-hooks/exhaustive-deps
-  const down = stage.top + stage.height / 2 - (cardTop + cardH / 2);
-  const small = useAnimatedStyle(() => { const k = 1 - (1 - shrink) * smaller.value; return { borderRadius: 20 / k, transform: [{ translateY: down * smaller.value }, { scale: k }] as any }; }, [down, shrink]);
+  const cardTop = insets.top; const cardH = screen.height - cardTop - Math.max(insets.bottom, 8) - 74;
+  // On the timeline it's a shorter window on the same picture; choosing a song it fills the screen.
+  const stage = timelineStage(screen.height, insets, overlays.length); const where = picker ? 2 : timeline && !full ? 1 : 0;
+  const top = useSharedValue(cardTop); const tall = useSharedValue(cardH); const grown = useSharedValue(1); const round = useSharedValue(34);
+  useEffect(() => { const to = (v: typeof top, n: number) => { v.value = withTiming(n, { duration: 260, easing: Easing.out(Easing.cubic) }); }; to(top, where === 2 ? 0 : cardTop); to(tall, where === 2 ? screen.height : where ? stage.height : cardH); to(grown, where === 2 ? screen.height / cardH : 1); to(round, where === 2 ? 0 : 34); }, [where, cardH, cardTop, stage.height, screen.height]); // eslint-disable-line react-hooks/exhaustive-deps
+  const windowLook = useAnimatedStyle(() => ({ top: top.value, height: tall.value, borderRadius: round.value })); const small = useAnimatedStyle(() => ({ transform: [{ translateY: (tall.value - cardH) / 2 }, { scale: grown.value }] as any }), [cardH]);
+  const openSounds = () => { before.current = { track, start, soundVol, videoVol }; setWordsMenu(null); setPanel(''); setHeld(false); setPicker(true); };
+  const unpick = () => { const b = before.current; if (b) { setTrack(b.track); setStart(b.start); setSoundVol(b.soundVol); setVideoVol(b.videoVol); } setPicker(false); };
+  const openFilters = () => { lookWas.current = { filter: edits.filter, timeline }; setWordsMenu(null); if (timeline) closeTimeline(); setPanel('filters'); };
+  const doneFilters = (keep: boolean) => { const was = lookWas.current; setPanel(''); if (!keep) setEdits((e) => ({ ...e, filter: was.filter })); if (was.timeline) { if (keep && was.filter !== edits.filter) { setSteps((x) => stepped(x, { ...look(), filter: was.filter }, t('filters'))); left.current = null; } setHeld(true); setTimeline(true); } };
   const closeTimeline = () => { left.current = look(); setTimeline(false); setFull(false); setPanel(''); setHeld(false); };
 
   if (!media.length) {
@@ -655,38 +659,18 @@ export default function WavePost() {
     );
   }
 
-  const tool = (icon: EditIconName | null, label: string, onPress: () => void, on = false, node?: React.ReactNode) => (
-    <Press key={label} onPress={onPress} hitSlop={6} accessibilityLabel={label} style={{ width: 52, height: 51, alignItems: 'center', justifyContent: 'center' }}>
-      {node ? <View style={SHADE}>{node}</View> : (icon ? <EditIcon name={icon} color={on ? colors.brandOver : '#fff'} /> : null)}
-    </Press>
-  );
-  const togglePanel = (p: typeof panel) => setPanel((x) => (x === p ? '' : p));
   const put = (o: Overlay) => { if (timeline) record(t(o.style === 'emoji' ? 'stickers' : 'text')); setOverlays((l) => [...l, named(o)].slice(0, 10)); setPanel(''); };
   const write = (text = '') => { setWordsMenu(null); setPanel(''); setEditing({ index: -1, o: { ...NEW_WORDS, text } }); };
   /** Written again: they go up from where they are. */
   const rewrite = (i: number) => { const o = overlays[i]; setWordsMenu(null); setEditing({ index: i, o: toWrite(o), from: timeline ? null : { x: o.x * screen.width, y: cardTop + o.y * cardH, scale: o.size / (o.base || o.size), rotate: o.rotate || 0 } }); };
   const shareOut = () => { const uri = isPhoto ? photos[Math.min(slide, photos.length - 1)].uri : video?.uri; if (uri) Share.share(Platform.OS === 'ios' ? { url: uri } : { message: uri }).catch(() => {}); };
   const clockNow = () => { const n = new Date(); return n.getHours() + ':' + String(n.getMinutes()).padStart(2, '0'); };
-  const sheeted = picker || panel === 'stickers' || panel === 'settings' || panel === 'place' || polling || captioning;
-  const bare = dragging || previewing || timeline || Boolean(editing) || sheeted || panel === 'sound';
+  const sheeted = picker || panel === 'stickers' || panel === 'settings' || panel === 'place' || polling;
+  const bare = dragging || previewing || timeline || Boolean(editing) || sheeted; const filtering = panel === 'filters';
   const fit = fitFor(shape.width, shape.height, screen.width, cardH);
-  const still = isPhoto ? photos[Math.min(slide, photos.length - 1)].uri : cover || (thumb?.uri ?? null);
-  const filterRow = (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16 }}>
-              {FILTERS.map((f) => (
-                <Press key={f.key || 'none'} onPress={() => { if (timeline) record(t('filters')); setEdits((e) => ({ ...e, filter: f.key || undefined })); }} style={{ alignItems: 'center', gap: 5 }}>
-                  <View style={{ width: 58, height: 76, borderRadius: 8, overflow: 'hidden', borderWidth: 2, borderColor: (edits.filter || '') === f.key ? colors.brandOver : 'transparent' }}>
-                    {still ? <Image source={{ uri: still }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <View style={{ flex: 1, backgroundColor: '#333' }} />}
-                    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: f.tint, ...(f.mode ? { mixBlendMode: f.mode } : {}) } as any} />
-                  </View>
-                  <T size={11} weight="bold" style={{ color: '#fff' }}>{t(f.word)}</T>
-                </Press>
-              ))}
-            </ScrollView>
-  );
   return (
-    <View style={{ flex: 1, backgroundColor: '#000' }}>
-      <Animated.View style={[{ position: 'absolute', top: cardTop, left: 0, width: screen.width, height: cardH, borderRadius: 20, overflow: 'hidden', backgroundColor: '#0c0c0d' }, small]}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
+      <Animated.View style={[{ position: 'absolute', left: 0, width: screen.width, overflow: 'hidden', backgroundColor: colors.sheet }, windowLook]}><Animated.View style={[{ position: 'absolute', top: 0, left: 0, width: screen.width, height: cardH }, small]}>
       {video
         ? <ClipFrame clip={clips[cuts.index]} within={cuts.within} width={screen.width} height={cardH} shape={shape} fill={fit === 'cover'} back={edits.back}>{files.map((m, i) => (
             // All of them there, the one that's on seen: going from one to the next shows nothing in between.
@@ -702,11 +686,11 @@ export default function WavePost() {
           </ScrollView>
         ) : <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' }}><MovingPhoto key={edits.motion || ''} motion={edits.motion} on={playingNow} seconds={6}><Image source={{ uri: photos[0].uri }} transition={250} style={{ width: '100%', height: '100%' }} contentFit={fit} /></MovingPhoto></View>}
       {video ? <TuneLayers tune={edits.tune} area={pictureArea(screen.width, cardH, shape, fit === 'cover')} /> : null}
-      <FilterSwipe filter={edits.filter} width={screen.width} off={photos.length > 1 || Boolean(panel) || previewing || timeline} onTap={() => setHeld((h) => !h)} onPick={(k) => setEdits((e) => ({ ...e, filter: k || undefined }))} />
+      {filtering ? <FilterCompare filter={edits.filter} width={screen.width} height={cardH} onPick={(k) => setEdits((e) => ({ ...e, filter: k || undefined }))} /> : <FilterSwipe filter={edits.filter} width={screen.width} off={photos.length > 1 || Boolean(panel) || previewing || timeline} onTap={() => setHeld((h) => !h)} onPick={(k) => setEdits((e) => ({ ...e, filter: k || undefined }))} />}
       {edits.voice ? <WaveVoice key={edits.voice.uri} voice={edits.voice} on={playingNow} at={video ? at : undefined} /> : null}
-      {panel ? <Pressable onPress={() => setPanel('')} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+      {panel && !filtering ? <Pressable onPress={() => setPanel('')} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
         : previewing ? <Pressable onPress={() => setHeld((h) => !h)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} /> : null}
-      {held && !timeline ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={72} color="rgba(255,255,255,0.8)" /></View> : null}
+      {held && !timeline && !picker ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={72} color={colors.over} /></View> : null}
       {/* Words and emoji: drag, pinch and turn them; a tap changes the words, the bin takes them off. */}
       {overlays.map((o, i) => (following && !dragging && !showsAt(o, at) && editing?.index !== i ? null : (
         <WordSpot key={o.k || i} o={o} w={screen.width} h={cardH} top={cardTop} off={Boolean(panel) || previewing || timeline || sheeted} hidden={editing?.index === i && (!editing.from || editing.ready)} from={wrote && wrote.k === o.k ? wrote : null}
@@ -735,44 +719,36 @@ export default function WavePost() {
         { icon: 'time-outline', label: t('textDuration'), onPress: () => { const i = wordsMenu; setHeld(false); setWords(i); setPanel('timing'); } },
         ...(overlays[wordsMenu].style !== 'emoji' ? [{ icon: 'create-outline', label: t('editWord'), onPress: () => rewrite(wordsMenu) }] : []),
       ]} /> : null}
-      {video && (captioning || spoken.length) && !editing && !dragging ? <CaptionLine lines={captioning ? writtenNow : spoken} at={clips.length ? placeAt(clips, at).src : at} bottom={captioning || timeline ? 90 : 74} /> : null}
       {dragging ? <StoryBin over={over} w={screen.width} h={cardH} /> : null}
-      </Animated.View>
+      </Animated.View></Animated.View>
       {previewing ? <View style={{ position: 'absolute', top: insets.top + 6, left: 12, right: 12 }}><GlassIcon icon="chevron-back" flip onPress={() => { setPreviewing(false); setStep('details'); }} label={t('back')} /></View> : null}
       {bare ? null : <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(140)} pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-      <Press onPress={leave} hitSlop={12} accessibilityLabel={t('cancel')} style={{ position: 'absolute', top: cardTop + 13, left: 8, width: 38, height: 44, alignItems: 'center', justifyContent: 'center' }}><View style={SHADE}><Icon name="chevron-back" size={29} color="#fff" /></View></Press>
-      <View pointerEvents="box-none" style={{ position: 'absolute', top: cardTop + 14, left: 0, right: 0, alignItems: 'center' }}>
-        <Press onPress={() => { setWordsMenu(null); setPanel(''); setPicker(true); }} scaleTo={0.95} accessibilityLabel={t('addSound')} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: 188, paddingHorizontal: 15, height: 42, borderRadius: 21, backgroundColor: 'rgba(28,28,30,0.55)' }}>
-          {finding && !track ? <ActivityIndicator size="small" color="#fff" style={{ width: 16, height: 16 }} /> : <Icon name="musical-notes" size={16} color="#fff" />}
-          <W size={15} style={{ flexShrink: 1 }}>{track ? track.title : t('addSound')}</W>
-          {track ? <><View style={{ width: 1, height: 15, marginLeft: 6, backgroundColor: 'rgba(255,255,255,0.3)' }} /><Pressable onPress={() => setTrack(null)} hitSlop={12} accessibilityLabel={t('removeWord')} style={{ paddingLeft: 5 }}><Icon name="close" size={18} color="#fff" /></Pressable></> : null}
-        </Press>
+      <View pointerEvents="box-none" style={{ position: 'absolute', top: cardTop + 14, left: 16, right: 16, height: 42, flexDirection: dir, justifyContent: 'space-between', alignItems: 'center' }}>
+        {filtering ? <><Round icon="w-back" flip label={t('back')} onPress={() => doneFilters(false)} /><Main label={t('done')} onPress={() => doneFilters(true)} /></> : <Round bare icon="w-back" flip label={t('cancel')} onPress={leave} size={30} glyph={24} />}
       </View>
-      {/* The tools down the side, from the top corner. */}
-      <View pointerEvents="box-none" style={{ position: 'absolute', top: cardTop + 9.5, right: 0, width: 52 }}>
-        {tool('settings', t('settings'), () => { setWordsMenu(null); setPanel('settings'); })}
-        {tool('share', t('shareWord'), shareOut)}
-        <View style={{ height: 12.5, alignItems: 'center', justifyContent: 'center' }}><View style={{ width: 20, height: 1, backgroundColor: 'rgba(255,255,255,0.45)' }} /></View>
-        {video ? tool('cut', t('editWord'), () => { setWordsMenu(null); setPanel(''); setHeld(true); openTimeline(); }) : null}
-        {tool(null, t('text'), () => write(), false, <W size={24}>Aa</W>)}
-        {tool('sticker', t('stickers'), () => { setWordsMenu(null); setPanel('stickers'); })}
-        {tool('filters', t('filters'), () => togglePanel('filters'), panel === 'filters' || Boolean(edits.filter))}
-        {video ? tool('captions', t('captionsWord'), () => { setWordsMenu(null); setHeld(false); setPanel('captions'); }, spoken.length > 0) : null}
-        {isPhoto ? tool(null, t('crop'), () => { setPanel(''); setCropping(true); }, false, <Icon name="crop" size={26} color="#fff" />) : null}
+      {filtering ? null : <>
+      <View pointerEvents="box-none" style={{ position: 'absolute', top: cardTop + 14, left: 0, right: 0, alignItems: 'center' }}><TrddPill title={track?.title} waiting={finding} onPress={openSounds} onClear={() => setTrack(null)} /></View>
+      {/* The tools down the side, from the top corner, each with its name. */}
+      <View pointerEvents="box-none" style={{ position: 'absolute', top: cardTop + 11, [rtl ? 'left' : 'right']: 18, alignItems: rtl ? 'flex-start' : 'flex-end' }}>
+        <SideTool icon="w-gear" label={t('settings')} onPress={() => { setWordsMenu(null); setPanel('settings'); }} />
+        <SideTool icon="w-share" label={t('shareWord')} onPress={shareOut} />
+        {video ? <SideTool icon="w-cut" label={t('editWord')} onPress={() => { setWordsMenu(null); setPanel(''); setHeld(true); openTimeline(); }} /> : null}
+        <SideTool icon="w-text" label={t('text')} onPress={() => write()} />
+        <SideTool icon="w-sticker" label={t('stickerWord')} onPress={() => { setWordsMenu(null); setPanel('stickers'); }} />
+        <SideTool icon="w-filters" label={t('filters')} onPress={openFilters} on={Boolean(edits.filter)} />
+        {isPhoto ? <SideTool icon="crop" label={t('crop')} onPress={() => { setPanel(''); setCropping(true); }} /> : null}
       </View>
-
-      <View style={{ position: 'absolute', left: 12, right: 12, bottom: Math.max(insets.bottom, 8), flexDirection: 'row', gap: 8 }}>
+      </>}
+      <View style={{ position: 'absolute', left: 16, right: 16, bottom: Math.max(insets.bottom, 8), height: 56, flexDirection: dir, justifyContent: 'space-between', alignItems: 'center' }}>
         {/* Straight to your story, as it is here; the draft is in the way out. */}
-        <Press onPress={toStory} disabled={Boolean(posting)} scaleTo={0.96} accessibilityLabel={t('yourStory')} style={{ flex: 1, height: 42, borderRadius: 21, backgroundColor: colors.theme ? '#fff' : '#2c2c2e', flexDirection: dir, gap: 7, alignItems: 'center', justifyContent: 'center' }}>
-          <View style={{ width: 31, height: 31, borderRadius: 16, borderWidth: 2, borderColor: '#25c8d8', alignItems: 'center', justifyContent: 'center' }}><Avatar name={(asArtist && artist ? artist.name : account.listener?.name) || ''} uri={(asArtist && artist ? artist.avatar : account.listener?.avatar) || undefined} size={25} /></View>
-          <W size={15.5} color={colors.theme ? '#111' : '#fff'}>{t('yourStory')}</W>
+        <Press onPress={toStory} disabled={Boolean(posting)} scaleTo={0.96} accessibilityLabel={t('yourStory')} style={{ height: 56, borderRadius: 28, paddingHorizontal: 18, flexDirection: dir, gap: 9, alignItems: 'center', backgroundColor: colors.raised }}>
+          <View style={{ width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: colors.over, alignItems: 'center', justifyContent: 'center' }}><Avatar name={(asArtist && artist ? artist.name : account.listener?.name) || ''} uri={(asArtist && artist ? artist.avatar : account.listener?.avatar) || undefined} size={25} /></View>
+          <T weight="bold" size={16}>{t('yourStory')}</T>
         </Press>
-        <Press onPress={() => { setEditing(null); setPanel(''); setStep('details'); }} accessibilityLabel={t('next')} style={{ flex: 1, height: 42, borderRadius: 21, backgroundColor: colors.over, alignItems: 'center', justifyContent: 'center' }}>
-          <W size={15.5} color={colors.overText}>{t('next')}</W>
-        </Press>
+        <Main tall={56} wide={92} label={t('next')} onPress={() => { setEditing(null); setPanel(''); setStep('details'); }}><Icon name="w-next-b" size={24} color={colors.overText} flip /></Main>
       </View>
       {isPhoto && !panel ? (
-        <PhotoStrip away={stripOff} onAway={setStripOff} photos={photos.map((p) => p.uri)} current={slide} bottom={insets.bottom + 60} canAdd={photos.length < MAX_PHOTOS} onAdd={addPhotos}
+        <PhotoStrip away={stripOff} onAway={setStripOff} photos={photos.map((p) => p.uri)} current={slide} bottom={Math.max(insets.bottom, 8) + 82} canAdd={photos.length < MAX_PHOTOS} onAdd={addPhotos}
           onGo={goPhoto} onDragging={() => {}}
           onMove={(from, to) => { setMedia((m) => { const a = [...m]; const [x] = a.splice(from, 1); a.splice(to, 0, x); return a; }); setTimeout(() => goPhoto(to), 50); }}
           onDelete={(i) => { setMedia((m) => m.filter((_, j) => j !== i)); const to = Math.max(0, Math.min(slide, photos.length - 2)); setTimeout(() => goPhoto(to), 50); }} />
@@ -781,38 +757,27 @@ export default function WavePost() {
         onSave={(i, out) => { setMedia((m) => m.map((x, j) => (j === i ? { ...x, uri: out.uri, width: out.width, height: out.height } : x))); setCropping(false); setTimeout(() => goPhoto(i), 50); }} />
       </Animated.View>}
       {/* A tool's own panel, along the foot of the picture. */}
-      {!timeline && !previewing && (panel === 'filters' || (panel === 'sound' && track) || (panel === 'timing' && words !== null && overlays[words])) ? (
-        <Animated.View entering={FadeIn.duration(160)} style={{ position: 'absolute', left: 0, right: 0, bottom: Math.max(insets.bottom, 8) + 60, paddingVertical: 14, gap: 12, borderBottomLeftRadius: 20, borderBottomRightRadius: 20, backgroundColor: 'rgba(0,0,0,0.72)' }}>
-          {panel === 'filters' ? filterRow
-            : panel === 'sound' && track ? <SoundTrim key={track.id} duration={Number(sound.duration) || 0} length={length} start={start} seed={track.id} onChange={setStart} onDone={() => { setPanel(''); setPicker(true); }} />
-            : words !== null ? <TextTiming length={span} from={overlays[words].from || 0} to={Math.min(span, overlays[words].to || span)} at={at} onChange={setTiming}
+      {!timeline && !previewing && panel === 'timing' && words !== null && overlays[words] ? (
+        <Animated.View entering={FadeIn.duration(160)} style={{ position: 'absolute', left: 0, right: 0, bottom: Math.max(insets.bottom, 8) + 74, paddingVertical: 16, gap: 12, borderBottomLeftRadius: 34, borderBottomRightRadius: 34, backgroundColor: 'rgba(0,0,0,0.72)' }}>
+          {words !== null ? <TextTiming length={span} from={overlays[words].from || 0} to={Math.min(span, overlays[words].to || span)} at={at} onChange={setTiming}
               onSeek={(s) => { cuts.seek(Math.min(s, span - 0.1)); setAt(s); }}
               onHold={setSeeking} onDone={() => { setPanel(''); setWords(null); }} /> : null}
         </Animated.View>
       ) : null}
-      {timeline && video && !captioning ? (full ? <Pressable onPress={() => setFull(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}><View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 18, flexDirection: 'row', justifyContent: 'center', gap: 60 }}><Press onPress={() => setHeld((h) => !h)} hitSlop={12}><Icon name={held ? 'play' : 'pause'} size={28} color="#fff" /></Press><Press onPress={() => setFull(false)} hitSlop={12} accessibilityLabel={t('closeWord')}><Icon name="contract-outline" size={26} color="#fff" /></Press></View></Pressable> : (
-        <Timeline player={player} files={files} each={each} onMore={more} shape={shape} clips={clips} onClips={cutTo} onLive={setClips} card={{ w: screen.width, h: cardH, k: shrink, fill: fit === 'cover' }} cuts={cuts} playing={playingNow} onPlay={(on) => setHeld(!on)}
-          words={overlays} onWords={(l, what) => { record(what); setOverlays(l.slice(0, 10).map((o, i, all) => (!o.k || all.findIndex((x) => x.k === o.k) < i ? named(o) : o))); }} onEditWords={rewrite} sound={track ? track.title : ''} onSound={() => setPicker(true)}
-          onText={() => { setHeld(true); write(); }} onStickers={() => setPanel('stickers')} onFilters={() => setPanel('filters')} onTune={() => setPanel('tune')} tuned={Boolean(edits.tune)} onCaptions={() => { setHeld(false); setPanel('captions'); }} captions={spoken.length > 0}
+      {timeline && video && !picker ? (full ? <Pressable onPress={() => setFull(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}><View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 18, flexDirection: 'row', justifyContent: 'center', gap: 60 }}><Press onPress={() => setHeld((h) => !h)} hitSlop={12}><Icon name={held ? 'play' : 'pause'} size={28} color="#fff" /></Press><Press onPress={() => setFull(false)} hitSlop={12} accessibilityLabel={t('closeWord')}><Icon name="contract-outline" size={26} color="#fff" /></Press></View></Pressable> : (
+        <View pointerEvents={editing ? 'none' : 'box-none'} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: editing ? 0 : 1 }}><Timeline player={player} files={files} each={each} onMore={more} shape={shape} clips={clips} onClips={cutTo} onLive={setClips} card={{ w: screen.width, h: cardH, k: 1, fill: fit === 'cover' }} cuts={cuts} playing={playingNow} onPlay={(on) => setHeld(!on)}
+          words={overlays} onWords={(l, what) => { record(what); setOverlays(l.slice(0, 10).map((o, i, all) => (!o.k || all.findIndex((x) => x.k === o.k) < i ? named(o) : o))); }} onEditWords={rewrite} sound={track ? track.title : ''} onSound={openSounds}
+          onText={() => { setHeld(true); write(); }} onStickers={() => setPanel('stickers')} onFilters={openFilters} onTune={() => setPanel('tune')} tuned={Boolean(edits.tune)}
           muted={videoVol <= 0.01} onMute={() => { const on = videoVol <= 0.01; record(t(on ? 'videoSoundOn' : 'videoSoundOff')); setVideoVol(on ? 1 : 0); }}
           back={edits.back} onBack={(c) => { record(t('backgroundWord')); setEdits((e) => ({ ...e, back: c || undefined })); }}
           undo={steps.past.length ? () => walk(stepBack(steps, look()), 'undidWhat') : undefined} redo={steps.next.length ? () => walk(stepOn(steps, look()), 'redidWhat') : undefined}
-          onClose={closeTimeline} onNext={() => { closeTimeline(); setEditing(null); setStep('details'); }} onFull={() => setFull(true)} note={note} />
+          onClose={closeTimeline} onNext={() => { closeTimeline(); setEditing(null); setStep('details'); }} onFull={() => setFull(true)} note={note} /></View>
       )) : null}
       {timeline && panel === 'tune' ? (
         <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
           <Pressable onPress={() => setPanel('')} style={{ flex: 1 }} />
-          <View style={{ paddingBottom: Math.max(insets.bottom, 14), borderTopLeftRadius: 16, borderTopRightRadius: 16, backgroundColor: '#1c1c1e' }}>
+          <View style={{ paddingBottom: Math.max(insets.bottom, 14), borderTopLeftRadius: 32, borderTopRightRadius: 32, backgroundColor: colors.sheet }}>
             <TunePanel tune={edits.tune} onBegin={() => record(t('tuneWord'))} onTune={(tune) => setEdits((e) => ({ ...e, tune }))} onDone={() => setPanel('')} />
-          </View>
-        </View>
-      ) : null}
-      {timeline && panel === 'filters' ? (
-        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-          <Pressable onPress={() => setPanel('')} style={{ flex: 1 }} />
-          <View style={{ paddingBottom: Math.max(insets.bottom, 14) + 6, borderTopLeftRadius: 16, borderTopRightRadius: 16, backgroundColor: '#1c1c1e' }}>
-            <View style={{ height: 52, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={14.5} style={{ color: '#fff' }}>{t(panel)}</T><Press onPress={() => setPanel('')} hitSlop={12} accessibilityLabel={t('done')} style={{ position: 'absolute', right: 16 }}><Icon name="checkmark" size={24} color="#fff" /></Press></View>
-            {filterRow}
           </View>
         </View>
       ) : null}
@@ -822,23 +787,21 @@ export default function WavePost() {
       <MenuSheet open={leaving} onClose={() => setLeaving(false)} title={t('leaveWave')} items={[
         { icon: 'document-outline', label: t('saveDraft'), onPress: keepDraft }, { icon: 'trash-outline', label: t('discard'), danger: true, onPress: () => router.back() },
       ]} />
-      <SoundSheet open={picker} onClose={() => setPicker(false)} track={track} playing={playingNow} video={Boolean(video)} videoVol={videoVol} soundVol={soundVol} onVideoVol={setVideoVol} onSoundVol={setSoundVol}
-        onTrack={(x) => { if (x && x.id !== track?.id) { setStart(0); setHeld(false); } setTrack(x); }} onCut={() => { if (timeline) closeTimeline(); setPicker(false); setHeld(false); setPanel('sound'); }} />
+      {picker ? <SoundPage track={track} onTrack={(x) => { setHeld(false); setTrack(x); }} start={start} onStart={setStart} length={length} seconds={Number(sound.duration) || 0} video={Boolean(video)} videoVol={videoVol} soundVol={soundVol} onVideoVol={setVideoVol} onSoundVol={setSoundVol}
+        onUse={() => { setPicker(false); if (timeline) setHeld(true); }} onBack={() => { unpick(); if (timeline) setHeld(true); }} /> : null}
       <PostSettings open={panel === 'settings'} onClose={() => setPanel('')} visibility={visibility} onVisibility={setVisibility} toggles={[
         { icon: 'chatbubble-outline', label: t('allowComments'), on: comments, set: setComments }, { icon: 'albums-outline', label: t('allowReuseContent'), hint: t('allowReuseHint'), on: reuse, set: setReuse }, { icon: 'download-outline', label: t('waveDownloads'), on: downloads, set: setDownloads },
         { icon: 'color-wand-outline', label: t('aiGenerated'), hint: t('aiGeneratedHint'), on: ai, set: setAi, more: true },
       ]} />
-      {captioning ? <CaptionsPanel top={capTop} files={toHear} start={spoken} at={at} total={span} playing={playingNow} onPlay={() => setHeld((h) => !h)} onClose={() => { setPanel(''); setHeld(timeline); }}
-        onSeek={(src) => { let s = src; if (clips.length) { let n = 0; for (const c of clips) { if (!c.hold && src >= c.a && src < c.b) { s = n + intoClip(c, src); break; } n += clipSeconds(c); } } cuts.seek(Math.min(s, span - 0.1)); setAt(s); }}
-        onLines={setWrittenNow} onDone={(l) => { setSpoken(l); setPanel(''); setHeld(timeline); }} /> : null}
       <StickersSheet open={panel === 'stickers'} onClose={() => setPanel('')} onEmoji={(e) => put({ ...NEW_WORDS, text: e, style: 'emoji', size: 64 })} pills={[
-        { key: 'mention', label: t('mentionWord'), icon: 'at', tint: '#4b4d58', onPress: () => write('@') }, { key: 'hashtag', label: t('hashtagWord'), icon: 'pricetag', tint: '#5b5bf0', onPress: () => write('#') },
-        { key: 'poll', label: t('pollWord'), icon: 'stats-chart', tint: '#ff7a45', onPress: () => { setPanel(''); setPolling(true); } }, { key: 'place', label: t('placeWord'), icon: 'location', tint: '#12a594', onPress: () => setPanel('place') },
-        { key: 'time', label: clockNow(), icon: 'time', tint: '#111', onPress: () => put({ ...NEW_WORDS, text: clockNow(), style: 'box', size: 34, base: 34 }) },
+        { key: 'mention', label: '@' + t('mentionWord'), lit: true, onPress: () => write('@') }, { key: 'hashtag', label: '#' + t('hashtagWord'), onPress: () => write('#') },
+        { key: 'time', label: clockNow(), lit: true, big: true, onPress: () => put({ ...NEW_WORDS, text: clockNow(), style: 'box', size: 34, base: 34 }) },
+        { key: 'place', label: t('placeWord'), icon: 'w-place', wide: 1, onPress: () => setPanel('place') },
+        { key: 'poll', label: t('pollWord'), lit: true, wide: 1, onPress: () => { setPanel(''); setPolling(true); }, node: <View style={{ width: 132, gap: 6 }}>{[[t('yesWord'), true], [t('noWord'), false]].map(([word, on]) => <View key={String(word)} style={{ height: 22, borderRadius: 11, overflow: 'hidden', justifyContent: 'center', paddingHorizontal: 10, backgroundColor: 'rgba(0,0,0,0.15)' }}>{on ? <View style={{ position: 'absolute', top: 0, bottom: 0, [rtl ? 'right' : 'left']: 0, width: '64%', backgroundColor: colors.overText }} /> : null}<T weight="bold" size={12} style={{ color: on ? colors.over : colors.overText, textAlign: rtl ? 'right' : 'left' }}>{word}</T></View>)}</View> },
       ]} />
       <PlaceSheet open={panel === 'place'} onClose={() => setPanel('')} onPick={(place) => { put({ ...NEW_WORDS, text: '📍 ' + place, style: 'box', size: 22, base: 22 }); if (!location) setLocation(place); }} />
       {editing ? (
-        <WordsTool start={editing.o} from={editing.from} onReady={() => setEditing((e) => (e ? { ...e, ready: true } : e))}
+        <WordsTool onCancel={() => setEditing(null)} start={editing.o} from={editing.from} onReady={() => setEditing((e) => (e ? { ...e, ready: true } : e))}
           onDone={(o, spot) => {
             if (timeline && (o.text.trim() || editing.index >= 0)) record(t('text'));
             const was = editing.index < 0 ? null : overlays[editing.index]; const next = { ...written(o, was || null), k: was?.k || named(o).k };

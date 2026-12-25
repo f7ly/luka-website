@@ -31,23 +31,23 @@ const LOOK: Record<TuneKey, { icon: any; word: WordKey }> = {
 };
 /** `onBegin`: before each change (for going back a step). */
 export function TunePanel({ tune, onBegin, onTune, onDone }: { tune?: Tune; onBegin: () => void; onTune: (t: Tune | undefined) => void; onDone: () => void }) {
-  const { t, colors } = useSettings(); const [on, setOn] = useState<TuneKey>('light'); const now = useRef(tune); now.current = tune;
+  const { t, colors, rtl } = useSettings(); const [on, setOn] = useState<TuneKey>('light'); const now = useRef(tune); now.current = tune;
   const one = ONE_WAY.includes(on); const v = tune?.[on] || 0; const from = (p: number) => (one ? p * 50 : (p - 0.5) * 100);
   return (
     <View>
-      <View style={{ height: 52, alignItems: 'center', justifyContent: 'center' }}>
-        <Press onPress={() => { onBegin(); onTune(undefined); }} disabled={!tune} hitSlop={12} accessibilityLabel={t('resetWord')} style={{ position: 'absolute', left: 16, opacity: tune ? 1 : 0.35 }}><T weight="medium" size={13.5} style={{ color: '#fff' }}>{t('resetWord')}</T></Press>
-        <T weight="bold" size={14.5} style={{ color: '#fff' }}>{t('tuneWord')}</T>
-        <Press onPress={onDone} hitSlop={12} accessibilityLabel={t('done')} style={{ position: 'absolute', right: 16 }}><Icon name="checkmark" size={24} color="#fff" /></Press>
+      <View style={{ height: 62, alignItems: 'center', justifyContent: 'center' }}>
+        <Press onPress={() => { onBegin(); onTune(undefined); }} disabled={!tune} hitSlop={12} accessibilityLabel={t('resetWord')} style={{ position: 'absolute', [rtl ? 'right' : 'left']: 18, opacity: tune ? 1 : 0.35 }}><T weight="semi" size={14.5} style={{ color: colors.text }}>{t('resetWord')}</T></Press>
+        <T weight="bold" size={17} style={{ color: colors.text }}>{t('tuneWord')}</T>
+        <Press onPress={onDone} hitSlop={12} accessibilityLabel={t('done')} style={{ position: 'absolute', [rtl ? 'left' : 'right']: 14, width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.over }}><Icon name="w-check-b" size={18} color={colors.overText} /></Press>
       </View>
       <Bar key={on} value={one ? v / 50 : v / 100 + 0.5} middle={!one} say={(p) => String(Math.round(from(p)))} onBegin={onBegin} onMove={(p) => onTune(tuned(now.current, on, from(p)))} onEnd={(p) => onTune(tuned(now.current, on, from(p)))} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: 14, paddingBottom: 14 }}>
         {TUNES.map((k) => (
           <Press key={k} onPress={() => setOn(k)} accessibilityLabel={t(LOOK[k].word)} style={{ width: 68, alignItems: 'center', gap: 6 }}>
-            <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: '#2c2c2e', borderWidth: 2, borderColor: on === k ? colors.brandOver : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name={LOOK[k].icon} size={22} color="#fff" />{tune?.[k] ? <View style={{ position: 'absolute', bottom: 5, width: 4, height: 4, borderRadius: 2, backgroundColor: colors.brandOver }} /> : null}
+            <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: colors.card, borderWidth: 2, borderColor: on === k ? colors.brandOver : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name={LOOK[k].icon} size={22} color={colors.text} />{tune?.[k] ? <View style={{ position: 'absolute', bottom: 5, width: 4, height: 4, borderRadius: 2, backgroundColor: colors.brandOver }} /> : null}
             </View>
-            <T size={11} numberOfLines={1} style={{ color: on === k ? '#fff' : '#a8a8ac' }}>{t(LOOK[k].word)}</T>
+            <T size={11} numberOfLines={1} style={{ color: on === k ? colors.text : colors.muted }}>{t(LOOK[k].word)}</T>
           </Press>
         ))}
       </ScrollView>

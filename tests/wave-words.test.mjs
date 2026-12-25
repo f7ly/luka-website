@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './helpers.mjs';
 import { createSupabase } from '../src/worker/supabase-db.js';
-import { hearDraft, hearWords, linesOf } from '../src/worker/wave-words.js';
+import { hearWords, linesOf } from '../src/worker/wave-words.js';
 const seg = (start, end, said, extra = {}) => ({ start, end, text: said, avg_logprob: -0.2, no_speech_prob: 0.05, compression_ratio: 1.3, ...extra });
 
 test('cut into lines that fit, in order, with sensible times', () => {
@@ -15,29 +15,23 @@ test('silence, music, thanks-for-watching and a stuck model leave nothing', () =
   assert.deepEqual(linesOf({ segments: Array.from({ length: 12 }, (_, i) => seg(i, i + 1, 'يا ليل يا ليل')) }), []);
   assert.deepEqual(linesOf(null), []);
 });
-test('kept once; words against the rules wait for a person; only its maker changes them', async () => {
+test('a new wave: nothing is kept of what is said, and what goes against the rules waits for a person', async () => {
   const s = setup();
   try {
-    const me = await s.person(1); const other = await s.person(2); s.wave(5, 1, { words: null }); s.wave(6, 1, { words: null });
-    let bad = 0; const env = { ...s.env, AI: { run: async (m, q) => (m.includes('whisper') ? { transcription_info: { language: 'ar' }, segments: [seg(0, 3, 'هلا والله وش الأخبار')] } : { answers: Object.fromEntries(Object.keys(q.questions).map((k) => [k, { noul: bad, score: bad, value: bad, probability: bad }])) }) } };
+    const me = await s.person(1); s.wave(5, 1, { words: null }); let bad = 0;
+    const env = { ...s.env, AI: { run: async (m, q) => (m.includes('whisper') ? { transcription_info: { language: 'ar' }, segments: [seg(0, 3, 'هلا والله وش الأخبار')] } : { answers: Object.fromEntries(Object.keys(q.questions || {}).map((k) => [k, { noul: bad, score: bad, value: bad, probability: bad }])), response: bad ? 'yes' : 'no' }) } };
     const hear = (id) => hearWords({ id, env, db: createSupabase(s.env), request: { arrayBuffer: async () => new Uint8Array(2000).buffer }, reply: (x) => x, fail: (x) => ({ error: x }) });
-    assert.equal((await hear(5)).lines, 1);
-    const w = (await s.call('GET', '/api/app/w/waves/5', { token: other })).data.wave; assert.equal(w.words[0].w, 'هلا والله وش الأخبار'); assert.equal(w.wordsShow, false);
-    assert.equal((await s.call('PATCH', '/api/app/w/waves/5', { token: other, body: { wordsShow: true } })).status, 403);
-    await s.call('PATCH', '/api/app/w/waves/5', { token: me, body: { wordsShow: true, words: [{ f: 0, t: 2, w: ' هلا  ' }, { f: 3, t: 1, w: 'x' }] } });
-    const row = s.db.rows('app_waves').find((x) => x.id === 5); assert.deepEqual(row.words, [{ f: 0, t: 2, w: 'هلا' }]); assert.equal(row.words_show, true);
+    assert.equal((await hear(5)).lines, 1); assert.ok(!s.db.rows('app_waves')[0].words); assert.ok(!String(s.db.rows('app_waves')[0].check_rules || '').startsWith('maybe:'), 'nothing wrong was said');
+    bad = 1; await hear(5); assert.match(String(s.db.rows('app_waves')[0].check_rules), /^maybe:/); assert.ok(!s.db.rows('app_waves')[0].words); bad = 0;
+    const r = await s.call('POST', '/api/app/w/waves', { token: me, body: { video: 'waves/1/abc.mp4', poster: 'waves/1/abc-cover.jpg', words: [{ f: 0, t: 2, w: 'هلا' }] } });
+    assert.equal(r.status, 200, JSON.stringify(r.data)); assert.ok(s.db.rows('app_waves').every((x) => !x.words));
+    assert.equal((await s.call('POST', '/api/app/w/hear', { token: me })).status, 404);
   } finally { s.done(); }
 });
-test('a video not posted yet: its lines come back and nothing is kept; posted with them, everyone sees them', async () => {
+test('an old one that has them still shows them, on or off as its maker left it', async () => {
   const s = setup();
   try {
-    const me = await s.person(1); s.env.AI = { run: async (m, q) => (m.includes('whisper') ? { transcription_info: { language: q.language || 'ar' }, segments: [seg(0, 3, 'هلا والله وش الأخبار')] } : { answers: Object.fromEntries(Object.keys(q.questions).map((k) => [k, { value: 0, score: 0, probability: 0 }])) }) };
-    const fake = (n) => ({ headers: { get: () => String(n) }, arrayBuffer: async () => new Uint8Array(n).buffer }); let ok = true;
-    const hear = (n, lang = '') => hearDraft({ url: new URL('https://x.test/?lang=' + lang), request: fake(n), env: s.env, reply: (x) => x, fail: (x) => ({ error: x }), allowed: async () => ok });
-    const got = await hear(2000, 'en'); assert.equal(got.lines[0].w, 'هلا والله وش الأخبار'); assert.equal(got.lang, 'en'); assert.equal((await hear(2000, 'zz')).lang, 'ar');
-    assert.deepEqual((await hear(10)).lines, []); assert.ok((await hear(4e6)).error); ok = false; assert.ok((await hear(2000)).error);
-    const r = await s.call('POST', '/api/app/w/waves', { token: me, body: { video: 'waves/1/abc.mp4', poster: 'waves/1/abc-cover.jpg', words: [{ f: 0, t: 2, w: ' هلا ' }, { f: 5, t: 1, w: 'x' }] } });
-    assert.equal(r.status, 200, JSON.stringify(r.data)); const row = s.db.rows('app_waves')[0]; assert.deepEqual(row.words, [{ f: 0, t: 2, w: 'هلا' }]); assert.equal(row.words_show, true);
-    await s.call('POST', '/api/app/w/waves', { token: me, body: { video: 'waves/1/abd.mp4', poster: 'waves/1/abd-cover.jpg', words: [] } }); assert.ok(!s.db.rows('app_waves')[1]?.words);
+    const me = await s.person(1); s.wave(5, 1, { words: [{ f: 0, t: 2, w: 'هلا' }], words_show: true });
+    const w = (await s.call('GET', '/api/app/w/waves/5', { token: me })).data.wave; assert.deepEqual(w.words, [{ f: 0, t: 2, w: 'هلا' }]); assert.equal(w.wordsShow, true);
   } finally { s.done(); }
 });
