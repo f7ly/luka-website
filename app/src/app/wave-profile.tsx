@@ -45,7 +45,7 @@ import { monthYear } from '../lib/saudiDate';
 import { paletteOf, wornAs, type MyTheme } from '../lib/themes';
 import { Ground } from '../components/Backdrop';
 import { short, type Wave, type WaveAuthor } from '../lib/waves';
-import { StoryRing } from '../components/StoryTray';
+import { FACE_BOX, FACE_EDGE, ProfilePicture, type FaceRing } from '../components/StoryTray';
 import { ProfileNote } from '../components/Notes';
 import { handStories, storiesOf, type StoryGroup } from '../lib/stories';
 import { listDrafts } from '../lib/waveDraft';
@@ -82,6 +82,9 @@ type Tab = 'music' | 'waves' | 'private' | 'reposts' | 'tagged' | 'saved' | 'lik
 /** Opened beside a wave, by drawing it to the left. */ type Side = { wave: Wave; back: () => void };
 type Way = { side?: Side; me?: { kind: string; id: string }; who?: { kind: string; id: string } };
 /** A friend's profile wears their theme, when they let friends see it. */
+/** The stories each profile had when it was last open: its ring is there from the first moment the next time. */
+const knownStories = new Map<string, StoryGroup[]>();
+
 export default function WaveProfile(way: Way) {
   const { colors } = useSettings(); const { token } = useAccount();
   const params = useLocalSearchParams<{ kind?: string; id: string }>(); const { kind, id } = way.me || way.who || params;
@@ -154,11 +157,11 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const moreRef = useRef(more); moreRef.current = more; const nearEnd = () => moreRef.current(); const askedAt = useSharedValue(0);
   // As it really is, without pulling.
   const place = useWavesPlace();
-  useFresh(() => { load(); if (account.token && id) storiesOf(which, Number(id), account.token).then((l) => { setStories(l); setAsked1(true); }); }, { on: !me || place === 'profile' });
+  useFresh(() => { load(); if (account.token && id) storiesOf(which, Number(id), account.token).then((l) => { knownStories.set(which + id + (account.token || ''), l); setStories(l); setAsked1(true); }); }, { on: !me || place === 'profile' });
   // Their stories: a ring around the picture, tap to watch (like Instagram).
-  const [stories, setStories] = useState<StoryGroup[]>([]); const [asked1, setAsked1] = useState(false);
+  const [stories, setStories] = useState<StoryGroup[]>(() => knownStories.get(which + id + (account.token || '')) || []); const [asked1, setAsked1] = useState(false);
   // Asked again each time the profile is back on screen, so the ring goes grey once you've watched.
-  useFocusEffect(useCallback(() => { if (account.token && id) storiesOf(which, Number(id), account.token).then((l) => { setStories(l); setAsked1(true); }); }, [which, id, account.token])); // eslint-disable-line react-hooks/exhaustive-deps
+  useFocusEffect(useCallback(() => { if (account.token && id) storiesOf(which, Number(id), account.token).then((l) => { knownStories.set(which + id + (account.token || ''), l); setStories(l); setAsked1(true); }); }, [which, id, account.token])); // eslint-disable-line react-hooks/exhaustive-deps
   // Yours: drafts on this phone and waves waiting for their time, like TikTok's Drafts tile.
   const [waiting, setWaiting] = useState({ drafts: 0, scheduled: 0 });
   useEffect(() => {
@@ -197,7 +200,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const fitter = useFitter();
   const backMenu = useBackgroundMenu({ has: Boolean(data?.background), shown: (uri) => setRaw((d) => (d ? { ...d, background: uri } : d)), now: () => data?.background || '', after: () => load() });
   const faceRef = useRef<any>(null);
-  const openFace = () => { faceRef.current?.measureInWindow((x: number, y: number, w: number) => setBig({ kind: 'face', uri: a?.avatar || '', name: a?.name || '', from: { x, y, size: w || 116 } })); };
+  const openFace = () => { faceRef.current?.measureInWindow((x: number, y: number, w: number) => setBig({ kind: 'face', uri: a?.avatar || '', name: a?.name || '', from: { x: x + FACE_EDGE, y: y + FACE_EDGE, size: (w || FACE_BOX) - FACE_EDGE * 2 } })); };
   // From the picture opened big: a new one, there at once.
   const changeBig = () => {
     const said = (e: any) => toast(sayWhy(e, t));
@@ -253,7 +256,8 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   ] as GlassItem[];
   const theirs = useAffiliates(Number(a?.id) || 0); const four = theirs.length > 0;
   const toMain = (m: Tied) => router.push({ pathname: '/wave-profile', params: m.artistId ? { kind: 'artist', id: String(m.artistId) } : { kind: 'person', id: String(m.id) } });
-  const ringed = stories.length ? { fresh: !stories[0].allSeen, close: stories[0].closeFriends } : !asked1 && came?.author.story ? { fresh: came.author.story === 'new', close: false } : null;
+  const ringed: FaceRing = stories.length ? { fresh: !stories[0].allSeen, close: stories[0].closeFriends } : !asked1 && came?.author.story ? { fresh: came.author.story === 'new', close: false } : null;
+  const watch = data?.locked ? null : ringed;
   const stat = (n: number, label: string, onPress?: () => void) => (
     <Press onPress={onPress} disabled={!onPress} style={{ gap: 2 }}>
       {n < 0 ? <T weight="bold" size={19}>-</T> : !data?.mine ? <T weight="bold" size={19}>{short(n)}</T> : <Count value={n} format={short} weight="bold" size={19} />}
@@ -369,9 +373,8 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
             </View>
           </View>
           <View ref={faceRef} collapsable={false}>
-            {ringed && !data?.locked ? (
-              <Press onPress={watchStories} onLongPress={openFace} scaleTo={0.96} accessibilityLabel={t('yourStory')}><StoryRing tight uri={a?.avatar || undefined} name={a?.name || ''} size={120} fresh={ringed.fresh} close={ringed.close} /></Press>
-            ) : <Press onPress={openFace} disabled={data?.author.gone} scaleTo={0.97} accessibilityLabel={t('profilePhoto')}><Avatar name={a?.name || ''} uri={a?.avatar || undefined} size={116} /></Press>}
+            {/* (One button either way, so the picture isn't put up again when a story turns out to be there.) */}
+            <Press onPress={watch ? watchStories : openFace} onLongPress={watch ? openFace : undefined} disabled={!watch && data?.author.gone} scaleTo={0.96} accessibilityLabel={t(watch ? 'yourStory' : 'profilePhoto')}><ProfilePicture uri={a?.avatar || undefined} name={a?.name || ''} ring={watch} /></Press>
             {a?.id && !a.gone && !data?.blocked && !data?.locked && account.token ? <View pointerEvents="box-none" style={{ position: 'absolute', top: -10, left: -10, right: -10, alignItems: 'center' }}><ProfileNote account={a.id} name={a.name} mine={Boolean(data?.mine)} /></View> : null}
             {data?.mine ? (
               <Press onPress={() => startWave(router.push)} style={{ position: 'absolute', right: 0, bottom: 4, width: 32, height: 32, borderRadius: 16, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center' }}>
@@ -551,7 +554,7 @@ export function ProfileFace({ wave }: { wave: Wave }) {
           <View style={{ marginTop: rtl ? 0 : -3 }}><HandleLine username={a.username} labels={a.labels} of={a} /></View>
           <View style={{ flexDirection: dir, gap: 26, marginTop: rtl ? 0 : 3 }}>{(['followingTab', 'followers', 'postsTab'] as const).map((k) => <View key={k} style={{ gap: 2 }}><T weight="bold" size={19}>-</T><T muted size={14}>{t(k)}</T></View>)}</View>
         </View>
-        {wave.author.story ? <StoryRing tight uri={a.avatar || undefined} name={a.name} size={120} fresh={wave.author.story === 'new'} /> : <Avatar name={a.name} uri={a.avatar || undefined} size={116} />}
+        <ProfilePicture uri={a.avatar || undefined} name={a.name} ring={wave.author.story ? { fresh: wave.author.story === 'new' } : null} />
       </View>
     </View>
   );
