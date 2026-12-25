@@ -21,7 +21,7 @@ export default function JoinGroup() {
   const open = (id: number) => router.replace({ pathname: '/group', params: { id: String(id) } });
   const join = async () => { if (!g) return; if (g.inside) { open(g.id); return; } setBusy(true); try { const r = await api<{ id: number }>(path, { method: 'POST', token }); loadGroups(token); open(r.id); } catch (e: any) { toast(e?.message || t('somethingWrong')); setBusy(false); } };
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
+    <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
       <GlassIcon icon="close" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('cancel')} />
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, paddingBottom: 80 }}>
         {g === undefined ? <ActivityIndicator color={colors.muted} /> : g === null ? <T muted size={16}>{t('inviteExpired')}</T> : (

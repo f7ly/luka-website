@@ -40,7 +40,7 @@ export default function Following() {
   const people = (data?.people || []).filter((p) => !backOnly || p.followsBack);
   const artists = backOnly ? [] : (data?.artists || []).map((id) => catalog.artists.find((a) => a.id === id)).filter(Boolean);
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, flexDirection: dir, alignItems: 'center', gap: 12 }}>
         <GlassIcon icon="chevron-back" flip onPress={() => router.back()} />
         <T weight="bold" size={20}>{t('followingTitle')}</T>

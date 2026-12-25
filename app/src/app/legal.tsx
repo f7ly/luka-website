@@ -67,7 +67,7 @@ export default function Legal() {
   const d = DOCS[doc === 'terms' ? 'terms' : 'privacy'][lang === 'ar' ? 'ar' : 'en'];
   const align = rtl ? 'right' as const : 'left' as const;
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', height: insets.top + 50 }}>
         <Press onPress={() => router.back()} hitSlop={10} style={{ width: 44 }}><Icon name="chevron-back" size={28} flip /></Press>
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{d.title}</T>

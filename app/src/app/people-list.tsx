@@ -87,7 +87,7 @@ export default function PeopleList() {
   const said = { followers: 'nFollowers', following: 'nFollowing', friends: 'nFriends' } as const;
   const title = only ? t(only === 'least' ? 'leastInteracted' : 'mostShown') : name || (mine ? account.listener?.username || account.listener?.name : '') || '';
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingTop: insets.top + 6, paddingHorizontal: 12 }}>
         <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
         <T weight="bold" size={16.5} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{title}</T>

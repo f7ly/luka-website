@@ -87,7 +87,7 @@ export default function WaveActivity() {
       : <Press onPress={() => openPerson(p)}><Avatar name={p.name} uri={p.avatar || undefined} size={56} /></Press>;
   };
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, flexDirection: dir, zIndex: 3, backgroundColor: picking ? colors.surface : colors.bg }}>
         <Press onPress={() => (router.canGoBack() ? router.back() : router.replace('/waves' as any))} hitSlop={12} accessibilityLabel={t('back')} style={{ width: 32, height: 34, justifyContent: 'center', alignItems: rtl ? 'flex-end' : 'flex-start' }}><Icon name="chevron-back" flip size={26} /></Press>
         <View style={{ flex: 1, flexDirection: dir, justifyContent: 'space-evenly' }}>

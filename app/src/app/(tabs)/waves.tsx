@@ -27,6 +27,7 @@ import { goWaves, onWavesTap, setWavesTab, useWavesPlace, wavesTabNow } from '..
 import { loadStories, useStories, wakeStories } from '../../lib/stories';
 import { Place } from '../../components/Place';
 import { FriendStories } from '../../components/FriendStories';
+import { Ground } from '../../components/Backdrop';
 import Inbox from '../messages';
 import WaveProfile from '../wave-profile';
 import { wavesBarTop } from '../../components/WavesBar';
@@ -237,8 +238,8 @@ export default function WavesTab() {
   const bar = useAnimatedStyle(() => ({ opacity: interpolate(calm.value, [0, 0.35], [1, 0], Extrapolation.CLAMP) }));
 
   // The pages behind the feed aren't drawn again as it moves on.
-  const inbox = useMemo(() => <Inbox waves />, []);
-  const profilePage = useMemo(() => <WaveProfile key={myProfile.kind + myProfile.id} me={myProfile} />, [myProfile.kind, myProfile.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const inbox = useMemo(() => <Ground><Inbox waves /></Ground>, []);
+  const profilePage = useMemo(() => <Ground><WaveProfile key={myProfile.kind + myProfile.id} me={myProfile} /></Ground>, [myProfile.kind, myProfile.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const top = insets.top + 6;
   const bottomInset = wavesBarTop(insets.bottom) + 6;
   const nameOf = (k: Tab) => (k === 'foryou' ? t('forYou') : k === 'friends' ? t('friends') : k === 'following' ? t('followingTab') : k === 'community' ? t('communityTab') : city ? city[lang === 'ar' ? 'ar' : 'en'] : t('nearYou'));

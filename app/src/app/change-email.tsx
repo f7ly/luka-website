@@ -35,7 +35,7 @@ export default function ChangeEmail() {
     } catch (e: any) { setError(e?.message || t('somethingWrong')); setCode(''); setWrong((n) => n + 1); if (e?.status === 410) setSent(null); } finally { setBusy(false); }
   };
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 6, paddingHorizontal: 16, gap: 16 }}>
+    <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + 6, paddingHorizontal: 16, gap: 16 }}>
       <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', height: 44 }}>
         <Press onPress={() => (sent ? (setSent(null), setCode(''), setError('')) : router.back())} hitSlop={10} accessibilityLabel={t('back')} style={{ width: 44 }}><Icon name="chevron-back" size={28} flip /></Press>
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('changeEmail')}</T><View style={{ width: 44 }} />

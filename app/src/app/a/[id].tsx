@@ -11,5 +11,5 @@ export default function OpenArtist() {
     router.replace('/');
     setTimeout(() => router.push({ pathname: '/artist', params: { id: String(id) } }), 50);
   }, [id]);
-  return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+  return <View style={{ flex: 1, backgroundColor: colors.page }} />;
 }

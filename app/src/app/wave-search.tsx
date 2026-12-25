@@ -162,7 +162,7 @@ export default function WaveSearch() {
   );
   const tabs: [Tab, string][] = [['top', t('topTab')], ['accounts', t('accountsTab')], ['sounds', t('soundsTab')], ['tags', t('hashtagsTab')], ['waves', t('wavesTab')]];
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, flexDirection: dir, alignItems: 'center', gap: 8 }}>
         <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
         <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 12, borderRadius: 8, backgroundColor: colors.raised }}>

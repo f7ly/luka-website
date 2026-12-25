@@ -29,6 +29,10 @@ export type Palette = {
   on: string;
   /** Which theme it is; empty for the phone's own dark and light. */
   theme: string;
+  /** Behind a whole page: clear where the theme has a drawing (it's under the page, see Backdrop), else the ground. */
+  page: string;
+  /** The drawing's name and its colour; empty: none. */
+  art: string; artColor: string;
 };
 
 export const dark: Palette = {
@@ -46,7 +50,7 @@ export const dark: Palette = {
   accentText: '#0b0b0c',
   danger: '#ff6b6b',
   brand: '#fe2c55', brandInk: '#fe2c55', brandOver: '#fe2c55', brandSoft: 'rgba(254,44,85,0.16)', red: '#fe2c55', blue: '#20b8f0', blueInk: '#20b8f0',
-  mine: '#ffffff', mineText: '#000000', solid: '#ffffff', solidText: '#000000', on: '#8e9198', theme: '',
+  mine: '#ffffff', mineText: '#000000', solid: '#ffffff', solidText: '#000000', on: '#8e9198', theme: '', page: '#000000', art: '', artColor: '',
 };
 
 export const light: Palette = {
@@ -64,7 +68,7 @@ export const light: Palette = {
   accentText: '#ffffff',
   danger: '#d64545',
   brand: '#fe2c55', brandInk: '#fe2c55', brandOver: '#fe2c55', brandSoft: 'rgba(254,44,85,0.16)', red: '#fe2c55', blue: '#20b8f0', blueInk: '#20b8f0',
-  mine: '#111111', mineText: '#f6f6f7', solid: '#111111', solidText: '#f6f6f7', on: '#3a3d44', theme: '',
+  mine: '#111111', mineText: '#f6f6f7', solid: '#111111', solidText: '#f6f6f7', on: '#3a3d44', theme: '', page: '#f6f6f7', art: '', artColor: '',
 };
 
 // In the browser an Arabic word in an English line is drawn with the app's own Arabic font, not whatever the computer has.

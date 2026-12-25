@@ -139,7 +139,7 @@ export default function TicketPage() {
   const closed = ticket?.status === 'closed';
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.page }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={[row, { alignItems: 'center', gap: 14, paddingTop: insets.top + 8, paddingHorizontal: 18, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: colors.faint }]}>
         <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/support'))} label={t('back')} />
         <View style={{ flex: 1 }}>

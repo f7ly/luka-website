@@ -38,7 +38,7 @@ export default function JamScreen() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40, paddingHorizontal: 20, gap: 16 }}>
         <GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} />
         <View style={{ alignItems: 'center', gap: 10, marginTop: 10 }}>

@@ -202,13 +202,13 @@ export default function Group() {
   const others = (d?.group.people || []).filter((p) => p.id !== me);
 
   if (gone) return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 30 }}>
+    <View style={{ flex: 1, backgroundColor: colors.page, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 30 }}>
       <T muted style={{ textAlign: 'center' }}>{t('groupGone')}</T>
       <Press onPress={() => (router.canGoBack() ? router.back() : router.replace('/messages'))}><T weight="bold">{t('back')}</T></Press>
     </View>
   );
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10, flexDirection: dir, alignItems: 'center', gap: 12, borderBottomWidth: 0.5, borderBottomColor: colors.line }}>
         <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/messages'))} label={t('back')} />
         <Press onPress={() => setInfo(true)} style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 10 }}>

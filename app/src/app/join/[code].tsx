@@ -25,7 +25,7 @@ export default function Join() {
     try { const id = await account.joinPlaylist(String(code)); router.replace({ pathname: '/playlist/[id]', params: { id: String(id) } }); } catch { setInvite(null); } finally { setBusy(false); }
   };
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
+    <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
       <GlassIcon icon="close" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('cancel')} />
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, paddingBottom: 80 }}>
         {invite === undefined ? <ActivityIndicator color={colors.muted} /> : invite === null ? <T muted size={16}>{t('inviteExpired')}</T> : (

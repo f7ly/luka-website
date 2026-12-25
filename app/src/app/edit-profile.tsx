@@ -100,7 +100,7 @@ export default function EditProfile() {
 
   const shown = photo === null ? me.avatar : photo;
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page }}>
       <PhotoCropper photo={fitting} onCancel={() => setFitting(null)} onDone={(uri) => { setFitting(null); setGif(false); setPhoto(uri); }} />
       <View style={[row, { justifyContent: 'space-between', alignItems: 'center', paddingTop: Platform.OS === 'ios' ? 14 : insets.top + 8, paddingHorizontal: 16, paddingBottom: 10 }]}>
         <GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} />

@@ -11,5 +11,5 @@ export default function OpenPerson() {
     router.replace('/');
     setTimeout(() => router.push({ pathname: '/person', params: { id: String(id) } }), 50);
   }, [id]);
-  return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+  return <View style={{ flex: 1, backgroundColor: colors.page }} />;
 }

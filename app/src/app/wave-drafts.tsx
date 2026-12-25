@@ -41,7 +41,7 @@ export default function WaveDrafts() {
   const size = (width - 24 - 16) / 3;
   const broken = (list || []).filter((d) => state[d.id]?.some((f) => f.key === 'missing' || f.key === 'empty'));
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, paddingBottom: 10, flexDirection: dir, alignItems: 'center' }}>
         <View style={{ width: 70, alignItems: rtl ? 'flex-end' : 'flex-start' }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('drafts')}{list?.length ? ' · ' + list.length : ''}</T>

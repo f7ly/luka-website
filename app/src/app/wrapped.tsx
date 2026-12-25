@@ -14,7 +14,7 @@ const { captureRef } = require('react-native-view-shot') as { captureRef: (ref: 
 type Year = { year: number; plays: number; minutes: number; songs: number; artists: number; topArtists: { id: number; plays: number }[]; topSongs: { id: number; plays: number }[] };
 
 export default function Wrapped() {
-  const { t, colors } = useSettings();
+  const { t } = useSettings();
   const account = useAccount();
   const catalog = useCatalog();
   const insets = useSafeAreaInsets();
@@ -66,7 +66,7 @@ export default function Wrapped() {
                     </View>
                   ))}
                 </View>
-              ) : <T style={{ color: colors.faint }}>{t('nothingYet')}</T>}
+              ) : <T style={{ color: 'rgba(255,255,255,0.55)' }}>{t('nothingYet')}</T>}
               <T weight="bold" size={13} style={{ color: 'rgba(255,255,255,0.6)' }}>LuKaWaves</T>
             </LinearGradient>
           </View>

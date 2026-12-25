@@ -89,7 +89,7 @@ export default function LogIn() {
   const back = () => (step === 'code' && creating && !given ? setStep('password') : step === 'email' || given || mode === 'signup' ? (router.canGoBack() ? router.back() : router.replace('/welcome')) : setStep('email'));
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 22, paddingBottom: insets.bottom + 30, gap: 18, flexGrow: 1 }} keyboardShouldPersistTaps="handled">
         <View style={[row, { justifyContent: 'space-between', height: 44 }]}>
           <GlassIcon icon="chevron-back" flip onPress={back} label={t('back')} />

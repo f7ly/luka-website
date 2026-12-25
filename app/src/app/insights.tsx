@@ -27,7 +27,7 @@ export default function Insights() {
   const top = Math.max(1, ...(data?.series || [1]));
   const label = (d: string) => new Date(d).toLocaleDateString(lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-US', { month: 'short', day: 'numeric' });
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, flexDirection: dir, alignItems: 'center', gap: 12 }}>
         <GlassIcon icon="chevron-back" flip onPress={() => router.back()} />
         <T weight="bold" size={20}>{t('yourInsights')}</T>

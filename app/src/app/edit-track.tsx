@@ -29,7 +29,7 @@ export default function EditTrack() {
       .catch((e) => { Alert.alert(e?.message || t('somethingWrong')); router.back(); });
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!data) return <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={colors.muted} /></View>;
+  if (!data) return <View style={{ flex: 1, backgroundColor: colors.page, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={colors.muted} /></View>;
   const set = (patch: Partial<Edit>) => setData({ ...data, ...patch });
   const schedule = Boolean(when);
 
@@ -75,7 +75,7 @@ export default function EditTrack() {
   const card = { borderRadius: 16, backgroundColor: colors.raised, padding: 14, gap: 4 };
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 10, paddingHorizontal: 16, paddingBottom: 10, flexDirection: dir, alignItems: 'center', justifyContent: 'space-between' }}>
         <Press onPress={() => router.back()} hitSlop={10}><T size={16}>{t('cancel')}</T></Press>
         <T weight="bold" size={17}>{t('editTrack')}</T>

@@ -54,7 +54,7 @@ export default function WaveRequests() {
     </Press>
   );
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, paddingBottom: 4, flexDirection: dir, alignItems: 'center' }}>
         <View style={{ width: 116, alignItems: rtl ? 'flex-end' : 'flex-start' }}><GlassIcon icon={picking ? 'close' : 'chevron-back'} flip={!picking} onPress={() => (picking ? (setPicking(false), setPicked([])) : router.canGoBack() ? router.back() : router.replace('/waves' as any))} label={t(picking ? 'cancel' : 'back')} /></View>
         <T weight="bold" size={16.5} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{t('followRequests')}</T>

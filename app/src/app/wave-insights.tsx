@@ -25,7 +25,7 @@ export default function WaveInsights() {
   const { t, colors, rtl } = useSettings();
   const insets = useSafeAreaInsets();
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, paddingBottom: 8, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center' }}>
         <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/waves' as any))} label={t('back')} />
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{id ? t('insightsWord') : t('wavesInsights')}</T>

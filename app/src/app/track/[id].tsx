@@ -32,5 +32,5 @@ export default function OpenTrack() {
       pendingSeek(track.id, Number(at) || 0);
     }, 50);
   }, [catalog.tracks.length, id]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+  return <View style={{ flex: 1, backgroundColor: colors.page }} />;
 }

@@ -285,7 +285,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
   if (!data) {
     const bar = (w: any, h: number, more = {}) => <View style={{ width: w, height: h, borderRadius: h / 2.4, backgroundColor: colors.raised, ...more }} />;
     return (
-      <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: top + 60 }}>
+      <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: top + 60 }}>
         <View style={{ flexDirection: dir, paddingHorizontal: 16, gap: 12 }}>
           <View style={{ flex: 1, gap: 12, alignItems: rtl ? 'flex-end' : 'flex-start' }}>{bar('62%', 28)}{bar('34%', 14)}<View style={{ flexDirection: dir, gap: 26, marginTop: 8 }}>{[0, 1, 2].map((i) => <View key={i} style={{ gap: 7 }}>{bar(40, 18)}{bar(56, 12)}</View>)}</View></View>
           <View style={{ width: 116, height: 116, borderRadius: 58, backgroundColor: colors.raised }} />
@@ -296,7 +296,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
     );
   }
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       {data?.background && !data.locked ? (
         <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' }, back]}>
           <Image source={{ uri: data.background }} style={{ width: '100%', height: '100%' }} contentFit="cover" />

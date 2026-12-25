@@ -6,6 +6,7 @@ import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { coloursOf, useSettings, Wearing } from '../lib/settings';
 import { ago, useInbox } from '../lib/social';
+import { Backdrop } from './Backdrop';
 import { Count, InboxRow, InboxShapes } from './InboxRow';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 
@@ -16,6 +17,7 @@ function Chats({ height }: { height: number }) {
   const threads = (useInbox() || []).slice(0, 5);
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ height, borderRadius: 26, overflow: 'hidden', backgroundColor: colors.bg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line }}>
+      <Backdrop colors={colors} />
       <View style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 14 }}>
         <Icon name="options-outline" size={20} />
         <T weight="bold" size={19} style={{ flex: 1, textAlign: 'center' }}>{t('messages')}</T>

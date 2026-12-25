@@ -42,7 +42,7 @@ export default function WaveDetail() {
   const [saving, setSaving] = useState(false);
   useEffect(() => { oneWave(Number(id), account.token).then((r) => setBase(r.wave)).catch(() => {}); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!wave) return <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={colors.muted} /></View>;
+  if (!wave) return <View style={{ flex: 1, backgroundColor: colors.page, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={colors.muted} /></View>;
   const photos = wave.kind === 'photo' ? (wave.photos?.length ? wave.photos : [wave.video]) : [];
   const ratio = wave.width && wave.height ? wave.height / wave.width : 4 / 3;
   const mediaH = Math.min(height * 0.62, width * ratio);
@@ -78,7 +78,7 @@ export default function WaveDetail() {
     </Press>
   );
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 12, paddingBottom: 8, flexDirection: dir, alignItems: 'center', gap: 10 }}>
         <Press onPress={() => router.back()} hitSlop={10}><Icon name="chevron-back" size={28} flip /></Press>
         <Press onPress={() => router.push({ pathname: '/wave-profile', params: wave.author.artistId ? { kind: 'artist', id: String(wave.author.artistId) } : { kind: 'person', id: String(wave.author.id) } })} style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 8 }}>

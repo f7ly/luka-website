@@ -28,7 +28,7 @@ export default function Who() {
   ]);
 
   return (
-    <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingTop: insets.top + 130, paddingHorizontal: 28, paddingBottom: 40, gap: 22 }}>
+    <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1, backgroundColor: colors.page }} contentContainerStyle={{ paddingTop: insets.top + 130, paddingHorizontal: 28, paddingBottom: 40, gap: 22 }}>
       <View style={{ gap: 12, marginBottom: 26 }}>
         <T weight="bold" size={34} style={{ textAlign: 'center' }}>{t('whoListening')}</T>
         <T muted size={15} style={{ textAlign: 'center' }}>{t('whoHint')}</T>

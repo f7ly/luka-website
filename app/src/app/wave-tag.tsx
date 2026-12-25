@@ -44,7 +44,7 @@ export default function WaveTag() {
   };
   const waves = sort === 'top' ? data?.waves || [] : [...(data?.waves || [])].sort((a, b) => String(b.at).localeCompare(String(a.at)));
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + 60, paddingBottom: insets.bottom + 110 }}>
         <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, marginBottom: 16 }}>
           <View style={{ width: 84, height: 84, borderRadius: 10, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>

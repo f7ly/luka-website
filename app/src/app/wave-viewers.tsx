@@ -48,7 +48,7 @@ export default function WaveViewers() {
   const n = data?.count || 0; const came = n === 1 ? t('viewedOne') : t('viewedMany', { n: n.toLocaleString('en-US') });
   const line = (icon: any, text: string) => <View key={icon} style={{ flexDirection: dir, gap: 14, alignItems: 'flex-start' }}><Icon name={icon} size={22} color={colors.muted} /><T muted size={15} style={{ flex: 1, lineHeight: 21.5, textAlign: start }}>{text}</T></View>;
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + 6 }}>
       <View style={{ flexDirection: dir, alignItems: 'center', height: 44, paddingHorizontal: 12 }}>
         <Press onPress={back} hitSlop={10} accessibilityLabel={t('back')} style={{ width: 44 }}><Icon name="chevron-back" size={28} flip /></Press>
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('profileViews')}</T>

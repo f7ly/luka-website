@@ -122,7 +122,7 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
     return <>{from ? '…' : ''}{flat.slice(from, i)}<T weight="bold" size={13}>{flat.slice(i, i + needle.length)}</T>{flat.slice(i + needle.length, i + needle.length + 60)}</>;
   };
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, gap: 12, zIndex: 2 }}>
         {waves ? (
           <View style={{ flexDirection: dir, alignItems: 'center', height: 40 }}>

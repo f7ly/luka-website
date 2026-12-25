@@ -23,7 +23,7 @@ export default function WaveLess() {
   const back = (x: Item) => { setItems((l) => (l || []).filter((y) => y !== x)); api('/api/app/w/less', { method: 'DELETE', body: { kind: x.kind, key: x.key }, token: account.token }).catch(() => { setItems((l) => [x, ...(l || [])]); toast(t('somethingWrong')); }); };
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, paddingBottom: 8, flexDirection: dir, alignItems: 'center' }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /><T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('lessTitle')}</T><View style={{ width: 44 }} /></View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40, gap: 6 }}>
         <T muted size={13} style={{ marginBottom: 8, textAlign: rtl ? 'right' : 'left' }}>{t('lessHint')}</T>

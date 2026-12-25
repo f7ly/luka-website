@@ -4,6 +4,7 @@ import { useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ground } from './Backdrop';
 import WaveProfile from '../app/wave-profile';
 import { dipped, leaving, onSlide, type SlideTo } from '../lib/accountSlide';
 import { AsAccount, inWaves, useAccount } from '../lib/account';
@@ -74,7 +75,7 @@ export function AccountSlide() {
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Animated.View style={[{ flex: 1, overflow: 'hidden', backgroundColor: colors.bg }, page]}>
             <AsAccount token={to.token} listener={to.listener}>
-              <WaveProfile me={to.listener.artist ? { kind: 'artist', id: String(to.listener.artist.id) } : { kind: 'person', id: String(to.listener.id) }} />
+              <Ground><WaveProfile me={to.listener.artist ? { kind: 'artist', id: String(to.listener.artist.id) } : { kind: 'person', id: String(to.listener.id) }} /></Ground>
               <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}><WavesBar inset={insets.bottom} /></View>
             </AsAccount>
           </Animated.View>

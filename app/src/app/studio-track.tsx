@@ -149,7 +149,7 @@ export default function StudioTrack() {
   const busyLabel = busy === 'cover' ? t('studioUploadingCover') : busy === 'canvas' ? t('studioUploadingCanvas') : '';
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10, flexDirection: dir, alignItems: 'center', justifyContent: 'space-between' }}>
         <GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} />
         <T weight="bold" size={16}>{isNew ? t('studioAdd') : t('studioEdit')}</T>

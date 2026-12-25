@@ -45,6 +45,7 @@ import { warmSearch } from '../lib/searchIndex';
 import { startConfig } from '../lib/config';
 import { light } from '../lib/theme';
 import { BirthdayGate } from '../components/BirthdayGate';
+import { Ground } from '../components/Backdrop';
 
 // Errors anywhere in the app are caught and sent to LuKa (System health in LuKa Studio).
 installErrorReporting();
@@ -75,6 +76,9 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
 }
 
 /** In the browser, the link being opened, kept for after signing in. */
+/** Under every screen but the tabs (each has its own) and those with a ground of their own: videos, stories, the player. */
+const ground = ({ children, route, options }: any) => <Ground own={route.name === '(tabs)' || route.name === 'wave-gallery' || Boolean(options.contentStyle && ['#000', 'transparent'].includes(options.contentStyle.backgroundColor))}>{children}</Ground>;
+
 function webNext() {
   if (Platform.OS !== 'web') return '';
   const at = location.pathname + location.search;
@@ -156,7 +160,7 @@ if (back?.waves) {
       <Bar />
       {/* The navigation's own colors match the app, so no light edge shows while swiping back. */}
       <ThemeProvider value={{ ...(colors.dark ? DarkTheme : DefaultTheme), colors: { ...(colors.dark ? DarkTheme : DefaultTheme).colors, background: colors.bg, card: colors.bg } }}>
-      <Stack id={undefined} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'slide_from_right', animationDuration: 260 }}>
+      <Stack id={undefined} screenLayout={ground} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'slide_from_right', animationDuration: 260 }}>
         <Stack.Screen name="(tabs)" />
         {/* Covers the whole screen like Spotify; pulled down from the top to close (see player.tsx). */}
         <Stack.Screen name="player" options={{ presentation: 'transparentModal', animation: 'slide_from_bottom', gestureEnabled: false, contentStyle: { backgroundColor: 'transparent' } }} />

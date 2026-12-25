@@ -41,7 +41,7 @@ export default function Playlists() {
     </Press>
   );
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, gap: 14 }}>
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}>
           <GlassIcon icon="chevron-back" flip onPress={() => router.back()} />

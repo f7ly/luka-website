@@ -66,7 +66,7 @@ export default function ChatInfo() {
   const linkOf = (b: string) => (b.match(/https?:\/\/\S+/) || [''])[0];
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10, flexDirection: dir, alignItems: 'center', gap: 12 }}>
         <GlassIcon icon="chevron-back" flip onPress={() => (finding && !p.find ? (setFinding(false), setQ('')) : router.back())} label={t('back')} />
         {finding ? (

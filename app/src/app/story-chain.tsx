@@ -29,7 +29,7 @@ export default function StoryChain() {
   const watch = (g: StoryGroup) => { if (!d) return; handStories(d.groups); router.push({ pathname: '/story', params: { key: g.key, from: 'profile' } }); };
   const add = () => { if (!account.token) { router.push('/account'); return; } if (d) router.push({ pathname: '/story-create', params: { chain: String(d.chain.id), prompt: d.chain.prompt } }); };
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, paddingBottom: 8, flexDirection: dir }}>
         <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} />
       </View>

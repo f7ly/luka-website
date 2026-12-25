@@ -59,7 +59,7 @@ export default function StoryArchive() {
     </View>
   ) : null;
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
+    <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top }}>
       <View style={{ height: 50, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 14, gap: 10 }}>
         <Press onPress={() => router.back()} hitSlop={10} accessibilityLabel={t('back')}><Icon name={rtl ? 'chevron-forward' : 'chevron-back'} size={26} /></Press>
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{selecting ? t('newHighlight') : t('storyArchive')}</T>
