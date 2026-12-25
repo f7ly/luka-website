@@ -2408,6 +2408,8 @@ const words = {
   wordsSqueeze: ['Squeeze', 'مضغوط'],
   wordsDeco: ['Deco', 'ديكو'],
   wordsPoster: ['Poster', 'بوستر'],
+  wordsSlant: ['Bold', 'مايل'],
+  textShadow: ['Shadow', 'ظل النص'],
   wordsElegance: ['Elegance', 'أناقة'],
   wordsNeon: ['Neon', 'نيون'],
   wordsRetro: ['Retro', 'ريترو'],

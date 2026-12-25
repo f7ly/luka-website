@@ -10,7 +10,7 @@ import { firstKnown, isMine, isOld, whoNow } from './who';
 export const cameraReady = Platform.OS !== 'web' && Boolean(requireOptionalNativeModule('ExpoCamera')) && Boolean(requireOptionalNativeModule('ExpoMediaLibrary'));
 
 export type Media = { uri: string; type: 'video' | 'photo'; width: number; height: number; duration: number };
-export type Overlay = { text: string; x: number; y: number; color: string; style: 'plain' | 'box' | 'outline' | 'soft' | 'emoji'; size: number; /** How the words come on (waves). */ move?: 'fade' | 'rise' | 'pop' | 'type' | 'beat' | 'swing'; /** A text style (stories): modern, classic, signature… */ font?: string; align?: 'left' | 'center' | 'right'; /** Turned, in degrees (stories). */ rotate?: number; /** On a video wave: when it shows, in seconds from the start (all the way through when not set). */ from?: number; to?: number };
+export type Overlay = { text: string; x: number; y: number; color: string; style: 'plain' | 'box' | 'outline' | 'soft' | 'lift' | 'emoji'; size: number; /** How the words come on (waves). */ move?: 'fade' | 'rise' | 'pop' | 'type' | 'beat' | 'swing'; /** A text style (stories): modern, classic, signature… */ font?: string; align?: 'left' | 'center' | 'right'; /** Turned, in degrees (stories). */ rotate?: number; /** On a video wave: when it shows, in seconds from the start (all the way through when not set). */ from?: number; to?: number };
 export type Draft = {
   /** The account that made it (none: kept before accounts had their own). */ owner?: number;
   id: string; media: Media[]; trackId: number | null; soundStart: number; soundVolume: number; videoVolume: number;

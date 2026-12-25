@@ -1331,7 +1331,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const cleanOverlays = (list) => (Array.isArray(list) ? list.slice(0, 15).map((o) => ({
     text: text(o?.text, 200), x: num(o?.x, 0, 1, 0.5), y: num(o?.y, 0, 1, 0.5),
     color: /^#[0-9a-f]{6}$/i.test(o?.color || '') ? o.color : '#ffffff',
-    style: ['plain', 'box', 'outline', 'soft', 'emoji'].includes(o?.style) ? o.style : 'plain',
+    style: ['plain', 'box', 'outline', 'soft', 'lift', 'emoji'].includes(o?.style) ? o.style : 'plain',
     size: num(o?.size, 12, 220, 26), rotate: num(o?.rotate, -180, 180, 0), font: text(o?.font, 30), align: ['left', 'center', 'right'].includes(o?.align) ? o.align : 'center',
   })).filter((o) => o.text) : []);
   // The account behind an @name, as it's written: an artist by their page's name, everyone else by their own.
@@ -2276,7 +2276,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         if (!Number.isFinite(when) || when < Date.now() + 4 * 60e3 || when > Date.now() + 30 * 864e5) return {};
         return { status: 'scheduled', publish_at: new Date(when).toISOString() };
       })(),
-      overlays: Array.isArray(data.overlays) ? data.overlays.slice(0, 10).map((o) => ({ text: text(o.text, 120), x: num(o.x, 0, 1, 0.5), y: num(o.y, 0, 1, 0.5), color: /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color : '#ffffff', style: ['plain', 'box', 'outline', 'soft', 'emoji'].includes(o.style) ? o.style : 'plain', size: num(o.size, 12, 220, 26), rotate: num(o.rotate, -180, 180, 0), font: text(o.font, 30), align: ['left', 'center', 'right'].includes(o.align) ? o.align : 'center', ...(TEXT_MOVES.includes(o.move) ? { move: o.move } : {}), ...(num(o.to, 0, MAX_SECONDS, 0) > num(o.from, 0, MAX_SECONDS, 0) ? { from: num(o.from, 0, MAX_SECONDS, 0), to: num(o.to, 0, MAX_SECONDS, 0) } : {}) })).filter((o) => o.text) : [],
+      overlays: Array.isArray(data.overlays) ? data.overlays.slice(0, 10).map((o) => ({ text: text(o.text, 120), x: num(o.x, 0, 1, 0.5), y: num(o.y, 0, 1, 0.5), color: /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color : '#ffffff', style: ['plain', 'box', 'outline', 'soft', 'lift', 'emoji'].includes(o.style) ? o.style : 'plain', size: num(o.size, 12, 220, 26), rotate: num(o.rotate, -180, 180, 0), font: text(o.font, 30), align: ['left', 'center', 'right'].includes(o.align) ? o.align : 'center', ...(TEXT_MOVES.includes(o.move) ? { move: o.move } : {}), ...(num(o.to, 0, MAX_SECONDS, 0) > num(o.from, 0, MAX_SECONDS, 0) ? { from: num(o.from, 0, MAX_SECONDS, 0), to: num(o.to, 0, MAX_SECONDS, 0) } : {}) })).filter((o) => o.text) : [],
     };
     if (data.stitch && !photo) { const s = await stitchIn(data.stitch, { db, num, canSee, mayReuse }); if (!s) return fail('This wave can’t be stitched.'); row.stitch = s; }
     Object.assign(row, await carried(data, { text, num, db, me, settingsOf, blockedWith, nums }));

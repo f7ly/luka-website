@@ -75,3 +75,10 @@ test('everything the server says has its Arabic', () => {
   if (process.env.LIST) console.log([...missing].join('\n'));
   assert.deepEqual([...missing], []);
 });
+
+run('words on a wave keep the look they were given; one nobody knows is plain', async (s) => {
+  const me = await s.person(1); const looks = ['plain', 'outline', 'box', 'soft', 'lift', 'other'];
+  const r = await s.call('POST', '/api/app/w/waves', { token: me, body: { video: 'waves/1/abc.mp4', poster: 'waves/1/abc-cover.jpg', overlays: looks.map((style) => ({ text: 'a', style, font: 'slant' })) } });
+  assert.equal(r.status, 200, JSON.stringify(r.data)); const kept = s.db.rows('app_waves')[0].overlays;
+  assert.deepEqual(kept.map((o) => o.style), ['plain', 'outline', 'box', 'soft', 'lift', 'plain']); assert.ok(kept.every((o) => o.font === 'slant'));
+});
