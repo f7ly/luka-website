@@ -12,6 +12,7 @@ import { SwitchAccount } from '../components/SwitchAccount';
 import { inWaves, useAccount } from '../lib/account';
 import { api, making, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
+import { ink } from '../lib/themes';
 import { forgetTaste } from '../lib/waves';
 import { MenuSheet, toast } from '../components/WaveSheets';
 import { ProveSheet } from '../components/ProveSheet';
@@ -232,7 +233,7 @@ export default function WaveSettings() {
             setData({ friends: on ? [p, ...data.friends] : data.friends.filter((x: Person) => x.id !== p.id), suggested: on ? data.suggested.filter((x: Person) => x.id !== p.id) : [p, ...data.suggested], found: data.found });
             send('/api/app/w/close-friends', on ? 'PUT' : 'DELETE', { id: p.id });
           };
-          const tick = (on: boolean, p: Person) => <Press onPress={() => set(p, !on)} hitSlop={8}><Icon name={on ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={on ? '#20d56b' : colors.faint} /></Press>;
+          const tick = (on: boolean, p: Person) => <Press onPress={() => set(p, !on)} hitSlop={8}><Icon name={on ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={on ? ink(colors, '#20d56b') : colors.faint} /></Press>;
           const term = word.trim().replace(/^@/, '');
           const found: Person[] = term ? (data.found || []).filter((p: Person) => !data.friends.some((x: Person) => x.id === p.id)) : [];
           const search = (q: string) => {

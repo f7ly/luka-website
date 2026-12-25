@@ -47,7 +47,7 @@ export function SwitchAccount({ open, onClose }: { open: boolean; onClose: () =>
                   </View>
                   {n && !here ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.brand }} /><T muted size={13}>{n === 1 ? t('oneMessageWaiting') : t('messagesWaiting', { n: n > 99 ? '99+' : n })}</T></View> : null}
                 </View>
-                {here ? <Icon name="checkmark-circle" size={23} color="#20b8f0" /> : null}
+                {here ? <Icon name="checkmark-circle" size={23} color={colors.blueInk} /> : null}
               </Press>
             );
           })}

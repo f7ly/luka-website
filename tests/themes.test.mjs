@@ -8,7 +8,8 @@ import { setup } from './helpers.mjs';
 
 const { lib } = await openApp();
 const T = await lib('themes'); const { dark, light } = await lib('theme'); const { translate } = await lib('i18n');
-const all = T.THEMES.map((s) => [s.id, T.paletteOf(s.id)]);
+// Each as it comes, and with every main colour and a drawing it doesn't come with.
+const all = T.THEMES.flatMap((s) => [s.id, ...T.MAINS.flatMap((color) => ['none', s.id === 'sea' ? 'moon' : 'sea', T.ownArt(s.id)].map((art) => T.wornAs({ id: s.id, color, art }))), T.wornAs({ id: s.id, art: s.id === 'sea' ? 'moon' : 'sea' })]).map((worn) => [worn, T.paletteOf(worn)]);
 
 test('twelve colours and twelve seasons, half with light words and half with dark ones, each with a name in both languages', () => {
   assert.equal(T.COLOURS.length, 12); assert.equal(T.COLOURS.filter((x) => x.dark).length, 6);
@@ -42,6 +43,32 @@ test('dark and light are what they always were, and their colours are left alone
   assert.deepEqual([dark.bg, dark.surface, dark.raised, dark.text, dark.accent, dark.accentText, dark.danger, dark.brand, dark.brandInk, dark.red], ['#000000', '#0d0e10', '#1a1c20', '#ffffff', '#ffffff', '#0b0b0c', '#ff6b6b', '#fe2c55', '#fe2c55', '#fe2c55']);
   assert.deepEqual([light.bg, light.surface, light.raised, light.text, light.accent, light.accentText, light.danger, light.brand, light.brandInk, light.red], ['#f6f6f7', '#ffffff', '#ececef', '#111111', '#111111', '#ffffff', '#d64545', '#fe2c55', '#fe2c55', '#fe2c55']);
   assert.equal(T.ink(dark, '#30a14e'), '#30a14e'); assert.equal(T.ground(light, '#1', '#2'), '#2'); assert.equal(T.paletteOf('system'), null); assert.equal(T.paletteOf('gone'), null);
+});
+
+test('a theme of your own is written as one word and read back; what isn\'t there is left out', () => {
+  const back = (m) => T.takenApart(T.wornAs(m));
+  assert.deepEqual(back({ id: 'mint', color: '#c42a50', art: 'sea', show: true }), { id: 'mint', color: '#c42a50', art: 'sea' });
+  assert.deepEqual(back({ id: 'sea', art: 'none' }), { id: 'sea', art: 'none' }); assert.equal(T.wornAs({ id: 'sea', art: 'sea' }), 'sea'); assert.equal(T.wornAs({ id: 'mint', art: 'none' }), 'mint');
+  assert.equal(T.wornAs({ id: 'mint', color: 'red', art: 'gone' }), 'mint'); assert.equal(T.wornAs({ id: 'dark', color: '#c42a50' }), 'dark'); assert.equal(T.wornAs({ id: 'gone' }), ''); assert.equal(T.wornAs(null), '');
+  assert.equal(T.isTheme('sea~~none'), true); for (const x of ['', null, 'gone', 'sea~zz~', 'sea~~gone']) assert.equal(T.isTheme(x), false, String(x));
+  assert.equal(T.paletteOf('sea~~none').art, ''); assert.equal(T.paletteOf('sea~~none').page, T.paletteOf('sea').bg); assert.equal(T.paletteOf('mint~~sea').art, 'sea');
+});
+
+test('a friend sees the theme on the profile only when its owner lets them; nobody else does', async () => {
+  const s = setup();
+  try {
+    s.db.rpcs.set('app_friend_ids', ({ p_me }) => (p_me === 1 ? [{ id: 2 }] : p_me === 2 ? [{ id: 1 }] : [])); s.db.rpcs.set('app_follow_counts', () => null);
+    const one = await s.person(1); const two = await s.person(2); const three = await s.person(3);
+    const put = async (theme) => (await s.call('PUT', '/api/app/me/theme', { token: one, body: { theme } })).data.theme;
+    const seen = async (token) => { const r = await s.call('GET', '/api/app/w/profile/person/1', { token }); assert.equal(r.status, 200); return r.data.theme; };
+    await put({ id: 'sea', color: '#c42a50' }); assert.equal(await seen(two), undefined);
+    assert.deepEqual(await put({ id: 'sea', color: '#c42a50', art: 'moon', show: true }), { id: 'sea', color: '#c42a50', art: 'moon', show: true });
+    assert.deepEqual(await seen(two), { id: 'sea', color: '#c42a50', art: 'moon' });
+    assert.equal(await seen(three), undefined); assert.equal(await seen(undefined), undefined); assert.equal(await seen(one), undefined);
+    // Said by a version that doesn't know of it: it stays on.
+    assert.deepEqual(await put({ id: 'mint', color: 'url(x)', art: '<b>' }), { id: 'mint', show: true });
+    await put({ id: 'mint', show: false }); assert.equal(await seen(two), undefined);
+  } finally { s.done(); }
 });
 
 test('each account has its own theme, kept with it', async () => {

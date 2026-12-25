@@ -12,12 +12,11 @@ import { preloadProfileCounts } from './profileCounts';
 import { syncLists } from './extras';
 import { syncUnread } from './social';
 import { useSettings } from './settings';
+import type { MyTheme } from './themes';
 
 export type ArtistIdentity = { id: number; name: string; username: string; avatar: string; verified: boolean; owner: boolean; /** Its Waves profile, its own since: LuKa Studio doesn't change it. */ waves?: { name: string; username: string; avatar: string } };
 /** The artist as Waves shows it (its own name, @username and picture there). */
 export const inWaves = <A extends ArtistIdentity>(a: A): A => (a.waves ? { ...a, ...a.waves } : a);
-/** What an account wears: a theme's name. */
-export type MyTheme = { id: string };
 export type Listener = { id: number; /** Nothing chosen yet: null. */ theme?: MyTheme | null; email: string; name: string; username?: string; avatar?: string; verified?: boolean; artistId?: number; artist?: ArtistIdentity | null; /** Messages waiting (in the switch-account list). */ unread?: number; /** The page holding this listener's own uploads (0 = none). */ uploadsPage?: number; /** False until the birthday is given (asked once). */ born?: boolean };
 export type Playlist = { id: number; name: string; items: number[]; on_profile?: number; collab?: number; invite?: string; mine?: boolean; owner?: { id: number; name: string; username: string }; people?: number };
 export type Saved = { token: string; listener: Listener };

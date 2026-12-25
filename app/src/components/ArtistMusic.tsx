@@ -20,12 +20,12 @@ import { MenuSheet, toast } from './WaveSheets';
 
 export type ArtistMusicData = { mine: boolean; pinned: number[]; fans: Wave[]; uses: Record<string, number>; made: number[]; /** Yours only: the trdds with a featured wave. */ featured?: number[]; seconds: Record<string, number> };
 export const musicPath = (id: number) => '/api/app/w/music/' + id;
-const RED = '#fe2c55';
 const NONE: ArtistMusicData = { mine: false, pinned: [], fans: [], uses: {}, made: [], seconds: {} };
 const NEW_DAYS = 30;
 
 function Mark({ label }: { label: string }) {
-  return <View style={{ borderWidth: 1, borderColor: 'rgba(254,44,85,0.45)', borderRadius: 5, paddingHorizontal: 5, height: 18, justifyContent: 'center' }}><T weight="medium" size={12} style={{ color: RED }}>{label}</T></View>;
+  const { colors } = useSettings();
+  return <View style={{ borderWidth: 1, borderColor: colors.theme ? colors.brandInk : 'rgba(254,44,85,0.45)', borderRadius: 5, paddingHorizontal: 5, height: 18, justifyContent: 'center' }}><T weight="medium" size={12} style={{ color: colors.brandInk }}>{label}</T></View>;
 }
 
 function Song({ track, data, state, onHear, onPin }: { track: Track; data: ArtistMusicData; state: string; onHear: () => void; onPin: (id: number, on: boolean) => void }) {
@@ -67,7 +67,7 @@ function Song({ track, data, state, onHear, onPin }: { track: Track; data: Artis
       <View style={{ flexDirection: dir, marginTop: -2.5, ...(rtl ? { marginLeft: -10 } : { marginRight: -10 }) }}>
         <Press onPress={wave} style={side} accessibilityLabel={t(missing ? 'featuredAdd' : 'seeItsWaves')}>
           <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 1.8, borderColor: colors.text, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={10} /></View>
-          {missing ? <View style={{ position: 'absolute', right: 4, bottom: 4, width: 14, height: 14, borderRadius: 7, backgroundColor: RED, alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={12} color="#fff" /></View> : null}
+          {missing ? <View style={{ position: 'absolute', right: 4, bottom: 4, width: 14, height: 14, borderRadius: 7, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={12} color="#fff" /></View> : null}
         </Press>
         {data.mine ? <Press onPress={() => onPin(track.id, !pinned)} style={side} accessibilityLabel={t(pinned ? 'unpinTrdd' : 'pinTrdd')}>
           <Image source={pinned ? require('../../assets/pin-on.png') : require('../../assets/pin-off.png')} tintColor={pinned ? colors.text : colors.muted} style={{ width: 27, height: 27 }} />
@@ -77,7 +77,7 @@ function Song({ track, data, state, onHear, onPin }: { track: Track; data: Artis
     </View>
     {out ? <Animated.View style={[{ overflow: 'hidden', flexDirection: dir, gap: 8, paddingTop: 8 }, under]}>
       <Press onPress={signed(() => menu.open(track, { picking: true }))} style={{ flex: 1, flexDirection: dir, gap: 7, height: 40, borderRadius: 20, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name="add-circle-outline" size={18} /><T weight="medium" size={15}>{t('addToPlaylist')}</T></Press>
-      <Press onPress={signed(() => startWave(router.push, { sound: String(track.id) }))} style={{ flex: 1, flexDirection: dir, gap: 7, height: 40, borderRadius: 20, backgroundColor: RED, alignItems: 'center', justifyContent: 'center' }}><Icon name="videocam" size={18} color="#fff" /><T weight="bold" size={15} style={{ color: '#fff' }}>{t('useSoundWord')}</T></Press>
+      <Press onPress={signed(() => startWave(router.push, { sound: String(track.id) }))} style={{ flex: 1, flexDirection: dir, gap: 7, height: 40, borderRadius: 20, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><Icon name="videocam" size={18} color="#fff" /><T weight="bold" size={15} style={{ color: '#fff' }}>{t('useSoundWord')}</T></Press>
     </Animated.View> : null}
     </View>
   );

@@ -48,7 +48,7 @@ export function TextTiming({ length, from, to, at, onChange, onSeek, onHold, onD
       </View>
       <View style={{ height: 52, justifyContent: 'center' }}>
         <View style={{ position: 'absolute', left: EDGE, width, top: 4, bottom: 4, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.18)' }} />
-        <View {...grab('both')} style={{ position: 'absolute', left: EDGE + px(from), width: Math.max(2, px(to) - px(from)), top: 0, bottom: 0, borderTopWidth: 2.5, borderBottomWidth: 2.5, borderColor: colors.brandOver, backgroundColor: held === 'both' ? 'rgba(254,44,85,0.34)' : 'rgba(254,44,85,0.2)' }} />
+        <View {...grab('both')} style={{ position: 'absolute', left: EDGE + px(from), width: Math.max(2, px(to) - px(from)), top: 0, bottom: 0, borderTopWidth: 2.5, borderBottomWidth: 2.5, borderColor: colors.brandOver, backgroundColor: held === 'both' ? colors.theme ? colors.brandSoft : 'rgba(254,44,85,0.34)' : colors.theme ? colors.brandSoft : 'rgba(254,44,85,0.2)' }} />
         {handle('from', px(from))}
         {handle('to', EDGE + px(to))}
         <View pointerEvents="none" style={{ position: 'absolute', left: EDGE + px(at) - 1, top: -4, bottom: -4, width: 2, borderRadius: 1, backgroundColor: '#fff' }} />

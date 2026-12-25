@@ -6,6 +6,7 @@ import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useProgress } from '../lib/player';
 import { useSettings } from '../lib/settings';
+import { ink } from '../lib/themes';
 import { ago, compact, toggleRepost, useTrackStats, type Person } from '../lib/social';
 import { useFresh } from '../lib/fresh';
 import { Avatar, Icon, Press, T } from './ui';
@@ -82,7 +83,7 @@ export function Comments({ trackId }: { trackId: number }) {
             <View style={{ flex: 1, gap: 2 }}>
               <T muted size={12}>{c.person?.username ? '@' + c.person.username : c.person?.name}{c.at != null ? ' · ' + clock(c.at) : ''} · {ago(c.created)}</T>
               <T size={14} style={{ writingDirection: 'auto' as any }}>{c.body}</T>
-              {c.hearted ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><Icon name="heart" size={12} color="#e5484d" /><T muted size={11}>{t('artistHearted')}</T></View> : null}
+              {c.hearted ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><Icon name="heart" size={12} color={ink(colors, '#e5484d')} /><T muted size={11}>{t('artistHearted')}</T></View> : null}
               {c.reply ? <View style={{ marginTop: 4, gap: 1, borderRadius: 10, padding: 8, backgroundColor: colors.bg }}><T muted size={11}>{t('artistAnswer')}</T><T size={13} style={{ writingDirection: 'auto' as any }}>{c.reply}</T></View> : null}
             </View>
           </Press>

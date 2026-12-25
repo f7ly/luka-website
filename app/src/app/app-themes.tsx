@@ -10,7 +10,7 @@ import type { WordKey } from '../lib/i18n';
 import { useWear } from '../lib/myTheme';
 import { coloursOf, useSettings } from '../lib/settings';
 import type { Palette } from '../lib/theme';
-import { COLOURS, SEASONS, SYSTEM } from '../lib/themes';
+import { baseOf, COLOURS, SEASONS, SYSTEM } from '../lib/themes';
 
 const PLAIN: Record<string, WordKey> = { system: 'system', dark: 'darkMode', light: 'lightMode' };
 
@@ -29,7 +29,7 @@ function Small({ c, width, rtl }: { c: Palette; width: number; rtl: boolean }) {
   );
   return (
     <View style={{ width, height: width * 1.42, backgroundColor: c.bg, padding: 9 * u, gap: 9 * u }}>
-      <Backdrop colors={c} />
+      <Backdrop colors={c} small />
       <View style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between' }}>
         <View style={{ width: 34 * u, height: 7 * u, borderRadius: 4 * u, backgroundColor: c.text }} />
         <View style={{ width: 11 * u, height: 11 * u, borderRadius: 6 * u, backgroundColor: c.raised }} />
@@ -47,21 +47,22 @@ export default function AppThemes() {
   const { t, colors, theme, phone, rtl } = useSettings();
   const insets = useSafeAreaInsets(); const wear = useWear();
   const { width: W } = useWindowDimensions();
+  const worn = baseOf(theme);
   const [looking, setLooking] = useState<string | null>(null);
   const GAP = 12; const wide = Math.min(W, 560) - 32;
   const card = Math.floor((wide - GAP * 2) / 3); const inner = card - 8;
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const nameOf = (id: string) => t(PLAIN[id] || (`theme_${id}` as WordKey));
   const one = (id: string) => (
-    <Press key={id} haptic onPress={() => setLooking(id)} scaleTo={0.95} accessibilityLabel={nameOf(id)} accessibilityState={{ selected: theme === id }} style={{ width: card, alignItems: 'center', gap: 8 }}>
-      <View style={{ width: card, padding: 1.5, borderRadius: 21, borderWidth: 2.5, borderColor: theme === id ? (colors.dark ? '#ffffff' : '#111111') : 'transparent' }}>
+    <Press key={id} haptic onPress={() => setLooking(id)} scaleTo={0.95} accessibilityLabel={nameOf(id)} accessibilityState={{ selected: worn === id }} style={{ width: card, alignItems: 'center', gap: 8 }}>
+      <View style={{ width: card, padding: 1.5, borderRadius: 21, borderWidth: 2.5, borderColor: worn === id ? (colors.dark ? '#ffffff' : '#111111') : 'transparent' }}>
         <View style={{ borderRadius: 17, overflow: 'hidden', borderWidth: 1, borderColor: colors.line }}>
           {id === 'system' ? (
             <View style={{ flexDirection: 'row', height: (inner - 2) * 1.42 }}>
               <View style={{ width: (inner - 2) / 2, overflow: 'hidden' }}><Small c={coloursOf('light', phone)} width={inner - 2} rtl={rtl} /></View>
               <View style={{ width: (inner - 2) / 2, overflow: 'hidden' }}><View style={{ marginLeft: -(inner - 2) / 2 }}><Small c={coloursOf('dark', phone)} width={inner - 2} rtl={rtl} /></View></View>
             </View>
-          ) : <Small c={coloursOf(id, phone)} width={inner - 2} rtl={rtl} />}
+          ) : <Small c={coloursOf(worn === id ? theme : id, phone)} width={inner - 2} rtl={rtl} />}
         </View>
       </View>
       <T weight="medium" size={13.5} numberOfLines={1} style={{ textAlign: 'center' }}>{nameOf(id)}</T>

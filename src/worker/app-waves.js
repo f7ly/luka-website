@@ -224,6 +224,13 @@ export async function acceptFollows(db, owner, asked) {
 /** Comments read at once: all of them up to this many, else this many threads a page. */
 const COMMENTS_FEW = 500; const COMMENTS_PAGE = 150;
 
+/** The theme someone wears, for a friend looking at their profile: only when they let friends see it. */
+async function themeFor(db, me, owner) {
+  const t = (await db.select('app_listeners', 'select=theme&id=eq.' + owner + '&limit=1').catch(() => null))?.[0]?.theme;
+  if (!t?.show || !nums(await db.rpc('app_friend_ids', { p_me: me }).catch(() => []), 'id').includes(owner)) return null;
+  return { id: t.id, ...(t.color ? { color: t.color } : {}), ...(t.art ? { art: t.art } : {}) };
+}
+
 export async function handleWaves(request, env, url, ctx, { db, listenerFrom, mediaUrl: media, handleTaken, wipe = async () => {}, music = {}, bump: bumpSongs = async () => {} }) {
   const path = url.pathname;
   if (!path.startsWith('/api/app/w/')) return null;
@@ -820,8 +827,9 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       me && !mine && accountId ? db.select('app_follow_requests', 'select=owner_id&requester_id=eq.' + me + '&owner_id=eq.' + accountId + '&limit=1').then((r) => (r || []).length > 0).catch(() => false) : false,
       me && !mine && accountId ? db.select('app_people_follows', 'select=follower_id&follower_id=eq.' + accountId + '&followee_id=eq.' + me + '&limit=1').then((r) => (r || []).length > 0).catch(() => false) : false,
       accountId ? db.select('app_wave_reposts', 'select=wave_id&account_id=eq.' + accountId + '&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []) : [],
-      mine ? db.select('app_wave_saves', 'select=wave_id&account_id=eq.' + me + '&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []) : []];
-    const [rows, real, iFollow, liked, joined, confs, , asked, theyFollow, reposted, saves] = await Promise.all([
+      mine ? db.select('app_wave_saves', 'select=wave_id&account_id=eq.' + me + '&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []) : [],
+      me && !mine && accountId ? themeFor(db, me, accountId) : null];
+    const [rows, real, iFollow, liked, joined, confs, , asked, theyFollow, reposted, saves, theme] = await Promise.all([
       db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + filter + (mine ? '&status=neq.removed' : '&' + live) + '&order=pinned_at.desc.nullslast,created_at.desc&limit=200').then((r) => r || []).catch(() => []),
       db.rpc('app_follow_counts', { p_account: accountId || 0, p_artist: artistId || 0 }).then((x) => (Array.isArray(x) ? x[0] : x) || null).catch(() => null),
       me && !mine ? (artistId
@@ -907,7 +915,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       author: { ...author, ...(locked ? { bio: '' } : {}), following: Boolean(iFollow) }, mine, requested, followsMe, ...(powers ? { powers } : {}), ...(full ? { full } : {}),
       stats: { following: Number(real?.following) || 0, followers: Number(real?.followers) || 0, likes: Math.max(likes, Number(real?.likes) || 0), posts },
       waves, privateWaves, reposts: again, saved, liked: likedWaves, tagged, showLiked, locked, next, private: Boolean(conf.private),
-      background: conf.background_path && !locked ? (conf.background_path.startsWith('/') ? url.origin + conf.background_path : publicFile(conf.background_path)) : '', backgroundVideo: conf.background_path && conf.background_video && !locked ? publicFile(conf.background_video) : '', links: locked ? [] : conf.links || [],
+      ...(theme && !locked ? { theme } : {}), background: conf.background_path && !locked ? (conf.background_path.startsWith('/') ? url.origin + conf.background_path : publicFile(conf.background_path)) : '', backgroundVideo: conf.background_path && conf.background_video && !locked ? publicFile(conf.background_video) : '', links: locked ? [] : conf.links || [],
     });
   }
 

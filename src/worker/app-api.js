@@ -1805,10 +1805,12 @@ async function appApi(request, env, url, ctx) {
     }
     // The app theme this account wears: its name (the app knows its colours).
     if (path === '/api/app/me/theme' && method === 'PUT') {
-      const id = String((await body(request))?.theme?.id || '');
-      if (!/^[a-z][a-z0-9-]{1,23}$/.test(id)) return fail('That theme isn’t available.');
-      await db.update('app_listeners', 'id=eq.' + me, { theme: { id } }, { returning: false });
-      return reply({ theme: { id } });
+      const t = (await body(request))?.theme || {}; const word = (v) => (typeof v === 'string' && /^[a-z][a-z0-9-]{1,23}$/.test(v) ? v : '');
+      const id = word(t.id); if (!id) return fail('That theme isn’t available.');
+      // Its own main colour and drawing; whether friends see it stays as it was when it isn't said.
+      const theme = { id, ...(typeof t.color === 'string' && /^#[0-9a-f]{6}$/.test(t.color) ? { color: t.color } : {}), ...(word(t.art) ? { art: word(t.art) } : {}), ...((typeof t.show === 'boolean' ? t.show : listener.theme?.show) ? { show: true } : {}) };
+      await db.update('app_listeners', 'id=eq.' + me, { theme }, { returning: false });
+      return reply({ theme });
     }
     if (path === '/api/app/me' && method === 'PATCH') {
       const data = await body(request);

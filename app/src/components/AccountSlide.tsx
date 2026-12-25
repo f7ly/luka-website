@@ -8,7 +8,8 @@ import { Ground } from './Backdrop';
 import WaveProfile from '../app/wave-profile';
 import { dipped, leaving, onSlide, type SlideTo } from '../lib/accountSlide';
 import { AsAccount, inWaves, useAccount } from '../lib/account';
-import { useSettings } from '../lib/settings';
+import { coloursOf, savedLook, useSettings, Wearing } from '../lib/settings';
+import { wornAs } from '../lib/themes';
 import { goWaves } from '../lib/wavesNav';
 import { Avatar, Glass, T } from './ui';
 import { WavesBar } from './WavesBar';
@@ -23,7 +24,7 @@ export function PageHold({ children }: { children: ReactNode }) {
 }
 
 export function AccountSlide() {
-  const { colors, t, rtl } = useSettings();
+  const { colors: here, t, rtl, phone } = useSettings();
   const account = useAccount();
   const now = useRef(account); now.current = account;
   const insets = useSafeAreaInsets();
@@ -68,16 +69,20 @@ export function AccountSlide() {
   }, [said]); // eslint-disable-line react-hooks/exhaustive-deps
   const page = useAnimatedStyle(() => ({ opacity: fade.value, borderRadius: (1 - grown.value) * 34, transform: [{ translateX: (1 - into.value) * width }, { scale: interpolate(grown.value, [0, 1], [0.9, 1]) }] as any }));
   const drop = useAnimatedStyle(() => ({ transform: [{ translateY: interpolate(pill.value, [0, 1], [-(insets.top + 60), 0]) }], opacity: Math.min(1, pill.value * 3) }));
+  const colors = to ? coloursOf(wornAs(to.listener.theme) || savedLook(), phone) : here;
   const face = (x: SlideTo) => (x.listener.artist ? inWaves(x.listener.artist) : x.listener);
   return (
     <>
       {to ? (
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Animated.View style={[{ flex: 1, overflow: 'hidden', backgroundColor: colors.bg }, page]}>
+            {/* In the theme of the account coming in. */}
+            <Wearing colors={colors}>
             <AsAccount token={to.token} listener={to.listener}>
               <Ground><WaveProfile me={to.listener.artist ? { kind: 'artist', id: String(to.listener.artist.id) } : { kind: 'person', id: String(to.listener.id) }} /></Ground>
               <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}><WavesBar inset={insets.bottom} /></View>
             </AsAccount>
+            </Wearing>
           </Animated.View>
         </View>
       ) : null}
