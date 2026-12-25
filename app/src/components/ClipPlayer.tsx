@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
-import { clipSeconds, follows, intoClip, pictureBox, placeAt, speedAt, startOf, totalSeconds, wentRound, type Clip } from '../lib/waveClips';
+import { clipSeconds, follows, intoClip, maskBox, pictureBox, placeAt, speedAt, startOf, totalSeconds, wentRound, type Clip } from '../lib/waveClips';
 
 const TICK = 50;
 const linear = { duration: TICK + 15, easing: Easing.linear };
@@ -112,6 +112,7 @@ export function loopStyle(kind: string | undefined, t: number, long: number, w: 
 export function ClipFrame({ clip, within, width, height, shape, fill, back, children }: { clip: Clip | undefined; within: SharedValue<number>; width: number; height: number; shape: { width: number; height: number }; fill: boolean; back?: string; children: ReactNode }) {
   const c = clip || { a: 0, b: 1 }; const long = clipSeconds(c);
   const box = useMemo(() => pictureBox(shape, c, width, height, fill && !c.crop && !c.turn), [shape.width, shape.height, c.crop, c.turn, width, height, fill]); // eslint-disable-line react-hooks/exhaustive-deps
+  const m = maskBox(c.mask, c.turn, box.outer.width, box.outer.height);
   const { in: comes, out: goes, combo } = c; const see = c.opacity ?? 1; const turn = c.turn || 0;
   const look = useAnimatedStyle(() => {
     const t = Math.max(0, Math.min(long, within.value)); const take = Math.max(0.05, Math.min(0.6, long / 2));
@@ -121,7 +122,9 @@ export function ClipFrame({ clip, within, width, height, shape, fill, back, chil
   return (
     <View style={[FULL, { overflow: 'hidden', backgroundColor: back || 'transparent' }]}>
       <Animated.View style={[{ position: 'absolute', overflow: 'hidden', ...box.outer }, look]}>
-        <View style={{ position: 'absolute', ...box.inner }}>{children}</View>
+        <View style={{ position: 'absolute', overflow: 'hidden', left: m.left, top: m.top, width: m.width, height: m.height, borderRadius: m.radius }}>
+          <View style={{ position: 'absolute', ...box.inner, left: box.inner.left - m.left, top: box.inner.top - m.top }}>{children}</View>
+        </View>
       </Animated.View>
     </View>
   );

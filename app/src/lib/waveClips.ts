@@ -4,12 +4,15 @@
 import { playedSeconds } from './waveEdit';
 
 export type Crop = { x: number; y: number; w: number; h: number };
+/** Only a shape of the picture shows: about this point of it (0–1, as it's seen), this big. */
+export type Mask = { kind: 'circle' | 'box' | 'band' | 'pillar'; x: number; y: number; size: number };
+export const MASKS: Mask['kind'][] = ['circle', 'box', 'band', 'pillar'];
 export type Clip = {
   /** Its part of the file, in seconds. */ a: number; b: number;
   /** One speed all through, or several spread evenly over it. */ speed?: number; curve?: number[];
   /** Its own loudness (1 = as it was). */ volume?: number;
   /** A picture held still, this many seconds (at `a`). */ hold?: number;
-  /** Which part of the picture shows (0–1), quarter turns, and how see-through. */ crop?: Crop; turn?: 0 | 90 | 180 | 270; opacity?: number;
+  /** Which part of the picture shows (0–1), quarter turns, and how see-through. */ crop?: Crop; turn?: 0 | 90 | 180 | 270; opacity?: number; mask?: Mask;
   /** How it comes on, goes, and moves all through. */ in?: string; out?: string; combo?: string;
 };
 export const MOST_CLIPS = 30;
@@ -87,7 +90,7 @@ export const doubled = (list: Clip[], i: number) => (list[i] && list.length < MO
 export function frozen(list: Clip[], t: number, seconds = 3): Clip[] {
   if (list.length + 2 > MOST_CLIPS) return list;
   const { i, into, src } = placeAt(list, t); const c = list[i]; if (!c || c.hold) return list;
-  const look = { crop: c.crop, turn: c.turn, opacity: c.opacity }; const still = tidy({ a: near(src), b: near(src), hold: seconds, ...look });
+  const look = { crop: c.crop, turn: c.turn, opacity: c.opacity, mask: c.mask }; const still = tidy({ a: near(src), b: near(src), hold: seconds, ...look });
   const cut = splitAt(list, t);
   const at = cut.length > list.length ? i + 1 : into < clipSeconds(c) / 2 ? i : i + 1;
   return [...cut.slice(0, at), still, ...cut.slice(at)];
@@ -105,7 +108,7 @@ export function tidy(c: Clip): Clip {
   if (c.hold) out.hold = c.hold; else if (c.curve?.length && c.curve.some((s) => s !== 1)) out.curve = c.curve; else if (c.speed && c.speed !== 1) out.speed = c.speed;
   if (c.volume !== undefined && c.volume !== 1) out.volume = c.volume;
   if (c.crop && (c.crop.w < 0.995 || c.crop.h < 0.995)) out.crop = c.crop;
-  if (c.turn) out.turn = c.turn; if (c.opacity !== undefined && c.opacity < 1) out.opacity = c.opacity;
+  if (c.turn) out.turn = c.turn; if (c.opacity !== undefined && c.opacity < 1) out.opacity = c.opacity; if (c.mask) out.mask = c.mask;
   if (c.in) out.in = c.in; if (c.out) out.out = c.out; if (c.combo) out.combo = c.combo;
   return out;
 }
@@ -146,6 +149,16 @@ export function pictureBox(shape: { width: number; height: number }, c: Pick<Cli
   const k = fill ? Math.max(bw / pw, bh / ph) : Math.min(bw / pw, bh / ph);
   const ow = pw * k; const oh = ph * k;
   return { outer: { left: (w - ow) / 2, top: (h - oh) / 2, width: ow, height: oh }, inner: { left: -crop.x * (ow / crop.w), top: -crop.y * (oh / crop.h), width: ow / crop.w, height: oh / crop.h } };
+}
+
+/** Where a mask is on a picture `w` by `h` (as it stands before it's turned); all of it when there's none. Never past an edge. */
+export function maskBox(m: Mask | undefined, turn: number | undefined, w: number, h: number) {
+  if (!m) return { left: 0, top: 0, width: w, height: h, radius: 0 };
+  const side = turn === 90 || turn === 270; const W = side ? h : w; const H = side ? w : h; const size = Math.max(0.1, Math.min(1, m.size)); const least = Math.min(W, H);
+  const mw = m.kind === 'circle' ? least * size : m.kind === 'band' ? W : W * size; const mh = m.kind === 'circle' ? least * size : m.kind === 'pillar' ? H : H * size;
+  const x = Math.max(mw / 2, Math.min(W - mw / 2, m.x * W)); const y = Math.max(mh / 2, Math.min(H - mh / 2, m.y * H));
+  const [u, v] = turn === 90 ? [y, W - x] : turn === 180 ? [W - x, H - y] : turn === 270 ? [H - y, x] : [x, y]; const [bw, bh] = side ? [mh, mw] : [mw, mh];
+  return { left: u - bw / 2, top: v - bh / 2, width: bw, height: bh, radius: m.kind === 'circle' ? least * size / 2 : m.kind === 'box' ? Math.min(mw, mh) * 0.1 : 0 };
 }
 
 /** Steps back and forward, each with what it did. */

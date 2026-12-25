@@ -56,7 +56,7 @@ export function withMore(files: Media[], clips: Clip[], more: Media[], most: num
     const start = startsOf(out)[i]; const want = Math.min(room, old ? clipSeconds(old) : Infinity);
     const c: Clip = m.type === 'photo' ? { a: near(start + PICTURE / 2), b: near(start + PICTURE / 2), hold: near(Math.min(LONGEST_HOLD, want, old ? want : SHOWN)) } : { a: start, b: near(start + Math.min(secondsOf(m), want)) };
     if (clipSeconds(c) < 0.1) continue;
-    fresh.push(old ? { ...c, in: old.in, out: old.out, combo: old.combo, opacity: old.opacity } : c); room -= clipSeconds(c);
+    fresh.push(old ? { ...c, in: old.in, out: old.out, combo: old.combo, opacity: old.opacity, mask: old.mask } : c); room -= clipSeconds(c);
   }
   if (!fresh.length) return null;
   const at = 'instead' in where ? where.instead : Math.max(0, Math.min(clips.length, where.at)); const was = canvasOf(files); const now = canvasOf(out);

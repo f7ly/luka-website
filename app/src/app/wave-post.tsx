@@ -378,7 +378,7 @@ export default function WavePost() {
     // For the same people as the wave would be.
     const audience = storyAudience(visibility);
     if (!audience) { Alert.alert(t('storyOnlyMe'), t('storyOnlyMeHint')); return; }
-    const lost = [edits.voice ? t('voiceOver') : '', edits.tune ? t('tuneWord') : '', video && clips.some((c) => c.speed || c.curve) ? t('speedWord') : '', video && (clips.length > 1 || many || edits.back || clips.some((c) => c.crop || c.turn || c.opacity !== undefined || c.volume !== undefined || c.in || c.out || c.combo)) ? t('cutsWord') : '', photos.length > 10 ? t('photosPastTen') : ''].filter(Boolean);
+    const lost = [edits.voice ? t('voiceOver') : '', edits.tune ? t('tuneWord') : '', video && clips.some((c) => c.speed || c.curve) ? t('speedWord') : '', video && (clips.length > 1 || many || edits.back || clips.some((c) => c.crop || c.turn || c.mask || c.opacity !== undefined || c.volume !== undefined || c.in || c.out || c.combo)) ? t('cutsWord') : '', photos.length > 10 ? t('photosPastTen') : ''].filter(Boolean);
     if (lost.length && !(await new Promise<boolean>((ok) => Alert.alert(t('storyWithout', { what: lost.join('، ') }), undefined, [{ text: t('cancel'), style: 'cancel', onPress: () => ok(false) }, { text: t('postStoryAnyway'), onPress: () => ok(true) }])))) return;
     setPosting(t('postingWave'));
     try {
@@ -790,7 +790,7 @@ export default function WavePost() {
         </Animated.View>
       ) : null}
       {timeline && video && !captioning ? (full ? <Pressable onPress={() => setFull(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}><View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 18, flexDirection: 'row', justifyContent: 'center', gap: 60 }}><Press onPress={() => setHeld((h) => !h)} hitSlop={12}><Icon name={held ? 'play' : 'pause'} size={28} color="#fff" /></Press><Press onPress={() => setFull(false)} hitSlop={12} accessibilityLabel={t('closeWord')}><Icon name="contract-outline" size={26} color="#fff" /></Press></View></Pressable> : (
-        <Timeline player={player} files={files} each={each} onMore={more} shape={shape} clips={clips} onClips={cutTo} cuts={cuts} playing={playingNow} onPlay={(on) => setHeld(!on)}
+        <Timeline player={player} files={files} each={each} onMore={more} shape={shape} clips={clips} onClips={cutTo} onLive={setClips} card={{ w: screen.width, h: cardH, k: shrink, fill: fit === 'cover' }} cuts={cuts} playing={playingNow} onPlay={(on) => setHeld(!on)}
           words={overlays} onWords={(l, what) => { record(what); setOverlays(l.slice(0, 10).map((o, i, all) => (!o.k || all.findIndex((x) => x.k === o.k) < i ? named(o) : o))); }} onEditWords={rewrite} sound={track ? track.title : ''} onSound={() => setPicker(true)}
           onText={() => { setHeld(true); write(); }} onStickers={() => setPanel('stickers')} onFilters={() => setPanel('filters')} onTune={() => setPanel('tune')} tuned={Boolean(edits.tune)} onCaptions={() => { setHeld(false); setPanel('captions'); }} captions={spoken.length > 0}
           muted={videoVol <= 0.01} onMute={() => { const on = videoVol <= 0.01; record(t(on ? 'videoSoundOn' : 'videoSoundOff')); setVideoVol(on ? 1 : 0); }}
