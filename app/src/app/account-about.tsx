@@ -45,7 +45,7 @@ export default function AccountAbout() {
             {a.username ? <T muted size={15} style={{ writingDirection: 'ltr' }}>@{a.username}</T> : null}
           </View>
           {data.createdAt ? row('calendar-outline', t('madeOn'), dayMonthYear(data.createdAt, lang)) : null}
-          {place ? row('location-outline', t('basedIn'), place) : null}
+          {place ? row('location-outline', t('madeIn'), place) : null}
           {data.verified ? row('checkmark-circle-outline', t('verifiedWord'), data.verifiedAt ? t('sinceWhen', { when: monthYear(data.verifiedAt, lang) }) : undefined) : null}
           {main ? (
             <Press onPress={() => router.push({ pathname: '/wave-profile', params: main.artistId ? { kind: 'artist', id: String(main.artistId) } : { kind: 'person', id: String(main.id) } })} scaleTo={0.99} style={{ flexDirection: dir, alignItems: 'center', gap: 16, minHeight: 62, paddingVertical: 9 }}>

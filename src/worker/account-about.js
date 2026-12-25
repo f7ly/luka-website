@@ -5,10 +5,10 @@ import { lockedOnes } from './blocks.js';
 /** The country someone is in, as its two letters; nothing when it isn't known (or it's hidden, as with Tor). */
 export const countryOf = (request) => { const c = String(request.cf?.country || '').toUpperCase(); return /^[A-Z]{2}$/.test(c) && c !== 'XX' ? { country: c } : {}; };
 
-/** Where an account is used from, kept as it opens the app; written only when it's another country. The app's own stays where it is. */
+/** The country an account was created in is kept as it's made; one from before that gets it the first time it opens the app. Once known it stays. */
 export async function keepCountry(db, request, id) {
   const { country } = countryOf(request); if (!country || isOfficial(id)) return;
-  const was = (await db.select('app_listeners', 'select=country&id=eq.' + Number(id) + '&limit=1'))?.[0]; if (!was || was.country === country) return;
+  const was = (await db.select('app_listeners', 'select=country&id=eq.' + Number(id) + '&limit=1'))?.[0]; if (!was || was.country) return;
   await db.update('app_listeners', 'id=eq.' + Number(id), { country }, { returning: false });
 }
 
