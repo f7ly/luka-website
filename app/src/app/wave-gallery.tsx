@@ -12,7 +12,8 @@ import { MenuSheet, toast } from '../components/WaveSheets';
 import { useSettings } from '../lib/settings';
 import { handOver, handOverDraft, listDrafts, removeDraft, type Draft, type Media } from '../lib/waveDraft';
 import { clock, MAX_WAVE_SECONDS } from '../lib/waves';
-import { HEAVY_LABEL, heavyBuzz, photoFor, sizeOf, trimVideo, UPLOAD_LIMIT } from '../lib/videoShrink';
+import { pageTurns } from '../lib/waveEdit';
+import { HEAVY_LABEL, heavyBuzz, photoFor, trimVideo } from '../lib/videoShrink';
 
 type Tab = 'all' | 'video' | 'photo' | 'live' | 'drafts';
 type Album = { id: string; title: string; assetCount: number };
@@ -55,18 +56,21 @@ export default function WaveGallery() {
     ML.getAlbumsAsync({ includeSmartAlbums: true }).then((list: Album[]) => setAlbums(list.filter((a) => a.assetCount > 0).sort((a, b) => b.assetCount - a.assetCount))).catch(() => {});
   }, [perm?.granted]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const turns = useRef(pageTurns()).current;
   const load = useCallback(async (fresh: boolean) => {
     if (!perm?.granted || tab === 'drafts') return;
+    const mine = turns.begin(fresh); if (!mine) return;
     try {
       const page = await ML.getAssetsAsync({
         first: 90, after: fresh ? undefined : after, album: album?.id,
         mediaType: tab === 'video' ? ['video'] : tab === 'photo' || tab === 'live' ? ['photo'] : ['photo', 'video'], ...(tab === 'live' ? { mediaSubtypes: ['livePhoto'] } : {}),
         sortBy: [[ML.SortBy.creationTime, false]],
       });
+      if (!turns.now(mine)) return;
       setAssets((list) => (fresh ? page.assets : [...list, ...page.assets]));
       if (fresh && !album && tab === 'all') setTotal(page.totalCount || 0);
       setAfter(page.endCursor); setMore(page.hasNextPage);
-    } catch { setMore(false); }
+    } catch { if (turns.now(mine)) setMore(false); } finally { turns.end(mine); }
   }, [perm?.granted, tab, album?.id, after]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setAssets([]); setAfter(undefined); setMore(true); load(true); }, [perm?.granted, tab, album?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -90,7 +94,7 @@ export default function WaveGallery() {
   const throughTrimmer = (_why: 'long') => trimVideo(MAX_WAVE_SECONDS, (v) => {
     handOver([{ uri: v.uri, type: 'video', width: v.width, height: v.height, duration: v.duration }]);
     onward();
-  });
+  }, () => toast(t('convertFailed')));
   const pick = (a: any) => {
     if (heavy[a.id]) { heavyBuzz(); return; }
     // Select multiple off: one tap takes that photo or video straight to the editor, like TikTok.

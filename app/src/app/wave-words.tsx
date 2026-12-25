@@ -17,7 +17,7 @@ export default function WaveWords() {
   const dir = rtl ? 'row-reverse' as const : 'row' as const; const side = { textAlign: rtl ? 'right' as const : 'left' as const };
   const [wave, setWave] = useState<Wave | null>(() => stashedWave(id)); const [lines, setLines] = useState<Said[]>(() => stashedWave(id)?.words || []);
   const [show, setShow] = useState(Boolean(stashedWave(id)?.wordsShow)); const [dirty, setDirty] = useState(false); const [busy, setBusy] = useState(false);
-  useEffect(() => { oneWave(id, token).then((r) => { setWave(r.wave); if (!dirty) { setLines(r.wave.words || []); setShow(Boolean(r.wave.wordsShow)); } }).catch(() => {}); }, [id, token]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { oneWave(id, token).then((r) => { setWave(r.wave); if (!dirty) { setLines(r.wave.words || []); setShow(Boolean(r.wave.wordsShow)); } }).catch((e: any) => { if (!stashedWave(id)) { toast(e?.message || t('somethingWrong')); router.back(); } }); }, [id, token]); // eslint-disable-line react-hooks/exhaustive-deps
   const turn = (on: boolean) => { setShow(on); patchWave(id, { wordsShow: on }); api(`/api/app/w/waves/${id}`, { method: 'PATCH', body: { wordsShow: on }, token }).catch((e: any) => { setShow(!on); patchWave(id, { wordsShow: !on }); toast(e?.message || t('somethingWrong')); }); };
   const save = async () => {
     setBusy(true); const words = lines.filter((l) => l.w.trim());

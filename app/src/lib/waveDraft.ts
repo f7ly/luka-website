@@ -61,7 +61,7 @@ export const takeDraft = () => { const d = pendingDraft; if (d) soon(() => { if 
 
 /** The app's folder moves when the app is installed again: a file kept in it is found where it is now. */
 export const here = (uri: string) => {
-  const at = Platform.OS === 'web' ? -1 : uri.search(/\/(wave-drafts|wave-keep|story-keep)\//);
+  const at = Platform.OS === 'web' ? -1 : uri.search(/\/(wave-drafts|wave-keep|story-keep|story-drafts)\//);
   return at < 0 ? uri : require('expo-file-system/legacy').documentDirectory + uri.slice(at + 1);
 };
 const KEY = 'luka.waveDrafts';
@@ -73,10 +73,20 @@ async function allDrafts(): Promise<Draft[]> {
     return list.map((d) => ({ ...d, media: d.media.map((m) => ({ ...m, uri: here(m.uri) })), ...(d.cover ? { cover: here(d.cover) } : {}), ...(d.edits?.voice?.uri ? { edits: { ...d.edits, voice: { ...d.edits.voice, uri: here(d.edits.voice.uri) } } } : {}) }));
   } catch { return []; }
 }
-export async function saveDraft(d: Draft, owner = whoNow(), force = true) {
+// One change to the drafts at a time: two at once would each write over the other's.
+let line: Promise<unknown> = Promise.resolve();
+const inTurn = <R>(run: () => Promise<R>): Promise<R> => { const mine = line.then(run, run); line = mine.catch(() => {}); return mine; };
+const filesOf = (d?: Draft) => [...(d?.media || []).map((m) => m.uri), d?.cover, d?.edits?.voice?.uri].filter((u): u is string => Boolean(u?.includes('/wave-drafts/')));
+/** The files no draft uses any more go. */
+async function clearFiles(was: string[], left: Draft[]) {
+  const used = new Set(left.flatMap(filesOf));
+  try { const FS = require('expo-file-system/legacy'); for (const f of was) if (!used.has(f)) await FS.deleteAsync(f, { idempotent: true }); } catch { /* fine */ }
+}
+export const saveDraft = (d: Draft, owner = whoNow(), force = true) => inTurn(() => writeDraft(d, owner, force));
+async function writeDraft(d: Draft, owner: number, force: boolean) {
   // Thirty for each account. None is ever thrown away for a new one: saving says it's full (a post that couldn't go up
   // is kept all the same).
-  const list = (await allDrafts()).filter((x) => x.id !== d.id);
+  const all = await allDrafts(); const before = all.find((x) => x.id === d.id); const list = all.filter((x) => x.id !== d.id);
   if (!force && list.filter((x) => x.owner === owner || (owner === whoNow() && isMine(x, x.savedAt))).length >= MOST_DRAFTS) throw new Error('draftsFull');
   let media = d.media;
   try {
@@ -84,20 +94,23 @@ export async function saveDraft(d: Draft, owner = whoNow(), force = true) {
     if (FS?.documentDirectory) {
       const dir = FS.documentDirectory + 'wave-drafts/';
       await FS.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {});
+      // Each file has a name of its own: one added to a kept draft never lands on another that's still in it.
+      const name = dir + d.id + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + '-';
       media = await Promise.all(d.media.map(async (m, i) => {
         if (!/^file:/.test(m.uri) || m.uri.startsWith(dir)) return m;
-        const to = dir + d.id + '-' + i + (m.type === 'video' ? '.mp4' : '.jpg');
-        await FS.deleteAsync(to, { idempotent: true }).catch(() => {});
+        const to = name + i + (m.type === 'video' ? '.mp4' : '.jpg');
         await FS.copyAsync({ from: m.uri, to });
         return { ...m, uri: to };
       }));
       // The cover picked for it.
-      if (d.cover && /^file:/.test(d.cover) && !d.cover.startsWith(dir)) { const to = dir + d.id + '-cover.jpg'; await FS.deleteAsync(to, { idempotent: true }).catch(() => {}); await FS.copyAsync({ from: d.cover.split('#')[0], to }); d = { ...d, cover: to }; }
+      if (d.cover && /^file:/.test(d.cover) && !d.cover.startsWith(dir)) { const to = name + 'cover.jpg'; await FS.copyAsync({ from: d.cover.split('#')[0], to }); d = { ...d, cover: to }; }
       const v = d.edits?.voice;
-      if (v?.uri && /^file:/.test(v.uri) && !v.uri.startsWith(dir)) { const to = dir + d.id + '-voice.m4a'; await FS.deleteAsync(to, { idempotent: true }).catch(() => {}); await FS.copyAsync({ from: v.uri, to }); d = { ...d, edits: { ...d.edits, voice: { ...v, uri: to } } }; }
+      if (v?.uri && /^file:/.test(v.uri) && !v.uri.startsWith(dir)) { const to = name + 'voice.m4a'; await FS.copyAsync({ from: v.uri, to }); d = { ...d, edits: { ...d.edits, voice: { ...v, uri: to } } }; }
     }
   } catch { /* kept where they are */ }
-  await AsyncStorage.setItem(KEY, JSON.stringify([{ ...d, media, owner, savedAt: new Date().toISOString() }, ...list]));
+  const kept: Draft = { ...d, media, owner, savedAt: new Date().toISOString() };
+  await AsyncStorage.setItem(KEY, JSON.stringify([kept, ...list]));
+  await clearFiles(filesOf(before), [kept, ...list]);
 }
 // The wave being made right now, written down as it changes: if the app closes by itself, it can be carried on.
 const UNSAVED = 'luka.waveUnsaved'; const unsavedKey = () => UNSAVED + (whoNow() ? '.' + whoNow() : '');
@@ -120,9 +133,10 @@ export async function takeUnsaved(): Promise<Draft | null> {
     return d;
   } catch { return null; }
 }
-export async function removeDraft(id: string) {
+export const removeDraft = (id: string) => inTurn(async () => {
   const list = await allDrafts();
   const gone = list.find((x) => x.id === id);
-  await AsyncStorage.setItem(KEY, JSON.stringify(list.filter((x) => x.id !== id)));
-  try { const FS = require('expo-file-system/legacy'); if (gone?.cover?.includes('wave-drafts/')) await FS.deleteAsync(gone.cover, { idempotent: true }); if (gone?.edits?.voice?.uri?.includes('wave-drafts/')) await FS.deleteAsync(gone.edits.voice.uri, { idempotent: true }); for (const m of gone?.media || []) if (m.uri.includes('wave-drafts/')) await FS.deleteAsync(m.uri, { idempotent: true }); } catch { /* fine */ }
-}
+  const left = list.filter((x) => x.id !== id);
+  await AsyncStorage.setItem(KEY, JSON.stringify(left));
+  await clearFiles(filesOf(gone), left);
+});

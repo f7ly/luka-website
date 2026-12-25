@@ -3,6 +3,7 @@
 // the stories you've watched, and your story drafts. On a build without SQLite (or on the web) the same
 // calls work from memory and the old storage instead.
 import { isMine, whoNow } from './who';
+import { here } from './waveDraft';
 import { Platform } from 'react-native';
 import { database, quietly } from './db';
 import Storage, { readNow } from './storage';
@@ -103,7 +104,7 @@ export type StoryDraftFile = { id: number; at: number; cover: string; data: any 
 const draftsKey = 'luka.storyDrafts';
 /** Your saved story drafts, newest first. */
 /** This account's (the ones kept before each account had its own are the first account's, see who.ts). */
-export const storyDrafts = () => allStoryDrafts().filter((x) => isMine(x.data, x.at)).slice(0, 30);
+export const storyDrafts = () => allStoryDrafts().filter((x) => isMine(x.data, x.at)).slice(0, 30).map((x) => ({ ...x, cover: here(x.cover || ''), data: { ...x.data, items: (x.data?.items || []).map((i: any) => ({ ...i, uri: here(i.uri || '') })) } }));
 function allStoryDrafts(): StoryDraftFile[] {
   const d = db();
   if (!d) { try { return JSON.parse(readNow(draftsKey) || '[]'); } catch { return []; } }

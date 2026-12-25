@@ -39,7 +39,7 @@ export default function WaveEdit() {
   const player = useVideoPlayer(wave && wave.kind !== 'photo' ? wave.video : null, (p) => { p.muted = true; });
   const captionRef = useRef<any>(null);
   const filled = useRef(false);
-  useEffect(() => { oneWave(Number(id), account.token).then((r) => setWave((w) => w || r.wave)).catch(() => {}); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { oneWave(Number(id), account.token).then((r) => setWave((w) => w || r.wave)).catch((e: any) => { if (!stashedWave(Number(id))) { toast(e?.message || t('somethingWrong')); router.back(); } }); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!wave || filled.current) return;
     filled.current = true;

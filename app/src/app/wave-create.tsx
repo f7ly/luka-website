@@ -20,6 +20,7 @@ import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { cameraReady, handOver, hasHandOver, type Media } from '../lib/waveDraft';
 import { useCatalog, type Track } from '../lib/catalog';
+import { filmLimit } from '../lib/waveEdit';
 
 
 type Mode = '60' | '15' | 'photo';
@@ -109,15 +110,24 @@ function Camera({ t }: { t: (k: any, v?: any) => string }) {
   const go = (media: Media[]) => { handOver(media, { ...(filter ? { filter } : {}), ...(speed !== 1 && media[0]?.type === 'video' ? { speed } : {}) }); router.push({ pathname: '/wave-post', params: carry() }); };
   // Back from the gallery with something picked: on to the editor.
   useFocusEffect(useCallback(() => { if (hasHandOver()) router.push({ pathname: '/wave-post', params: carry() }); }, [sound?.id])); // eslint-disable-line react-hooks/exhaustive-deps
-  // Twice as fast needs twice the filming for the same length (up to two minutes of it).
-  const limit = Math.min(120, Number(mode) * (speed > 1 ? speed : 1)) || 60;
+  // Twice as fast needs twice the filming for the same length (up to two minutes of it); half as fast, half.
+  const limit = filmLimit(Number(mode), speed);
   const heldNow = useRef(held); heldNow.current = held;
   // Leaving: filming stops with nothing kept.
   const drop = () => { dropped.current = true; ref.current?.stopRecording(); };
+  // The screen closed: nothing filmed is kept, nothing opens and nothing is said.
+  const closed = useRef(false);
+  useEffect(() => { closed.current = false; return () => { closed.current = true; dropped.current = true; try { ref.current?.stopRecording(); } catch { /* gone */ } }; }, []);
+  // One at a time: a quick second tap doesn't take two photos or start filming twice.
+  const starting = useRef(false);
   const shoot = async () => {
     if (mode === 'photo') {
-      const p = await ref.current?.takePictureAsync({ quality: 0.86 });
-      if (p?.uri) go([{ uri: p.uri, type: 'photo', width: p.width || 0, height: p.height || 0, duration: 10 }]);
+      if (starting.current) return; starting.current = true;
+      try {
+        const p = await ref.current?.takePictureAsync({ quality: 0.86 });
+        if (p?.uri && !closed.current) go([{ uri: p.uri, type: 'photo', width: p.width || 0, height: p.height || 0, duration: 10 }]);
+      } catch (problem: any) { if (!closed.current) Alert.alert(problem?.message || t('somethingWrong')); }
+      starting.current = false;
       return;
     }
     if (recording) {
@@ -126,7 +136,9 @@ function Camera({ t }: { t: (k: any, v?: any) => string }) {
       else { done.current += (Date.now() - started.current) / 1000; setElapsed(done.current); setParts((l) => [...l, done.current]); setHeld(true); await ref.current?.toggleRecordingAsync?.(); try { along.pause(); } catch { /* gone */ } }
       return;
     }
-    if (!mic?.granted) { const r = await askMic(); if (!r.granted) { Alert.alert(t('micAccess')); return; } }
+    if (starting.current) return; starting.current = true;
+    if (!mic?.granted) { const r = await askMic().catch(() => null); if (!r?.granted) { starting.current = false; Alert.alert(t('micAccess')); return; } }
+    if (closed.current) return;
     done.current = 0; dropped.current = false; setParts([]); setHeld(false);
     setRecording(true); started.current = Date.now(); setElapsed(0);
     playAlong(true);
@@ -136,17 +148,21 @@ function Camera({ t }: { t: (k: any, v?: any) => string }) {
       setRecording(false); setHeld(false); playAlong(false); done.current = 0; setParts([]);
       if (dropped.current) return;
       if (v?.uri) go([{ uri: v.uri, type: 'video', width: 1080, height: 1920, duration: Math.min(limit, seconds) }]);
-    } catch (problem: any) { setRecording(false); playAlong(false); Alert.alert(problem?.message || t('somethingWrong')); }
+    } catch (problem: any) { setRecording(false); setHeld(false); setParts([]); done.current = 0; playAlong(false); if (!dropped.current) Alert.alert(problem?.message || t('somethingWrong')); }
+    finally { starting.current = false; }
   };
+  const latest = useRef(shoot); latest.current = shoot;
   // The countdown stops when the screen closes, and a second tap on the button calls it off.
   const counting = useRef<ReturnType<typeof setInterval> | null>(null);
   const callOff = () => { if (counting.current) clearInterval(counting.current); counting.current = null; setCount(0); };
+  // (Going to the photos or anywhere else calls it off too.)
+  useFocusEffect(useCallback(() => () => callOff(), [])); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { if (counting.current) clearInterval(counting.current); }, []);
   const press = () => {
     if (counting.current) { callOff(); return; }
     if (recording || !timer) { shoot(); return; }
     let left = timer; setCount(left);
-    counting.current = setInterval(() => { left -= 1; setCount(left); if (left <= 0) { callOff(); shoot(); } }, 1000);
+    counting.current = setInterval(() => { left -= 1; setCount(left); if (left <= 0) { callOff(); latest.current(); } }, 1000);
   };
 
   if (!cam) return <View style={{ flex: 1, backgroundColor: '#000' }} />;

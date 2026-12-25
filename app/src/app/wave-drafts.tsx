@@ -9,6 +9,7 @@ import { GlassIcon, Icon, Press, T } from '../components/ui';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
 import { checkFiles, type Finding } from '../lib/waveCheck';
+import { playedSeconds } from '../lib/waveEdit';
 import { handOverDraft, listDrafts, removeDraft, startWave, type Draft } from '../lib/waveDraft';
 import { clock } from '../lib/waves';
 
@@ -25,7 +26,7 @@ export default function WaveDrafts() {
     const drafts = await listDrafts();
     setList(drafts);
     const seen: Record<string, Finding[]> = {};
-    for (const d of drafts) seen[d.id] = await checkFiles(d.media, d.edits?.trimEnd ? (d.edits.trimEnd - (d.edits.trimStart || 0)) / (d.edits.speed || 1) : undefined).catch(() => []);
+    for (const d of drafts) seen[d.id] = await checkFiles(d.media, playedSeconds(d.media[0]?.duration || 0, d.edits)).catch(() => []);
     setState(seen);
   }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));

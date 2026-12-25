@@ -3,12 +3,13 @@
 // to add more. Laid over the whole editor (touches pass through everywhere else).
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSettings } from '../lib/settings';
+import { placeInRow } from '../lib/waveEdit';
 import { Icon, Press, T } from './ui';
 
 const W = 42; const H = 42; const GAP = 6; const PAD = 16;
@@ -25,7 +26,9 @@ export function PhotoStrip({ photos, current, onGo, onMove, onDelete, onAdd, can
   const deleteTop = screen.height - insets.bottom - 84;
   const contentW = PAD * 2 + photos.length * (W + GAP) - GAP + (canAdd ? W + GAP : 0);
   const left = Math.max(0, (screen.width - contentW) / 2) + PAD;
-  const indexAt = (px: number) => Math.max(0, Math.min(photos.length - 1, Math.floor((px - left + GAP / 2) / (W + GAP))));
+  // (Many photos: the row may have been moved along.)
+  const along = useRef(0);
+  const indexAt = (px: number) => placeInRow(px, left, contentW > screen.width ? along.current : 0, W, GAP, photos.length);
 
   const pick = (i: number) => { setHeld(i); onDragging(true); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {}); };
   const drop = (i: number, px: number, py: number) => {
@@ -50,7 +53,7 @@ export function PhotoStrip({ photos, current, onGo, onMove, onDelete, onAdd, can
       <View style={{ position: 'absolute', left: 0, right: 0, bottom, alignItems: 'center' }}>
         {onAway ? <Press onPress={() => onAway(!away)} hitSlop={12} accessibilityLabel={t(away ? 'photos' : 'closeWord')} style={{ width: 44, height: 22, alignItems: 'center', justifyContent: 'center' }}><Icon name={away ? 'chevron-up' : 'chevron-down'} size={17} color="#fff" /></Press> : null}
         {away ? null : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} scrollEnabled={held === null} contentContainerStyle={{ gap: GAP, paddingHorizontal: PAD, alignItems: 'center' }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} onScroll={(e) => { along.current = e.nativeEvent.contentOffset.x; }} scrollEventThrottle={16} scrollEnabled={held === null} style={{ maxWidth: '100%' }} contentContainerStyle={{ gap: GAP, paddingHorizontal: PAD, alignItems: 'center' }}>
           {photos.map((uri, i) => (
             <GestureDetector key={uri + i} gesture={gestureFor(i)} touchAction="pan-x">
               <View style={{ width: W, height: H, borderRadius: 9, overflow: 'hidden', borderWidth: 2, borderColor: i === current ? '#fff' : 'transparent', opacity: held === i ? 0.25 : i === current ? 1 : 0.75 }}>

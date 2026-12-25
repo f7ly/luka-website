@@ -63,6 +63,8 @@ run('errors: no upload keys are kept, and a dropped network is one quiet kind', 
   const me = await s.person(1); const said = []; s.db.rpcs.set('app_error_log', (a) => { said.push(a); return null; });
   const link = 'https://x.supabase.co/storage/v1/object/upload/sign/luka-media/waves/6/a.mp4?token=eyJhbGciOiJIUzI1NiJ9.abc.def';
   await s.call('POST', '/api/app/errors', { token: me, body: { errors: [{ message: 'Bad file ' + link + ', more', stack: 'at ' + link, place: 'story upload' }, { message: "Unable to upload: 'Error Domain=NSURLErrorDomain Code=-1 " + link, place: 'story upload' }, { message: 'fetch failed: The network connection was lost.', place: 'story upload' }] } }); await s.settle();
+  // (They are written down side by side, so in any order.)
+  said.sort((x, y) => x.p_source.localeCompare(y.p_source));
   assert.ok(!/eyJ|abc\.def/.test(JSON.stringify(said)), JSON.stringify(said)); assert.match(said[0].p_message, /a\.mp4\?token=…, more/);
   assert.deepEqual(said.map((x) => x.p_source), ['app', 'network', 'network']); assert.equal(said[1].p_fingerprint, said[2].p_fingerprint);
 });

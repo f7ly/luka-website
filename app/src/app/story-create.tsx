@@ -36,6 +36,8 @@ import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { postStories } from '../lib/stories';
+import { stillOf } from '../lib/videoStill';
+import { openTrim, pageTurns, stillAt } from '../lib/waveEdit';
 import { deleteStoryDraft, saveStoryDraft, storyDrafts, type StoryDraftFile } from '../lib/localData';
 import type { Overlay } from '../lib/waveDraft';
 import { clock } from '../lib/waves';
@@ -83,13 +85,16 @@ function StoryPicker({ onPick, onDraft }: { onPick: (p: Picked[]) => void; onDra
   const [selecting, setSelecting] = useState(false);
   const [chosen, setChosen] = useState<any[]>([]);
 
+  const turns = useRef(pageTurns()).current;
   const load = useCallback(async (fresh: boolean) => {
     if (!ML || !perm?.granted) return;
+    const mine = turns.begin(fresh); if (!mine) return;
     try {
       const page = await ML.getAssetsAsync({ first: 60, after: fresh ? undefined : after, album: album?.id, mediaType: ['photo', 'video'], sortBy: [[ML.SortBy.creationTime, false]] });
+      if (!turns.now(mine)) return;
       setAssets((list) => (fresh ? page.assets : [...list, ...page.assets]));
       setAfter(page.endCursor); setMore(page.hasNextPage);
-    } catch { setMore(false); }
+    } catch { if (turns.now(mine)) setMore(false); } finally { turns.end(mine); }
   }, [perm?.granted, after, album?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setAssets([]); setAfter(undefined); setMore(true); load(true); }, [perm?.granted, album?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -133,7 +138,7 @@ function StoryPicker({ onPick, onDraft }: { onPick: (p: Picked[]) => void; onDra
     }
     setOpening(null);
   };
-  // Several at once: each one is ready to edit on its own; a video too heavy to go up as it is is left out (and said).
+  // Several at once: each one is ready to edit on its own; one that couldn't be opened is left out (and said).
   const takeAll = async () => {
     if (!chosen.length || opening) return;
     setOpening('all');
@@ -143,7 +148,7 @@ function StoryPicker({ onPick, onDraft }: { onPick: (p: Picked[]) => void; onDra
       try { const got = await ready(a); if (typeof got === 'string') left.push(a.id); else list.push(got); } catch { left.push(a.id); }
     }
     setOpening(null);
-    if (left.length) { markHeavy(left); setChosen(chosen.filter((x) => !left.includes(x.id))); }
+    if (left.length) { setChosen(chosen.filter((x) => !left.includes(x.id))); Alert.alert(t('storyPickFailed')); }
     if (list.length) onPick(list);
   };
   const fromPicker = async (from: 'camera' | 'library') => {
@@ -318,9 +323,9 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
   const [writing, setWriting] = useState<number | 'new' | null>(picked.kind === 'text' && !picked.music && !saved ? 'new' : null);
   // A long video: choose its part first (like Instagram), and again from the scissors.
   // Like Instagram: a video opens on its trimmer first (photos don't); each video once, as you get to it.
-  const [trimming, setTrimming] = useState(picked.kind === 'video' && !saved);
+  const [trimming, setTrimming] = useState(picked.kind === 'video' && picked.duration > 0 && !saved);
   const trimmed = useRef(new Set<number>(saved ? items.map((_, i) => i) : []));
-  useEffect(() => { if (items[at]?.kind === 'video' && !trimmed.current.has(at)) setTrimming(true); }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (items[at]?.kind === 'video' && items[at].duration > 0 && !trimmed.current.has(at)) setTrimming(true); }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
   const [drawing, setDrawing] = useState(false);
   const drawRef = useRef<any>(null);
   const [tray, setTray] = useState(false);
@@ -392,18 +397,21 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
     });
     return () => sub.remove();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const stills = useRef<Record<number, number>>({});
   // A still from each video for its cover (shown while it loads, and checked before it's public).
   useEffect(() => {
     // Switching between several: the player takes the new video (and plays it), or rests on a photo.
     try { if (picked.kind === 'video') video.play(); else video.pause(); } catch { /* not ready */ }
-    if (picked.kind !== 'video' || Platform.OS === 'web' || thumb) return;
-    const which = at;
+    if (picked.kind !== 'video' || Platform.OS === 'web') return;
+    // (From the part that plays: taken again when that changes.)
+    const which = at; const when = stillAt(layout?.trim?.from || 0, layout?.trim?.to || picked.duration);
+    if (thumb && stills.current[which] === when) return;
     const id = setTimeout(() => {
-      (video as any).generateThumbnailsAsync?.([Math.min(0.5, picked.duration / 2)])
-        .then((list: any[]) => { if (list?.[0]) setDrafts((all) => all.map((d, i) => (i === which ? { ...d, thumb: list[0] } : d))); }).catch(() => {});
+      (video as any).generateThumbnailsAsync?.([when])
+        .then((list: any[]) => { if (list?.[0]) { stills.current[which] = when; setDrafts((all) => all.map((d, i) => (i === which ? { ...d, thumb: list[0] } : d))); } }).catch(() => {});
     }, items.length > 1 ? 700 : 0);
     return () => clearTimeout(id);
-  }, [picked.uri]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [picked.uri, layout?.trim?.from]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(''), 1600); return () => clearTimeout(id); }, [toast]);
 
   // A song to try, like Instagram's "Suggested audio": one that's used a lot in Waves lately, else something
@@ -479,7 +487,7 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
   const keepDraft = async () => {
     try {
       await saveStoryDraft(items.map((p) => ({ ...p })), { drafts: drafts.map((d) => ({ ...d, thumb: null, track: d.track?.id || null })) }, saved?.id);
-    } catch (problem) { require('../lib/errors').reportError(problem, { place: 'story draft' }); }
+    } catch (problem) { require('../lib/errors').reportError(problem, { place: 'story draft' }); Alert.alert(t('somethingWrong')); return; }
     try { song.pause(); video.pause(); } catch { /* gone */ }
     onBack();
   };
@@ -508,9 +516,15 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
     } catch (problem: any) { setToast(problem?.message || t('somethingWrong')); }
   };
 
+  // One at a time: a second tap while it's being got ready doesn't post it twice.
+  const sharing = useRef(false);
   const share = async (picked: 'everyone' | 'friends' | null, people: number[] = []) => {
+    if (sharing.current || (!picked && !people.length)) return;
+    sharing.current = true;
+    try { await shareNow(picked, people); } finally { sharing.current = false; }
+  };
+  const shareNow = async (picked: 'everyone' | 'friends' | null, people: number[]) => {
     if (busy) return;
-    if (!picked && !people.length) return;
     // Only to people: it goes to them in Messages and isn't on your story.
     const who: 'everyone' | 'friends' | 'direct' = picked || 'direct';
     setShareOpen(false);
@@ -554,6 +568,8 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
         if (p.kind === 'video' && d.thumb && thumbRefs.current[i] && captureRef) {
           try { poster = { uri: asFile(await captureRef(thumbRefs.current[i], { format: 'jpg', quality: 0.8, result: 'tmpfile' })), type: 'image/jpeg' }; } catch { poster = null; }
         }
+        // (One you never got to, of several: its cover is made now.)
+        if (p.kind === 'video' && !poster) { const uri = await stillOf(p.uri, stillAt(d.layout?.trim?.from || 0, d.layout?.trim?.to || p.duration)); if (uri) poster = { uri, type: 'image/jpeg' }; }
         ready.push({
           main, ext, poster, kind: (p.kind === 'video' ? 'video' : 'photo') as 'video' | 'photo', duration: d.layout?.trim ? d.layout.trim.to - d.layout.trim.from : p.duration, drawing: drawings[i] || null, trackId: d.track?.id || null, soundStart: 0,
           caption: d.caption.trim(), asArtist: Boolean(account.asArtist && account.listener?.artist),
@@ -840,7 +856,7 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
 
       {drawing ? <DrawTool top={frame.top} w={frame.w} h={frame.h} start={strokes} onDone={(list) => { setStrokes(list); setDrawing(false); }} /> : null}
       {trimming && picked.kind === 'video' ? (
-        <StoryTrim player={video} duration={picked.duration} start={layout?.trim || { from: 0, to: Math.min(STORY_SECONDS, picked.duration) }} top={frame.top + frame.h + 14}
+        <StoryTrim player={video} duration={picked.duration} start={openTrim(layout?.trim?.from || 0, layout?.trim?.to || picked.duration, picked.duration, STORY_SECONDS)} top={frame.top + frame.h + 14}
           onBack={() => {
             // Back from the first trim of a lone video goes back to your photos, like Instagram.
             if (!trimmed.current.has(at) && items.length === 1 && !edited) { onBack(); return; }
