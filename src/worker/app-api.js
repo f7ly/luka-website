@@ -4,6 +4,7 @@ import { APP_ICONS } from './brand.js';
 import { dropPictures } from './old-pictures.js';
 import { sameOrWhole } from './same.js';
 import { ringCatalog } from './live-notes.js';
+import { countryOf } from './account-about.js';
 import { badge, markAs } from './badge.js';
 import { HANDLE_STYLE, handleLine, handleSpecialAccess, labelsOf, OFFICIAL_MARK } from './labels.js';
 import { catalogChanges } from './catalog-delta.js';
@@ -1030,7 +1031,7 @@ async function appApi(request, env, url, ctx) {
         const mine = asked && asked.email === email && Date.parse(asked.expires_at) > Date.now() ? asked : null;
         const name = mine?.name || text(data.name, 60) || email.split('@')[0];
         const free = mine?.username && !(await usernameTaken(db, mine.username)) ? mine.username : await freeUsername(db, name);
-        const row = { email, name, username: free, password_hash: mine?.password_hash || 'code$' };
+        const row = { email, name, username: free, password_hash: mine?.password_hash || 'code$', ...countryOf(request) };
         // Someone else may take the name, or the same tap come twice, in the same moment.
         const created = await db.insert('app_listeners', row).catch(async () => ((await db.select('app_listeners', 'select=id&email=eq.' + encodeURIComponent(email) + '&limit=1'))?.length ? null : db.insert('app_listeners', { ...row, username: await freeUsername(db, name + Math.floor(Math.random() * 90 + 10)) })));
         listener = created?.[0] || (await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified&email=eq.' + encodeURIComponent(email) + '&limit=1'))?.[0];
@@ -1054,7 +1055,7 @@ async function appApi(request, env, url, ctx) {
       if (!listener) {
         if (!(await switchOn(db, 'signups'))) return fail('New accounts are paused for a little while. Try again later.', 503);
         const name = text(data.name, 60) || 'LuKa listener';
-        const created = await db.insert('app_listeners', { email, name, username: await freeUsername(db, name), password_hash: 'apple$' + claims.sub });
+        const created = await db.insert('app_listeners', { email, name, username: await freeUsername(db, name), password_hash: 'apple$' + claims.sub, ...countryOf(request) });
         listener = created[0];
       }
       return reply({ token: await startSession(db, listener.id, request, 'apple'), listener: publicListener(listener) });
