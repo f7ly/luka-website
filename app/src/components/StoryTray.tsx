@@ -64,12 +64,12 @@ export function StoryRing({ uri, name, size, fresh, close, children, spinning }:
 /** The big picture on a profile. It keeps one size and one place: a story's ring comes and goes around it, never moving it. */
 export const FACE_BOX = 120; export const FACE_EDGE = 4;
 export type FaceRing = { fresh: boolean; close?: boolean } | null;
-export function ProfilePicture({ uri, name, ring, turn = 0 }: { uri?: string; name: string; ring: FaceRing; /** Goes up each time the profile comes on screen: the ring draws itself again (0: it just stands there). */ turn?: number }) {
+export function ProfilePicture({ uri, name, ring, turn = 0, onDrawn }: { uri?: string; name: string; ring: FaceRing; /** Another number: the ring draws itself, once (0: it just stands there). */ turn?: number; onDrawn?: () => void }) {
   const { colors } = useSettings(); const square = useSquare(uri); const size = FACE_BOX - FACE_EDGE * 2;
   const round = { position: 'absolute' as const, width: FACE_BOX, height: FACE_BOX, borderRadius: square ? cornerOf(size) + FACE_EDGE : FACE_BOX / 2 };
   const plain = Boolean(ring && (!ring.fresh || ring.close)); const one = plain ? solidOf(ring!.fresh ? CLOSE_GREEN : colors.faint) : null; const many = colors.dark ? STORY_RING : RING_LIGHT;
   const has = Boolean(ring); const [drawn, setDrawn] = useState(0); const was = useRef(has); // (`was`: a ring was already there when this turn began)
-  const drawing = has && turn > 0 && drawn !== turn; const end = useCallback(() => { was.current = true; setDrawn(turn); }, [turn]);
+  const drawing = has && turn > 0 && drawn !== turn; const told = useRef(onDrawn); told.current = onDrawn; const end = useCallback(() => { was.current = true; setDrawn(turn); told.current?.(); }, [turn]);
   useEffect(() => { if (!has) was.current = false; }, [has]);
   return (
     <View style={{ width: FACE_BOX, height: FACE_BOX, alignItems: 'center', justifyContent: 'center' }}>

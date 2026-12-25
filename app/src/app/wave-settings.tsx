@@ -460,8 +460,8 @@ function ManagePosts({ kind, data, reload, visOptions }: { kind: 'manage-visibil
   const apply = async (patch: any) => {
     if (!picked.length) return;
     setBusy(true);
-    await api('/api/app/w/manage', { method: 'PATCH', body: { ids: picked, ...patch }, token: account.token }).catch(() => {});
-    setPicked([]); setBusy(false); reload();
+    await api('/api/app/w/manage', { method: 'PATCH', body: { ids: picked, ...patch }, token: account.token }).then(() => setPicked([])).catch((e: any) => toast(e?.message || t('somethingWrong')));
+    setBusy(false); reload();
   };
   const ask = () => {
     if (kind === 'manage-visibility') Alert.alert(t('whoCanWatch'), '', [...visOptions.map(([k, l]) => ({ text: l, onPress: () => apply({ visibility: k }) })), { text: t('cancel'), style: 'cancel' as const }]);

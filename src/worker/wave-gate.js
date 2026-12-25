@@ -1,6 +1,7 @@
 // The gate: a new wave is only its maker's until it has been checked (its file, its pictures and words
 // against the rules, its sound). Sound: it goes out to everyone. Against the rules: it's taken down by
 // itself, and its maker sees why and can only delete it.
+import { followersAmong } from './ties.js';
 import { likeName, mentionsOf } from './names.js';
 import { ringWave } from './live-changes.js';
 import { noteStrike } from './judge.js';
@@ -70,7 +71,7 @@ async function tellPeople(db, w) {
   const mentioned = named.filter((x) => x !== me && !blocks.has(x));
   const [rules, fans] = mentioned.length ? await Promise.all([
     db.select('app_wave_settings', 'select=account_id,mentions&account_id=in.(' + mentioned.join(',') + ')').then((r) => new Map((r || []).map((x) => [Number(x.account_id), x.mentions]))),
-    db.select('app_people_follows', 'select=follower_id&followee_id=eq.' + me + '&follower_id=in.(' + mentioned.join(',') + ')').then((r) => new Set((r || []).map((x) => Number(x.follower_id)))),
+    followersAmong(db, me, mentioned),
   ]) : [new Map(), new Set()];
   const list = [
     ...(w.visibility === 'me' ? [] : (w.people || []).map(Number).filter((x) => x && x !== me && !blocks.has(x)).map((x) => ({ title: 'You were tagged', body: maker + ' tagged you in a wave', listener_id: x }))),

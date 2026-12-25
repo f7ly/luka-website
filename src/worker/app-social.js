@@ -1,5 +1,6 @@
 // Like SoundCloud (/api/app/s/*): comments, reposts, messages, profile bio/city/spotlight,
 // a listener's insights and uploads (private songs too), and who they follow.
+import { followedAmong, followersAmong, followersOf } from './ties.js';
 import { songWords } from './song-edit.js';
 import { endsAt, handleChatMore, starsOf, stillHere, timerOf, votesOn } from './chat-more.js';
 import { isRestricted } from './restricts.js';
@@ -192,14 +193,14 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const [artists, out, back, runs] = await Promise.all([
       db.select('app_follows', 'select=artist_id&listener_id=eq.' + me + '&order=created_at.desc').catch(() => []),
       db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + me + '&order=created_at.desc').catch(() => []),
-      db.select('app_people_follows', 'select=follower_id&followee_id=eq.' + me).catch(() => []),
+      followersOf(db, me, 5000).catch(() => []),
       db.select('app_artists', 'select=id&account_id=eq.' + me + '&listener_page=eq.0').catch(() => []),
     ]);
     const own = new Set(nums(runs, 'id'));
     const off = await pausedOnes(db, me);
     const ids = nums(out, 'followee_id').filter((x) => !off.has(x));
     const who = await people(ids);
-    const backs = new Set(nums(back, 'follower_id'));
+    const backs = new Set(back);
     return reply({ artists: nums(artists, 'artist_id').filter((x) => !own.has(x)), people: ids.map((id) => who.get(id)).filter(Boolean).map((p) => ({ ...p, followsBack: backs.has(p.id) })) });
   }
 
@@ -365,7 +366,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
       people([other]),
       sure(() => db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))')).then((r) => r || []),
       sure(() => db.select('app_wave_settings', 'select=account_id,read_status,safe_mode&account_id=in.(' + me + ',' + other + ')')).then((r) => r || []),
-      db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + me + '&followee_id=eq.' + other + '&limit=1').then((r) => (r || []).length > 0).catch(() => false),
+      followedAmong(db, me, [other]).then((r) => r.has(other)).catch(() => false),
       db.select('app_message_marks', 'select=pinned_at,muted,unread&listener_id=eq.' + me + '&other_id=eq.' + other + '&limit=1').then((r) => (r || [])[0]).catch(() => null),
       streaksOf(db, me, [other]),
       presenceOf(db, me, [other]).catch(() => ({ active: new Map() })),
@@ -437,7 +438,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const rule = ((await sure(() => db.select('app_wave_settings', 'select=messages&account_id=eq.' + other + '&limit=1'))) || [])[0]?.messages || 'everyone';
     if (rule === 'none') return fail('This account doesn\'t take messages.', 403);
     if (rule === 'followers') {
-      const theyFollowMe = ((await db.select('app_people_follows', 'select=follower_id&follower_id=eq.' + other + '&followee_id=eq.' + me + '&limit=1').catch(() => [])) || []).length > 0;
+      const theyFollowMe = (await followersAmong(db, me, [other]).catch(() => new Set())).has(other);
       const hasThread = ((await db.select('app_messages', 'select=id&from_id=eq.' + other + '&to_id=eq.' + me + '&limit=1').catch(() => [])) || []).length > 0;
       if (!theyFollowMe && !hasThread) return fail('Only people they follow can message them.', 403);
     }

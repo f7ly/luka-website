@@ -28,7 +28,7 @@ import { SuggestedPeople } from '../components/SuggestedPeople';
 import { useFullMenu, type Full } from '../components/FullMenu';
 import { MenuSheet, reportReasons, toast, type MenuItem } from '../components/WaveSheets';
 import { useAffiliates, type Tied } from '../lib/affiliates';
-import { API_BASE, api, keepAnswer, making, peek } from '../lib/api';
+import { API_BASE, ApiError, api, keepAnswer, making, peek } from '../lib/api';
 import { SwitchAccount } from '../components/SwitchAccount';
 import { BigPicture, type Big } from '../components/BigPicture';
 import { changePicture } from '../lib/profilePhotos';
@@ -47,6 +47,7 @@ import { Ground } from '../components/Backdrop';
 import { short, type Wave, type WaveAuthor } from '../lib/waves';
 import { FACE_BOX, FACE_EDGE, ProfilePicture, type FaceRing } from '../components/StoryTray';
 import { ProfileNote } from '../components/Notes';
+import { ringDrawn, ringTurn } from '../lib/ring';
 import { useSideways } from '../lib/seeking';
 import { handStories, storiesOf, type StoryGroup } from '../lib/stories';
 import { listDrafts } from '../lib/waveDraft';
@@ -135,7 +136,10 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const [tagged, setTagged] = useState<Wave[] | null>(null);
   const tagId = Number(data?.author.id) || 0;
   useEffect(() => { if (tab === 'tagged' && tagId) api<{ waves: Wave[] }>(`/api/app/w/tagged/${tagId}`, { token: account.token }).then((r) => setTagged(r.waves)).catch(() => setTagged((l) => l || [])); }, [tab, tagId, account.token]);
-  const load = () => api<Profile>(path, { token: account.token }).then((p) => setData(p)).catch(() => {});
+  // Not there any more, or no answer: said, never an empty shape forever.
+  const [missing, setMissing] = useState<'' | 'gone' | 'failed'>('');
+  const load = () => api<Profile>(path, { token: account.token }).then((p) => { setMissing(''); setData(p); }).catch((e) => setMissing(e instanceof ApiError && e.status === 404 ? 'gone' : 'failed'));
+  useEffect(() => { setMissing(''); }, [path]);
   useEffect(() => { if (!making()) load(); }, [path, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   // Followed or unfollowed anywhere: your number moves on the phone at once, and in what's kept there.
   const mineNow = Boolean(data?.mine);
@@ -162,7 +166,6 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   // Their stories: a ring around the picture, tap to watch (like Instagram).
   const [stories, setStories] = useState<StoryGroup[]>(() => knownStories.get(which + id + (account.token || '')) || []); const [asked1, setAsked1] = useState(false);
   // Asked again each time the profile is back on screen, so the ring goes grey once you've watched.
-  const [turn, setTurn] = useState(0); useFocusEffect(useCallback(() => { setTurn((n) => n + 1); }, [])); // The ring draws itself when the profile comes on screen.
   useFocusEffect(useCallback(() => { if (account.token && id) storiesOf(which, Number(id), account.token).then((l) => { knownStories.set(which + id + (account.token || ''), l); setStories(l); setAsked1(true); }); }, [which, id, account.token])); // eslint-disable-line react-hooks/exhaustive-deps
   // Yours: drafts on this phone and waves waiting for their time, like TikTok's Drafts tile.
   const [waiting, setWaiting] = useState({ drafts: 0, scheduled: 0 });
@@ -259,7 +262,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const theirs = useAffiliates(Number(a?.id) || 0); const four = theirs.length > 0;
   const toMain = (m: Tied) => router.push({ pathname: '/wave-profile', params: m.artistId ? { kind: 'artist', id: String(m.artistId) } : { kind: 'person', id: String(m.id) } });
   const ringed: FaceRing = stories.length ? { fresh: !stories[0].allSeen, close: stories[0].closeFriends } : !asked1 && came?.author.story ? { fresh: came.author.story === 'new', close: false } : null;
-  const watch = data?.locked ? null : ringed;
+  const watch = data?.locked ? null : ringed; const ringKey = which + id + (account.token || ''); const latest = stories[0]?.latest;
   const stat = (n: number, label: string, onPress?: () => void) => (
     <Press onPress={onPress} disabled={!onPress} style={{ gap: 2 }}>
       {n < 0 ? <T weight="bold" size={19}>-</T> : !data?.mine ? <T weight="bold" size={19}>{short(n)}</T> : <Count value={n} format={short} weight="bold" size={19} />}
@@ -332,6 +335,13 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
     </View>
   );
   // Still on its way: the page's own shape, not a wheel in the middle of nothing.
+  if (missing === 'gone' || (!data && missing)) return (
+    <View style={{ flex: 1, backgroundColor: colors.page, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+      <Icon name={missing === 'gone' ? 'person-outline' : 'cloud-offline-outline'} size={42} color={colors.muted} />
+      {missing === 'gone' ? <T weight="bold" size={17}>{t('accountGone')}</T> : <Press onPress={() => { setMissing(''); load(); }}><T weight="bold" size={16}>{t('tryAgain')}</T></Press>}
+      {me ? null : <View style={{ position: 'absolute', top, left: 12 }}><TopIcon icon="chevron-back" flip onPress={goBack} label={t('back')} /></View>}
+    </View>
+  );
   if (!data) {
     const bar = (w: any, h: number, more = {}) => <View style={{ width: w, height: h, borderRadius: h / 2.4, backgroundColor: colors.raised, ...more }} />;
     return (
@@ -377,7 +387,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
           </View>
           <View ref={faceRef} collapsable={false}>
             {/* (One button either way, so the picture isn't put up again when a story turns out to be there.) */}
-            <Press onPress={watch ? watchStories : openFace} onLongPress={watch ? openFace : undefined} disabled={!watch && data?.author.gone} scaleTo={0.96} accessibilityLabel={t(watch ? 'yourStory' : 'profilePhoto')}><ProfilePicture uri={a?.avatar || undefined} name={a?.name || ''} ring={watch} turn={turn} /></Press>
+            <Press onPress={watch ? watchStories : openFace} onLongPress={watch ? openFace : undefined} disabled={!watch && data?.author.gone} scaleTo={0.96} accessibilityLabel={t(watch ? 'yourStory' : 'profilePhoto')}><ProfilePicture uri={a?.avatar || undefined} name={a?.name || ''} ring={watch} turn={ringTurn(ringKey, latest)} onDrawn={() => ringDrawn(ringKey, latest)} /></Press>
             {a?.id && !a.gone && !data?.blocked && !data?.locked && account.token ? <View pointerEvents="box-none" style={{ position: 'absolute', top: -10, left: -10, right: -10, alignItems: 'center' }}><ProfileNote account={a.id} name={a.name} mine={Boolean(data?.mine)} /></View> : null}
             {data?.mine ? (
               <Press onPress={() => startWave(router.push)} style={{ position: 'absolute', right: 0, bottom: 4, width: 32, height: 32, borderRadius: 16, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center' }}>

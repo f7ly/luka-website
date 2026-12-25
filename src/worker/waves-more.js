@@ -1,3 +1,4 @@
+import { followersAmong } from './ties.js';
 import { badge } from './badge.js';
 import { lockedOnes } from './blocks.js';
 import { WAVE_FACE, waveFace } from './faces.js';
@@ -16,7 +17,7 @@ export async function carried(data, { text, num, db, me, settingsOf, blockedWith
   const asked = [...new Set((Array.isArray(data.people) ? data.people : []).map(Number).filter((x) => x && x !== me))].slice(0, 10);
   if (asked.length) {
     const [conf, blocked, theyFollow] = await Promise.all([settingsOf(asked), blockedWith(),
-      db.select('app_people_follows', 'select=follower_id&followee_id=eq.' + me + '&follower_id=in.(' + asked.join(',') + ')').then((r) => new Set(nums(r, 'follower_id'))).catch(() => new Set())]);
+      followersAmong(db, me, asked).catch(() => new Set())]);
     // The same setting as mentions: everyone, people who follow you, or no one.
     const ok = asked.filter((x) => !blocked.has(x) && conf(x).mentions !== 'none' && (conf(x).mentions !== 'followers' || theyFollow.has(x)));
     if (ok.length) out.people = ok;
