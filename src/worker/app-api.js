@@ -1,5 +1,6 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
+import { presenceOf } from './message-actions.js';
 import { joinPaths, joinPlan } from './join-files.js';
 import { followedAmong, pageRunBy } from './ties.js';
 import { APP_ICONS } from './brand.js';
@@ -1290,7 +1291,7 @@ async function appApi(request, env, url, ctx) {
       const kind = ['following', 'followers', 'friends'].includes(url.searchParams.get('kind')) ? url.searchParams.get('kind') : '';
       const skip = Math.max(0, Math.min(100000, Math.floor(Number(url.searchParams.get('skip')) || 0)));
       // (An order is for your own lists.)
-      const sort = Number(asker?.id) === Number(followsX[1]) && ['latest', 'earliest', 'least', 'most'].includes(url.searchParams.get('sort')) ? url.searchParams.get('sort') : '';
+      const sort = Number(asker?.id) === Number(followsX[1]) && ['latest', 'earliest', 'least', 'most', 'fresh'].includes(url.searchParams.get('sort')) ? url.searchParams.get('sort') : '';
       const got = await db.rpc('app_follow_list', { p_account: Number(followsX[1]), p_me: Number(asker?.id) || 0, p_kind: kind, p_q: text(url.searchParams.get('q'), 40).replace(/^@/, ''), p_skip: skip, p_limit: 40, ...(sort ? { p_sort: sort } : {}) });
       const all = Array.isArray(got) ? got[0] : got;
       if (!all?.counts) return fail('Not found.', 404);
@@ -1299,7 +1300,12 @@ async function appApi(request, env, url, ctx) {
         lists[k] = (all.lists?.[k] || []).map(({ artistId, ...p }) => ({ ...p, avatar: mediaUrl(env, url, p.avatar), ...(artistId ? { artistId } : {}) }));
         more[k] = (Number(all.found?.[k]) || 0) > skip + lists[k].length;
       }
-      return reply({ counts: all.counts, hidden: all.hidden, lists, more, ...(sort ? { found: all.found } : {}) });
+      // Your friends come with who's here now (only of the ones who show it).
+      if (lists.friends?.length && Number(asker?.id) === Number(followsX[1])) {
+        const here = await presenceOf(db, Number(asker.id), lists.friends.map((p) => Number(p.id)).filter(Boolean)).catch(() => null);
+        if (here) for (const p of lists.friends) { const a = here.active.get(Number(p.id)); if (a) p.active = a; }
+      }
+      return reply({ counts: all.counts, hidden: all.hidden, lists, more, ...(all.fresh ? { fresh: Number(all.fresh) } : {}), ...(sort ? { found: all.found } : {}) });
     }
     const linksMatch = path.match(/^\/api\/app\/people\/(\d+)\/(followers|following)$/);
     if (linksMatch && method === 'GET') {

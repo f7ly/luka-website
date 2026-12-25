@@ -8,6 +8,7 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { InSheet, useSettings } from '../lib/settings';
+import { Switch } from './Switch';
 import { Handle, Panel, SHADE, SHEET_ROUND } from './Panel';
 import { Icon, Press, T } from './ui';
 
@@ -43,7 +44,7 @@ export function VisibilityChoices({ value, onPick }: { value: Vis; onPick: (v: V
   );
 }
 
-export type MenuItem = { /** Starts another part of the list. */ apart?: boolean; icon?: any; label: string; onPress: () => void; danger?: boolean; hint?: string; on?: boolean };
+export type MenuItem = { /** A switch at its end; the sheet stays. `undefined` on: not known yet. */ onSwitch?: (on: boolean) => void; /** Starts another part of the list. */ apart?: boolean; icon?: any; label: string; onPress: () => void; danger?: boolean; hint?: string; on?: boolean };
 /** A menu from the bottom: slides up, follows
  *  the finger down, and closes with a tap outside. `inside` when it's already over another sheet. */
 export function MenuSheet({ open, onClose, title, items, inside, header, radio }: { /** One of these is chosen: a circle at the end of each. */ radio?: boolean; open: boolean; onClose: () => void; title?: string; items: MenuItem[]; inside?: boolean; /** Something over the rows. */ header?: React.ReactNode }) {
@@ -78,13 +79,13 @@ export function MenuSheet({ open, onClose, title, items, inside, header, radio }
           {title ? <T muted size={13} numberOfLines={2} style={{ textAlign: 'center', paddingHorizontal: 24, paddingVertical: 8 }}>{title}</T> : null}
           {header}
           {kept.current.map((x) => (
-            <Press key={x.label} scaleTo={0.98} onPress={() => { next.then(x.onPress); onClose(); }} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 16, paddingHorizontal: 20, minHeight: 54, paddingVertical: 8 }}>
+            <Press key={x.label} scaleTo={0.98} accessibilityRole={x.onSwitch ? 'switch' : 'button'} accessibilityState={x.onSwitch ? { checked: Boolean(x.on) } : undefined} onPress={() => { if (x.onSwitch) { if (x.on !== undefined) x.onSwitch(!x.on); return; } next.then(x.onPress); onClose(); }} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 16, paddingHorizontal: 20, minHeight: 54, paddingVertical: 8 }}>
               {x.icon ? <Icon name={x.icon} size={25} color={x.danger ? colors.red : colors.text} /> : null}
               <View style={{ flex: 1, gap: 1 }}>
                 <T weight="medium" size={17} style={{ color: x.danger ? colors.red : colors.text }}>{x.label}</T>
                 {x.hint ? <T muted size={13}>{x.hint}</T> : null}
               </View>
-              {radio ? <Icon name={x.on ? 'radio-button-on' : 'radio-button-off'} size={24} color={x.on ? colors.text : colors.muted} /> : x.on ? <Icon name="checkmark" size={20} color={colors.solidInk} /> : null}
+              {x.onSwitch ? <View pointerEvents="none" style={{ opacity: x.on === undefined ? 0 : 1 }}><Switch value={Boolean(x.on)} /></View> : radio ? <Icon name={x.on ? 'radio-button-on' : 'radio-button-off'} size={24} color={x.on ? colors.text : colors.muted} /> : x.on ? <Icon name="checkmark" size={20} color={colors.solidInk} /> : null}
             </Press>
           ))}
           </InSheet></View>
