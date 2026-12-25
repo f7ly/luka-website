@@ -733,7 +733,7 @@ export default function StoryScreen() {
             ) : null}
             {story.hidden ? <Icon name="eye-off-outline" size={20} color="#fff" /> : null}
             {!story.mine ? <Press onPress={more} hitSlop={10} accessibilityLabel={t('more')}><Icon name="w-more" size={28} color="#fff" /></Press> : null}
-            {song ? <SongMark cover={song.cover} label={song.id < 0 ? t('originalSoundBy', { name: song.title }) : song.title + ' · ' + catalog.artistOf(song).name} onPress={() => { close(); setTimeout(() => router.push(song.id < 0 ? { pathname: '/sound', params: { id: String(song.id) } } : { pathname: '/track/[id]', params: { id: String(song.id) } }), 250); }} /> : null}
+            {song ? <SongMark cover={song.cover} label={song.id < 0 ? t('originalSoundBy', { name: song.title }) : apart(song.title) + ' · ' + apart(catalog.artistOf(song).name)} onPress={() => { close(); setTimeout(() => router.push(song.id < 0 ? { pathname: '/sound', params: { id: String(song.id) } } : { pathname: '/track/[id]', params: { id: String(song.id) } }), 250); }} /> : null}
             <Press onPress={close} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="w-close-b" size={27} color="#fff" /></Press>
           </View>
         </Animated.View>
@@ -815,7 +815,7 @@ export default function StoryScreen() {
             </View>
             <TextInput autoFocus value={answer} onChangeText={setAnswer} placeholder={t('typeSomething')} placeholderTextColor="#9b9b9b" multiline maxLength={300}
               style={{ marginHorizontal: 12, minHeight: 46, borderRadius: 12, backgroundColor: '#f1f1f1', paddingHorizontal: 14, paddingVertical: 12, color: '#111', fontSize: 15, textAlign: rtl ? 'right' : 'left' }} />
-            <Press onPress={sendAnswer} disabled={!answer.trim()} style={{ margin: 12, height: 44, borderRadius: 12, backgroundColor: answer.trim() ? '#111' : '#b9b9bd', alignItems: 'center', justifyContent: 'center' }}>
+            <Press onPress={sendAnswer} disabled={!answer.trim()} style={{ margin: 12, height: 44, borderRadius: 22, backgroundColor: answer.trim() ? '#111' : '#b9b9bd', alignItems: 'center', justifyContent: 'center' }}>
               <T weight="bold" size={15} style={{ color: '#fff' }}>{t('send')}</T>
             </Press>
           </Animated.View>

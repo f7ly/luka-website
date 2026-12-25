@@ -2617,6 +2617,8 @@ export function translate(lang: Lang, key: WordKey, vars: Record<string, string 
   let out: string = lang === 'ar' ? entry[1] : entry[0];
   // An Arabic line that starts with someone's name stays right to left when the name is in English.
   if (lang === 'ar' && out.startsWith('{')) out = '\u200f' + out;
+  // One of something: "1 post", not "1 posts".
+  else if (lang === 'en' && String(vars.n) === '1') out = out.replace(/^\{n\} people( want\b)?/, (_, w) => '{n} person' + (w ? ' wants' : '')).replace(/^\{n\} ((?:new |monthly )?[a-z]+?)(?:(?<=[^aeiou])ies|s)\b/, (all, w) => '{n} ' + w + (all.endsWith('ies') ? 'y' : '')).replace(/^(\{n\} [a-z]+) (are|were)\b/, (_, w, v) => w + (v === 'are' ? ' is' : ' was'));
   for (const [name, value] of Object.entries(vars)) out = out.replace(`{${name}}`, () => String(value));
   return out;
 }

@@ -39,7 +39,7 @@ export function CaptionHelp({ caption, onChange }: { caption: string; onChange: 
       {suggest.tags.map((x) => (
         <Press key={'t' + x.tag} onPress={() => complete('#' + x.tag)} style={{ flexDirection: dir, alignItems: 'center', paddingVertical: 11, gap: 10 }}>
           <T weight="bold" size={15} style={{ flex: 1 }}>#{x.tag}</T>
-          <T muted size={12}>{short(x.count)} {t('postsWord')}</T>
+          <T muted size={12}>{t('soundPosts', { n: short(x.count) })}</T>
         </Press>
       ))}
       {suggest.people.map((x) => (

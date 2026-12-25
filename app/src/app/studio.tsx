@@ -232,7 +232,7 @@ export default function StudioPage() {
                 if (!x) return null;
                 return (
                   <Press key={s.trackId} onPress={() => router.push({ pathname: '/sound', params: { id: String(s.trackId) } })} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12 }}>
-                    {x.artwork ? <Image source={{ uri: x.artwork }} style={{ width: 40, height: 40, borderRadius: 6 }} contentFit="cover" /> : <View style={{ width: 40, height: 40, borderRadius: 6, backgroundColor: colors.raised }} />}
+                    {x.artwork ? <Image source={{ uri: x.artwork }} style={{ width: 40, height: 40, borderRadius: 20 }} contentFit="cover" /> : <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.raised }} />}
                     <View style={{ flex: 1 }}>
                       <T size={14} numberOfLines={1}>{x.title}</T>
                       <T muted size={12}>{t('studioWavesCount', { n: short(s.waves) })} · {t('studioViewsCount', { n: short(s.views) })}</T>
@@ -331,7 +331,7 @@ export default function StudioPage() {
             <T weight="bold" size={17}>{t('usernameLabel')}</T>
             {handleDirty ? <GlassText label={t('save')} onPress={() => patchStudio({ username: handle }, () => { setHandleDirty(false); account.reload().catch(() => {}); })} busy={saving} /> : null}
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, height: 50, borderRadius: 14, backgroundColor: colors.raised, direction: 'ltr' } as any}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, height: 50, borderRadius: 25, backgroundColor: colors.raised, direction: 'ltr' } as any}>
             <T muted size={16}>@</T>
             <TextInput value={handle} onChangeText={(v) => { setHandle(cleanUsername(v, 24)); setHandleDirty(true); }}
               autoCapitalize="none" autoCorrect={false} maxLength={24}

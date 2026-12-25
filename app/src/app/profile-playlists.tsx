@@ -5,7 +5,8 @@ import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Page } from '../components/Page';
 import { PlaylistArt } from '../components/PlaylistArt';
-import { Glass, Icon, Press, T, useRow } from '../components/ui';
+import { PageHead } from '../components/kit';
+import { Icon, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
 
@@ -32,12 +33,9 @@ export default function ProfilePlaylists() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
+      <PageHead title={t('playlistsOnProfile')} onBack={() => router.back()} />
       <Page inTabs={false} top={false}>
-        <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16 }}>
-          <Press onPress={() => router.back()} hitSlop={10} style={{ alignSelf: 'flex-start' }}>
-            <Glass radius={22} interactive style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={24} flip /></Glass>
-          </Press>
-          <T weight="bold" size={26} style={{ marginTop: 22 }}>{t('playlistsOnProfile')}</T>
+        <View style={{ paddingTop: 10, paddingHorizontal: 16 }}>
           <T muted size={14} style={{ marginTop: 6, lineHeight: 20 }}>{t('playlistsOnProfileHint')}</T>
           {shown.length ? (
             <Press onPress={() => setPicked(allPicked ? [] : shown.map((x) => x.id))} scaleTo={0.96}

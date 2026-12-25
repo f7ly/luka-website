@@ -14,7 +14,6 @@ import { api, peek } from '../lib/api';
 import { useFresh } from '../lib/fresh';
 import { useSettings } from '../lib/settings';
 import { short, type Wave } from '../lib/waves';
-import { ink } from '../lib/themes';
 
 type Day = { day: string; views: number };
 type One = { wave: Wave; views: number; reached: number; seconds: number; finished: number; followers: number; signed: number; days: Day[]; hold: number[]; viewers: { id: number; artistId?: number; name: string; avatar: string }[] };
@@ -52,7 +51,7 @@ function Figure({ label, value, before, now }: { label: string; value: string; b
     <View style={{ flexGrow: 1, flexBasis: '46%', borderRadius: 12, backgroundColor: colors.surface, padding: 14, gap: 4 }}>
       <T muted size={13} numberOfLines={1}>{label}</T>
       <T weight="bold" size={22} numberOfLines={1}>{value}</T>
-      {change !== null ? <T weight="bold" size={12} style={{ color: change >= 0 ? ink(colors, '#20d56b') : colors.red }}>{change >= 0 ? '+' : ''}{change}%</T> : null}
+      {change !== null ? <T weight="bold" size={12} style={{ color: change >= 0 ? colors.text : colors.red }}>{change >= 0 ? '+' : ''}{change}%</T> : null}
     </View>
   );
 }

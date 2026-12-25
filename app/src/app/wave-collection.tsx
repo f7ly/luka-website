@@ -37,7 +37,7 @@ export default function WaveCollection() {
         <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/waves' as any))} label={t('back')} />
         <View style={{ flex: 1, alignItems: 'center' }}>
           <T weight="bold" size={17} numberOfLines={1}>{c?.name || name || ''}</T>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>{c && !c.public ? <Icon name="lock-closed" size={11} color={colors.muted} /> : null}<T muted size={12}>{data?.waves.length || 0} {t('wavesWord')}</T></View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>{c && !c.public ? <Icon name="lock-closed" size={11} color={colors.muted} /> : null}<T muted size={12}>{t('nWavesWord', { n: data?.waves.length || 0 })}</T></View>
         </View>
         {c?.mine || c?.public ? <GlassIcon icon="ellipsis-horizontal" onPress={() => setMenu('menu')} label={t('moreOptions')} /> : <View style={{ width: 44 }} />}
       </View>

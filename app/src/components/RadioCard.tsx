@@ -1,4 +1,4 @@
-// A radio station card in LuKa's own black-and-white look: a dark card, the artist's round picture
+// A radio station card in the app's own black-and-white look: a dark card, the artist's round picture
 // with a thin white ring, the name, and the close artists as small overlapping pictures (only the
 // ones that have a picture; an artist with nobody close shows alone).
 import { Image } from 'expo-image';
@@ -33,7 +33,7 @@ export function RadioCard({ artist, onPress, size = 176 }: { artist: Artist; onP
       <LinearGradient colors={['#2b2b2f', '#0d0d0f']} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={{ width: size, height: size, borderRadius: 14, overflow: 'hidden', padding: 12, borderWidth: 0.5, borderColor: 'rgba(255,255,255,0.12)' }}>
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}>
           <Icon name="radio-outline" size={14} color="rgba(255,255,255,0.75)" />
-          <T weight="bold" size={11} style={{ color: 'rgba(255,255,255,0.75)' }}>LuKa {t('radio')}</T>
+          <T weight="bold" size={11} style={{ color: 'rgba(255,255,255,0.75)' }}>LuKaWaves {t('radio')}</T>
         </View>
         <View style={{ alignItems: 'center', marginTop: 8 }}>
           <View style={{ width: pic + 6, height: pic + 6, borderRadius: (pic + 6) / 2, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>

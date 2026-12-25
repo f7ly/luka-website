@@ -84,7 +84,7 @@ export default function EditTrack() {
       </View>
       <View style={{ flexDirection: dir, marginHorizontal: 16, padding: 3, borderRadius: 12, backgroundColor: colors.raised }}>
         {([['info', t('trackInfo')], ['advanced', t('advanced')], ['permissions', t('permissions')]] as const).map(([key, label]) => (
-          <Press key={key} onPress={() => setTab(key)} style={{ flex: 1, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: tab === key ? colors.bg : 'transparent' }}>
+          <Press key={key} onPress={() => setTab(key)} style={{ flex: 1, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: tab === key ? colors.bg : 'transparent' }}>
             <T weight={tab === key ? 'bold' : 'medium'} size={13}>{label}</T>
           </Press>
         ))}

@@ -2,7 +2,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon, Press, T } from '../components/ui';
+import { PageHead } from '../components/kit';
+import { T } from '../components/ui';
 import { useSettings } from '../lib/settings';
 
 type Doc = { title: string; updated: string; parts: [string, string][] };
@@ -68,11 +69,7 @@ export default function Legal() {
   const align = rtl ? 'right' as const : 'left' as const;
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', height: insets.top + 50 }}>
-        <Press onPress={() => router.back()} hitSlop={10} style={{ width: 44 }}><Icon name="chevron-back" size={28} flip /></Press>
-        <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{d.title}</T>
-        <View style={{ width: 44 }} />
-      </View>
+      <PageHead title={d.title} onBack={() => router.back()} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 20, gap: 18, paddingBottom: insets.bottom + 40 }}>
         <T muted size={13} style={{ textAlign: align }}>{d.updated}</T>
         {d.parts.map(([h, p]) => (

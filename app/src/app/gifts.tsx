@@ -3,7 +3,8 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar, Cover, GlassIcon, Press, T, useRow } from '../components/ui';
+import { PageHead } from '../components/kit';
+import { Avatar, Cover, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
@@ -26,11 +27,8 @@ export default function Gifts() {
   const list = (gifts || []).filter((g) => catalog.byId(g.item_id));
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 120, paddingHorizontal: 16, gap: 14 }}>
-        <View style={[row, { gap: 12 }]}>
-          <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
-        </View>
-        <T weight="bold" size={32}>{t('gifts')}</T>
+      <PageHead title={t('gifts')} onBack={() => router.back()} />
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 14, paddingBottom: insets.bottom + 120, paddingHorizontal: 16, gap: 14 }}>
         {gifts === null ? <ActivityIndicator color={colors.muted} /> : !list.length ? <T muted size={14}>{t('giftsEmpty')}</T> : null}
         {list.map((g) => {
           const track = catalog.byId(g.item_id)!;

@@ -82,7 +82,7 @@ export function CollectionPicker({ wave: now, onClose }: { wave: Wave | null; on
           {!list ? <ActivityIndicator color={colors.muted} style={{ marginVertical: 18 }} /> : list.map((c) => (
             <Press key={c.id} onPress={() => flip(c)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
               <CollectionCover covers={c.covers} size={52} />
-              <View style={{ flex: 1, gap: 2 }}><T weight="bold" size={15} numberOfLines={1}>{c.name}</T><T muted size={12}>{c.count} {t('wavesWord')}{c.public ? '' : ' · ' + t('onlyMe')}</T></View>
+              <View style={{ flex: 1, gap: 2 }}><T weight="bold" size={15} numberOfLines={1}>{c.name}</T><T muted size={12}>{t('nWavesWord', { n: c.count })}{c.public ? '' : ' · ' + t('onlyMe')}</T></View>
               <Icon name={c.has ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={c.has ? colors.brandInk : colors.faint} />
             </Press>
           ))}
@@ -110,7 +110,7 @@ export function CollectionGrid({ width }: { width: number }) {
       {(list || []).map((c) => (
         <Press key={c.id} onPress={() => router.push({ pathname: '/wave-collection', params: { id: String(c.id), name: c.name } })} style={{ width: size, gap: 6 }}>
           <CollectionCover covers={c.covers} size={size} radius={10} />
-          <View><T weight="bold" size={14} numberOfLines={1}>{c.name}</T><T muted size={12}>{c.count} {t('wavesWord')}{c.public ? '' : ' · ' + t('onlyMe')}</T></View>
+          <View><T weight="bold" size={14} numberOfLines={1}>{c.name}</T><T muted size={12}>{t('nWavesWord', { n: c.count })}{c.public ? '' : ' · ' + t('onlyMe')}</T></View>
         </Press>
       ))}
       <CollectionForm open={making} onClose={() => setMaking(false)} onSave={async (v) => { await api('/api/app/w/collections', { method: 'POST', body: v, token: account.token }); load(); }} />

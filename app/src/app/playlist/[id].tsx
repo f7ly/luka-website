@@ -102,12 +102,12 @@ export default function PlaylistScreen() {
       />
       {list.length > 5 ? (
         <View style={[row, { gap: 8, paddingHorizontal: 16, marginBottom: 6 }]}>
-          <View style={[row, { flex: 1, height: 38, borderRadius: 10, backgroundColor: colors.raised, gap: 8, paddingHorizontal: 12 }]}>
+          <View style={[row, { flex: 1, height: 38, borderRadius: 19, backgroundColor: colors.raised, gap: 8, paddingHorizontal: 12 }]}>
             <Icon name="search" size={16} color={colors.muted} />
             <TextInput value={q} onChangeText={setQ} placeholder={t('findInList')} placeholderTextColor={colors.faint} style={{ flex: 1, minWidth: 0, color: colors.text, ...font.medium, fontSize: 14, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
             {q ? <Press onPress={() => setQ('')} hitSlop={8}><Icon name="close-circle" size={16} color={colors.muted} /></Press> : null}
           </View>
-          <Press onPress={() => setSorting(true)} style={[row, { height: 38, borderRadius: 10, backgroundColor: colors.raised, gap: 6, paddingHorizontal: 12 }]}><Icon name="swap-vertical" size={16} /><T weight="bold" size={13}>{t(sorts.find(([k]) => k === sort)![1])}</T></Press>
+          <Press onPress={() => setSorting(true)} style={[row, { height: 38, borderRadius: 19, backgroundColor: colors.raised, gap: 6, paddingHorizontal: 12 }]}><Icon name="swap-vertical" size={16} /><T weight="bold" size={13}>{t(sorts.find(([k]) => k === sort)![1])}</T></Press>
         </View>
       ) : null}
       <MenuSheet open={sorting} onClose={() => setSorting(false)} title={t('sortBy')} items={sorts.map(([k, l]) => ({ label: t(l), on: sort === k, onPress: () => setSort(k) }))} />

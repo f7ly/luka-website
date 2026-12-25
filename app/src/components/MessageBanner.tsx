@@ -67,7 +67,7 @@ export function MessageBanner() {
   const track = said.trackId ? catalog.byId(said.trackId) : undefined;
   const thumb = said.thumb || (track ? smallCover(track.cover) : '');
   const row = rtl ? 'row-reverse' as const : 'row' as const;
-  const name = said.title || said.person?.name || 'LuKa';
+  const name = said.title || said.person?.name || 'LuKaWaves';
   // Only as big as the card, so the rest of the screen stays yours to touch.
   const card = (
     <GestureHandlerRootView style={{ flex: undefined, position: 'absolute', top: insets.top, left: 8, right: 8, height: TALL, zIndex: 900 }}>

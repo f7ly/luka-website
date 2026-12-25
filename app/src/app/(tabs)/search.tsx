@@ -87,7 +87,7 @@ export default function Search() {
     <Page>
       <T weight="bold" size={28} style={{ paddingHorizontal: 16, marginBottom: 14 }}>{t('search')}</T>
       {/* Like Spotify: the box opens the search screen with the keyboard up. */}
-      <Press onPress={() => router.push('/find')} scaleTo={0.98} style={[row, { gap: 10, marginHorizontal: 16, paddingHorizontal: 14, height: 48, borderRadius: 10, backgroundColor: colors.theme ? colors.surface : '#ffffff' }]}>
+      <Press onPress={() => router.push('/find')} scaleTo={0.98} style={[row, { gap: 10, marginHorizontal: 16, paddingHorizontal: 14, height: 48, borderRadius: 24, backgroundColor: colors.theme ? colors.surface : '#ffffff' }]}>
         <Icon name="search-outline" size={22} color={colors.theme ? colors.text : '#111'} />
         <T weight="medium" size={15} style={{ color: colors.theme ? colors.muted : 'rgba(17,17,17,0.6)', flex: 1 }}>{t('searchPrompt')}</T>
       </Press>

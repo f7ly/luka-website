@@ -68,7 +68,7 @@ export async function noteReshares(db, story, stickers, me, name) {
   if (!from) return;
   await db.insert('app_story_reshares', { story_id: Number(story.id), from_story: from, account_id: me }, { returning: false }).catch(() => {});
   const s = ((await db.select('app_stories', 'select=account_id&id=eq.' + from + '&limit=1').catch(() => [])) || [])[0];
-  if (s && Number(s.account_id) !== me) await db.insert('app_alerts', { title: name || 'LuKa', body: 'Shared your story to their story', listener_id: Number(s.account_id), link: '/wave-profile?kind=person&id=' + me }, { returning: false }).catch(() => {});
+  if (s && Number(s.account_id) !== me) await db.insert('app_alerts', { title: name || 'LuKaWaves', body: 'Shared your story to their story', listener_id: Number(s.account_id), link: '/wave-profile?kind=person&id=' + me }, { returning: false }).catch(() => {});
 }
 
 /** One profile's highlights, each with the stories this viewer may see, in their order. */

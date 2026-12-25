@@ -10,7 +10,6 @@ import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { useFresh } from '../lib/fresh';
-import { ink } from '../lib/themes';
 
 type Data = { days: number; labels: string[]; series: number[]; plays: number; before: number; likes: number; comments: number };
 
@@ -44,7 +43,7 @@ export default function Insights() {
           <>
             <T weight="bold" size={28} style={{ lineHeight: 36 }}>
               {t('playsInLast', { n: data.plays.toLocaleString('en-US'), d: data.days })}
-              {change !== null ? <T weight="bold" size={28} style={{ color: change >= 0 ? ink(colors, '#4cd964') : colors.red }}>{' (' + (change >= 0 ? '+' : '') + change + '%)'}</T> : null}
+              {change !== null ? <T weight="bold" size={28} style={{ color: change >= 0 ? colors.text : colors.red }}>{' (' + (change >= 0 ? '+' : '') + change + '%)'}</T> : null}
             </T>
             <View style={{ flexDirection: dir, gap: 8, flexWrap: 'wrap' }}>
               {[['play', t('playsN', { n: data.plays.toLocaleString('en-US') } as any)], ['heart', t('likesN', { n: data.likes })], ['chatbubble', t('commentsN', { n: data.comments })]].map(([icon, text]) => (
@@ -58,7 +57,7 @@ export default function Insights() {
                 <T muted size={12}>{data.labels.length ? label(data.labels[0]) + ' – ' + label(data.labels[data.labels.length - 1]) : ''}</T>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: days > 30 ? 1 : 3, height: 160, direction: 'ltr' } as any}>
-                {data.series.map((n, i) => <View key={i} style={{ flex: 1, height: Math.max(2, (n / top) * 160), borderRadius: 2, backgroundColor: '#f5a04a' }} />)}
+                {data.series.map((n, i) => <View key={i} style={{ flex: 1, height: Math.max(2, (n / top) * 160), borderRadius: 2, backgroundColor: colors.text }} />)}
               </View>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', direction: 'ltr' } as any}>
                 <T muted size={11}>0</T><T muted size={11}>{top}</T>

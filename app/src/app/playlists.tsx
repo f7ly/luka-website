@@ -36,7 +36,7 @@ export default function Playlists() {
     finally { setBusy(false); }
   };
   const pill = (icon: any, label: string, onPress: () => void) => (
-    <Press onPress={onPress} style={{ flex: 1, flexDirection: dir, alignItems: 'center', justifyContent: 'center', gap: 8, height: 42, borderRadius: 10, borderWidth: 1, borderColor: colors.line }}>
+    <Press onPress={onPress} style={{ flex: 1, flexDirection: dir, alignItems: 'center', justifyContent: 'center', gap: 8, height: 42, borderRadius: 21, borderWidth: 1, borderColor: colors.line }}>
       <Icon name={icon} size={18} /><T weight="bold" size={14}>{label}</T>
     </Press>
   );

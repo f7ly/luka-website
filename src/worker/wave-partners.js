@@ -41,7 +41,7 @@ export async function handlePartners({ path, method, db, me, viewer, reply, fail
     if (who !== me) return fail('Not yours.', 403);
     if (!row.joined) {
       await db.update('app_wave_partners', 'wave_id=eq.' + id + '&account_id=eq.' + me, { joined: true }, { returning: false });
-      ctx.waitUntil(db.insert('app_alerts', { title: viewer?.name || 'LuKa', body: 'Shares your wave now 🤝', listener_id: Number(w.account_id), link: '/wave?id=' + id }, { returning: false }).catch(() => {}));
+      ctx.waitUntil(db.insert('app_alerts', { title: viewer?.name || 'LuKaWaves', body: 'Shares your wave now 🤝', listener_id: Number(w.account_id), link: '/wave?id=' + id }, { returning: false }).catch(() => {}));
     }
     return reply({ ok: true });
   }

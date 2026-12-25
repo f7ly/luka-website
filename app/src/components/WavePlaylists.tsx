@@ -34,7 +34,7 @@ export function PlaylistRow({ kind, id }: { kind: 'artist' | 'person'; id: numbe
           <Animated.View key={l.id} entering={arrive(i)}>
             <Press onPress={() => router.push({ pathname: '/wave-playlist' as any, params: { id: String(l.id), name: l.name } })} style={{ flexDirection: dir, alignItems: 'center', gap: 10, height: 52, maxWidth: 230, borderRadius: 8, backgroundColor: colors.raised, overflow: 'hidden', [rtl ? 'paddingLeft' : 'paddingRight']: 14 } as any}>
               <View style={{ width: 42, height: 52, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>{l.cover ? <Image source={{ uri: l.cover }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <Icon name="albums-outline" size={18} color={colors.muted} />}</View>
-              <View style={{ flexShrink: 1 }}><T weight="bold" size={14} numberOfLines={1}>{l.name}</T><T muted size={12}>{l.count} {t('wavesWord')}</T></View>
+              <View style={{ flexShrink: 1 }}><T weight="bold" size={14} numberOfLines={1}>{l.name}</T><T muted size={12}>{t('nWavesWord', { n: l.count })}</T></View>
             </Press>
           </Animated.View>
         ))}
@@ -62,7 +62,7 @@ export function PlaylistMaker({ open, waves, start, onClose, onSave }: { open: b
           <Press onPress={save} disabled={!ok} hitSlop={10} style={{ width: 70 }}>{busy ? <ActivityIndicator color={colors.muted} /> : <T weight="bold" size={15} style={{ color: ok ? colors.brandInk : colors.faint, textAlign: rtl ? 'left' : 'right' }}>{t('save')}</T>}</Press>
         </View>
         <TextInput value={name} onChangeText={setName} maxLength={40} placeholder={t('playlistNameWaves')} placeholderTextColor={colors.faint}
-          style={{ marginHorizontal: 16, height: 48, borderRadius: 10, backgroundColor: colors.raised, paddingHorizontal: 14, color: colors.text, ...font.bold, fontSize: 16, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+          style={{ marginHorizontal: 16, height: 48, borderRadius: 24, backgroundColor: colors.raised, paddingHorizontal: 14, color: colors.text, ...font.bold, fontSize: 16, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
         <T muted size={13} style={{ paddingHorizontal: 16, paddingVertical: 12, textAlign: rtl ? 'right' : 'left' }}>{t('pickInOrder')}</T>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ flexDirection: dir, flexWrap: 'wrap', gap: 2, paddingBottom: insets.bottom + 30 }}>
           {waves.map((x) => {
@@ -86,7 +86,7 @@ export function PlaylistMaker({ open, waves, start, onClose, onSave }: { open: b
 export function SeriesBar({ series }: { series: NonNullable<Wave['series']> }) {
   const { t, rtl } = useSettings();
   return (
-    <Press onPress={() => router.push({ pathname: '/wave-playlist' as any, params: { id: String(series.id), name: series.name } })} scaleTo={0.98} style={{ marginTop: 4, height: 36, borderRadius: 6, paddingHorizontal: 10, backgroundColor: 'rgba(255,255,255,0.16)', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 8 }}>
+    <Press onPress={() => router.push({ pathname: '/wave-playlist' as any, params: { id: String(series.id), name: series.name } })} scaleTo={0.98} style={{ marginTop: 4, height: 36, borderRadius: 18, paddingHorizontal: 10, backgroundColor: 'rgba(255,255,255,0.16)', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 8 }}>
       <Icon name="albums-outline" size={15} color="#fff" />
       <T weight="bold" size={13} numberOfLines={1} style={{ color: '#fff', flex: 1 }}>{t('playlistColon', { name: series.name })}</T>
       <T size={12} style={{ color: 'rgba(255,255,255,0.8)' }}>{series.at}/{series.count}</T>
