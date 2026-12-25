@@ -970,6 +970,12 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     for (const r of all) totals[Number(r.track_id)] = (totals[Number(r.track_id)] || 0) + 1;
     return reply({ hot, saved: nums(saved, 'track_id'), recent: nums(mineUsed, 'track_id'), counts: totals });
   }
+  // How long some songs are, where it's known.
+  if (path === '/api/app/w/lengths' && method === 'GET') {
+    const ids = [...new Set(String(url.searchParams.get('ids') || '').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 100);
+    const rows = ids.length ? (await db.select('app_tracks', 'select=id,duration_ms&published=eq.1&private=eq.0&duration_ms=gt.0&id=in.(' + ids.join(',') + ')').catch(() => [])) || [] : [];
+    return reply({ lengths: Object.fromEntries(rows.map((r) => [Number(r.id), Math.round(Number(r.duration_ms) / 1000)])) });
+  }
 
   // A watch: counted once per showing; how long and whether it was watched to the end feed For You.
   const viewX = path.match(/^\/api\/app\/w\/waves\/(\d+)\/view$/);
@@ -2261,6 +2267,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       sound_start: num(data.soundStart, 0, 3600), sound_volume: num(data.soundVolume, 0, 1, 1), video_volume: num(data.videoVolume, 0, 1, 1),
       duration: num(data.duration, 0, MAX_SECONDS + 5), width: Math.round(num(data.width, 0, 10000)), height: Math.round(num(data.height, 0, 10000)),
       allow_comments: data.allowComments !== false,
+      ...(data.allowReuse === false ? { allow_reuse: false } : {}),
       title: text(data.title, 90), location: text(data.location, 80), ai: Boolean(data.ai), allow_download: data.allowDownload !== false,
       // Edits applied when the wave plays (the file stays as it was): a colour filter, speed and a trim.
       edits: (() => { const e = data.edits || {}; const out = {};
@@ -2276,7 +2283,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         if (!Number.isFinite(when) || when < Date.now() + 4 * 60e3 || when > Date.now() + 30 * 864e5) return {};
         return { status: 'scheduled', publish_at: new Date(when).toISOString() };
       })(),
-      overlays: Array.isArray(data.overlays) ? data.overlays.slice(0, 10).map((o) => ({ text: text(o.text, 120), x: num(o.x, 0, 1, 0.5), y: num(o.y, 0, 1, 0.5), color: /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color : '#ffffff', style: ['plain', 'box', 'outline', 'soft', 'lift', 'emoji'].includes(o.style) ? o.style : 'plain', size: num(o.size, 12, 220, 26), rotate: num(o.rotate, -180, 180, 0), font: text(o.font, 30), align: ['left', 'center', 'right'].includes(o.align) ? o.align : 'center', ...(TEXT_MOVES.includes(o.move) ? { move: o.move } : {}), ...(num(o.to, 0, MAX_SECONDS, 0) > num(o.from, 0, MAX_SECONDS, 0) ? { from: num(o.from, 0, MAX_SECONDS, 0), to: num(o.to, 0, MAX_SECONDS, 0) } : {}) })).filter((o) => o.text) : [],
+      overlays: Array.isArray(data.overlays) ? data.overlays.slice(0, 10).map((o) => ({ text: text(o.text, 120), x: num(o.x, 0, 1, 0.5), y: num(o.y, 0, 1, 0.5), color: /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color : '#ffffff', style: ['plain', 'box', 'outline', 'soft', 'lift', 'emoji'].includes(o.style) ? o.style : 'plain', size: num(o.size, 12, 220, 26), rotate: num(o.rotate, -180, 180, 0), font: text(o.font, 30), ...(Number(o.base) >= 10 ? { base: num(o.base, 10, 90, 26) } : {}), align: ['left', 'center', 'right'].includes(o.align) ? o.align : 'center', ...(TEXT_MOVES.includes(o.move) ? { move: o.move } : {}), ...(num(o.to, 0, MAX_SECONDS, 0) > num(o.from, 0, MAX_SECONDS, 0) ? { from: num(o.from, 0, MAX_SECONDS, 0), to: num(o.to, 0, MAX_SECONDS, 0) } : {}) })).filter((o) => o.text) : [],
     };
     if (data.stitch && !photo) { const s = await stitchIn(data.stitch, { db, num, canSee, mayReuse }); if (!s) return fail('This wave can’t be stitched.'); row.stitch = s; }
     Object.assign(row, await carried(data, { text, num, db, me, settingsOf, blockedWith, nums }));

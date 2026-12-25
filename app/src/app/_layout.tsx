@@ -6,6 +6,7 @@ import '../lib/web-alert';
 import { installErrorReporting, reportError, setPlace } from '../lib/errors';
 import { markLaunched, openingOver } from '../lib/metrics';
 import { Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold, useFonts as useCairo } from '@expo-google-fonts/cairo';
+import { TikTokSans_600SemiBold } from '@expo-google-fonts/tiktok-sans/600SemiBold';
 import { SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold, useFonts as useGrotesk } from '@expo-google-fonts/space-grotesk';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, useGlobalSearchParams, usePathname, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -258,6 +259,8 @@ export default function RootLayout() {
   const [opened, setOpened] = useState(false);
   const [grotesk, groteskError] = useGrotesk({ SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold });
   const [cairo, cairoError] = useCairo({ Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold });
+  // For words on waves; nothing waits for it.
+  useGrotesk({ TikTokSans_600SemiBold });
   // If a font cannot load, carry on with the system font instead of a blank screen.
   const fonts = (grotesk || groteskError) && (cairo || cairoError);
   return (

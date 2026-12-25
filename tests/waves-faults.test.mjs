@@ -82,3 +82,10 @@ run('words on a wave keep the look they were given; one nobody knows is plain', 
   assert.equal(r.status, 200, JSON.stringify(r.data)); const kept = s.db.rows('app_waves')[0].overlays;
   assert.deepEqual(kept.map((o) => o.style), ['plain', 'outline', 'box', 'soft', 'lift', 'plain']); assert.ok(kept.every((o) => o.font === 'slant'));
 });
+
+run('words keep the size their lines were set at, and a wave can be posted without letting others reuse it', async (s) => {
+  const me = await s.person(1); const word = { text: 'a', style: 'plain', size: 78 };
+  const r = await s.call('POST', '/api/app/w/waves', { token: me, body: { video: 'waves/1/abc.mp4', poster: 'waves/1/abc-cover.jpg', allowReuse: false, overlays: [{ ...word, base: 26 }, word, { ...word, base: 'x' }] } });
+  assert.equal(r.status, 200, JSON.stringify(r.data)); const row = s.db.rows('app_waves')[0];
+  assert.deepEqual(row.overlays.map((o) => o.base), [26, undefined, undefined]); assert.equal(row.allow_reuse, false);
+});
