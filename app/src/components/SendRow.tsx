@@ -1,5 +1,6 @@
 // Sending something inside the app in one tap: your chats and groups, the newest first, then the
 // people you follow. Used when sharing a wave and when sharing a song.
+import { HereDot } from './FaceFrame';
 import { useEffect, useMemo, useState } from 'react';
 import { says } from '../lib/searchIndex';
 import { Platform, TextInput, View } from 'react-native';
@@ -109,7 +110,8 @@ export function SendPick({ body, onSent, onDone }: { body: string; onSent?: () =
               {on ? <View pointerEvents="none" style={{ position: 'absolute', top: -5, left: -5, right: -5, bottom: -5, borderRadius: 40, borderWidth: 2.5, borderColor: colors.solid }} /> : null}
               {x.faces ? <GroupFace faces={x.faces} size={58} /> : <Avatar name={x.name} uri={x.person?.avatar || undefined} size={58} />}
               {on ? <Animated.View entering={ZoomIn.duration(140)} style={{ position: 'absolute', right: -7, bottom: -7, width: 28, height: 28, borderRadius: 14, borderWidth: 3, borderColor: '#121317', backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}><Icon name="w-check-b" size={15} color={colors.solidText} /></Animated.View>
-                : x.here ? <View style={{ position: 'absolute', right: 0, bottom: 0, width: 16, height: 16, borderRadius: 8, borderWidth: 2.5, borderColor: '#121317', backgroundColor: '#35c46a' }} /> : null}
+                : null}
+              {x.faces ? null : <HereDot size={58} on={Boolean(x.here)} back={colors.sheet} />}
             </View>
             <T weight={on ? 'bold' : 'medium'} size={12.5} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ textAlign: 'center', marginTop: 9, maxWidth: 66 }}>{x.name}</T>
             <Streak s={x.streak} name={x.name} size={12.5} still />

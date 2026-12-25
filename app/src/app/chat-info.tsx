@@ -1,5 +1,6 @@
 // A chat's own page: who it's with, mute and the rest. Behind it: its words searched, what was starred, and every photo, song,
 // wave, link and voice note that was ever sent in it.
+import { FaceRinged } from '../components/StoryTray';
 import { TimerSheet, timerWord } from '../components/ChatMore';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -74,7 +75,7 @@ export default function ChatInfo() {
         {listed ? null : (
           <>
             <View style={{ alignItems: 'center', marginTop: insets.top + 16, paddingHorizontal: 60 }}>
-              <View><Avatar name={person?.name || ''} uri={person?.avatar || undefined} size={104} />{convo?.active?.now && !blocked ? <View style={{ position: 'absolute', right: 1, bottom: 1, width: 30, height: 30, borderRadius: 15, backgroundColor: '#2bd467', borderWidth: 4, borderColor: colors.bg, transform: [{ scale: 0.87 }] }} /> : null}</View>
+              <FaceRinged id={person?.id || 0} name={person?.name || ''} uri={person?.avatar || undefined} size={104} here={blocked ? false : convo?.active?.now || undefined} />
               <View style={{ flexDirection: dir, alignItems: 'center', gap: 5, marginTop: 9 }}><T weight="bold" size={23} numberOfLines={1} style={{ flexShrink: 1 }}>{person?.name}</T>{person?.verified ? <VerifiedBadge of={person} tone={person.verified} size={18} owner={person.owner} /> : null}</View>
               <T muted size={14}>{activeLine(convo?.active, t) || (person?.username ? '@' + person.username : '')}</T>
             </View>

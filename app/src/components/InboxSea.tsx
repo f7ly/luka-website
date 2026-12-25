@@ -7,7 +7,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, useWindowDimensions, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useFrameCallback, useReducedMotion, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import { inWaves, useAccount } from '../lib/account';
-import { cornerOf, useSquare } from '../lib/affiliates';
 import { api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { useNotes, type Note, type NoteOf } from '../lib/notes';
@@ -15,6 +14,8 @@ import { clockAt, faceAt, LEVEL, lookOf, noteAt, untilNext, type Look } from '..
 import { useSettings } from '../lib/settings';
 import { dropFailedToSend, failedToSend, loadStories, retryStories, useStories, useStoryPosting, type StoryGroup } from '../lib/stories';
 import { NoteSheet } from './Notes';
+import { OnEdge } from './FaceFrame';
+import { StoryRing } from './StoryTray';
 import { SeaView } from './SeaView';
 import { Avatar, Icon, Press, T } from './ui';
 import { MenuSheet } from './WaveSheets';
@@ -23,7 +24,7 @@ const STILL = {
   sea: { dark: require('../../assets/sea/sea-dark.webp'), light: require('../../assets/sea/sea-light.webp') },
   silk: { dark: require('../../assets/sea/silk-dark.webp'), light: require('../../assets/sea/silk-light.webp') },
 };
-const FACE = 72, EDGE = 3, FIRST = 51, STEP = 97, ABOVE = 44, BELOW = 58;
+const FACE = 72, FIRST = 51, STEP = 97, ABOVE = 44, BELOW = 58;
 /** The silk's colours, kept while the app is open so they don't have to come again. */
 let lastColours: string[] | undefined;
 
@@ -76,10 +77,10 @@ export function InboxSea({ look, inset, playing }: { look: Look; inset: number; 
   };
   const mute = (g: StoryGroup) => { api(`/api/app/w/stories/mute/${g.key}`, { method: g.muted ? 'DELETE' : 'POST', token: account.token }).then(() => loadStories(account.token)).catch(() => {}); };
   const people: (Omit<FloatProps, 'at' | 'i' | 'look' | 'now' | 'moved' | 'k' | 'left'> & { key: string })[] = [
-    { key: 'me', name: self.name, uri: self.avatar || undefined, label: t('yourStory'), note: wrote.mine, hint: t('noteHint'), plus: posting === 'failed' ? 'refresh' : 'w-plus-b', plusLabel: t(posting === 'failed' ? 'tapToRetry' : 'addStory'), going: posting === 'up',
+    { key: 'me', who: account.listener.id, story: Boolean(mine), close: false, name: self.name, uri: self.avatar || undefined, label: t('yourStory'), note: wrote.mine, hint: t('noteHint'), plus: posting === 'failed' ? 'refresh' : 'w-plus-b', plusLabel: t(posting === 'failed' ? 'tapToRetry' : 'addStory'), going: posting === 'up',
       onPlus: posting === 'failed' ? retryStories : add, onPress: posting === 'failed' ? failed : mine ? () => open(mine) : add, onLongPress: add, onNote: () => router.push('/wave-note' as any) },
-    ...others.map((g) => ({ key: g.key, name: g.owner.name, uri: g.owner.avatar || undefined, label: g.owner.name, note: noteBy.get(g.owner.id), seen: g.allSeen, faded: g.muted, onPress: () => open(g), onLongPress: () => setHeld(g), onNote: () => setReading(noteBy.get(g.owner.id) || null) })),
-    ...noteOnly.map((n) => ({ key: 'n' + n.person.id, name: n.person.name, uri: n.person.avatar || undefined, label: n.person.name, note: n, onPress: () => setReading(n), onNote: () => setReading(n) })),
+    ...others.map((g) => ({ key: g.key, who: g.owner.id, story: true, close: g.closeFriends, name: g.owner.name, uri: g.owner.avatar || undefined, label: g.owner.name, note: noteBy.get(g.owner.id), seen: g.allSeen, faded: g.muted, onPress: () => open(g), onLongPress: () => setHeld(g), onNote: () => setReading(noteBy.get(g.owner.id) || null) })),
+    ...noteOnly.map((n) => ({ key: 'n' + n.person.id, who: n.person.id, name: n.person.name, uri: n.person.avatar || undefined, label: n.person.name, note: n, onPress: () => setReading(n), onNote: () => setReading(n) })),
   ];
   const long = Math.max(width, (FIRST * 2 + STEP * (people.length - 1)) * k + left * 2); const middle = place.face; const y0 = middle - (FACE / 2 + ABOVE) * k;
   return (
@@ -104,25 +105,21 @@ export function InboxSea({ look, inset, playing }: { look: Look; inset: number; 
 type FloatProps = {
   name: string; uri?: string; label: string; note?: Note | null; /** Nothing written yet: what to write. */ hint?: string; seen?: boolean; faded?: boolean; plus?: any; plusLabel?: string; /** A story of yours is going up: the ring turns. */ going?: boolean;
   onPress: () => void; onLongPress?: () => void; onNote: () => void; onPlus?: () => void;
-  i: number; /** Its middle, across the row. */ at: number; look: Look; now: SharedValue<number>; moved: SharedValue<number>; k: number; left: number;
+  /** They have a story. */ story?: boolean; close?: boolean; who?: number; i: number; /** Its middle, across the row. */ at: number; look: Look; now: SharedValue<number>; moved: SharedValue<number>; k: number; left: number;
 };
-function Float({ name, uri, label, note, hint, seen, faded, plus, plusLabel, going, onPress, onLongPress, onNote, onPlus, i, at, look, now, moved, k, left }: FloatProps) {
-  const { t, colors } = useSettings(); const catalog = useCatalog(); const square = useSquare(uri); const { width } = useWindowDimensions();
-  const size = FACE * k; const round = square ? cornerOf(size) : size / 2; const ring = colors.dark ? '#fff' : '#000';
+function Float({ story, close, who, name, uri, label, note, hint, seen, faded, plus, plusLabel, going, onPress, onLongPress, onNote, onPlus, i, at, look, now, moved, k, left }: FloatProps) {
+  const { t, colors } = useSettings(); const catalog = useCatalog(); const { width } = useWindowDimensions();
+  const size = FACE * k;
   const float = useAnimatedStyle(() => { const x = at - moved.value; if (x < -size || x > width + size) return {}; const f = faceAt(look, (x - left) / k, i, now.value); return { transform: [{ translateY: f.y * k }, { rotate: f.turn + 'deg' }] as any }; }, [at, look, k, left, i, size, width]);
   const words = useAnimatedStyle(() => { const n = noteAt(i, now.value); return { transform: [{ translateY: n.y }, { rotate: n.turn + 'deg' }, { scale: n.scale }] as any }; }, [i]);
-  const spin = useSharedValue(0);
-  useEffect(() => { if (going) spin.value = withRepeat(withTiming(360, { duration: 1100, easing: Easing.linear }), -1, false); else { cancelAnimation(spin); spin.value = 0; } }, [going]); // eslint-disable-line react-hooks/exhaustive-deps
-  const turning = useAnimatedStyle(() => ({ transform: [{ rotate: spin.value + 'deg' }] }));
   const song = note?.trackId ? catalog.byId(note.trackId) : undefined; const back = colors.theme ? colors.card : colors.dark ? '#26282e' : '#ffffff'; const small = !note;
   const said = note ? (note.body || song?.title || '').replace(/\s+/g, ' ') : hint;
   return (
     <Animated.View style={[{ position: 'absolute', left: at - size / 2, top: ABOVE * k, width: size, height: size, opacity: faded ? 0.45 : 1 }, float]}>
-      <Press onPress={onPress} onLongPress={onLongPress} scaleTo={0.94} accessibilityLabel={label} style={{ width: size, height: size, borderRadius: round, alignItems: 'center', justifyContent: 'center', backgroundColor: going ? colors.faint : seen ? colors.faint : ring, boxShadow: colors.dark ? '0px 10px 18px rgba(0,0,0,0.55)' : '0px 8px 16px rgba(0,0,0,0.2)' }}>
-        {going ? <Animated.View style={[{ position: 'absolute', width: size, height: size }, turning]}><LinearGradient colors={[ring, ring, 'transparent']} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={{ width: size, height: size, borderRadius: size / 2 }} /></Animated.View> : null}
-        <Avatar name={name} uri={uri} size={size - EDGE * 2} />
+      <Press onPress={onPress} onLongPress={onLongPress} scaleTo={0.94} accessibilityLabel={label} style={{ width: size, height: size, borderRadius: size / 2, boxShadow: colors.dark ? '0px 10px 18px rgba(0,0,0,0.55)' : '0px 8px 16px rgba(0,0,0,0.2)' }}>
+        <StoryRing uri={uri} name={name} size={size} fresh={!seen} close={close} none={!story} who={who} spinning={going} />
       </Press>
-      {plus ? <Press onPress={onPlus} hitSlop={8} accessibilityLabel={plusLabel} style={{ position: 'absolute', right: -3, bottom: -2, width: 26, height: 26, borderRadius: 13, backgroundColor: colors.solid, borderWidth: 3, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><Icon name={plus} size={15} color={colors.solidText} /></Press> : null}
+      {plus ? <Press onPress={onPlus} hitSlop={8} accessibilityLabel={plusLabel} style={{ position: 'absolute', right: -3, bottom: -2, width: 26, height: 26 }}><OnEdge size={26} rim={3} color={colors.solid}><Icon name={plus} size={15} color={colors.solidText} /></OnEdge></Press> : null}
       {said ? (
         <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top: -27 * k, left: size / 2 - 60 * k, width: 120 * k, alignItems: 'center' }, words]}>
           <View style={{ position: 'absolute', left: 45 * k, top: 26, width: 10, height: 10, borderRadius: 5, backgroundColor: back }} />

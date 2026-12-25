@@ -1,5 +1,6 @@
 // One conversation: what was said, who it's with, and how it can be answered (see ChatView). It shows at once from memory and
 // reads itself again when something happens.
+import { FaceRinged } from '../components/StoryTray';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -73,7 +74,7 @@ export default function Chat() {
       // Safe mode: a link from someone you don't follow stays covered until you tap it. A wave is shown as itself, never covered.
       covered={(m) => !waveIn(m.body) && !m.mine && convo.safeMode !== false && !convo.trusted && /(https?:\/\/|www\.)/i.test(m.body || '')}
       over={(m) => (m.story ? <StoryAbout s={m.story} mine={m.mine} emoji={m.story.kind === 'react' ? m.body : ''} /> : null)}
-      head={<ChatHead onBack={() => (router.canGoBack() ? router.back() : router.replace('/messages'))} name={person?.name || ''} active={Boolean(active?.now) && !shut} line={typing && !shut ? t('typingWord') : activeLine(active, t)} face={<Avatar name={person?.name || ''} uri={person?.avatar || undefined} size={44} />}
+      head={<ChatHead onBack={() => (router.canGoBack() ? router.back() : router.replace('/messages'))} name={person?.name || ''} line={typing && !shut ? t('typingWord') : activeLine(active, t)} face={<FaceRinged id={other} name={person?.name || ''} uri={person?.avatar || undefined} size={44} here={Boolean(active?.now) && !shut} />}
         marks={<>{person?.verified ? <VerifiedBadge of={person} tone={person.verified} size={17} owner={person.owner} /> : null}<Streak s={convo.streak} name={person?.name || ''} size={15} /></>}
         onPress={() => person && router.push({ pathname: '/wave-profile', params: person.artistId ? { kind: 'artist', id: String(person.artistId) } : { kind: 'person', id: String(person.id) } })}
         end={<GlassIcon icon="ellipsis-horizontal" onPress={() => router.push({ pathname: '/chat-info', params: { id: String(other) } })} label={t('moreOptions')} />} />}

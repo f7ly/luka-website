@@ -109,7 +109,12 @@ export async function handleMessagesMore({ path, method, request, env, ctx, db, 
   }
 
   // Here now: once a minute while the app is on screen.
-  if (path === '/api/app/s/here' && method === 'POST') { await markHere(db, me).catch(() => {}); return reply({ ok: true }); }
+  if (path === '/api/app/s/here' && method === 'POST') {
+    // Told with it: who's here of the people you may see (app_who_is_here), and yourself when yours is on.
+    const [, here, conf] = await Promise.all([markHere(db, me).catch(() => {}), db.rpc('app_who_is_here', { p_me: me }).catch(() => null), db.select('app_wave_settings', 'select=show_active&account_id=eq.' + me + '&limit=1').catch(() => null)]);
+    const ids = Array.isArray(here) ? (Array.isArray(here[0]) ? here[0] : here).map(Number).filter(Boolean) : [];
+    return reply({ ok: true, here: conf && (conf[0] ? conf[0].show_active !== false : true) ? [me, ...ids] : [] });
+  }
 
   // Pinned to the top of your list, or quiet (no alerts from this chat). Only you know.
   const markX = path.match(/^\/api\/app\/s\/messages\/(\d+)\/(pin|mute|unread)$/);

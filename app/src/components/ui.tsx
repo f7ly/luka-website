@@ -9,7 +9,7 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type Pr
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { usePagePull } from '../lib/pageScroll';
 import { lift, useOverPicture } from '../lib/onPicture';
-import { cornerOf, useLogo, useMain, useSquare, type Tied, type Whose } from '../lib/affiliates';
+import { useLogo, useMain, type Tied, type Whose } from '../lib/affiliates';
 import { useSettings } from '../lib/settings';
 import { spring, type Weight } from '../lib/theme';
 import { clear } from '../lib/themes';
@@ -206,13 +206,13 @@ export function Cover({ uri: original, size, radius = 6, style, natural = false,
 
 /** A listener's round picture, or the first letter of their name when there is none. */
 export function Avatar({ name, uri, size }: { name: string; uri?: string; size: number }) {
-  const { colors, font, flags } = useSettings(); const square = useSquare(uri); const logo = useLogo(uri);
+  const { colors, font, flags } = useSettings(); const logo = useLogo(uri);
   if (uri === 'gone') return <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: '#c9cacd', alignItems: 'center' }}><View style={{ marginTop: size * 0.24, width: size * 0.34, height: size * 0.34, borderRadius: size, backgroundColor: '#f1f1f2' }} /><View style={{ marginTop: size * 0.06, width: size * 0.74, height: size * 0.6, borderRadius: size, backgroundColor: '#f1f1f2' }} /></View>;
   const src = uri ? lighter(absoluteUrl(uri), flags.dataSaver) ?? '' : '';
   return (
-    <View style={{ width: size, height: size, borderRadius: square ? cornerOf(size) : size / 2, overflow: 'hidden', backgroundColor: logo ? '#000' : colors.accent, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: logo ? '#000' : colors.accent, alignItems: 'center', justifyContent: 'center' }}>
       {src
-        ? <Image source={{ uri: src }} style={logo ? { width: '77%', height: '77%' } : StyleSheet.absoluteFill} contentFit="cover" transition={200} cachePolicy="memory-disk" />
+        ? <Image source={{ uri: src }} style={logo ? { width: '70%', height: '70%' } : StyleSheet.absoluteFill} contentFit="cover" transition={200} cachePolicy="memory-disk" />
         : <Text style={{ ...font.bold, fontSize: size * 0.42, color: colors.accentText }}>{(name || '?').slice(0, 1).toUpperCase()}</Text>}
     </View>
   );
@@ -245,11 +245,8 @@ function GlowLayer({ src, bg }: { src: string; bg: string }) {
  *  the app's own account has a seal of its own, drawn as large as the others and the opposite of the page. */
 const OFFICIAL = { dark: require('../../assets/official-dark.png'), light: require('../../assets/official-light.png') };
 type Mark = { size?: number; onImage?: boolean; owner?: boolean; /** The `verified` it came with: `true`, or a colour of its own. */ tone?: unknown };
-/** The mark, and beside it the picture of the main account of whoever it's on. */
-export function VerifiedBadge({ of, page, ...mark }: Mark & { /** Whose it is, as an account (left out on a profile: there it's beside the label). */ of?: Whose; /** Or as an artist's page. */ page?: Whose }) {
-  const main = useMain(page || of, Boolean(page)); const { rtl } = useSettings(); if (!main) return <Seal {...mark} />;
-  return <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 4 }}><Seal {...mark} /><MainFace main={main} side={Math.round((mark.size || 18) * 0.92)} /></View>;
-}
+/** The mark. (`of`, `page`: whose it is; the picture of their main account stands only on a profile, at the end of its label.) */
+export const VerifiedBadge = ({ of: _of, page: _page, ...mark }: Mark & { of?: Whose; page?: Whose }) => <Seal {...mark} />;
 function MainFace({ main, side }: { main: Tied; side: number }) {
   return <View style={{ width: side, height: side, borderRadius: Math.max(2.5, side * 0.24), overflow: 'hidden', backgroundColor: '#2a2a2c', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(128,128,128,0.55)' }} accessibilityLabel={'@' + main.username}><Image source={{ uri: absoluteUrl(main.avatar) }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" autoplay={false} /></View>;
 }

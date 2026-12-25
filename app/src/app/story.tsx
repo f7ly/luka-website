@@ -21,7 +21,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DragSheet } from '../components/DragSheet';
 import { CLOSE_GREEN, sliding, placedBox, StoryBackdrop, storyFrame, StoryLayers, storyZoom } from '../components/StoryLayers';
 import { Avatar, Glass, Icon, Press, smallCover, T, tight, VerifiedBadge } from '../components/ui';
-import { cornerOf, useSquare } from '../lib/affiliates';
+import { useHere } from '../lib/here';
+import { Ring } from '../components/FaceFrame';
 import { FilterTint } from '../components/WaveLook';
 import { useAccount } from '../lib/account';
 import { ask } from '../lib/ask';
@@ -713,7 +714,7 @@ export default function StoryScreen() {
           </View>
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 16 }}>
             <Press onPress={() => { const o = group.owner; openProfile(o.artistId ? { kind: 'artist', id: o.artistId } : { kind: 'person', id: o.id }); }} style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 10 }}>
-              <Ringed name={group.owner.name} uri={group.owner.avatar || undefined} />
+              <Ringed name={group.owner.name} uri={group.owner.avatar || undefined} gap={3} who={group.highlight ? undefined : group.owner.id} />
               <View style={{ flexShrink: 1 }}>
                 <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}>
                   <T weight="bold" size={16} numberOfLines={1} style={{ color: '#fff', flexShrink: 1, letterSpacing: tight(group.owner.name, -0.3) }}>{group.owner.name}</T>
@@ -895,10 +896,10 @@ export default function StoryScreen() {
   );
 }
 
-/** A picture with a white line round it. */
-function Ringed({ name, uri, size = 42, line = 2 }: { name: string; uri?: string; size?: number; line?: number }) {
-  const square = useSquare(uri); const all = size + line * 2;
-  return <View style={{ width: all, height: all, borderRadius: square ? cornerOf(size) + line : all / 2, borderWidth: line, borderColor: '#fff', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}><Avatar name={name} uri={uri} size={size} /></View>;
+/** A picture with a white line round it; `who`: their green dot in it, while they're here. */
+function Ringed({ name, uri, size = 42, line = 2, gap = 0, who }: { name: string; uri?: string; size?: number; line?: number; gap?: number; who?: number }) {
+  const here = useHere(who); const all = size + line * 2;
+  return <View style={{ width: all, height: all, alignItems: 'center', justifyContent: 'center' }}><Avatar name={name} uri={uri} size={size - gap * 2} /><Ring box={all} line={line} color="#fff" here={here} /></View>;
 }
 
 /** The next (or last) person, as they'll open: their first story you haven't seen, and who they are. */
@@ -910,7 +911,7 @@ function Neighbour({ group, top, frame, width, height, dir }: { group: StoryGrou
       <StoryBackdrop layout={first?.layout} />
       {still ? <View style={{ position: 'absolute', top: Math.round((height - frame.h) / 2), left: 0, width: frame.w, height: frame.h, transform: [{ scale: storyZoom(first?.layout, frame, width, height) }] }}><View style={placedBox(first?.layout, frame.w, frame.h)}><Image source={{ uri: still }} style={{ flex: 1 }} contentFit="cover" cachePolicy="memory-disk" /></View></View> : null}
       <View style={{ position: 'absolute', top: top + 21.5, left: 14, right: 14, flexDirection: dir, alignItems: 'center', gap: 10 }}>
-        <Ringed name={group.owner.name} uri={group.owner.avatar || undefined} />
+        <Ringed name={group.owner.name} uri={group.owner.avatar || undefined} gap={3} who={group.highlight ? undefined : group.owner.id} />
         <T weight="bold" size={16} numberOfLines={1} style={{ color: '#fff' }}>{group.owner.name}</T>
       </View>
     </View>

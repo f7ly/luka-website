@@ -1,4 +1,5 @@
 // Like SoundCloud: a song's numbers, comments, reposts, messages and the unread count.
+import { setHere } from './here';
 import { bringAhead } from './momentAhead';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
@@ -37,7 +38,7 @@ const check = () => {
 };
 setInterval(() => { if (AppState.currentState === 'active' && !liveOn()) check(); }, 20000);
 onLive((note) => { if (note.t === 'message' || note.t === 'read' || note.t === 'group') { check(); loadInbox(); } });
-export const syncUnread = (next: string | null) => { if (next !== token) { inbox = null; asking = 0; chats.clear(); } token = next; setLiveToken(next); check(); loadInbox(); here(); };
+export const syncUnread = (next: string | null) => { if (next !== token) { inbox = null; asking = 0; chats.clear(); setHere([]); } token = next; setLiveToken(next); check(); loadInbox(); here(); };
 export const refreshUnread = check;
 export const useUnread = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => unread, () => unread);
 
@@ -63,7 +64,9 @@ onLive((n) => {
 export const useWriting = () => useSyncExternalStore((f) => { writingHeard.add(f); return () => { writingHeard.delete(f); }; }, () => writing, () => writing);
 
 // Here: told once a minute while the app is on screen, so friends see "Active now".
-const here = () => { if (token && AppState.currentState === 'active') api('/api/app/s/here', { method: 'POST', token }).catch(() => {}); };
+const here = () => { if (token && AppState.currentState === 'active') { const mine = token; api<{ here?: number[] }>('/api/app/s/here', { method: 'POST', token }).then((r) => { if (mine === token) setHere(r?.here); }).catch(() => {}); } };
+/** Asked again now (after Activity status is changed). */
+export const askHere = () => here();
 setInterval(here, 60000);
 AppState.addEventListener('change', (state) => { if (state === 'active') here(); });
 /** "Active now", "Active 19m ago"; nothing past `within` hours. */

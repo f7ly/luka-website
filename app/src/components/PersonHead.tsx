@@ -46,7 +46,7 @@ export function PersonHead({ of, numbers, tied = 0, shut, locked, ring, turn, on
       </View>
       <View ref={faceRef} collapsable={false} style={{ width: BIG_BOX, height: BIG_BOX }}>
         <Press onPress={onFace} onLongPress={onHold} disabled={!onFace} scaleTo={0.96} accessibilityLabel={faceLabel}>
-          <ProfilePicture big uri={of.avatar || undefined} name={of.name} ring={shut ? null : ring} turn={turn} onDrawn={onDrawn} grey={shut} />
+          <ProfilePicture big uri={of.avatar || undefined} name={of.name} ring={shut ? null : ring} who={shut || locked ? undefined : of.id} turn={turn} onDrawn={onDrawn} grey={shut} />
         </Press>
         {note ? <View pointerEvents="box-none" style={{ position: 'absolute', top: -15, left: -16, right: -16, alignItems: 'center' }}>{note}</View> : null}
       </View>

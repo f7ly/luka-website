@@ -18,7 +18,6 @@ import { useAccount } from '../lib/account';
 import { absolute, api, making } from '../lib/api';
 import { mineNow, myArtist, myLink, myPath, putMine, type Mine } from '../lib/myProfile';
 import { changePicture } from '../lib/profilePhotos';
-import { cornerOf, useSquare } from '../lib/affiliates';
 import { sayWhy } from '../lib/sayWhy';
 import { clear } from '../lib/themes';
 import { useSettings } from '../lib/settings';
@@ -37,7 +36,6 @@ export default function WaveEditProfile() {
   // An artist's Waves profile is its own; the artist page is changed in LuKa Studio.
   const page = myArtist(me);
   const face = page ? { name: page.name, username: page.username || '', avatar: page.avatar || '' } : { name: me?.name || '', username: me?.username || '', avatar: me?.avatar || '' };
-  const square = useSquare(face.avatar);
   const [mine, setMine] = useState<Mine | null>(() => mineNow(account));
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoMenu, setPhotoMenu] = useState(false);
@@ -71,7 +69,6 @@ export default function WaveEditProfile() {
   stopRef.current = stop;
   const edit = (w: What) => { setTyped(null); setWhat(w); };
   const TALL = insets.top + 156; const FACE = Math.round(Math.min(185, height * 0.217)); const ROW = height < 720 ? 58 : 67;
-  const corner = square ? cornerOf(FACE - 11) + 5 : FACE / 2;
   const name = what === 'name' ? typed ?? face.name : face.name; const handle = what === 'username' ? typed ?? face.username : face.username;
   const line = <View style={{ height: 0.5, backgroundColor: colors.line, marginHorizontal: 8 }} />;
   const row = (w: What, label: string, value: string, placeholder = '') => (
@@ -95,8 +92,8 @@ export default function WaveEditProfile() {
         </Pressable>
         <View style={{ alignItems: 'center', marginTop: insets.top + 79 }}>
           <Press onPress={what ? stop : editPhoto} disabled={photoBusy} scaleTo={0.97} accessibilityLabel={t('editPhoto')}>
-            <View style={{ width: FACE, height: FACE, borderRadius: corner, borderWidth: 2.5, borderColor: colors.solid, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><Avatar name={face.name} uri={face.avatar || undefined} size={FACE - 11} /></View>
-            {photoBusy ? <View style={{ position: 'absolute', top: 0, left: 0, width: FACE, height: FACE, borderRadius: corner, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color="#fff" /></View> : null}
+            <View style={{ width: FACE, height: FACE, alignItems: 'center', justifyContent: 'center' }}><Avatar name={face.name} uri={face.avatar || undefined} size={FACE} /></View>
+            {photoBusy ? <View style={{ position: 'absolute', top: 0, left: 0, width: FACE, height: FACE, borderRadius: FACE / 2, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color="#fff" /></View> : null}
             {what ? null : <View style={{ position: 'absolute', right: -1, bottom: -1, width: 50, height: 50, borderRadius: 25, borderWidth: 4, borderColor: colors.bg, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}><Icon name="w-camera" size={23} color={colors.solidText} /></View>}
           </Press>
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 7, marginTop: 10, paddingHorizontal: 20, maxWidth: '100%' }}>

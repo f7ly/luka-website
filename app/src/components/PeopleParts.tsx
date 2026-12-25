@@ -28,7 +28,7 @@ export function PersonLine({ person: p, story, under, extra, end, onPress }: { p
   const first = p.username || p.name; const second = under ?? (p.username ? p.name : '');
   return (
     <Press onPress={onPress} scaleTo={0.99} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 72 }}>
-      {story ? <Press onPress={watch} hitSlop={4}><StoryRing uri={p.avatar} name={p.name} size={60} fresh={!story.allSeen} close={story.closeFriends} /></Press> : <View style={{ width: 60, alignItems: 'center' }}><Avatar name={p.name} uri={p.avatar || undefined} size={54} /></View>}
+      {story ? <Press onPress={watch} hitSlop={4}><StoryRing uri={p.avatar} name={p.name} size={60} fresh={!story.allSeen} close={story.closeFriends} who={p.id} /></Press> : <View style={{ width: 60, alignItems: 'center' }}><Avatar name={p.name} uri={p.avatar || undefined} size={54} /></View>}
       <View style={{ flex: 1, gap: 1 }}>
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="bold" size={14.5} numberOfLines={1} style={{ flexShrink: 1, ...side }}>{first}</T>{p.verified ? <VerifiedBadge of={p} tone={p.verified} size={13} owner={p.owner} /> : null}</View>
         {second ? <T size={13.5} numberOfLines={1} style={{ color: colors.muted, ...side }}>{second}</T> : null}
