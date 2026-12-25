@@ -5,6 +5,7 @@ import { followersAmong } from './ties.js';
 import { likeName, mentionsOf } from './names.js';
 import { ringWave } from './live-changes.js';
 import { noteStrike } from './judge.js';
+import { bellsFor } from './bells.js';
 import { systemNote } from './system-notes.js';
 
 const LATE = 15 * 60e3; // a check that can't be made doesn't hold a wave longer than this
@@ -80,4 +81,8 @@ async function tellPeople(db, w) {
     ...(answered && answered !== me && !blocks.has(answered) ? [{ title: 'New reply to your comment', body: maker + ' answered your comment with a wave', listener_id: answered }] : []),
   ].map((a) => ({ ...a, body: a.body.slice(0, 140), link }));
   if (list.length) await db.insert('app_alerts', list, { returning: false });
+  // Whoever turned their bell on.
+  const rung = await bellsFor(db, w, { blocks, told: new Set(list.map((a) => a.listener_id)) }).catch(() => []);
+  const body = (maker + ' posted a new wave').slice(0, 140);
+  for (let i = 0; i < rung.length; i += 500) await db.insert('app_alerts', rung.slice(i, i + 500).map((x) => ({ title: 'New wave', body, listener_id: x, link, note: { kind: 'newWave', data: { name: maker, title: 'New wave', body } } })), { returning: false });
 }

@@ -15,25 +15,25 @@ import { Sheet, toast } from './WaveSheets';
 import { Avatar, Cover, Icon, Press, T } from './ui';
 import { ground } from '../lib/themes';
 
-export function Bubble({ note, hint, width = 104, tail = 'left', lines = 3 }: { lines?: number; note?: Note | null; /** Nothing written yet: what to write. */ hint?: string; width?: number; tail?: 'left' | 'right' }) {
+export function Bubble({ note, hint, width = 104, tail = 'left', lines = 3, over }: { /** Standing on the picture itself: a little bigger. */ over?: boolean; lines?: number; note?: Note | null; /** Nothing written yet: what to write. */ hint?: string; width?: number; tail?: 'left' | 'right' }) {
   const { colors } = useSettings();
   const catalog = useCatalog();
   const song = note?.trackId ? catalog.byId(note.trackId) : undefined;
-  const back = ground(colors, '#33353b', '#ffffff');
+  const back = ground(colors, '#33353b', over ? '#e7e8eb' : '#ffffff');
   const dot = (size: number, side: number, bottom: number) => <View style={{ position: 'absolute', width: size, height: size, borderRadius: size / 2, backgroundColor: back, bottom, [tail]: side } as any} />;
   return (
-    <Animated.View entering={ZoomIn.duration(180)} style={{ maxWidth: width, borderRadius: 15, shadowColor: '#000', shadowOpacity: colors.dark ? 0.3 : 0.14, shadowRadius: 7, shadowOffset: { width: 0, height: 2 } }}>
-      <View style={{ minWidth: 48, borderRadius: 15, paddingHorizontal: 11, paddingVertical: 6.5, backgroundColor: back, alignItems: 'center', gap: 2 }}>
+    <Animated.View entering={ZoomIn.duration(180)} style={{ maxWidth: width, borderRadius: over ? 17 : 15, shadowColor: '#000', shadowOpacity: colors.dark ? 0.3 : 0.14, shadowRadius: 7, shadowOffset: { width: 0, height: 2 } }}>
+      <View style={{ minWidth: 48, borderRadius: over ? 17 : 15, paddingHorizontal: over ? 13 : 11, paddingVertical: over ? 6 : 6.5, backgroundColor: back, alignItems: 'center', gap: 2 }}>
         {song ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Icon name="musical-notes" size={11} color={colors.brandInk} /><T weight="bold" size={11.5} numberOfLines={1} style={{ flexShrink: 1 }}>{song.title}</T></View> : null}
-        {note?.body || !note ? <T size={12.5} weight={note ? 'medium' : 'regular'} muted={!note} numberOfLines={Math.max(1, song ? lines - 1 : lines)} style={{ textAlign: 'center', lineHeight: 16.5, writingDirection: 'auto' as any }}>{note ? note.body : hint}</T> : null}
+        {note?.body || !note ? <T size={over ? 13.5 : 12.5} weight={note ? 'medium' : 'regular'} muted={!note} numberOfLines={Math.max(1, song ? lines - 1 : lines)} style={{ textAlign: 'center', lineHeight: over ? 20 : 16.5, writingDirection: 'auto' as any }}>{note ? note.body : hint}</T> : null}
       </View>
-      {dot(11, 15, -4)}{dot(5.5, 24, -8)}
+      {over ? <>{dot(12, 18, -5)}{dot(5, 26, -11)}</> : <>{dot(11, 15, -4)}{dot(5.5, 24, -8)}</>}
     </Animated.View>
   );
 }
 
 /** Over the picture on a profile: yours (or the place to write one), or theirs. */
-export function ProfileNote({ account: id, name, mine, tail, wide }: { /** On one line, as far as it goes. */ wide?: boolean; account: number; name: string; mine: boolean; tail?: 'left' | 'right' }) {
+export function ProfileNote({ account: id, name, mine, tail, wide, over }: { over?: boolean; /** On one line, as far as it goes. */ wide?: boolean; account: number; name: string; mine: boolean; tail?: 'left' | 'right' }) {
   const { t } = useSettings();
   const { token } = useAccount();
   const all = useNotes();
@@ -43,7 +43,7 @@ export function ProfileNote({ account: id, name, mine, tail, wide }: { /** On on
   if (!mine && !note) return null;
   return (
     <>
-      <Press onPress={() => (mine ? router.push('/wave-note' as any) : setOpen(true))} scaleTo={0.95} accessibilityLabel={note ? note.body || t('noteWord') : t('noteAdd')}><Bubble note={note} hint={t('noteHint')} tail={tail} {...(wide ? { width: 180, lines: 1 } : {})} /></Press>
+      <Press onPress={() => (mine ? router.push('/wave-note' as any) : setOpen(true))} scaleTo={0.95} accessibilityLabel={note ? note.body || t('noteWord') : t('noteAdd')}><Bubble note={note} hint={t('noteHint')} tail={tail} {...(wide ? { width: 180, lines: 1 } : over ? { width: 128, lines: 2, over } : {})} /></Press>
       {!mine && note ? <NoteSheet open={open} onClose={() => setOpen(false)} note={{ ...note, person: { id, name, username: '', avatar: '' } }} /> : null}
     </>
   );

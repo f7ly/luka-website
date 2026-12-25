@@ -282,7 +282,7 @@ function Seal({ size = 18, onImage, owner: owns = false, tone }: Mark) {
 }
 
 /** The line under a profile's name: @username · Artist (or Special Access, or Official). A long username is the one that's cut. */
-export function HandleLine({ username, labels, size = 15, of, onMain }: { username?: string; labels?: string[]; size?: number; /** Whose it is: their main account's picture ends the line. */ of?: Whose; /** A tap on it. */ onMain?: (main: Tied) => void }) {
+export function HandleLine({ username, labels, size = 15, of, onMain, strong }: { /** What they are stands out from the @username. */ strong?: boolean; username?: string; labels?: string[]; size?: number; /** Whose it is: their main account's picture ends the line. */ of?: Whose; /** A tap on it. */ onMain?: (main: Tied) => void }) {
   const { t, colors, rtl, bigger } = useSettings(); const main = useMain(of);
   const shown = (['artist', 'special', 'official'] as const).filter((l) => labels?.includes(l));
   if (!username && !shown.length && !main) return null;
@@ -293,7 +293,7 @@ export function HandleLine({ username, labels, size = 15, of, onMain }: { userna
       {shown.map((l, i) => (
         <View key={l} pointerEvents="none" style={{ flexShrink: 0, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center' }}>
           {username || i ? <View style={{ width: 2.2 * bigger, height: 2.2 * bigger, borderRadius: 2, marginHorizontal: 5.2, top: 0.5, backgroundColor: colors.muted }} /> : null}
-          <T muted weight="medium" size={size} numberOfLines={1} maxFontSizeMultiplier={most} style={line}>{t(l === 'artist' ? 'labelArtist' : l === 'official' ? 'labelOfficial' : 'labelSpecial')}</T>
+          <T muted={!strong} weight={strong ? 'semi' : 'medium'} size={size} numberOfLines={1} maxFontSizeMultiplier={most} style={line}>{t(l === 'artist' ? 'labelArtist' : l === 'official' ? 'labelOfficial' : 'labelSpecial')}</T>
         </View>
       ))}
       {main ? <Press onPress={() => onMain?.(main)} disabled={!onMain} hitSlop={12} scaleTo={0.9} style={{ flexShrink: 0, marginHorizontal: 8 }}><MainFace main={main} side={Math.round(size * 1.14 * Math.min(bigger, most))} /></Press> : null}

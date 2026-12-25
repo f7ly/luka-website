@@ -11,7 +11,7 @@ import { Icon, Press } from './ui';
 export const GLIDE = { duration: 300, easing: Easing.bezier(0.3, 0.9, 0.3, 1) };
 export const TABS_TALL = 56;
 const SIDE = 8, WIDE = 52, TALL = 38, ROW = 48;
-export type TabFace = { key: string; label: string; /** Outlined and filled; or one picture for both. */ off?: any; on?: any; image?: any };
+export type TabFace = { key: string; label: string; /** Outlined and filled; or one picture for both. */ off?: any; on?: any; image?: any; /** A person in a frame. */ boxed?: boolean };
 
 export function TabPills({ tabs, at, onPick, width, rtl }: { tabs: TabFace[]; at: number; onPick: (key: string) => void; width: number; rtl: boolean }) {
   const { colors } = useSettings(); const shown = rtl ? [...tabs].reverse() : tabs; const cell = (width - SIDE * 2) / Math.max(1, tabs.length);
@@ -19,7 +19,7 @@ export function TabPills({ tabs, at, onPick, width, rtl }: { tabs: TabFace[]; at
   // A tab that came or went moves the others: the pill is simply there.
   useEffect(() => { x.value = was.current === tabs.length ? withTiming(place, GLIDE) : place; was.current = tabs.length; }, [place, tabs.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const pill = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] })); const inside = useAnimatedStyle(() => ({ transform: [{ translateX: -x.value }] }));
-  const face = (f: TabFace, on: boolean) => { const color = on ? colors.solidText : colors.muted; return f.image ? <Image source={f.image} tintColor={color} style={{ width: 27, height: 27 }} /> : <Icon name={on ? f.on : f.off} size={23} color={color} />; };
+  const face = (f: TabFace, on: boolean) => { const color = on ? colors.solidText : colors.muted; return f.image ? <Image source={f.image} tintColor={color} style={{ width: 27, height: 27 }} /> : f.boxed ? <View style={{ width: 21, height: 21, borderRadius: 6, borderWidth: 1.9, borderColor: color, alignItems: 'center', justifyContent: 'center' }}><Icon name={on ? f.on : f.off} size={14} color={color} /></View> : <Icon name={on ? f.on : f.off} size={23} color={color} />; };
   const row = (on: boolean) => shown.map((f) => <View key={f.key} style={{ width: cell, height: ROW, alignItems: 'center', justifyContent: 'center' }}>{face(f, on)}</View>);
   return (
     <View style={{ width, height: TABS_TALL }}>

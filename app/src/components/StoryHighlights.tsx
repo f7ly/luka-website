@@ -14,9 +14,7 @@ import { deleteHighlight, fetchAhead, handHighlights, highlightsKept, highlights
 import { MenuSheet, RowScroll } from './WaveSheets';
 import { Icon, Press, T } from './ui';
 
-const SIZE = 53;
-
-export function StoryHighlights({ kind, id, mine }: { kind: 'person' | 'artist'; id: number; mine: boolean }) {
+export function StoryHighlights({ kind, id, mine, above = 0 }: { /** Room over them, only when there are some. */ above?: number; kind: 'person' | 'artist'; id: number; mine: boolean }) {
   const account = useAccount();
   const { t, colors, rtl } = useSettings();
   const { width } = useWindowDimensions();
@@ -49,15 +47,15 @@ export function StoryHighlights({ kind, id, mine }: { kind: 'person' | 'artist';
     { text: t('cancel'), style: 'cancel' },
     { text: t('delete'), style: 'default', onPress: () => { setList(list.filter((x) => x.id !== h.id)); deleteHighlight(h.id, account.token).catch(load); } },
   ]);
-  const outer = SIZE + 9;
+  const SIZE = mine ? 53 : 52; const outer = SIZE + (mine ? 9 : 8);
   return (
     <>
-      <RowScroll contentContainerStyle={{ minWidth: width, gap: 14, paddingHorizontal: 21, paddingVertical: 0, flexDirection: rtl ? 'row-reverse' : 'row' }}>
+      <RowScroll contentContainerStyle={{ minWidth: width, gap: mine ? 14 : 18, paddingHorizontal: mine ? 21 : 20, paddingTop: above, paddingBottom: 0, flexDirection: rtl ? 'row-reverse' : 'row' }}>
         {list.map((h) => {
           const fresh = h.fresh && !seen.current.has(h.id);
           return (
             <Animated.View key={h.id} layout={reflow}>
-              <Press onPress={() => open(h)} onLongPress={mine ? () => setHeld(h) : undefined} scaleTo={0.94} accessibilityLabel={h.title || t('highlightWord')} style={{ width: outer, alignItems: 'center', gap: 5 }}>
+              <Press onPress={() => open(h)} onLongPress={mine ? () => setHeld(h) : undefined} scaleTo={0.94} accessibilityLabel={h.title || t('highlightWord')} style={{ width: outer, alignItems: 'center', gap: mine ? 5 : 6 }}>
                 <View style={{ width: outer, height: outer, borderRadius: outer / 2, borderWidth: fresh ? 2 : 1.5, borderColor: fresh ? colors.text : colors.line, alignItems: 'center', justifyContent: 'center' }}>
                   <View style={{ width: SIZE, height: SIZE, borderRadius: SIZE / 2, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
                     {h.cover ? <Image source={{ uri: h.cover }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" cachePolicy="memory-disk" /> : <Icon name="images-outline" size={24} color={colors.muted} />}
