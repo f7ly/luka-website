@@ -1,5 +1,6 @@
 // Who asked to follow you (private account): Confirm or Delete beside each, or several at once with Manage; then people to follow.
 import { router } from 'expo-router';
+import { says } from '../lib/searchIndex';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -43,7 +44,7 @@ export default function WaveRequests() {
     } catch (e: any) { setPeople(before); toast(e?.message || t('somethingWrong')); } finally { sending.current = false; setBusy(''); }
   };
   const needle = q.trim().toLowerCase().replace(/^@/, '');
-  const list = (people || []).filter((p) => !needle || (p.name + ' ' + p.username).toLowerCase().includes(needle));
+  const list = (people || []).filter((p) => !needle || says(p.name + ' ' + p.username, needle));
   const chosen = picked.filter((x) => people?.some((p) => p.id === x)); const all = Boolean(people?.length) && chosen.length === people!.length;
   const open = (p: Suggested) => router.push({ pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } });
   const flip = (id: number) => setPicked((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));

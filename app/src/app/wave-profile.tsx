@@ -47,6 +47,7 @@ import { Ground } from '../components/Backdrop';
 import { short, type Wave, type WaveAuthor } from '../lib/waves';
 import { FACE_BOX, FACE_EDGE, ProfilePicture, type FaceRing } from '../components/StoryTray';
 import { ProfileNote } from '../components/Notes';
+import { useSideways } from '../lib/seeking';
 import { handStories, storiesOf, type StoryGroup } from '../lib/stories';
 import { listDrafts } from '../lib/waveDraft';
 import { startWave } from '../lib/waveDraft';
@@ -300,6 +301,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const tabsAt = useDerivedValue(() => lowY.value + tabsIn.value);
   const [stuck, setStuck] = useState(false);
   // The wave they came from, further down than the screen: a button that goes to it, until it's in sight.
+  const goingAside = useSideways();
   const scroller = useAnimatedRef<Animated.ScrollView>();
   const line = came && tab === 'waves' && whole && !data?.locked && !data?.blocked ? Math.floor(list.findIndex((w) => w.id === came.id) / 3) : -1; const tall = tileRow(width);
   const [chip, setChip] = useState(false);
@@ -351,7 +353,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
           <LinearGradient colors={['rgba(0,0,0,0)', colors.bg]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 131 }} />
         </Animated.View>
       ) : null}
-      <Animated.ScrollView ref={scroller} showsVerticalScrollIndicator={false} onScroll={onScroll} scrollEventThrottle={16} refreshControl={Platform.OS === 'android' ? <RefreshControl refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} /> : undefined} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
+      <Animated.ScrollView ref={scroller} scrollEnabled={!(side && goingAside)} showsVerticalScrollIndicator={false} onScroll={onScroll} scrollEventThrottle={16} refreshControl={Platform.OS === 'android' ? <RefreshControl refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} /> : undefined} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
         <Animated.View style={pull.spacer} />
         {/* Background picture, fading into the page; pulling down stretches it (no empty gap above), like TikTok. */}
         <Pressable onPress={() => { if (data?.background) setBig({ kind: 'back', uri: data.background, name: a?.name || '' }); else if (data?.mine) backMenu.open(); }} accessibilityLabel={data?.background ? t('backgroundWord') : undefined} style={{ height: top + 60, marginBottom: -10 }} />

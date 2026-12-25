@@ -5,6 +5,12 @@ let held = false; const watchers = new Set<() => void>();
 export const setSeeking = (on: boolean) => { if (held === on) return; held = on; watchers.forEach((w) => w()); };
 export const seekingNow = () => held;
 export const useSeeking = () => useSyncExternalStore((w) => { watchers.add(w); return () => { watchers.delete(w); }; }, seekingNow, seekingNow);
+// A swipe sideways has begun: nothing under it goes up or down until the finger lifts.
+let sideways = false; const sideWatchers = new Set<() => void>();
+export const setSideways = (on: boolean) => { if (sideways === on) return; sideways = on; sideWatchers.forEach((w) => w()); };
+export const useSideways = () => useSyncExternalStore((w) => { sideWatchers.add(w); return () => { sideWatchers.delete(w); }; }, () => sideways, () => sideways);
+/** How far sideways a finger goes before the page follows it, and how far up or down before the page is left to scroll: whichever comes first has it. */
+export const SIDE_FROM = 14; export const SIDE_LOST = 10;
 /** The feed's own scroll, which waits for the line. */
 export const FeedScroll = createContext<any>(null);
 /** The page's swipe sideways, for what moves sideways by itself in a wave (its photos). */

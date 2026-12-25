@@ -1,5 +1,6 @@
 // Parts both kinds of chat use: picking a song to share, and a wave shown as itself.
 import { Image } from 'expo-image';
+import { says } from '../lib/searchIndex';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
@@ -24,7 +25,7 @@ export function SongPicker({ open, onClose, onPick }: { open: boolean; onClose: 
   const found = useMemo(() => {
     const n = q.trim().toLowerCase();
     const list = catalog.tracks.filter((x) => x.audioUrl);
-    return (n ? list.filter((x) => (x.title + ' ' + catalog.artistOf(x).name).toLowerCase().includes(n)) : list).slice(0, 40);
+    return (n ? list.filter((x) => says(x.title + ' ' + catalog.artistOf(x).name, n)) : list).slice(0, 40);
   }, [q, catalog.tracks]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>

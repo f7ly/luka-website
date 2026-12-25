@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
+import { useSideways } from '../lib/seeking';
 import Animated, { cancelAnimation, Easing, FadeIn, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSettings } from '../lib/settings';
 import { columnsOf, wordsOn, type Cell } from '../lib/waveColumns';
@@ -51,7 +52,7 @@ const Tile = memo(function Tile({ cell, wave: w, open }: { cell: Cell; wave: Wav
 });
 
 export function WaveColumns({ name, waves, width, height, top, bottom, loading, empty, onEnd, onRefresh }: { name: string; waves: Wave[]; width: number; height: number; /** Under the tabs. */ top: number; bottom: number; loading: boolean; empty: React.ReactNode; onEnd: () => void; onRefresh: () => Promise<unknown> }) {
-  const { rtl } = useSettings();
+  const { rtl } = useSettings(); const sideways = useSideways();
   const { cells, tall } = useMemo(() => columnsOf(waves, width, EDGE, GAP, rtl), [waves, width, rtl]);
   // Only what's near the screen is drawn, by steps of half a screen.
   const step = height / 2; const [at, setAt] = useState(() => Math.floor((leftAt[name] || 0) / step)); const asked = useRef(0);
@@ -65,7 +66,7 @@ export function WaveColumns({ name, waves, width, height, top, bottom, loading, 
   return (
     <View style={{ width, height, backgroundColor: '#000' }}>
       {!waves.length && loading ? <Waiting width={width} top={top + 6} /> : (
-        <ScrollView showsVerticalScrollIndicator={false} onScroll={onScroll} scrollEventThrottle={32} contentOffset={{ x: 0, y: first }} contentContainerStyle={{ paddingTop: top + 6, paddingBottom: bottom + 16, minHeight: height + 1 }}
+        <ScrollView scrollEnabled={!sideways} showsVerticalScrollIndicator={false} onScroll={onScroll} scrollEventThrottle={32} contentOffset={{ x: 0, y: first }} contentContainerStyle={{ paddingTop: top + 6, paddingBottom: bottom + 16, minHeight: height + 1 }}
           refreshControl={<RefreshControl refreshing={pulling} progressViewOffset={top} tintColor="#fff" onRefresh={() => { setPulling(true); onRefresh().finally(() => setPulling(false)); }} />}>
           {waves.length ? <View style={{ height: tall }}>{waves.map((w, i) => { const c = cells[i]; return c.y + c.height > from && c.y < to ? <Tile key={w.id} cell={c} wave={w} open={open} /> : null; })}</View>
             : <View style={{ height: height - top - bottom - 40, alignItems: 'center', justifyContent: 'center' }}>{empty}</View>}

@@ -1,6 +1,7 @@
 // Sending something inside the app in one tap: your chats and groups, the newest first, then the
 // people you follow. Used when sharing a wave and when sharing a song.
 import { useEffect, useMemo, useState } from 'react';
+import { says } from '../lib/searchIndex';
 import { Platform, TextInput, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { useAccount } from '../lib/account';
@@ -47,7 +48,7 @@ export function SendRow({ what, onSent, sheet, onClose, off }: { what: { body?: 
   };
   if (sheet) {
     const dir = rtl ? 'row-reverse' as const : 'row' as const;
-    const found = q?.trim() ? list.filter((x) => (x.name + ' ' + (x.person?.username || '')).toLowerCase().includes(q.trim().replace(/^@/, '').toLowerCase())) : list;
+    const found = q?.trim() ? list.filter((x) => says(x.name + ' ' + (x.person?.username || ''), q)) : list;
     return (
       <View>
         <View style={{ height: 40, marginTop: -2, flexDirection: dir, alignItems: 'center', paddingHorizontal: 16, gap: 12 }}>

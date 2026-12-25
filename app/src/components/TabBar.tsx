@@ -5,7 +5,7 @@ import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, View } from 'react-native';
+import { Modal, Pressable, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
@@ -15,7 +15,7 @@ import type { IconName } from './icons';
 import { TabIcon } from './Moving';
 import { MiniPlayer } from './MiniPlayer';
 import { WavesBar } from './WavesBar';
-import { sideAt } from '../lib/wavesNav';
+import { sideAt, UNDER } from '../lib/wavesNav';
 import { Glass, Icon, liquid, Press, T } from './ui';
 import { clear } from '../lib/themes';
 
@@ -32,7 +32,10 @@ export const wavesOn = true;
 
 export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
-  const aside = useAnimatedStyle(() => ({ transform: [{ translateY: sideAt.value * (insets.bottom + 90) }] }));
+  // It stands over every page, so a maker's profile coming in "over" it is its right side cut away as far as the profile has come.
+  const { width: across } = useWindowDimensions();
+  const cut = useAnimatedStyle(() => ({ transform: [{ translateX: -sideAt.value * across }], overflow: sideAt.value > 0 ? 'hidden' : 'visible' }));
+  const aside = useAnimatedStyle(() => ({ transform: [{ translateX: sideAt.value * across * (1 - UNDER) }] }));
   const { colors, rtl, t, flags } = useSettings();
   const account = useAccount();
   const artistMode = account.asArtist && Boolean(account.listener?.artist);
@@ -60,7 +63,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
   // Beside the side menu (tablet or computer, in the browser) only the playing song stays down here.
   if (fit.rail && !onWaves) return <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 10 }}><MiniPlayer /></View>;
   // Waves has its own bar (the way back to the music is at its top corner).
-  if (onWaves) return <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0 }, aside]}><WavesBar inset={insets.bottom} /></Animated.View>;
+  if (onWaves) return <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', left: 0, right: 0, bottom: 0 }, cut]}><Animated.View pointerEvents="box-none" style={aside}><WavesBar inset={insets.bottom} /></Animated.View></Animated.View>;
   return (
     <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }} pointerEvents="box-none">
       {onWaves ? null : <LinearGradient

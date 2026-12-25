@@ -19,13 +19,13 @@ import { api, warm, warmNow } from '../../lib/api';
 import { settle } from '../../lib/motion';
 import { usePlayer } from '../../lib/player';
 import { OverPicture } from '../../lib/onPicture';
-import { useLastPhoto, useSeeking } from '../../lib/seeking';
+import { SIDE_FROM, SIDE_LOST, setSideways, useLastPhoto, useSeeking } from '../../lib/seeking';
 import { useSettings } from '../../lib/settings';
 import { feed, feedAt, feedKept, fillFeeds, loadBadge, onFeedKept, tabIsFresh, takeFeed, pickRegion, useCity, useRegion, useViewing, type FeedTab, type Wave } from '../../lib/waves';
 import { SuggestedPeople } from '../../components/SuggestedPeople';
 import { useFresh } from '../../lib/fresh';
 import { onLive } from '../../lib/live';
-import { goWaves, onWavesTap, setWavesTab, useWavesPlace, wavesTabNow } from '../../lib/wavesNav';
+import { goWaves, onWavesTap, sideAt, UNDER, setWavesTab, useWavesPlace, wavesTabNow } from '../../lib/wavesNav';
 import { loadStories, useStories, wakeStories } from '../../lib/stories';
 import { Place } from '../../components/Place';
 import { FriendStories } from '../../components/FriendStories';
@@ -54,8 +54,8 @@ const EMPTY = () => ({ foryou: kept.foryou, following: kept.following, friends: 
 const kept = feedKept;
 
 /** A tab's own place in the row of them: it stands `at` places along, less how far the row has moved. */
-function Side({ at, slide, width, behind, children }: { at: number; slide: SharedValue<number>; width: number; /** Only a picture: touches go through it. */ behind?: boolean; children: React.ReactNode }) {
-  const style = useAnimatedStyle(() => ({ transform: [{ translateX: at * width - slide.value }] }));
+function Side({ at, slide, width, behind, last, children }: { at: number; slide: SharedValue<number>; width: number; /** Only a picture: touches go through it. */ behind?: boolean; /** The last tab's place: past it the maker's profile comes over, and what's here goes only a little of the way. */ last?: number; children: React.ReactNode }) {
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: at * width - slide.value + (last === undefined ? 0 : Math.max(0, slide.value - last * width) * (1 - UNDER)) }] }));
   return <Animated.View pointerEvents={behind ? 'none' : 'auto'} style={[{ position: 'absolute', top: 0, bottom: 0, left: 0, width }, style]}>{children}</Animated.View>;
 }
 
@@ -231,12 +231,12 @@ export default function WavesTab() {
   const across = useRef<any>(undefined);
   // Many photos: the swipe is theirs until the last one, and from there only onwards.
   const lastPhoto = useLastPhoto(); const album = !inColumns(tab) && nowWave?.kind === 'photo' && (nowWave.photos?.length || 0) > 1;
-  const sideways = Gesture.Pan().withRef(across).activeOffsetX(album ? [-22, 9999] : [-22, 22]).failOffsetX(album ? 12 : [-9999, 9999]).failOffsetY([-14, 14]).maxPointers(1)
+  const sideways = Gesture.Pan().withRef(across).activeOffsetX(album ? [-SIDE_FROM, 9999] : [-SIDE_FROM, SIDE_FROM]).failOffsetX(album ? 12 : [-9999, 9999]).failOffsetY([-SIDE_LOST, SIDE_LOST]).maxPointers(1)
     // Not over the progress line at the bottom.
     .hitSlop({ bottom: -(wavesBarTop(insets.bottom) + 24) })
     .enabled(!seeking && tab !== 'friends' && !coming && !sideOpen && (inColumns(tab) || !clear) && (!album || lastPhoto))
     // From where the finger was when it began to count, so the page doesn't start with a jump.
-    .onStart((e) => { began.value = e.translationX; })
+    .onStart((e) => { began.value = e.translationX; runOnJS(setSideways)(true); }).onFinalize(() => { runOnJS(setSideways)(false); })
     .onUpdate((e) => { const x = album ? Math.min(0, e.translationX - began.value) : e.translationX - began.value; slide.value = place0.value * width - (edge && x > 0 ? x * 0.2 : x); })
     .onEnd((e) => {
       const x = e.translationX - began.value;
@@ -255,7 +255,7 @@ export default function WavesTab() {
     return () => clearTimeout(id);
   }, [focused, account.token, account.listener?.id]);
   const newest = [...new Map([...lists.friends.filter((w) => !w.mine).map((w) => w.author), ...others.map((g) => g.owner), ...known].filter((p) => p.name).map((p) => [Number(p.id), p] as const)).values()].slice(0, 3);
-  const bar = useAnimatedStyle(() => ({ opacity: interpolate(calm.value, [0, 0.35], [1, 0], Extrapolation.CLAMP) }));
+  const bar = useAnimatedStyle(() => ({ opacity: interpolate(calm.value, [0, 0.35], [1, 0], Extrapolation.CLAMP), transform: [{ translateX: -sideAt.value * width * UNDER }] }));
 
   // The pages behind the feed aren't drawn again as it moves on.
   const inbox = useMemo(() => <Ground><Inbox waves /></Ground>, []);
@@ -287,7 +287,7 @@ export default function WavesTab() {
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <GestureDetector gesture={sideways}>
       <View collapsable={false} style={{ flex: 1, overflow: 'hidden' }}>
-      {inColumns(home.current) ? null : <Side key={'feed' + slot} at={slot} slide={slide} width={width}>{feedOf(home.current)}</Side>}
+      {inColumns(home.current) ? null : <Side key={'feed' + slot} at={slot} slide={slide} width={width} last={isLast ? slot : undefined}>{feedOf(home.current)}</Side>}
       {/* The grids, this one or the ones beside it, stay as they are while the row moves. */}
       {(['city', 'community'] as const).map((k) => {
         const me = home.current; const at = coming?.tab === k ? coming.slot : k === me ? slot : slot + ORDER.indexOf(k) - ORDER.indexOf(me); if (coming?.tab !== k && Math.abs(at - slot) > 1) return null;
@@ -300,7 +300,7 @@ export default function WavesTab() {
         const to = coming?.slot === there ? coming.tab : !side ? tab : ORDER.includes(tab) ? ORDER[ORDER.indexOf(tab) + side] : undefined;
         if (inColumns(to)) return null;
         const w = to && lists[to][feedAt[to] || 0]; const uri = w && (w.poster || (w.kind === 'photo' ? w.video : ''));
-        return uri ? <Side key={there} at={there} slide={slide} width={width} behind><Image source={{ uri }} style={{ width, height: height - bottomInset }} contentFit={w.kind === 'photo' && Platform.OS !== 'web' ? 'contain' : fitFor(w.width, w.height, width, height - bottomInset)} /></Side> : null;
+        return uri ? <Side key={there} at={there} slide={slide} width={width} last={isLast ? slot : undefined} behind><Image source={{ uri }} style={{ width, height: height - bottomInset }} contentFit={w.kind === 'photo' && Platform.OS !== 'web' ? 'contain' : fitFor(w.width, w.height, width, height - bottomInset)} /></Side> : null;
       })}
       </View>
       </GestureDetector>

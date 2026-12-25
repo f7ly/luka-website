@@ -6,6 +6,7 @@ import { isMine, whoNow } from './who';
 import { Platform } from 'react-native';
 import { database, quietly } from './db';
 import Storage, { readNow } from './storage';
+import { byName } from './searchIndex';
 import type { Person } from './social';
 // A verified mark with a colour of its own, as it's kept in the table.
 const MARKS = ['', '', 'pink', 'black', 'official'];
@@ -71,15 +72,7 @@ export function rememberPeople(list: Person[]) {
 }
 /** People on the phone whose name or @username has what was typed (no server needed). */
 export function findPeopleLocal(term: string, limit = 20): Person[] {
-  const q = term.trim().replace(/^@/, '').toLowerCase();
-  if (!q) return localPeople(limit);
-  const d = db();
-  if (!d) return localPeople(200).filter((p) => (p.name + ' ' + p.username).toLowerCase().includes(q)).slice(0, limit);
-  try {
-    const like = '%' + q.replace(/[%_]/g, '') + '%';
-    return d.getAllSync<any>('SELECT id, name, username, avatar, verified, owner FROM people_of WHERE account = ? AND (lower(username) LIKE ? OR lower(name) LIKE ?) ORDER BY (lower(username) LIKE ?) DESC, at DESC LIMIT ?', whoNow(), like, like, q + '%', limit)
-      .map((r) => ({ id: Number(r.id), name: r.name, username: r.username, avatar: r.avatar, verified: (MARKS[Number(r.verified)] || Boolean(r.verified)) as boolean, owner: Boolean(r.owner) }));
-  } catch { return []; }
+  return term.trim().replace(/^@/, '') ? byName(term, localPeople(1000)).slice(0, limit) : localPeople(limit);
 }
 
 // ---------- Stories you've watched ----------

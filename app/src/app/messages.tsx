@@ -1,6 +1,7 @@
 // Messages (like SoundCloud): your conversations, newest first, a filter (all or unread), a search,
 // and a button to start a new message. The list shows at once from memory, then refreshes.
 import { saidOf } from '../lib/systemNotes';
+import { says } from '../lib/searchIndex';
 import { Streak } from '../components/Streak';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -91,9 +92,9 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
   const needle = q.trim().toLowerCase();
   const shown = (threads || [])
     .filter((x) => !onlyUnread || x.unread > 0 || x.flagged)
-    .filter((x) => !needle || (x.person.name + ' ' + x.person.username + ' ' + x.body).toLowerCase().includes(needle));
+    .filter((x) => !needle || says(x.person.name + ' ' + x.person.username + ' ' + x.body, needle));
   // Groups sit among the chats, by time (pinned chats stay on top).
-  const crews = (groups || []).filter((g) => (!onlyUnread || g.unread > 0) && (!needle || (g.name + ' ' + g.names.join(' ') + ' ' + (g.last?.body || '')).toLowerCase().includes(needle)));
+  const crews = (groups || []).filter((g) => (!onlyUnread || g.unread > 0) && (!needle || says(g.name + ' ' + g.names.join(' ') + ' ' + (g.last?.body || ''), needle)));
   const all: ({ x: (typeof shown)[number]; g?: undefined } | { g: GroupRow; x?: undefined })[] = ([...shown.map((x) => ({ x })), ...crews.map((g) => ({ g }))] as ({ x: (typeof shown)[number]; g?: undefined } | { g: GroupRow; x?: undefined })[]).sort((a, b) => Number(Boolean(b.x?.pinned)) - Number(Boolean(a.x?.pinned)) || String((b.x || b.g)!.at).localeCompare(String((a.x || a.g)!.at)));
   // LuKaWaves's own notifications have their place right under Activity.
   const sys = waves && system.last && !needle && (!onlyUnread || system.unread) ? system.last : null;

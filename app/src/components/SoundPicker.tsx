@@ -2,6 +2,7 @@
 // likes first), Saved, Recent (what you used), and search. A tap picks the sound and plays it.
 // Only LuKa trdds can be picked, so every sound is one the artist agreed to.
 import { useQuietAway } from '../lib/awake';
+import { says } from '../lib/searchIndex';
 import { useAudioPlayer } from 'expo-audio';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
@@ -40,7 +41,7 @@ export function SoundPicker({ open, onClose, onPick, selected, quiet, playing = 
   const byIds = (ids: number[]) => ids.map((id) => catalog.byId(id)).filter((x): x is Track => Boolean(x && x.audioUrl));
   const rows: Track[] = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    if (needle) return usable.filter((x) => (x.title + ' ' + catalog.artistOf(x).name).toLowerCase().includes(needle)).slice(0, 80);
+    if (needle) return usable.filter((x) => says(x.title + ' ' + catalog.artistOf(x).name, needle)).slice(0, 80);
     if (tab === 'hot') return data?.hot.length ? byIds(data.hot) : usable.slice(0, 40);
     if (tab === 'saved') return byIds(saved);
     if (tab === 'recent') return byIds(data?.recent || []);
