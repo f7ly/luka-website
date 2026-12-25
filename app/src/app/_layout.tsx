@@ -121,7 +121,7 @@ const making = (animation: 'slide_from_right' | 'slide_from_bottom') => ({ route
   }
   return { presentation: over ? 'fullScreenModal' : 'card', animation, animationDuration: 300, gestureEnabled: false, contentStyle: { backgroundColor: '#000' } } as const;
 };
-const BLACK = /^\/(wave|story|story-create|wave-post|wave-create|wave-stitch|wave-text|wave-layout|wave-more|wrapped|welcome)$/;
+const BLACK = /^\/(wave|story|story-create|wave-post|wave-create|wave-stitch|wave-text|wave-layout|wave-more|wrapped|welcome|telegram)$/;
 function Bar() {
   const { colors } = useSettings(); const at = usePathname(); const place = useWavesPlace();
   return <StatusBar style={colors.dark || BLACK.test(at) || (at === '/waves' && place === 'feed') ? 'light' : 'dark'} />;
@@ -143,7 +143,7 @@ function Shell() {
   useEffect(() => {
     if (!accountReady) return;
     const place = segments[0] as string | undefined;
-    const outside = place === 'welcome' || place === 'who' || place === 'account' || place === 'for-artists';
+    const outside = place === 'welcome' || place === 'who' || place === 'account' || place === 'for-artists' || place === 'telegram';
     if (!token && !outside) { const next = webNext(); if (next && /^\/@/.test(next)) { location.reload(); return; } router.replace(saved.length ? '/who' : '/welcome'); }
   }, [accountReady, token, saved.length, segments]);
   // In the browser: signed in after coming from a link, that link is where you land.

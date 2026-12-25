@@ -22,7 +22,7 @@ export default function LogIn() {
   const { t, colors, rtl } = useSettings();
   const account = useAccount();
   const insets = useSafeAreaInsets();
-  const { mode, email: knownEmail, ticket: given, to: sentBefore, digits: givenDigits } = useLocalSearchParams<{ mode?: string; email?: string; /** Already asked for (an artist's new account): straight to the code, then back. */ ticket?: string; to?: string; digits?: string }>();
+  const { mode, email: knownEmail, ticket: given, to: sentBefore, digits: givenDigits, home } = useLocalSearchParams<{ /** The code asked for after Telegram: then home. */ home?: string; mode?: string; email?: string; /** Already asked for (an artist's new account): straight to the code, then back. */ ticket?: string; to?: string; digits?: string }>();
   const [step, setStep] = useState<Step>(given ? 'code' : mode === 'signup' ? 'name' : 'email');
   const [email, setEmail] = useState(knownEmail || '');
   const [code, setCode] = useState('');
@@ -47,7 +47,7 @@ export default function LogIn() {
 
   // Signed in: straight to Home.
   const signedInAt = useRef(account.token);
-  useEffect(() => { if (!account.token || account.token === signedInAt.current) return; if (given) { router.back(); return; } router.replace('/'); if (forgot.current) setTimeout(() => router.push({ pathname: '/password', params: { fresh: '1' } }), 500); }, [account.token]);
+  useEffect(() => { if (!account.token || account.token === signedInAt.current) return; if (given && !home) { router.back(); return; } router.replace('/'); if (forgot.current) setTimeout(() => router.push({ pathname: '/password', params: { fresh: '1' } }), 500); }, [account.token]);
 
   // From one page to the next: what's on it slides in, the line and the keyboard stay.
   const line = useRef<any>(null); const x = useSharedValue(0); const slide = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, Math.abs(x.value)), transform: [{ translateX: x.value * 34 }] }));

@@ -51,6 +51,8 @@ type Account = {
   /** Gives the ticket that goes with the code sent to the email: the account is made once it comes back. */
   signUp: (name: string, email: string, password: string, username?: string) => Promise<{ ticket: string; sentTo: string; digits: number }>;
   signInWithApple: (identityToken: string, name: string) => Promise<void>;
+  /** Back from Telegram. Says where the code went when the account has 2-step on. */
+  signInWithTelegram: (ticket: string, pass: string) => Promise<{ ticket: string; login: string; sentTo: string; digits: number } | void>;
   sendCode: (email: string) => Promise<{ sentTo: string; digits: number }>;
   /** Gives a ticket when the password is needed too and one of the backup codes can stand in for it. */
   verifyCode: (email: string, code: string, ticket?: string) => Promise<{ ticket: string } | void>;
@@ -337,6 +339,11 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       verifyCode: async (email, code, ticket) => { const r = await api<any>('/api/app/code/verify', { method: 'POST', body: { email, code, ticket, backup: true } }); if (r?.needBackup) return { ticket: String(r.ticket) }; await begin(r); },
       emailChanged: (email) => { const next = listenerRef.current && { ...listenerRef.current, email }; if (!next) return; setListener(next); if (token) storeSaved(saved.map((x) => (x.token === token ? { ...x, listener: next } : x))); },
       signInWithApple: async (identityToken, name) => begin(await api('/api/app/apple', { method: 'POST', body: { identityToken, name } })),
+      signInWithTelegram: async (ticket, pass) => {
+        const r = await api<any>('/api/app/telegram/finish', { method: 'POST', body: { ticket, pass } });
+        if (r?.needCode) return { ticket: String(r.ticket), login: String(r.login || ''), sentTo: String(r.sentTo || ''), digits: Number(r.digits) || 8 };
+        await begin(r);
+      },
       rename: async (name) => {
         const before = listenerRef.current;
         setListener((old) => (old ? { ...old, name } : old));

@@ -10,6 +10,7 @@ import { ringCatalog } from './live-notes.js';
 import { byName, plain } from './find-names.js';
 import { countryOf, keepCountry } from './account-about.js';
 import { NO_VPN, overVpn } from './vpn.js';
+import { handleTelegram, noMail, shownMail } from './telegram.js';
 import { badge, markAs } from './badge.js';
 import { HANDLE_STYLE, handleLine, handleSpecialAccess, labelsOf, OFFICIAL_MARK } from './labels.js';
 import { catalogChanges } from './catalog-delta.js';
@@ -147,7 +148,7 @@ async function firstOn(db, began, people) {
   const one = it || [...people].sort((a, b) => a.id - b.id)[0];
   return one ? { id: Number(one.id), since: one.created_at || '' } : null;
 }
-const publicListener = (listener) => ({ id: listener.id, email: listener.email, name: listener.name, username: listener.username || '', avatar: listener.avatar_url || '', verified: badge(listener), ...(listener.born !== undefined ? { born: Boolean(listener.born) } : {}), ...(listener.theme !== undefined ? { theme: listener.theme || null } : {}) });
+const publicListener = (listener) => ({ id: listener.id, email: shownMail(listener.email), name: listener.name, username: listener.username || '', avatar: listener.avatar_url || '', verified: badge(listener), ...(listener.born !== undefined ? { born: Boolean(listener.born) } : {}), ...(listener.theme !== undefined ? { theme: listener.theme || null } : {}) });
 
 // @usernames like Snapchat/Instagram: 1 to 10 letters or numbers, dot and _ allowed inside; one name for one listener or artist.
 const USERNAME_MAX = 10;
@@ -996,6 +997,7 @@ async function appApi(request, env, url, ctx) {
       const typed = text((await body(request)).email, 254);
       const email = await emailFor(db, typed);
       if (!validEmail(email)) return fail(typed.includes('@') && !typed.startsWith('@') ? 'Enter a valid email.' : 'No account has that username.');
+      if (noMail(email)) return fail('This account has no email. Continue with Telegram.');
       const who = await whoIsAsking(request);
       if (!(await maySendCode(db, email, who.ip))) return fail('Too many codes. Wait 15 minutes and try again.', 429);
       const sent = await sendEmailCode(env, db, email);
@@ -1079,6 +1081,28 @@ async function appApi(request, env, url, ctx) {
         listener = created[0];
       }
       return reply({ token: await startSession(db, listener.id, request, 'apple'), listener: publicListener(listener) });
+    }
+
+    // Sign in with Telegram (see telegram.js).
+    if (path.startsWith('/api/app/telegram/')) {
+      const done = await handleTelegram({ path, method, request, url, db, env, body, reply, fail, help: {
+        tooMany: (n, seconds) => consumeRateLimit(request, 'app-telegram' + path.slice(path.lastIndexOf('/')), n, seconds), freeUsername: (name) => freeUsername(db, name), country: countryOf(request),
+        closed: async () => (!(await switchOn(db, 'signups')) ? fail('New accounts are paused for a little while. Try again later.', 503) : overVpn(request) ? fail(NO_VPN, 403) : null),
+        welcome: async (id) => { await noteSecurity(db, 'signup', { account: id, who: await whoIsAsking(request) }); later(ctx, systemNote(db, id, 'welcome')); },
+        enter: async (listener) => {
+          // 2-step verification: Telegram stands for the password; the code still comes to the email.
+          if (await twoStepOn(listener.id)) {
+            if (!(await maySendCode(db, listener.email, (await whoIsAsking(request)).ip))) return fail('Too many codes. Wait 15 minutes and try again.', 429);
+            const ticket = toBase64(crypto.getRandomValues(new Uint8Array(24))).replace(/[^a-zA-Z0-9]/g, '');
+            await db.insert('app_login_tickets', { ticket_hash: await sha256(ticket), listener_id: listener.id, expires_at: new Date(Date.now() + 15 * 60e3).toISOString() }, { returning: false });
+            if (!(await sendEmailCode(env, db, listener.email)).ok) return fail('We could not send the code. Try again in a minute.', 502);
+            return reply({ needCode: true, ticket, login: listener.email, sentTo: maskEmail(listener.email), digits: await codeDigits(db) });
+          }
+          const runs = (await db.select('app_artists', 'select=id&account_id=eq.' + Number(listener.id) + '&limit=1').catch(() => []))?.[0];
+          return reply({ token: await startSession(db, listener.id, request, 'telegram'), listener: publicListener(listener), asArtist: Boolean(runs) });
+        },
+      } });
+      if (done) return done;
     }
 
     // Notification tokens can be saved before signing in.

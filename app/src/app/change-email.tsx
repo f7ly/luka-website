@@ -42,7 +42,7 @@ export default function ChangeEmail() {
           <CodeBoxes value={code} onChange={setCode} digits={sent.digits} onFull={confirm} busy={busy} wrong={wrong} />
           <T size={15.5} style={{ marginTop: 14, color: error ? colors.danger : colors.muted, textAlign: start }}>{error || t('codeSent', { email: sent.sentTo })}</T>
           {busy ? <ActivityIndicator color={colors.muted} style={{ marginTop: 14 }} /> : null}
-        </View> : <BigField latin value={email} onChange={setEmail} hint={t('newEmail')} note={error || t('changeEmailNote', { email: account.listener?.email || '' })} bad={Boolean(error)} autoFocus autoCapitalize="none" keyboardType="email-address" textContentType="emailAddress" maxLength={254} onSubmitEditing={() => { if (ok) setAsk(true); }} />}
+        </View> : <BigField latin value={email} onChange={setEmail} hint={t('newEmail')} note={error || (account.listener?.email ? t('changeEmailNote', { email: account.listener.email }) : '')} bad={Boolean(error)} autoFocus autoCapitalize="none" keyboardType="email-address" textContentType="emailAddress" maxLength={254} onSubmitEditing={() => { if (ok) setAsk(true); }} />}
       </Asked>
       <View style={{ flex: 1 }} />
       {sent ? null : <View style={{ alignItems: rtl ? 'flex-start' : 'flex-end', paddingHorizontal: 22, paddingBottom: 18 }}><OnButton label={t('continue')} off={!ok} onPress={() => setAsk(true)} /></View>}

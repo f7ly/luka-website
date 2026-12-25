@@ -1,6 +1,7 @@
 // The first page for anyone not signed in: waves drifting behind, the logo, two lines, sign up or log in. Always black.
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useIsFocused } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,13 +13,17 @@ import { StartColumns } from '../components/StartColumns';
 import { BOX, DISC } from '../lib/logoWave';
 import { useAccount } from '../lib/account';
 import { Night, useSettings } from '../lib/settings';
+import { askTelegram } from '../lib/telegram';
 
 export default function Welcome() { const { colors } = useSettings(); return <Night><Start dark={colors.dark} /></Night>; }
 
 function Start({ dark }: { /** What the app itself wears. */ dark: boolean }) {
-  const { t, rtl } = useSettings(); const account = useAccount(); const insets = useSafeAreaInsets(); const { height } = useWindowDimensions();
+  const { t, rtl, lang, colors } = useSettings(); const account = useAccount(); const insets = useSafeAreaInsets(); const { height } = useWindowDimensions();
   // An ✕ while signed in (adding another account), or back to the accounts saved here.
   const signedIn = Boolean(account.listener) || account.saved.length > 0; const focused = useIsFocused(); const size = height < 700 ? 64 : 80; const disc = (size * DISC.radius * 2) / BOX.size;
+  // Telegram opens in the browser, and what went wrong on the way back is said over the buttons.
+  const { said } = useLocalSearchParams<{ said?: string }>(); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null); const wrong = error ?? (said || '');
+  const telegram = async () => { setBusy(true); setError(''); try { await askTelegram(lang); } catch (e: any) { setError(e?.message || t('somethingWrong')); } finally { setBusy(false); } };
   return (
     <View style={{ flex: 1, backgroundColor: '#000', paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, 20) + 10 }}>
       <StartColumns on={focused} />
@@ -34,8 +39,10 @@ function Start({ dark }: { /** What the app itself wears. */ dark: boolean }) {
         <T weight="bold" size={34} maxFontSizeMultiplier={1.15} style={{ marginTop: 12, letterSpacing: -1.3 }}>LuKaWaves</T>
         <T size={17} maxFontSizeMultiplier={1.3} style={{ marginTop: 7, marginBottom: 24, lineHeight: 25, textAlign: 'center', color: '#B9BCC4' }}>{t('welcomeLine1') + '\n' + t('welcomeLine2')}</T>
       </Animated.View>
+      {wrong ? <T size={15} style={{ color: colors.danger, textAlign: 'center', marginBottom: 14, paddingHorizontal: 12 }}>{wrong}</T> : null}
       <MainButton label={t('signUpFree')} onPress={() => router.push({ pathname: '/account', params: { mode: 'signup' } })} />
       <MainButton quiet label={t('logIn')} onPress={() => router.push('/account')} style={{ marginTop: 10 }} />
+      <MainButton quiet icon="w-plane" label={t('withTelegram')} busy={busy} onPress={telegram} style={{ marginTop: 10 }} />
       {/* For Artists: artists open their own page with the code from the Studio. */}
       <Press onPress={() => router.push('/for-artists')} scaleTo={0.96} hitSlop={6} style={{ alignSelf: 'center', paddingTop: 16, paddingBottom: 6, paddingHorizontal: 16 }}><T weight="semi" size={15} muted>{t('forArtists')}</T></Press>
     </View>
