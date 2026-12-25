@@ -32,6 +32,9 @@ import { useFit } from '../lib/screenFit';
 import { BAR_LIFT, OverPicture, SHADE } from '../lib/onPicture';
 import { calmly, FeedAcross, FeedScroll, setLastPhoto, setBare, setSeeking, useBare, useSeeking, useSideways } from '../lib/seeking';
 import { useSettings } from '../lib/settings';
+import { LIKED } from '../lib/theme';
+import { clipMoment } from '../lib/clipMoment';
+import { setDeck, setPlaying } from '../lib/waveDeck';
 import { isPosted, posted } from '../lib/justPosted';
 import { clock, patchWave, setViewing, showsWords, stashWave, reportView, setMark, setRepost, short, subscribeWaves, useViewing, wavesVersion, withChanges, type Said, type Wave } from '../lib/waves';
 import { Avatar, Icon, Press, smallCover, T, VerifiedBadge, tight } from './ui';
@@ -179,13 +182,16 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
   const now = useRef({ list, active, height }); now.current = { list, active, height };
   const openComments = useCallback((w: Wave) => setComments(w), []);
   const openMore = useCallback((w: Wave) => setMore(w), []);
-  const openSong = useCallback((w: Wave) => setSong(w), []);
+  // (The panel's own play button counts as asking for the sound.)
+  const openSong = useCallback((w: Wave) => { turnSoundOn(); setSong(w); }, []);
+  const singing = useRef(false); singing.current = Boolean(song);
   const ended = useCallback((id: number) => {
     const { list: l, active: a, height: h } = now.current;
+    if (singing.current) return;
     if (l[a]?.id === id && a + 1 < l.length) listRef.current?.scrollToOffset({ offset: (a + 1) * h, animated: true });
   }, []);
   const renderItem = useCallback(({ item, index }: { item: Wave; index: number }) => (
-    <WavePage wave={item} width={width} height={height} active={focused && !song && index === active} here={index === active} near={index === active || (index >= mid - 1 && index <= mid + 2)}
+    <WavePage wave={item} width={width} height={height} active={focused && index === active} here={index === active} near={index === active || (index >= mid - 1 && index <= mid + 2)}
       bottomInset={bottomInset} onComments={openComments} onSong={openSong} onMore={openMore} onEnded={ended} calm={calm} opened={opened} />
   ), [opened, width, height, focused, active, mid, bottomInset, openComments, openSong, openMore, ended, calm]);
   // In the browser: the arrow keys go from wave to wave.
@@ -283,6 +289,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
   // Made with a song, or with another wave's original sound: that plays with the picture.
   const track = wave.trackId ? catalog.byId(wave.trackId) : wave.original?.played ? originalTrack(wave.original) : undefined;
   // The song Content ID heard in the wave's own sound: shown like its sound (not played on top).
+  const own = Boolean(wave.original && !wave.trackId && !wave.matchedTrackId && wave.original.waveId === wave.id);
   const heardSong = track || (wave.matchedTrackId ? catalog.byId(wave.matchedTrackId) : originalTrack(wave.original));
   // Words with their own time come and go with the video.
   const timed = Boolean(wave.overlays?.some((o) => Number(o.to) > 0));
@@ -295,6 +302,8 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
   const lastTap = useRef(0);
   const single = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => { if (!here) setPaused(false); }, [here]);
+  // Its song's panel stops and starts the whole of it.
+  useEffect(() => { if (here) return setPlaying({ waveId: wave.id, paused, set: setPaused }); }, [here, paused, wave.id]);
   // Its numbers move by themselves while it's being watched.
   useEffect(() => {
     if (!active || wave.state) return;
@@ -480,8 +489,8 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
       <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.42)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.66)']} locations={[0, 0.17, 0.58, 1]} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
 
       <OverPicture value>
-      {/* The buttons down the side: who made it, like, comments, save, send on, and the sound's disc. */}
-      <View style={{ position: 'absolute', [side]: 0, width: 68, bottom: bottom + 12, alignItems: 'center' }}>
+      {/* The buttons down the side: who made it, like, comments, save, then sending it on and the sound's disc in one place. */}
+      <View style={{ position: 'absolute', [side]: 0, width: 68, bottom: bottom + 3, alignItems: 'center' }}>
         <View style={{ alignItems: 'center', marginBottom: 23 }}>
           {/* A story of theirs is up: a white ring (faint once watched); a tap watches it, holding goes to the profile. */}
           <Press onPress={wave.author.story ? watchStory : openAuthor} onLongPress={openAuthor} scaleTo={0.92} accessibilityLabel={wave.author.name} style={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center' }}>
@@ -499,11 +508,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
         {/* On yours the bookmark has its place here; on others' it's in the two lines. */}
         {wave.mine && !wave.state ? <SaveButton on={wave.saved} label={wave.saves ? full(wave.saves) : t('save')} says={t('saveWave')} onPress={keep} /> : null}
         {canRepost ? <RepostButton on={wave.reposted} count={wave.reposts ? full(wave.reposts) : ''} onPress={() => repost()} /> : null}
-        <SideButton icon="w-share-on" label={wave.shares ? full(wave.shares) : t('share')} says={t('share')} onPress={share} />
-        <View style={{ height: 42 }} />
-        {heardSong ? <Disc cover={heardSong.cover || wave.author.avatar} name={heardSong.title} spinning={active && !paused} onPress={() => onSong(wave)} onLongPress={options} /> : (
-          <Press haptic onPress={options} scaleTo={0.85} accessibilityLabel={t('moreOptions')} style={{ width: 56, height: 44, alignItems: 'center', justifyContent: 'center' }}><View style={shadow}><Icon name="w-more" size={30} color={SOFT_WHITE} /></View></Press>
-        )}
+        <ShareOrSong song={Boolean(heardSong)} cover={heardSong ? heardSong.cover || (own ? '' : wave.author.avatar) : ''} name={heardSong?.title || ''} active={active} spinning={active && !paused} label={wave.shares ? full(wave.shares) : t('share')} says={t('share')} onShare={share} onSong={() => onSong(wave)} onHold={options} />
       </View>
       </OverPicture>
 
@@ -617,7 +622,8 @@ function CutVideo({ wave, track, active, paused, fit, barBottom, under = 0, fast
   const [scrub, setScrub] = useState<number | null>(null); const [at, setAt] = useState(0); const rate = seeing.speed * (fast ? 2 : 1);
   const watched = useRef({ seconds: 0, done: false, last: 0 }); const said = useRef(0);
   useEffect(() => { try { sound.volume = wave.soundVolume; (sound as any).setPlaybackRate?.(rate); } catch { /* gone */ } }, [sound, rate]); // eslint-disable-line react-hooks/exhaustive-deps
-  const cuts = useCuts(player, clips, { on: active && !paused && scrub === null, volume: wave.videoVolume, muted: !heard, rate, sound: track?.audioUrl && heard ? sound : undefined, soundStart: wave.soundStart,
+  const loose = useRef({ panel: false, alone: false }); useEffect(() => { if (!active) loose.current.alone = false; }, [active]);
+  const cuts = useCuts(player, clips, { loose, on: active && !paused && scrub === null, volume: wave.videoVolume, muted: !heard, rate, sound: track?.audioUrl && heard ? sound : undefined, soundStart: wave.soundStart,
     onRound: () => { watched.current.done = true; watched.current.last = 0; if (seeing.auto) onEnded?.(wave.id); },
     onTime: (t) => {
       const w = watched.current; if (t > w.last) w.seconds += Math.min(1, t - w.last); w.last = t; if (t >= length - 0.6) w.done = true;
@@ -635,6 +641,14 @@ function CutVideo({ wave, track, active, paused, fit, barBottom, under = 0, fast
   // Its cover is under it: a clip that moves or doesn't fill the box has plain black behind it instead.
   const looks = Boolean(wave.edits?.back) || clips.some((c) => c.crop || c.turn || c.mask || c.opacity !== undefined || c.in || c.out || c.combo);
   const place = placeAt(clips, scrub ?? at);
+  const song = Boolean(track?.audioUrl); const inClip = (n: number) => (song ? clipMoment(n, { soundStart: wave.soundStart, from: 0, speed: 1, length }) : n);
+  const deck = useRef<any>(null); deck.current = {
+    at: () => (song ? sound.currentTime || 0 : scrub ?? cuts.now()), length: () => (song ? sound.duration || Number(track.durationSeconds || track.duration) || 0 : length),
+    grab: () => setScrub(cuts.now()), move: (n: number) => { const m = inClip(n); if (m !== null) { setScrub(m); cuts.seek(m); } },
+    drop: (n: number) => { const m = inClip(n); loose.current.alone = m === null; if (m !== null) cuts.seek(m); else try { sound.seekTo(n); } catch { /* gone */ } setScrub(null); },
+    hold: (on: boolean) => { loose.current.panel = on; try { sound.loop = on; } catch { /* gone */ } },
+  };
+  useEffect(() => { if (active) return setDeck(deckOf(wave.id, deck)); }, [active, wave.id]);
   return (
     <>
       {wave.poster && !bare ? <Image source={{ uri: posted(wave.poster) }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fit} /> : null}
@@ -647,7 +661,7 @@ function CutVideo({ wave, track, active, paused, fit, barBottom, under = 0, fast
       {active && saidBottom && showsWords(wave, seeing) ? <SaidLine lines={wave.words!} at={place.src} bottom={saidBottom} /> : null}
       {waiting ? <BufferLine bottom={barBottom} /> : null}
       {active && length ? (
-        <SeekBar bottom={barBottom} quiet={!paused} length={length} at={scrub ?? at} poster={wave.poster} shots={(times, got) => framesOf(player, wave.video, times.map((x) => placeAt(clips, x).src), got, 200)} onStart={() => setScrub(cuts.now())} onMove={(sec) => { setScrub(sec); cuts.seek(sec); }} onEnd={(sec) => { cuts.seek(sec); setScrub(null); }} />
+        <SeekBar bottom={barBottom} quiet={!paused} length={length} at={scrub ?? at} poster={wave.poster} shots={(times, got) => framesOf(player, wave.video, times.map((x) => placeAt(clips, x).src), got, 200)} onStart={() => { loose.current.alone = false; setScrub(cuts.now()); }} onMove={(sec) => { setScrub(sec); cuts.seek(sec); }} onEnd={(sec) => { cuts.seek(sec); setScrub(null); }} />
       ) : null}
     </>
   );
@@ -688,6 +702,8 @@ function WholeVideo({ wave, track, active, paused, fit, barBottom, under = 0, fa
   const soundAt = (now: number) => wave.soundStart + Math.max(0, now - from) / speed;
   const length = (to ? to - from : wave.duration) || 0;
   const watched = useRef({ seconds: 0, done: false, last: 0 }); const moved = useRef(0);
+  // Its song's panel is up: the song goes on past the clip's end (`alone`) rather than starting over with it.
+  const panel = useRef(false); const alone = useRef(false); useEffect(() => { if (!active) alone.current = false; }, [active]);
   // Play and pause with the page.
   useEffect(() => {
     const on = active && !paused;
@@ -698,7 +714,7 @@ function WholeVideo({ wave, track, active, paused, fit, barBottom, under = 0, fa
       if (on) {
         if (!watched.current.seconds) watched.current.last = player.currentTime || 0;
         player.play();
-        if (track?.audioUrl && heard) { sound.volume = wave.soundVolume; sound.seekTo(soundAt(player.currentTime || 0)); sound.play(); }
+        if (track?.audioUrl && heard) { sound.volume = wave.soundVolume; if (!alone.current) sound.seekTo(soundAt(player.currentTime || 0)); sound.play(); }
       } else {
         player.pause();
         if (track?.audioUrl) sound.pause();
@@ -724,7 +740,7 @@ function WholeVideo({ wave, track, active, paused, fit, barBottom, under = 0, fa
     const id = setInterval(() => {
       try {
         if (!player.playing) player.play();
-        if (track?.audioUrl && heard && !sound.playing) { sound.volume = wave.soundVolume; sound.seekTo(soundAt(player.currentTime || 0)); sound.play(); }
+        if (track?.audioUrl && heard && !sound.playing) { sound.volume = wave.soundVolume; if (!alone.current) sound.seekTo(soundAt(player.currentTime || 0)); sound.play(); }
       } catch { /* gone */ }
     }, 400);
     return () => clearInterval(id);
@@ -738,13 +754,13 @@ function WholeVideo({ wave, track, active, paused, fit, barBottom, under = 0, fa
   useEffect(() => {
     if (!active || paused) return;
     const now = Number(time?.currentTime) || 0;
-    if (to && (now >= to || now < from - 0.3)) { try { player.currentTime = from; if (track?.audioUrl) sound.seekTo(wave.soundStart); } catch { /* gone */ } watched.current.done = true; watched.current.last = from; if (now >= to) over(); return; }
+    if (to && (now >= to || now < from - 0.3)) { try { player.currentTime = from; if (panel.current && track?.audioUrl) alone.current = true; else if (track?.audioUrl) { alone.current = false; sound.seekTo(wave.soundStart); } } catch { /* gone */ } watched.current.done = true; watched.current.last = from; if (now >= to) over(); return; }
     const w = watched.current;
     if (now >= w.last) w.seconds += now - w.last;
-    else { w.done = true; if (w.last - now > length * 0.5) over(); if (track?.audioUrl) { try { sound.seekTo(soundAt(now)); } catch { /* gone */ } } }
+    else { w.done = true; if (w.last - now > length * 0.5) over(); if (panel.current && track?.audioUrl) alone.current = true; else if (track?.audioUrl) { alone.current = false; try { sound.seekTo(soundAt(now)); } catch { /* gone */ } } }
     if (length && now - from >= length - 0.6) w.done = true;
     w.last = now;
-    if (track?.audioUrl && heard) {
+    if (track?.audioUrl && heard && !alone.current) {
       try {
         const drift = Math.abs((sound.currentTime || 0) - soundAt(now));
         // (Not again until the last move has had time to land.)
@@ -752,6 +768,27 @@ function WholeVideo({ wave, track, active, paused, fit, barBottom, under = 0, fa
       } catch { /* gone */ }
     }
   }, [time]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Moved by a finger, from the line or from the song's panel.
+  const grab = () => { setScrub(Math.max(0, (player.currentTime || 0) - from)); try { player.pause(); sound.pause(); player.seekTolerance = { toleranceBefore: 0.3, toleranceAfter: 0.3 }; player.scrubbingModeOptions = { scrubbingModeEnabled: true }; } catch { /* gone */ } };
+  const slide = (sec: number) => { setScrub(sec); try { player.currentTime = from + sec; } catch { /* gone */ } };
+  /** `song`: that moment of it, when it's the song that was moved. */
+  const drop = (sec: number | null, song?: number) => {
+    try { player.scrubbingModeOptions = { scrubbingModeEnabled: false }; player.seekTolerance = { toleranceBefore: 0, toleranceAfter: 0 }; } catch { /* gone */ }
+    alone.current = sec === null; moved.current = Date.now();
+    try {
+      if (sec !== null) { player.currentTime = from + sec; watched.current.last = from + sec; }
+      if (track?.audioUrl) sound.seekTo(song ?? soundAt(from + (sec || 0)));
+      if (!paused) { player.play(); if (track?.audioUrl && heard) sound.play(); }
+    } catch { /* gone */ }
+    setScrub(null);
+  };
+  const song = Boolean(track?.audioUrl); const inClip = (n: number) => { const m = clipMoment(n, { soundStart: wave.soundStart, from, speed, length }); return m === null ? null : m - from; };
+  const deck = useRef<any>(null); deck.current = {
+    at: () => (song ? sound.currentTime || 0 : scrub ?? Math.max(0, (player.currentTime || 0) - from)), length: () => (song ? sound.duration || Number(track.durationSeconds || track.duration) || 0 : length),
+    grab, move: (n: number) => { const m = song ? inClip(n) : n; if (m !== null) slide(m); }, drop: (n: number) => (song ? drop(inClip(n), n) : drop(n)),
+    hold: (on: boolean) => { panel.current = on; try { sound.loop = on; } catch { /* gone */ } }, // (Back in step the next time the clip starts over: no jump on closing.)
+  };
+  useEffect(() => { if (active) return setDeck(deckOf(wave.id, deck)); }, [active, wave.id]);
   return (
     <>
       {wave.poster && !bare ? <Image source={{ uri: posted(wave.poster) }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fit} /> : null}
@@ -762,17 +799,14 @@ function WholeVideo({ wave, track, active, paused, fit, barBottom, under = 0, fa
       {/* How far into the wave, like TikTok: drag along the bar to move through it. */}
       {active && length ? (
         <SeekBar bottom={barBottom} quiet={!paused} length={length} at={scrub ?? Math.max(0, (Number(time?.currentTime) || 0) - from)} poster={wave.poster} shots={(times, got) => framesOf(player, wave.video, times.map((x) => from + x), got, 200)}
-          onStart={() => { setScrub(Math.max(0, (player.currentTime || 0) - from)); try { player.pause(); sound.pause(); player.seekTolerance = { toleranceBefore: 0.3, toleranceAfter: 0.3 }; player.scrubbingModeOptions = { scrubbingModeEnabled: true }; } catch { /* gone */ } }}
-          onMove={(sec) => { setScrub(sec); try { player.currentTime = from + sec; } catch { /* gone */ } }}
-          onEnd={(sec) => {
-            try { player.scrubbingModeOptions = { scrubbingModeEnabled: false }; player.seekTolerance = { toleranceBefore: 0, toleranceAfter: 0 }; } catch { /* gone */ }
-            try { player.currentTime = from + sec; if (!paused) { player.play(); if (track?.audioUrl && heard) { sound.seekTo(soundAt(from + sec)); sound.play(); } } } catch { /* gone */ }
-            setScrub(null);
-          }} />
+          onStart={grab} onMove={slide} onEnd={drop} />
       ) : null}
     </>
   );
 }
+
+/** Steady for the panel, whatever has changed in the wave since. */
+const deckOf = (waveId: number, now: { current: any }) => ({ waveId, at: () => now.current.at(), length: () => now.current.length(), grab: () => now.current.grab(), move: (n: number) => now.current.move(n), drop: (n: number) => now.current.drop(n), hold: (on: boolean) => now.current.hold(on) });
 
 /** What's being said right now. */
 function SaidLine({ lines, at, bottom }: { lines: Said[]; at: number; bottom: number }) {
@@ -826,6 +860,11 @@ export function WavePhoto({ wave, track, active, paused, fit, barBottom, width, 
     if (w.seconds > 0.5) reportView(wave.id, w.seconds, w.done, account.token);
     watched.current = { seconds: 0, done: false };
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+  const deck = useRef<any>(null); deck.current = {
+    at: () => sound.currentTime || 0, length: () => sound.duration || Number(track?.durationSeconds || track?.duration) || 0,
+    grab: () => { try { sound.pause(); } catch { /* gone */ } }, move: () => {}, drop: (n: number) => { try { sound.seekTo(n); if (!paused && heard) sound.play(); } catch { /* gone */ } }, hold: () => {},
+  };
+  useEffect(() => { if (active && track?.audioUrl) return setDeck(deckOf(wave.id, deck)); }, [active, wave.id, track?.audioUrl]);
   return (
     <>
       {list.length > 1 ? (
@@ -945,7 +984,7 @@ function FollowPlus({ onPress, onDone }: { onPress: () => void; onDone: () => vo
   );
 }
 
-function SideButton({ icon, label, onPress, color = SOFT_WHITE, on, says }: { icon: any; label: string; onPress: () => void; color?: string; says: string; /** Turning on gives the icon a small pop, like a heartbeat. */ on?: boolean }) {
+function SideButton({ icon, label, onPress, onLongPress, color = SOFT_WHITE, on, says }: { icon: any; label: string; onPress: () => void; onLongPress?: () => void; color?: string; says: string; /** Turning on gives the icon a small pop, like a heartbeat. */ on?: boolean }) {
   const pop = useSharedValue(1);
   const was = useRef(on);
   useEffect(() => {
@@ -954,12 +993,27 @@ function SideButton({ icon, label, onPress, color = SOFT_WHITE, on, says }: { ic
   }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
   const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   return (
-    <Press haptic onPress={onPress} scaleTo={0.85} accessibilityLabel={label && label !== says ? says + ' ' + label : says} style={{ alignItems: 'center', width: 68, height: 64 }}>
+    <Press haptic onPress={onPress} onLongPress={onLongPress} scaleTo={0.85} accessibilityLabel={label && label !== says ? says + ' ' + label : says} style={{ alignItems: 'center', width: 68, height: 64 }}>
       <Animated.View style={[{ height: 37, alignItems: 'center', justifyContent: 'center' }, shadow, popStyle]}>
         <Icon name={icon} size={37} color={color} />
       </Animated.View>
       {label ? <T weight="semi" size={13} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ color: '#fff', lineHeight: 17, marginTop: 1, textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 2 }}>{label}</T> : null}
     </Press>
+  );
+}
+
+/** In one place at the foot of the column: sending it on, and every 6 seconds the sound's disc for 6. Holding either opens the options. */
+function ShareOrSong({ song, cover, name, active, spinning, label, says, onShare, onSong, onHold }: { /** There's a sound to show. */ song: boolean; cover: string; name: string; active: boolean; spinning: boolean; label: string; says: string; onShare: () => void; onSong: () => void; onHold: () => void }) {
+  const [disc, setDisc] = useState(false); const look = useSharedValue(0);
+  useEffect(() => { setDisc(false); if (!active || !song) return; const id = setInterval(() => setDisc((x) => !x), 6000); return () => clearInterval(id); }, [active, song]);
+  useEffect(() => { look.value = withTiming(disc ? 1 : 0, { duration: 260, easing: Easing.out(Easing.cubic) }); }, [disc]); // eslint-disable-line react-hooks/exhaustive-deps
+  const arrow = useAnimatedStyle(() => ({ opacity: 1 - look.value, transform: [{ scale: 1 - look.value * 0.3 }] }));
+  const record = useAnimatedStyle(() => ({ opacity: look.value, transform: [{ scale: 0.7 + look.value * 0.3 }] }));
+  return (
+    <View style={{ width: 68, height: 64 }}>
+      <Animated.View pointerEvents={disc ? 'none' : 'auto'} accessibilityElementsHidden={disc} importantForAccessibility={disc ? 'no-hide-descendants' : 'auto'} style={arrow}><SideButton icon="w-share-on" label={label} says={says} onPress={onShare} onLongPress={onHold} /></Animated.View>
+      {song ? <Animated.View pointerEvents={disc ? 'auto' : 'none'} accessibilityElementsHidden={!disc} importantForAccessibility={disc ? 'auto' : 'no-hide-descendants'} style={[{ position: 'absolute', top: 3, left: 0, right: 0, alignItems: 'center' }, record]}><Disc cover={cover} name={name} spinning={spinning && disc} onPress={onSong} onLongPress={onHold} /></Animated.View> : null}
+    </View>
   );
 }
 
@@ -973,7 +1027,7 @@ function Disc({ cover, name, spinning, onPress, onLongPress }: { cover?: string;
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }));
   return (
     <Press onPress={onPress} onLongPress={onLongPress} scaleTo={0.9} accessibilityLabel={name}>
-      <Animated.View style={[{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#0c0c0d', alignItems: 'center', justifyContent: 'center' }, style]}>
+      <Animated.View style={[{ width: 46, height: 46, borderRadius: 23, backgroundColor: '#0c0c0d', alignItems: 'center', justifyContent: 'center' }, style]}>
         <Image source={cover ? { uri: smallCover(cover) } : require('../../assets/vinyl.png')} style={{ width: 28, height: 28, borderRadius: 14 }} contentFit="cover" />
       </Animated.View>
     </Press>
@@ -981,7 +1035,6 @@ function Disc({ cover, name, spinning, onPress, onLongPress }: { cover?: string;
 }
 
 function Heart({ x, y }: { x: number; y: number }) {
-  const { colors } = useSettings();
   const s = useSharedValue(0.4); const o = useSharedValue(1);
   const tilt = useMemo(() => (Math.random() - 0.5) * 40, []);
   useEffect(() => {
@@ -991,7 +1044,7 @@ function Heart({ x, y }: { x: number; y: number }) {
   const style = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ scale: s.value }, { rotate: `${tilt}deg` }, { translateY: (s.value - 1) * -60 }] as any }));
   return (
     <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: x - 50, top: y - 50, width: 100, height: 100, alignItems: 'center', justifyContent: 'center' }, style]}>
-      <Icon name="heart" size={96} color={colors.brandOver} />
+      <Icon name="heart" size={96} color={LIKED} />
     </Animated.View>
   );
 }

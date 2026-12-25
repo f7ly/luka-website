@@ -14,6 +14,7 @@ import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { arrive } from '../lib/motion';
 import { useSettings } from '../lib/settings';
+import { LIKED } from '../lib/theme';
 import { ago } from '../lib/social';
 import { plain } from '../lib/wavesDb';
 import { useFresh } from '../lib/fresh';
@@ -66,7 +67,7 @@ export default function CommentsInbox() {
                   <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T muted weight="bold" size={13} numberOfLines={1} style={{ flexShrink: 1 }}>{c.person.name}</T>{c.person.verified ? <VerifiedBadge of={c.person} tone={c.person.verified} size={12} owner={c.person.owner} /> : null}<T muted size={12}>· {ago(c.at)}</T></View>
                   <T size={15} numberOfLines={4} style={{ textAlign: rtl ? 'right' : 'left' }}>{c.body || t(c.media === 'voice' ? 'voiceNoteWord' : c.media === 'sticker' ? 'stickerWord' : 'photoWord')}</T>
                   <View style={{ flexDirection: dir, alignItems: 'center', gap: 18, marginTop: 2 }}>
-                    <Press onPress={() => like(c)} hitSlop={8} style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><Pop on={c.liked}><Icon name={c.liked ? 'heart' : 'heart-outline'} size={18} color={c.liked ? colors.red : colors.muted} /></Pop>{c.likes ? <T muted size={12}>{c.likes}</T> : null}</Press>
+                    <Press onPress={() => like(c)} hitSlop={8} style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><Pop on={c.liked}><Icon name={c.liked ? 'heart' : 'heart-outline'} size={18} color={c.liked ? LIKED : colors.muted} /></Pop>{c.likes ? <T muted size={12}>{c.likes}</T> : null}</Press>
                     <Press onPress={() => setTo(c)} hitSlop={8}><T muted weight="bold" size={13}>{t('reply')}</T></Press>
                     {c.answered ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 3 }}><Icon name="checkmark-done" size={15} color="#20b46a" /><T size={12} style={{ color: '#20b46a' }}>{t('answeredWord')}</T></View> : null}
                   </View>

@@ -7,6 +7,7 @@ import Animated, { Easing, FadeInDown, FadeOutDown, runOnJS, useAnimatedStyle, u
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useSettings } from '../lib/settings';
+import { LIKED } from '../lib/theme';
 import type { Wave } from '../lib/waves';
 import { Avatar, Icon, Press, T } from './ui';
 
@@ -17,7 +18,7 @@ const Under = ({ label }: { label: string }) => <T weight="semi" size={13} numbe
 
 /** Turned on, the heart jumps up bigger, comes down past its place smaller, and settles. */
 export function LikeButton({ on, label, says, onPress }: { on: boolean; label: string; says: string; onPress: () => void }) {
-  const { colors } = useSettings(); const y = useSharedValue(0); const s = useSharedValue(1); const was = useRef(on);
+  const y = useSharedValue(0); const s = useSharedValue(1); const was = useRef(on);
   useEffect(() => {
     const now = on && !was.current; was.current = on;
     if (now) {
@@ -28,7 +29,7 @@ export function LikeButton({ on, label, says, onPress }: { on: boolean; label: s
   const look = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }, { scale: s.value }] as any }));
   return (
     <Press haptic onPress={onPress} scaleTo={0.94} accessibilityLabel={says + ' ' + label} accessibilityState={{ selected: on }} style={{ alignItems: 'center', width: 68, height: 64 }}>
-      <Animated.View style={[{ height: 37, alignItems: 'center', justifyContent: 'center' }, shadow, look]}><Icon name="w-heart-on" size={37} color={on ? colors.brandOver : WHITE} /></Animated.View>
+      <Animated.View style={[{ height: 37, alignItems: 'center', justifyContent: 'center' }, shadow, look]}><Icon name="w-heart-on" size={37} color={on ? LIKED : WHITE} /></Animated.View>
       <Under label={label} />
     </Press>
   );

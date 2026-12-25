@@ -11,8 +11,9 @@ const linear = { duration: TICK + 15, easing: Easing.linear };
 export type Cuts = { /** Where it is, in seconds as it plays. */ time: SharedValue<number>; /** The same inside the clip that's on. */ within: SharedValue<number>; /** Which clip is on. */ index: number; now: () => number; seek: (t: number) => void };
 
 /** `on`: playing. `sound`: a song that goes with it, from `soundStart`. Told each time it comes round to the start, and where it is. */
-export function useCuts(player: any, clips: Clip[], { on, volume = 1, muted = false, rate = 1, sound, soundStart = 0, soundOn = true, onRound, onTime, off = false }: {
+export function useCuts(player: any, clips: Clip[], { on, volume = 1, muted = false, rate = 1, sound, soundStart = 0, soundOn = true, onRound, onTime, off = false, loose }: {
   on: boolean; volume?: number; muted?: boolean; rate?: number; sound?: any; soundStart?: number; soundOn?: boolean; onRound?: () => void; onTime?: (t: number) => void; /** Not cut into clips: does nothing. */ off?: boolean;
+  /** `panel`: the song's own panel is up, so it goes on past the end instead of starting over; `alone`: it has. */ loose?: { current: { panel: boolean; alone: boolean } };
 }): Cuts {
   const time = useSharedValue(0); const within = useSharedValue(0); const [index, setIndex] = useState(0);
   const me = useRef({ i: 0, was: -1, held: 0, last: 0, target: -1, until: 0, t: 0, moved: 0, rate: 0, volume: -1 }).current;
@@ -21,7 +22,7 @@ export function useCuts(player: any, clips: Clip[], { on, volume = 1, muted = fa
     me.t = t; time.value = smooth ? withTiming(t, linear) : t; within.value = smooth ? withTiming(into, linear) : into;
     live.current.onTime?.(t);
   };
-  const song = (t: number) => { const l = live.current; if (!l.sound) return; try { l.sound.seekTo(l.soundStart + t); me.moved = Date.now(); } catch { /* not ready */ } };
+  const song = (t: number) => { const l = live.current; if (!l.sound || loose?.current.alone) return; try { l.sound.seekTo(l.soundStart + t); me.moved = Date.now(); } catch { /* not ready */ } };
   /** Onto this clip, at this moment of the file. */
   const go = (i: number, src: number, into: number, jump: boolean) => {
     me.i = i; me.was = -1; me.held = live.current.clips[i]?.hold ? into : 0; me.last = Date.now(); setIndex(i);
@@ -41,7 +42,7 @@ export function useCuts(player: any, clips: Clip[], { on, volume = 1, muted = fa
   };
   const next = () => {
     const l = live.current; const was = l.clips[me.i]; const i = me.i + 1;
-    if (i >= l.clips.length) { l.onRound?.(); const f = l.clips[0]; go(0, f.a, 0, true); show(0, 0, false); song(0); fit(); return; }
+    if (i >= l.clips.length) { l.onRound?.(); const f = l.clips[0]; go(0, f.a, 0, true); show(0, 0, false); if (loose) loose.current.alone = Boolean(loose.current.panel && l.sound); song(0); fit(); return; }
     const c = l.clips[i]; const jump = !follows(was, c); go(i, c.a, 0, jump); fit(); show(startOf(l.clips, i), 0, false);
   };
   const step = () => {
