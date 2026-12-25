@@ -15,27 +15,11 @@ import { reportShare, type Wave } from '../lib/waves';
 import { ask } from '../lib/ask';
 import { dismissUpload, retryUpload, uploadToCancel, useUpload } from '../lib/waveUpload';
 import { whenLabel } from './WhenPicker';
+import { Ring } from './Ring';
 import { Avatar, Icon, Press, T } from './ui';
 import { RowScroll, toast } from './WaveSheets';
 
 const SIZE = 34, LINE = 3;
-/** A ring drawn from two halves, each turning into view. */
-function Ring({ part }: { part: number }) {
-  const p = useSharedValue(part);
-  useEffect(() => { p.value = withTiming(part, { duration: 350, easing: Easing.out(Easing.quad) }); }, [part]); // eslint-disable-line react-hooks/exhaustive-deps
-  const first = useAnimatedStyle(() => ({ transform: [{ rotate: `${-135 + Math.min(0.5, p.value) * 360}deg` }] }));
-  const second = useAnimatedStyle(() => ({ transform: [{ rotate: `${-135 + Math.max(0, p.value - 0.5) * 360}deg` }] }));
-  const arc = { width: SIZE, height: SIZE, borderRadius: SIZE / 2, borderWidth: LINE, borderColor: 'transparent' } as const;
-  return (
-    <View style={{ width: SIZE, height: SIZE }}>
-      <View style={{ position: 'absolute', width: SIZE, height: SIZE, borderRadius: SIZE / 2, borderWidth: LINE, borderColor: 'rgba(255,255,255,0.28)' }} />
-      <View style={{ position: 'absolute', left: SIZE / 2, width: SIZE / 2, height: SIZE, overflow: 'hidden' }}><Animated.View style={[arc, { position: 'absolute', left: -SIZE / 2, borderTopColor: '#fff', borderRightColor: '#fff' }, first]} /></View>
-      <View style={{ position: 'absolute', left: 0, width: SIZE / 2, height: SIZE, overflow: 'hidden' }}><Animated.View style={[arc, { position: 'absolute', left: 0, borderBottomColor: '#fff', borderLeftColor: '#fff' }, second]} /></View>
-      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={9.5} style={{ color: '#fff' }}>{Math.round(part * 100)}%</T></View>
-    </View>
-  );
-}
-
 /** From where it was on the post page, big, to its corner. */
 function Fly({ children }: { children: React.ReactNode }) {
   const p = useSharedValue(0);
@@ -68,7 +52,7 @@ export function PostedCard({ top, bannerTop }: { top: number; bannerTop: number 
         <View style={{ width: 44, height: 58, borderRadius: 7, overflow: 'hidden', backgroundColor: '#222' }}>
           {job.cover ? <Image source={typeof job.cover === 'string' ? { uri: job.cover } : job.cover} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}
           <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.4)' }}>
-            {said ? <Icon name={job.scheduled ? 'time' : 'alert-circle'} size={22} color={'#fff'} /> : <Ring part={job.progress} />}
+            {said ? <Icon name={job.scheduled ? 'time' : 'alert-circle'} size={22} color={'#fff'} /> : <Ring part={job.progress} size={SIZE} line={LINE}><T weight="bold" size={9.5} style={{ color: '#fff' }}>{Math.round((job.progress) * 100)}%</T></Ring>}
           </View>
         </View>
         {said ? <View style={{ gap: 2 }}><T weight="bold" size={13} style={{ color: '#fff' }}>{said[0]}</T><T size={12} style={{ color: 'rgba(255,255,255,0.75)' }}>{said[1]}</T></View> : null}

@@ -52,7 +52,7 @@ export function SongPicker({ open, onClose, onPick }: { open: boolean; onClose: 
 }
 
 const waveCache = new Map<number, Wave | null>();
-export function WaveLink({ id }: { id: number }) {
+export function WaveLink({ id, onLong }: { id: number; onLong?: () => void }) {
   const account = useAccount();
   const { t } = useSettings();
   const [w, setW] = useState<Wave | null | undefined>(() => waveCache.get(id));
@@ -62,7 +62,7 @@ export function WaveLink({ id }: { id: number }) {
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const cover = w ? w.poster || (w.kind === 'photo' ? w.photos?.[0] || w.video : '') : '';
   return (
-    <Press onPress={() => router.push({ pathname: '/wave', params: { id: String(id) } })} scaleTo={0.97} style={{ width: 150, height: 210, borderRadius: 10, overflow: 'hidden', backgroundColor: '#111' }}>
+    <Press onPress={() => router.push({ pathname: '/wave', params: { id: String(id) } })} onLongPress={onLong} delayLongPress={350} scaleTo={0.97} style={{ width: 150, height: 210, borderRadius: 20, overflow: 'hidden', backgroundColor: '#111' }}>
       {cover ? <Image source={{ uri: cover }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}
       <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
         {w === null ? <T size={12} style={{ color: '#fff' }}>{t('waveGone')}</T> : <Icon name={w?.kind === 'photo' ? 'images' : 'play'} size={30} color="rgba(255,255,255,0.85)" />}

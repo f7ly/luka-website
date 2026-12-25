@@ -39,7 +39,7 @@ export function OnceBubble({ id, m, onShow, onLong }: { id: number; m: Msg; onSh
     if (had) { onShow(had); if (last) setDone(true); openShot(id, m.id, token).catch((e: any) => toast(e?.message || t('somethingWrong'))); return; }
     setBusy(true); try { const r = await openShot(id, m.id, token); if (last) setDone(true); if (r) onShow(r); } catch (e: any) { toast(e?.message || t('somethingWrong')); } finally { setBusy(false); } };
   return (
-    <Press onPress={see} onLongPress={onLong} delayLongPress={350} scaleTo={0.97} style={{ flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 14, height: 46, borderRadius: 18, backgroundColor: m.mine ? colors.mine : colors.raised }}>
+    <Press onPress={see} onLongPress={onLong} delayLongPress={350} scaleTo={0.97} style={{ flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 14, height: 44, borderRadius: 20, backgroundColor: m.mine ? colors.mine : colors.raised }}>
       {busy ? <ActivityIndicator size="small" color={ink} /> : <Icon name={gone ? 'eye-off-outline' : m.media?.first ? 'refresh' : 'play'} size={19} color={gone && !m.mine ? colors.muted : ink} />}
       <T weight="bold" size={14.5} style={{ color: ink, opacity: gone ? 0.6 : 1 }}>{t(gone ? 'onceOpened' : m.media?.first && !m.mine ? 'replayOne' : m.media?.kind === 'video' ? 'videoOne' : 'photoOne')}</T>
     </Press>

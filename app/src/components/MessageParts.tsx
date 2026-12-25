@@ -10,32 +10,15 @@ import Animated, { interpolate, runOnJS, useAnimatedStyle, useSharedValue, withS
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCatalog } from '../lib/catalog';
 import { stopChatSong } from '../lib/chatSong';
-import { arrive, settle } from '../lib/motion';
+import { settle } from '../lib/motion';
 import { useSettings } from '../lib/settings';
 import type { Msg } from '../lib/social';
 import { clock } from '../lib/waves';
-import { MenuSheet, type MenuItem } from './WaveSheets';
-import { Glass, Icon, Press, T } from './ui';
+import type { MenuItem } from './WaveSheets';
+import { Icon, Press, T } from './ui';
 
-export const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👍'];
+export const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👏'];
 const tick = () => { if (Platform.OS !== 'web') require('expo-haptics').impactAsync(require('expo-haptics').ImpactFeedbackStyle.Light).catch(() => {}); };
-
-/** A long press: emoji over the menu. */
-export function MessageMenu({ message, onClose, onReact, items }: { message: Msg | null; onClose: () => void; /** Left out: no emoji row. */ onReact?: (emoji: string) => void; items: MenuItem[] }) {
-  const { colors } = useSettings();
-  const mine = message?.reactions?.find((r) => r.mine)?.emoji;
-  const [kept, setKept] = useState(items);
-  useEffect(() => { if (message) setKept(items); }, [message]); // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <MenuSheet open={Boolean(message)} onClose={onClose} items={message ? items : kept} header={!onReact ? undefined :
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 8 }}>
-        {QUICK_REACTIONS.map((e, i) => (
-          <Animated.View key={e} entering={arrive(i)}><Press haptic scaleTo={0.8} onPress={() => { onReact(e); onClose(); }} style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: mine === e ? colors.raised : 'transparent' }}><T style={{ fontSize: 30, lineHeight: 38 }}>{e}</T></Press></Animated.View>
-        ))}
-      </View>
-    } />
-  );
-}
 
 /** Pulled sideways toward the middle, a message is answered; two taps leave a heart. */
 export function SwipeToReply({ mine, onReply, onHeart, children, off }: { mine: boolean; onReply: () => void; onHeart: () => void; children: ReactNode; off?: boolean }) {
@@ -84,8 +67,8 @@ export function Reactions({ list, mine }: { list: { emoji: string; mine: boolean
   if (!list.length) return null;
   const kinds = [...new Set(list.map((r) => r.emoji))];
   return (
-    <Animated.View style={[{ alignSelf: mine ? 'flex-end' : 'flex-start', marginTop: -10, marginHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 7, height: 24, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.bg }, style]}>
-      {kinds.map((e) => <T key={e} style={{ fontSize: 13, lineHeight: 18 }}>{e}</T>)}
+    <Animated.View style={[{ alignSelf: mine ? 'flex-start' : 'flex-end', marginTop: -9, marginBottom: 3, marginHorizontal: 8, zIndex: 1, flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, height: 30, borderRadius: 15, backgroundColor: colors.raised, borderWidth: 2, borderColor: colors.bg }, style]}>
+      {kinds.map((e) => <T key={e} style={{ fontSize: 14, lineHeight: 20 }}>{e}</T>)}
       {list.length > kinds.length ? <T muted weight="bold" size={11}>{list.length}</T> : null}
     </Animated.View>
   );
@@ -109,16 +92,16 @@ export const canEdit = (m: Msg) => m.mine && m.id > 0 && Boolean(m.body) && !m.m
 /** What a long press offers, the same in a chat of two and in a group. */
 export function messageItems(m: Msg, t: (k: any, v?: any) => string, on: { answer: () => void; edit: () => void; forward: () => void; hide: () => void; takeBack: () => void; copied: () => void; /** Kept with your starred ones, or not any more. */ star?: () => void; /** Who has read it (a group's). */ readers?: () => void; /** Words in another language. */ translate?: () => void; /** A sticker kept with yours. */ keep?: () => void }): MenuItem[] {
   return [
-    { icon: 'arrow-undo-outline', label: t('reply'), onPress: on.answer },
-    ...(canEdit(m) ? [{ icon: 'pencil-outline', label: t('editMessage'), onPress: on.edit }] : []),
-    ...(m.body ? [{ icon: 'copy-outline', label: t('copy'), onPress: () => { require('expo-clipboard').setStringAsync(m.body).catch(() => {}); on.copied(); } }] : []),
+    { icon: 'w-reply', label: t('reply'), onPress: on.answer },
+    ...(m.body ? [{ icon: 'w-copy', label: t('copy'), onPress: () => { require('expo-clipboard').setStringAsync(m.body).catch(() => {}); on.copied(); } }] : []),
+    ...(canEdit(m) ? [{ icon: 'w-pen', label: t('editMessage'), onPress: on.edit }] : []),
+    ...(m.story || m.media?.once || m.media?.kind === 'poll' ? [] : [{ icon: 'w-forward', label: t('forwardWord'), onPress: on.forward }]),
+    ...(on.star ? [{ icon: m.starred ? 'w-star-on' : 'w-star', label: t(m.starred ? 'unstarWord' : 'starWord'), onPress: on.star }] : []),
     ...(m.body && on.translate ? [{ icon: 'language-outline', label: t('translateWord'), onPress: on.translate }] : []),
-    ...(m.media?.kind === 'sticker' && m.media.path && on.keep ? [{ icon: 'happy-outline', label: t('addToStickers'), onPress: on.keep }] : []),
-    ...(on.star ? [{ icon: m.starred ? 'star' : 'star-outline', label: t(m.starred ? 'unstarWord' : 'starWord'), onPress: on.star }] : []),
-    ...(on.readers ? [{ icon: 'eye-outline', label: t('whoRead'), onPress: on.readers }] : []),
-    ...(m.story || m.media?.once || m.media?.kind === 'poll' ? [] : [{ icon: 'arrow-redo-outline', label: t('forwardWord'), onPress: on.forward }]),
-    { icon: 'trash-outline', label: t('deleteForMe'), onPress: on.hide },
-    ...(m.mine ? [{ icon: 'arrow-back-circle-outline', label: t('unsend'), hint: t('unsendHint'), danger: true, onPress: on.takeBack }] : []),
+    ...(m.media?.kind === 'sticker' && m.media.path && on.keep ? [{ icon: 'w-sticker', label: t('addToStickers'), onPress: on.keep }] : []),
+    ...(on.readers ? [{ icon: 'w-eye', label: t('whoRead'), onPress: on.readers }] : []),
+    { icon: 'w-trash', label: t('deleteForMe'), apart: true, onPress: on.hide },
+    ...(m.mine ? [{ icon: 'w-unsend', label: t('unsend'), hint: t('unsendHint'), danger: true, onPress: on.takeBack }] : []),
   ] as MenuItem[];
 }
 
@@ -127,19 +110,19 @@ export function PhotoBubble({ url, w, h, onOpen, onLong }: { url: string; w: num
   const ratio = w && h ? Math.max(0.6, Math.min(1.8, h / w)) : 1.25;
   return (
     <Press onPress={onOpen} onLongPress={onLong} delayLongPress={350} scaleTo={0.98}>
-      <Image source={{ uri: url }} style={{ width: 220, height: 220 * ratio, borderRadius: 16, backgroundColor: colors.raised }} contentFit="cover" transition={160} cachePolicy="memory-disk" />
+      <Image source={{ uri: url }} style={{ width: 200, height: 200 * ratio, borderRadius: 20, backgroundColor: colors.raised }} contentFit="cover" transition={url.startsWith('http') ? 160 : 0} cachePolicy="memory-disk" />
     </Press>
   );
 }
 
 /** A video in a chat: its first picture with how long it is; a tap plays it big. */
-export function VideoBubble({ m, onOpen, onLong }: { m: { url: string; poster?: string; w: number; h: number; seconds: number }; onOpen: () => void; onLong: () => void }) {
+export function VideoBubble({ m, onOpen, onLong, going }: { /** On its way: nothing over it to play. */ going?: boolean; m: { url: string; poster?: string; w: number; h: number; seconds: number }; onOpen: () => void; onLong: () => void }) {
   const { colors, t } = useSettings(); const ratio = m.w && m.h ? Math.max(0.56, Math.min(1.7, m.h / m.w)) : 1.3;
   return (
-    <Press onPress={onOpen} onLongPress={onLong} delayLongPress={350} scaleTo={0.98} accessibilityLabel={t('videoOne')} style={{ width: 220, height: 220 * ratio, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+    <Press onPress={onOpen} onLongPress={onLong} delayLongPress={350} scaleTo={0.98} accessibilityLabel={t('videoOne')} style={{ width: 170, height: 170 * ratio, borderRadius: 20, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
       {m.poster ? <Image source={{ uri: m.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" cachePolicy="memory-disk" /> : null}
-      <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={26} color="#fff" /></View>
-      {m.seconds ? <View style={{ position: 'absolute', right: 8, bottom: 8, paddingHorizontal: 7, height: 21, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center' }}><T weight="bold" size={11.5} style={{ color: '#fff' }}>{Math.floor(m.seconds / 60)}:{String(Math.round(m.seconds) % 60).padStart(2, '0')}</T></View> : null}
+      {going ? null : <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={26} color="#fff" /></View>}
+      {m.seconds ? <View style={{ position: 'absolute', right: 10, bottom: 10, paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center' }}><T weight="bold" size={11.5} style={{ color: '#fff' }}>{Math.floor(m.seconds / 60)}:{String(Math.round(m.seconds) % 60).padStart(2, '0')}</T></View> : null}
     </Press>
   );
 }
@@ -186,13 +169,13 @@ function VoiceLook({ seed, mine, playing, part, left, speed, onPlay, onSpeed }: 
   const { colors } = useSettings();
   const ink = mine ? colors.mineText : colors.text;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 190 }}>
-      <Press onPress={onPlay} hitSlop={8}><Icon name={playing ? 'pause' : 'play'} size={24} color={ink} /></Press>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, flex: 1 }}>
-        {Array.from({ length: 26 }, (_, i) => <View key={i} style={{ width: 2.5, height: 5 + ((i * 7 + seed * 5) % 17), borderRadius: 2, backgroundColor: ink, opacity: part > i / 26 ? 1 : 0.35 }} />)}
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, height: 36 }}>
+      <Press onPress={onPlay} hitSlop={8} style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: ink, alignItems: 'center', justifyContent: 'center', paddingLeft: playing ? 0 : 1 }}><Icon name={playing ? 'pause' : 'play'} size={17} color={mine ? colors.mine : colors.bg} /></Press>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2.5 }}>
+        {Array.from({ length: 22 }, (_, i) => <View key={i} style={{ width: 3, height: 6 + ((i * 7 + seed * 5) % 21), borderRadius: 2, backgroundColor: ink, opacity: part > i / 22 ? 1 : 0.32 }} />)}
       </View>
       {onSpeed ? <Press onPress={onSpeed} hitSlop={8}><T weight="bold" size={12} style={{ color: ink }}>{speed}x</T></Press> : null}
-      <T size={12} style={{ color: ink, opacity: 0.7 }}>{clock(left)}</T>
+      <T weight="semi" size={13} style={{ color: ink, opacity: 0.8 }}>{clock(left)}</T>
     </View>
   );
 }
@@ -208,22 +191,4 @@ function PlayingVoice({ url, seconds, seed, mine }: VoiceProps) {
   useEffect(() => { if (status.didJustFinish) { stop(); try { player.seekTo(0); } catch { /* gone */ } } }, [status.didJustFinish]); // eslint-disable-line react-hooks/exhaustive-deps
   const speed = () => { const n = fast === 1 ? 1.5 : fast === 1.5 ? 2 : 1; setFast(n); try { (player as any).setPlaybackRate?.(n); } catch { /* gone */ } };
   return <VoiceLook seed={seed} mine={mine} playing={Boolean(status.playing)} part={seconds ? Math.min(1, (status.currentTime || 0) / seconds) : 0} left={open ? Math.max(0, seconds - (status.currentTime || 0)) : seconds} speed={fast} onSpeed={open ? speed : undefined} onPlay={() => (status.playing ? stop() : start())} />;
-}
-
-/** Recording a voice note, in place of the box to write in. */
-export function RecordingBar({ seconds, onCancel, onSend }: { seconds: number; onCancel: () => void; onSend: () => void }) {
-  const { t, colors } = useSettings();
-  const on = useSharedValue(1);
-  useEffect(() => { on.value = withTiming(Math.floor(seconds * 2) % 2 ? 0.25 : 1, { duration: 300 }); }, [Math.floor(seconds * 2)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dot = useAnimatedStyle(() => ({ opacity: on.value }));
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, height: 44 }}>
-      <Press onPress={onCancel} hitSlop={8} accessibilityLabel={t('delete')}><Icon name="trash-outline" size={24} color={colors.red} /></Press>
-      <Glass radius={22} style={{ flex: 1, height: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16 }}>
-        <Animated.View style={[{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.brand }, dot]} />
-        <T weight="bold" size={15}>{clock(seconds)}</T><T muted size={13} style={{ flex: 1 }}>{t('recordingWord')}</T>
-      </Glass>
-      <Press onPress={onSend} hitSlop={8} accessibilityLabel={t('sendWord')}><Icon name="arrow-up-circle" size={42} /></Press>
-    </View>
-  );
 }

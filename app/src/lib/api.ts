@@ -282,7 +282,7 @@ export const making = () => going > 0;
 export const lastMade = () => madeAt;
 const made = (path: string) => { if (QUIETLY.test(path)) return; madeAt = Date.now(); makers.forEach((f) => f(path)); };
 
-export async function api<T = any>(path: string, { method = 'GET', body, token }: { method?: string; body?: unknown; token?: string | null } = {}): Promise<T> {
+export async function api<T = any>(path: string, { method = 'GET', body, token, keep = true }: { method?: string; body?: unknown; token?: string | null; /** With no connection the phone keeps it and sends it later (what can be kept); false: it fails, and whoever asked tries again. */ keep?: boolean } = {}): Promise<T> {
   const key = keyOf(path, token);
   if (method === 'GET' && flying.has(key)) return flying.get(key) as Promise<T>;
   const get = method === 'GET' && path !== '/api/app/version' && !path.startsWith('/api/app/catalog');
@@ -302,7 +302,7 @@ export async function api<T = any>(path: string, { method = 'GET', body, token }
   if (method !== 'GET') {
     if (!QUIETLY.test(path)) { madeAt = Date.now(); going++; const end = () => { going = Math.max(0, going - 1); made(path); }; run.then(end, end); }
     // No connection: things that can wait go in the outbox and count as done on the screen.
-    if (Platform.OS !== 'web' && QUEUE_ABLE.test(path)) {
+    if (keep && Platform.OS !== 'web' && QUEUE_ABLE.test(path)) {
       return run.then((r) => { flushOutbox(); return r.data as T; }).catch(async (problem) => {
         if (problem instanceof ApiError) throw problem;
         await addToOutbox({ method, path, body: body !== undefined ? JSON.stringify(body) : null, token, tries: 0 });

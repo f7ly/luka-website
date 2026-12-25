@@ -421,6 +421,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
       tellLive(env, ctx, me, { t: 'read', with: other });
     }
     const lastMine = rows.find((m) => Number(m.from_id) === me);
+    const lastRead = rows.find((m) => Number(m.from_id) === me && m.read_at);
     // Replies to a story show the story (while it's there: the replier for its 24 hours, its owner
     // until it's cleared away); a question's answer shows the question.
     const storyIds = [...new Set(rows.map((m) => Number(m.story_id)).filter(Boolean))];
@@ -439,7 +440,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
         prompt: q?.type === 'question' ? q.prompt || '' : '',
       };
     };
-    return reply({ ...(waits ? { request: true } : {}), timer, streak: runs.get(other) || null, active: !waits && rows.some((m) => Number(m.from_id) === other) ? here.active.get(other) || null : null, seenAt: readStatus && !limited[1] && lastMine && lastMine.read_at && rows[0] === lastMine ? lastMine.read_at : null, safeMode: mark.safe_mode !== false, trusted: Boolean(iFollow), blocked: blocks.some((b) => Number(b.blocker_id) === me), blockedBy: blocks.some((b) => Number(b.blocker_id) === other), person: who.get(other) || null, messages: rows.reverse().map((m) => ({ id: Number(m.id), mine: Number(m.from_id) === me, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, ...(m.edited_at ? { edited: true } : {}), story: storyOf(m), at: m.created_at, ...(stars.has(Number(m.id)) ? { starred: true } : {}), media: votes(m, mediaOut(m.media, origin)), replyTo: answered(m), reactions: reacts.get(Number(m.id)) || [] })), pinned: Boolean(marked?.pinned_at), muted: Boolean(marked?.muted) });
+    return reply({ ...(waits ? { request: true } : {}), timer, streak: runs.get(other) || null, active: !waits && rows.some((m) => Number(m.from_id) === other) ? here.active.get(other) || null : null, seenAt: readStatus && !limited[1] && lastMine && lastMine.read_at && rows[0] === lastMine ? lastMine.read_at : null, seen: readStatus && !limited[1] && lastRead ? { id: Number(lastRead.id), at: lastRead.read_at } : null, safeMode: mark.safe_mode !== false, trusted: Boolean(iFollow), blocked: blocks.some((b) => Number(b.blocker_id) === me), blockedBy: blocks.some((b) => Number(b.blocker_id) === other), person: who.get(other) || null, messages: rows.reverse().map((m) => ({ id: Number(m.id), mine: Number(m.from_id) === me, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, ...(m.edited_at ? { edited: true } : {}), story: storyOf(m), at: m.created_at, ...(stars.has(Number(m.id)) ? { starred: true } : {}), media: votes(m, mediaOut(m.media, origin)), replyTo: answered(m), reactions: reacts.get(Number(m.id)) || [] })), pinned: Boolean(marked?.pinned_at), muted: Boolean(marked?.muted) });
   }
   if (chatX && method === 'POST') {
     const other = Number(chatX[1]);

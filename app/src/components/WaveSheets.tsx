@@ -75,7 +75,7 @@ export function VisibilityChoices({ value, onPick }: { value: Vis; onPick: (v: V
   );
 }
 
-export type MenuItem = { icon?: any; label: string; onPress: () => void; danger?: boolean; hint?: string; on?: boolean };
+export type MenuItem = { /** Starts another part of the list. */ apart?: boolean; icon?: any; label: string; onPress: () => void; danger?: boolean; hint?: string; on?: boolean };
 /** A menu from the bottom: slides up, follows
  *  the finger down, and closes with a tap outside. `inside` when it's already over another sheet. */
 export function MenuSheet({ open, onClose, title, items, inside, header, radio }: { /** One of these is chosen: a circle at the end of each. */ radio?: boolean; open: boolean; onClose: () => void; title?: string; items: MenuItem[]; inside?: boolean; /** Something over the rows. */ header?: React.ReactNode }) {
