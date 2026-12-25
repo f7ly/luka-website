@@ -64,6 +64,24 @@ export function fit(text: string, tokens: string[], words: string[], sounds?: st
   return total;
 }
 
+/** Whether some words have what was typed in them, both written loosely (أحمد / احمد). */
+export const says = (words: string, typed: string) => normal(words).includes(normal(typed));
+/** How well a person fits what was typed (0: not at all): the very @name, then the very name, then what begins with it. */
+export function nameFit(typed: string, name: string, username = '') {
+  const q = normal(typed); const qj = q.replace(/ /g, ''); if (!qj) return 0;
+  const n = normal(name); const h = normal(username).replace(/ /g, ''); const parts = [n, ...name.split(/[|｜–—-]/).map(normal)].filter(Boolean);
+  if (h === qj) return 100;
+  if (parts.some((p) => p === q || p.replace(/ /g, '') === qj)) return 90;
+  if (h.startsWith(qj)) return 70;
+  if (parts.some((p) => p.startsWith(q) || bare(p).startsWith(bare(q)))) return 65;
+  const words = q.split(' '); const have = n.split(' ');
+  if (words.every((w) => have.some((x) => x.startsWith(w) || bare(x).startsWith(bare(w))))) return 50;
+  // One or two letters in the middle of a word are in half of all names: not a match.
+  return qj.length > 2 && (h.includes(qj) || n.replace(/ /g, '').includes(qj)) ? 30 : 0;
+}
+/** The people who fit, best first. */
+export const byName = <P extends { name: string; username?: string }>(typed: string, list: P[]) => list.map((p, i) => ({ p, i, s: nameFit(typed, p.name || '', p.username || '') })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s || a.i - b.i).map((x) => x.p);
+
 // The song's own name from a long title: "اسماعيل مبارك - شوق (فيديوكليب) | البوم شوق 2014" → "شوق".
 // Splits on | and dashes, drops the parts that are only the artist's name, and the usual extras
 // (live, concert, video clip, exclusive, years, brackets).
@@ -95,6 +113,18 @@ export function entryOf(x: Track, artist: string): Entry {
   const e = { x, title, who, all: title + ' ' + who, tokens, titleTokens: title.split(' '), sounds: tokens.map(sound), names: songNames(x.title, artist) };
   kept.set(x, e);
   return e;
+}
+/** The songs that fit what was typed, best first: the song's own name, then a title that begins with it, then the rest. */
+export function findSounds(typed: string, tracks: Track[], artist: (x: Track) => string, limit = 30): Track[] {
+  const q = normal(typed); if (!q) return []; const words = q.split(' '); const heard = words.map(sound);
+  const out: { x: Track; s: number }[] = [];
+  for (const x of tracks) {
+    const e = entryOf(x, artist(x)); const s = fit(e.all, e.tokens, words, e.sounds, heard);
+    // One or two letters only count where a word begins with them.
+    if (!s || (q.length < 3 && s < words.length * 3)) continue;
+    out.push({ x, s: s + (e.names.some((n) => bare(n) === bare(q)) ? 30 : e.names.some((n) => n.startsWith(q)) ? 10 : 0) + (e.title.startsWith(q) ? 8 : 0) + (fit(e.title, e.titleTokens, words) ? 4 : 0) });
+  }
+  return out.sort((a, b) => b.s - a.s).slice(0, limit).map((e) => e.x);
 }
 let turn = 0;
 /** Gets every song ready in the background, a few at a time between frames. */

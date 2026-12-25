@@ -2,6 +2,7 @@
 // and the people you follow, each with a circle to tick. The list is kept on the phone, so it shows at
 // once the next time (and with no connection), and fills in from the server behind.
 import { useEffect, useMemo, useState } from 'react';
+import { says } from '../lib/searchIndex';
 import { TextInput, View } from 'react-native';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
@@ -46,7 +47,7 @@ export function SendToPeople({ chosen, onToggle, dark, limit = 40, action }: { c
     return () => clearTimeout(id);
   }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
   const term = q.trim().replace(/^@/, '').toLowerCase();
-  const near = useMemo(() => (term ? base.filter((p) => (p.name + ' ' + p.username).toLowerCase().includes(term)) : base), [term, base]);
+  const near = useMemo(() => (term ? base.filter((p) => says(p.name + ' ' + p.username, term)) : base), [term, base]);
   const list = useMemo(() => {
     const seen = new Set<number>();
     return [...near, ...(found || [])].filter((p) => (seen.has(p.id) ? false : (seen.add(p.id), true))).slice(0, limit);

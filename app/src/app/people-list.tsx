@@ -1,6 +1,7 @@
 // Followers and following (and, on your own, friends) side by side: swipe or tap between them, a search, and on yours the
 // order to see them in, follow requests, who you see least and most, Message, and taking someone off.
 import { router, useLocalSearchParams } from 'expo-router';
+import { says } from '../lib/searchIndex';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, View, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -158,7 +159,7 @@ function ListPage({ kind, only, path, mine, toWaves, data, failed, again, justNo
       .then((d) => { if (by) setSorted((x) => (x && x.by === by ? { ...x, people: plus(x.people, d.lists[kind] || []), more: Boolean(d.more[kind]) } : x)); else onMore(kind, d); })
       .catch(() => {}).finally(() => { asking.current = false; });
   };
-  const list = (asks && found?.of === asks ? found.people : (base || []).filter((p) => !needle || (p.name + ' ' + p.username).toLowerCase().includes(needle))).filter((p) => !gone.some((x) => same(x, p)));
+  const list = (asks && found?.of === asks ? found.people : (base || []).filter((p) => !needle || says(p.name + ' ' + p.username, needle))).filter((p) => !gone.some((x) => same(x, p)));
   const shut = Boolean(data?.hidden[kind === 'followers' ? 'followers' : 'following']);
 
   // Yours only: who asked to follow you, and the two categories.

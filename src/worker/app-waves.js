@@ -14,6 +14,7 @@ import { WAVE_FACE, waveFace } from './faces.js';
 import { handleWaveIdentity, waveNames } from './wave-identity.js';
 import { dropPictures, gifStop } from './old-pictures.js';
 import { likeName, mentionsOf } from './names.js';
+import { byName, plain, saysIt, tagFits } from './find-names.js';
 import { blockersOf, lockedOnes, nobody, pausedOnes, sure } from './blocks.js';
 import { bannedOnes, handlePower, powersFor } from './powers.js';
 import { fullFor, handleFull } from './full-access.js';
@@ -1072,37 +1073,41 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   }
   // Search in Waves: people (and artist pages), hashtags and waves. Sounds come from the app's trdds.
   if (path === '/api/app/w/search' && method === 'GET') {
-    const q = text(url.searchParams.get('q'), 60).replace(/^[#@]/, '');
-    if (!q) return reply({ people: [], tags: [], waves: [] });
-    const like = encodeURIComponent('*' + q.replace(/[*,()]/g, '') + '*');
+    const typed = text(url.searchParams.get('q'), 60); const q = typed.replace(/^[#@]/, '').trim(); const only = /^[#@]/.test(typed) ? typed[0] : ''; // @: people only; #: no people
+    if (!plain(q)) return reply({ people: [], tags: [], waves: [] });
+    const like = encodeURIComponent('*' + q.replace(/[*,()%"\\]/g, '').replace(/_/g, '\\_') + '*');
     // Filters: the order, and how long ago it was posted (days).
     const order = { likes: 'likes.desc', new: 'created_at.desc' }[url.searchParams.get('sort')] || 'views.desc';
     const days = num(url.searchParams.get('days'), 0, 400, 0);
     // The rest of the waves, a page at a time (the first answer has everything else).
     const page = Math.floor(num(url.searchParams.get('page'), 0, 50, 0)); const each = 60;
     const recent = days ? '&created_at=gte.' + new Date(Date.now() - days * 864e5).toISOString() : '';
-    const wavesFound = () => db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + shownToAll + '&or=(caption.ilike.' + like + ',title.ilike.' + like + ',location.ilike.' + like + ')' + recent + '&order=' + order + ',id.desc&limit=' + each + '&offset=' + page * each).then((r) => r || []).catch(() => []);
-    if (page) { const rows = await wavesFound(); return reply({ people: [], tags: [], waves: await dress(await visible(rows)), more: rows.length === each }); }
-    const [ppl, arts, waves, tagged] = await Promise.all([
-      db.select('app_listeners', 'select=id&or=(name.ilike.' + like + ',username.ilike.' + like + ')&limit=20').then((r) => r || []).catch(() => []),
-      db.select('app_artists', 'select=id,account_id,name,username,avatar_url,verified,owner' + WAVE_FACE + '&published=eq.1&listener_page=eq.0&or=(name.ilike.' + like + ',username.ilike.' + like + ',wave_name.ilike.' + like + ',wave_username.ilike.' + like + ')&limit=10').then((r) => (r || []).map(waveFace)).catch(() => []),
+    const wavesFound = () => only === '@' ? Promise.resolve([]) : db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + shownToAll + '&or=(caption.ilike.' + like + ',title.ilike.' + like + ',location.ilike.' + like + ')' + recent + '&order=' + order + ',id.desc&limit=' + each + '&offset=' + page * each).then((r) => r || []).catch(() => []);
+    const said = (w) => saysIt(q, [w.title, w.caption, w.location].join(' '));
+    if (page) { const rows = await wavesFound(); return reply({ people: [], tags: [], waves: await dress(await visible(rows.filter(said))), more: rows.length === each }); }
+    // Everyone's name is weighed (written loosely, either alphabet), and anyone with those very letters in it.
+    const PAGE = 'select=id,account_id,name,username,avatar_url,verified,owner' + WAVE_FACE + '&published=eq.1&listener_page=eq.0'; const some = (l) => [...new Map(l.flat().map((r) => [Number(r.id), r])).values()];
+    const quiet = (p) => p.then((r) => r || []).catch(() => []); const none = only === '#';
+    const [ppl, arts, rows1, tagged] = await Promise.all([
+      none ? [] : Promise.all([quiet(db.select('app_listeners', 'select=id,name,username,verified&order=verified.desc,id.asc&limit=3000')), quiet(db.select('app_listeners', 'select=id,name,username,verified&or=(name.ilike.' + like + ',username.ilike.' + like + ')&limit=60'))]).then((l) => byName(q, some(l)).slice(0, 40)),
+      none ? [] : Promise.all([quiet(db.select('app_artists', PAGE + '&order=verified.desc,id.asc&limit=3000')), quiet(db.select('app_artists', PAGE + '&or=(name.ilike.' + like + ',username.ilike.' + like + ',wave_name.ilike.' + like + ',wave_username.ilike.' + like + ')&limit=60'))]).then((l) => byName(q, some(l).map(waveFace)).slice(0, 40)),
       wavesFound(),
-      db.select('app_waves', 'select=tags&' + shownToAll + '&created_at=gte.' + new Date(Date.now() - 90 * 864e5).toISOString() + '&limit=3000').then((r) => r || []).catch(() => []),
+      only === '@' ? [] : db.select('app_waves', 'select=tags&' + shownToAll + '&created_at=gte.' + new Date(Date.now() - 90 * 864e5).toISOString() + '&order=id.desc&limit=3000').then((r) => r || []).catch(() => []),
     ]);
+    const waves = rows1.filter(said);
     // Spelled a little differently, or about the same thing in other words: after the exact ones.
-    const have = new Set(waves.map((w) => Number(w.id))); const goesOn = waves.length === each;
-    const more = (await findWaves(env, db, q)).filter((x) => !have.has(x)).slice(0, 40);
+    const have = new Set(waves.map((w) => Number(w.id))); const goesOn = rows1.length === each;
+    const more = (only === '@' || plain(q).length < 3 ? [] : await findWaves(env, db, q)).filter((x) => !have.has(x)).slice(0, 40);
     if (more.length) {
       const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + shownToAll + recent + '&id=in.(' + more.join(',') + ')').catch(() => [])) || [];
       waves.push(...rows.sort((a, b) => more.indexOf(Number(a.id)) - more.indexOf(Number(b.id))));
     }
     const face = await faces(nums(ppl, 'id'));
-    const people = [...arts.map((a) => ({ id: Number(a.account_id) || 0, artistId: Number(a.id), name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: badge(a), owner: Boolean(Number(a.owner)) })),
-      ...nums(ppl, 'id').map(face).filter((p) => p && !arts.some((a) => Number(a.account_id) === p.id))];
+    const people = byName(q, [...arts.map((a) => ({ id: Number(a.account_id) || 0, artistId: Number(a.id), name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: badge(a), owner: Boolean(Number(a.owner)) })),
+      ...nums(ppl, 'id').map(face).filter((p) => p && !arts.some((a) => Number(a.account_id) === p.id))]);
     const counts = {};
-    const needle = q.toLowerCase();
-    for (const r of tagged) for (const tg of r.tags || []) if (tg.includes(needle)) counts[tg] = (counts[tg] || 0) + 1;
-    const tags = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([tag, count]) => ({ tag, count }));
+    for (const r of tagged) for (const tg of r.tags || []) if (tagFits(q, tg)) counts[tg] = (counts[tg] || 0) + 1;
+    const tags = Object.entries(counts).sort((a, b) => tagFits(q, b[0]) - tagFits(q, a[0]) || b[1] - a[1]).slice(0, 15).map(([tag, count]) => ({ tag, count }));
     const blockedPeople = await blockedWith();
     // Someone banned is still found by who may lift it.
     const lifts = new Set(me ? (await Promise.all(people.filter((p) => blockedPeople.has(Number(p.id))).slice(0, 4).map(async (p) => ((await mayUnban(p.id)) ? Number(p.id) : 0)))).filter(Boolean) : []);

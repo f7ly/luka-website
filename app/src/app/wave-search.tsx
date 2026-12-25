@@ -1,12 +1,12 @@
 // Search in Waves, like TikTok's: before typing, Discover (trending hashtags with their waves, then
 // Explore: popular waves that go on as you scroll); while typing, suggestions; searched, tabs for Top, Accounts,
-// Sounds, Hashtags and Waves, with filters (order, date, not watched yet).
+// Sounds (only there), Hashtags and Waves, with filters (order, date, not watched yet).
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '../lib/storage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Animated from 'react-native-reanimated';
-import { ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Cover, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { ChallengeRow } from '../components/Challenge';
@@ -19,6 +19,7 @@ import { findPeopleLocal } from '../lib/localData';
 import { searchWavesLocal, seenOf } from '../lib/wavesDb';
 import { SearchFilters, type Filters } from '../components/SearchFilters';
 import { useCatalog } from '../lib/catalog';
+import { findSounds } from '../lib/searchIndex';
 import { useSettings } from '../lib/settings';
 import { arrive } from '../lib/motion';
 import { short, type Wave } from '../lib/waves';
@@ -57,7 +58,7 @@ export default function WaveSearch() {
   const remember = () => { const n = q.trim(); if (n) keep([n, ...history.filter((x) => x !== n)].slice(0, 12)); };
   const [tab, setTab] = useState<Tab>('top');
   const searched = useRef(new Map<string, Found>());
-  const [found, setFound] = useState<Found | null>(null);
+  const [found, setFound] = useState<Found | null>(null); const [failed, setFailed] = useState(false);
   const [discover, setDiscover] = useState<Discover | null>(peek<Discover>('/api/app/w/discover', account.token) || null);
   // What people are on about right now, and the hashtags you follow.
   const [hot, setHot] = useState<{ tag: string; hot: boolean }[]>(peek<{ words: { tag: string; hot: boolean }[] }>('/api/app/w/trending', account.token)?.words || []);
@@ -69,7 +70,7 @@ export default function WaveSearch() {
   useEffect(() => { api<Discover>('/api/app/w/discover', { token: account.token }).then(setDiscover).catch(() => {}); }, [account.token]);
   useEffect(() => {
     const n = q.trim();
-    if (!n) { setFound(null); return; }
+    setFailed(false); if (!n) { setFound(null); return; }
     // What the phone knows, as you type; the server's fuller answer takes over a moment later.
     const extra = (filters.sort ? '&sort=' + filters.sort : '') + (filters.days ? '&days=' + filters.days : '');
     const slot = n.toLowerCase() + extra;
@@ -77,10 +78,11 @@ export default function WaveSearch() {
     if (had) setFound(had);
     else {
       const waves = searchWavesLocal(account.token, n); const people = n.startsWith('#') ? [] : findPeopleLocal(n, 8) as unknown as Person[];
-      if (!extra && (waves.length || people.length)) setFound({ people, tags: [], waves } as Found);
+      // (Nothing on the phone: what the last letters found stays only while it's being typed on.)
+      if (!extra && (waves.length || people.length)) setFound({ people, tags: [], waves } as Found); else if (went) setFound(null);
     }
     let stale = false;
-    const timer = setTimeout(() => { api<Found>(`/api/app/w/search?q=${encodeURIComponent(n)}${extra}`, { token: account.token }).then((r) => { searched.current.set(slot, r); if (!stale) setFound(r); }).catch(() => {}); }, 150);
+    const timer = setTimeout(() => { api<Found>(`/api/app/w/search?q=${encodeURIComponent(n)}${extra}`, { token: account.token }).then((r) => { searched.current.set(slot, r); if (!stale) setFound(r); }).catch(() => { if (!stale) setFailed(true); }); }, 150);
     return () => { stale = true; clearTimeout(timer); };
   }, [q, account.token, filters.sort, filters.days]);
   const waves = useMemo(() => { const l = found?.waves || []; if (!filters.fresh) return l; const seen = seenOf(account.token, l.map((w) => w.id)); return l.filter((w) => !seen.has(w.id)); }, [found, filters.fresh, account.token]);
@@ -115,14 +117,10 @@ export default function WaveSearch() {
   };
   useEffect(() => { loadExplore(0); }, [account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const nearEnd = (e: any) => { const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent; if (contentOffset.y + layoutMeasurement.height * 2 > contentSize.height) loadExplore(pageAt.current + 1); };
-  const nothing = Boolean(found && q.trim() && !found.people.length && !found.tags.length && !waves.length);
-  const sounds = useMemo(() => {
-    const n = q.trim().toLowerCase();
-    if (!n) return [];
-    return catalog.tracks.filter((x) => x.audioUrl && (x.title + ' ' + catalog.artistOf(x).name).toLowerCase().includes(n)).slice(0, 30);
-  }, [q, catalog.tracks]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // While typing: what you typed, your past searches, hashtags, people, sounds and words from captions.
+  const sounds = useMemo(() => (tab === 'sounds' ? findSounds(q, catalog.tracks.filter((x) => x.audioUrl), (x) => catalog.artistOf(x).name) : []), [q, tab, catalog.tracks]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Nothing under the tab you're on (one tab can be empty while the others aren't).
+  const bare = (Boolean(found) || tab === 'sounds') && { top: !found?.people.length && !found?.tags.length && !waves.length, accounts: !found?.people.length, sounds: !sounds.length, tags: !found?.tags.length, waves: !waves.length }[tab];
+  // While typing: what you typed, your past searches, hashtags, people and words from captions.
   const suggestions = useMemo(() => {
     const n = q.trim(); const low = n.toLowerCase();
     if (!n) return [];
@@ -131,11 +129,10 @@ export default function WaveSearch() {
     history.filter((h) => h.toLowerCase().includes(low)).slice(0, 3).forEach((h) => add('past', h));
     (found?.people || []).slice(0, 3).forEach((p) => add('person', p.name + (p.artistId || p.id), p));
     (found?.tags || []).slice(0, 4).forEach((g) => add('tag', '#' + g.tag));
-    sounds.slice(0, 3).forEach((x) => add('sound', x.title));
     // A caption's words from the one typed on ("ليلة ج" gives "ليلة جدة").
     (found?.waves || []).forEach((w) => { const c = (w.caption || '').replace(/[#@]\S+/g, '').replace(/\s+/g, ' ').trim(); const i = c.toLowerCase().indexOf(low); if (i >= 0 && (i === 0 || c[i - 1] === ' ')) add('words', c.slice(i).split(' ').slice(0, n.split(/\s+/).length + 2).join(' ')); });
     return out;
-  }, [q, found, history, sounds]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q, found, history]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openPerson = (p: Person) => router.push({ pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } });
   const personRow = (p: Person) => (
@@ -197,14 +194,13 @@ export default function WaveSearch() {
             <View style={{ paddingHorizontal: 16 }}>
               {tab === 'top' ? <>
                 {(found?.people || []).slice(0, 3).map(personRow)}
-                {sounds.slice(0, 2).map(soundRow)}
                 {(found?.tags || []).slice(0, 2).map(tagRow)}
               </> : null}
               {tab === 'accounts' ? (found?.people || []).map(personRow) : null}
               {tab === 'sounds' ? sounds.map(soundRow) : null}
               {tab === 'tags' ? (found?.tags || []).map(tagRow) : null}
             </View>
-            {nothing && !sounds.length ? <T muted style={{ textAlign: 'center', marginTop: 50 }}>{t('noResultsFor', { q: q.trim() })}</T> : null}
+            {!found && tab !== 'sounds' ? (failed ? null : <ActivityIndicator color={colors.muted} style={{ marginTop: 50 }} />) : bare ? <T muted style={{ textAlign: 'center', marginTop: 50 }}>{t('noResultsFor', { q: q.trim() })}</T> : null}
             {(tab === 'top' || tab === 'waves') && waves.length ? <View style={{ marginTop: 10 }}><WaveTiles waves={waves} list="" width={width} /></View> : null}
           </ScrollView>
         </>

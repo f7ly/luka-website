@@ -4,6 +4,7 @@ import { APP_ICONS } from './brand.js';
 import { dropPictures } from './old-pictures.js';
 import { sameOrWhole } from './same.js';
 import { ringCatalog } from './live-notes.js';
+import { byName, plain } from './find-names.js';
 import { countryOf, keepCountry } from './account-about.js';
 import { NO_VPN, overVpn } from './vpn.js';
 import { badge, markAs } from './badge.js';
@@ -1182,17 +1183,8 @@ async function appApi(request, env, url, ctx) {
     }
     // Listeners found by name in the app's search (name, picture and badge only, never the email).
     if (path === '/api/app/people' && method === 'GET') {
-      const fold = (v) => String(v || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
-      const q = fold(url.searchParams.get('q')).slice(0, 40);
-      if (!q) return reply({ people: [] });
-      // How a word sounds in plain Latin consonants, so Arabic and English spellings meet (مونا / Mona).
-      const AR = { 'ا': '', 'ب': 'b', 'ت': 't', 'ث': 'th', 'ج': 'j', 'ح': 'h', 'خ': 'kh', 'د': 'd', 'ذ': 'th', 'ر': 'r', 'ز': 'z', 'س': 's', 'ش': 'sh', 'ص': 's', 'ض': 'd', 'ط': 't', 'ظ': 'z', 'ع': '', 'غ': 'gh', 'ف': 'f', 'ق': 'k', 'ك': 'k', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h', 'و': '', 'ي': '', 'ء': '' };
-      const sound = (word) => {
-        const w = word.length > 4 && word.startsWith('ال') ? word.slice(2) : word;
-        let out = [...w].map((c) => (c in AR ? AR[c] : c)).join('');
-        if (/[a-z]/.test(out)) out = out.replace(/[235679]/g, (d) => ({ 2: '', 3: '', 5: 'kh', 6: 't', 7: 'h', 9: 's' })[d] ?? d);
-        return out.replace(/^al(?=.{3})/, '').replace(/[qg]/g, 'k').replace(/ph/g, 'f').replace(/[aeiouwy]/g, '').replace(/(.)\1+/g, '$1');
-      };
+      const q = String(url.searchParams.get('q') || '').slice(0, 40);
+      if (!plain(q)) return reply({ people: [] });
       const [allRows, runners] = await Promise.all([
         db.select('app_listeners', 'select=id,name,username,avatar_url,verified&order=verified.desc,id.asc&limit=5000').then((r) => r || []),
         db.select('app_artists', 'select=account_id&account_id=not.is.null&listener_page=eq.0').then((r) => r || []).catch(() => []),
@@ -1204,27 +1196,8 @@ async function appApi(request, env, url, ctx) {
       const blockRows = asker ? ((await sure(() => db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(blocker_id.eq.' + Number(asker.id) + ',blocked_id.eq.' + Number(asker.id) + ')'))) || []) : [];
       const blocked = new Set([...await pausedOnes(db, Number(asker?.id) || 0), ...blockRows.map((b) => (Number(b.blocker_id) === Number(asker?.id) ? Number(b.blocked_id) : Number(b.blocker_id)))]);
       const rows = allRows.filter((r) => !artistAccounts.has(Number(r.id)) && !blocked.has(Number(r.id)));
-      const handle = q.replace(/^@/, '');
-      const words = q.split(' ');
-      const wordSounds = words.map(sound);
-      const score = (n) => {
-        const tokens = n.split(' ');
-        const sounds = tokens.map(sound);
-        let total = 0;
-        for (let i = 0; i < words.length; i++) {
-          const w = words[i];
-          const s = tokens.some((t) => t.startsWith(w)) ? 3 : n.includes(w) ? 2 : (wordSounds[i].length >= 3 && sounds.some((sd) => sd.startsWith(wordSounds[i]) && wordSounds[i].length >= sd.length * 0.75)) ? 1 : 0;
-          if (!s) return 0;
-          total += s;
-        }
-        return total + (n.startsWith(q) ? 2 : 0);
-      };
-      const people = rows
-        .map((r) => { const n = fold(r.name); const u = String(r.username || '').toLowerCase(); return { r, n, s: (n ? score(n) : 0) || (handle && u.startsWith(handle) ? (u === handle ? 6 : 4) : 0) }; })
-        .filter(({ s }) => s > 0)
-        .sort((a, b) => b.s - a.s || Number(b.r.verified) - Number(a.r.verified) || a.n.length - b.n.length)
-        .slice(0, 12)
-        .map(({ r }) => ({ id: r.id, name: r.name, username: r.username || '', avatar: r.avatar_url || '', verified: badge(r) }));
+      const people = byName(q, rows).slice(0, 12)
+        .map((r) => ({ id: r.id, name: r.name, username: r.username || '', avatar: r.avatar_url || '', verified: badge(r) }));
       return reply({ people });
     }
     // A listener's public profile: name, picture, badge and the playlists they show on their profile.

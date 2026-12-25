@@ -3,6 +3,7 @@
 // Follow and Message), and the story's numbers (who it reached, what they did, when). It counts up by
 // itself while it's open. Swipe the lower part sideways for your next story, pull the top down to close.
 import { Image } from 'expo-image';
+import { says } from '../lib/searchIndex';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -110,7 +111,7 @@ export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCoun
   };
   const count = (f: Filter) => (data?.people || []).filter(passes[f]).length;
   const word = q.trim().toLowerCase();
-  const shown = (data?.people || []).filter(passes[filter]).filter((p) => !word || p.name.toLowerCase().includes(word) || (p.username || '').toLowerCase().includes(word));
+  const shown = (data?.people || []).filter(passes[filter]).filter((p) => !word || says(p.name + ' ' + (p.username || ''), word));
   const over = story ? Date.parse(story.at) + 24 * 36e5 - Date.now() : 0;
   const left = over > 36e5 ? t('hoursLeft', { n: Math.ceil(over / 36e5) }) : over > 0 ? t('minutesLeft', { n: Math.max(1, Math.ceil(over / 6e4)) }) : t('storyOver');
   const audience = story?.onlySent ? t('seenOnlySent') : story?.closeFriends ? t('seenCloseFriends') : story?.forFollowers ? t('seenFollowers') : t('seenEveryone');
