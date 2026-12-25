@@ -1,4 +1,4 @@
-// "About this account": the country is the one it's used from; what isn't known isn't made up; nothing private is in it.
+// "About this account": the country is the one it was created in; what isn't known isn't made up; nothing private is in it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openApp } from './app-lib.mjs';
@@ -11,13 +11,13 @@ test('only a real country is kept, and only that', () => {
   assert.deepEqual(from({ country: 'SA', city: 'Riyadh' }), { country: 'SA' });
   for (const cf of [undefined, {}, { country: 'XX' }, { country: 'T1' }, { country: 'Saudi' }]) assert.deepEqual(from(cf), {});
 });
-test('the country follows where the account is used from, and only that is kept', async () => {
+test('the country is kept once and stays, and only that is kept', async () => {
   const s = setup();
   try {
     const at = (id) => s.db.rows('app_listeners').find((x) => x.id === id); const token = { 5: await s.person(5, {}), 19: await s.person(19, { country: 'SA' }) };
     const from = (id, country) => s.call('GET', '/api/app/me', { token: token[id], cf: { country, city: 'Dubai' }, headers: { 'cf-connecting-ip': '1.2.3.4' } });
-    await from(5, 'SA'); assert.equal(at(5).country, 'SA'); await from(5, 'AE'); assert.equal(at(5).country, 'AE');
-    await from(5, 'T1'); await from(5, undefined); assert.equal(at(5).country, 'AE'); await from(19, 'AE'); assert.equal(at(19).country, 'SA');
+    await from(5, 'SA'); assert.equal(at(5).country, 'SA'); await from(5, 'AE'); assert.equal(at(5).country, 'SA');
+    await from(5, 'T1'); await from(5, undefined); assert.equal(at(5).country, 'SA'); await from(19, 'AE'); assert.equal(at(19).country, 'SA');
     assert.ok(!/Dubai|1\.2\.3\.4/.test(JSON.stringify(at(5))));
   } finally { s.done(); }
 });
