@@ -7,7 +7,7 @@ import { View } from 'react-native';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useFresh } from '../lib/fresh';
-import { latest, under, type Item, type Row, type Section } from '../lib/happened';
+import { byTime, latest, under, type Sort, type Item, type Row, type Section } from '../lib/happened';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
 import { useStories } from '../lib/stories';
@@ -17,7 +17,7 @@ import { apart } from '../lib/words';
 import { Empty } from './Empty';
 import { GroupFace } from './GroupFace';
 import { Count, InboxRow, InboxShapes, PartTitle, RoundIcon, useFit } from './InboxRow';
-import { Pills } from './kit';
+import { Band, Pills } from './kit';
 import { LoadFailed } from './LoadFailed';
 import { StoryRing } from './StoryTray';
 import { FollowButton, SuggestedRows } from './SuggestedPeople';
@@ -117,6 +117,26 @@ export function ActivityRows({ only, again }: { only: Section; again?: number })
         </View>
       ))}
       {items && only === 'follow' ? <SuggestedRows /> : null}
+    </View>
+  );
+}
+
+const FIRST = 8;
+/** Opened from Settings: all of it by time with its filters, what's new over the line and the rest under it. */
+export function ActivityByTime({ again }: { again?: number }) {
+  const { t } = useSettings(); const { items, failed, seenAt, requests, load } = useHappened(again); const { face } = useFit(); const [sort, setSort] = useState<Sort>('all'); const [whole, setWhole] = useState(false);
+  const rows = byTime(sort, items || []); const shown = whole ? rows : rows.slice(0, FIRST); const fresh = shown.filter((x) => seenAt && x.at > seenAt); const old = shown.filter((x) => !fresh.includes(x)); const one = requests.faces[0];
+  const inside = { paddingHorizontal: 14 };
+  return (
+    <View>
+      <Pills<Sort> style={{ marginBottom: 8 }} value={sort} onPick={(k) => { setSort(k); setWhole(false); }} items={[{ key: 'all', label: t('all') }, { key: 'like', label: t('likesTitle') }, { key: 'comment', label: t('comments') }, { key: 'mention', label: t('mentionsWord') }, { key: 'follow', label: t('followers') }]} />
+      {requests.count && (sort === 'all' || sort === 'follow') ? <View style={inside}><InboxRow bold face={one ? <GroupFace faces={requests.faces} size={face} /> : <RoundIcon icon="person-add" />} title={t('followRequests')} line={t(requests.count === 1 ? 'oneAsksFollow' : 'someAskFollow', { n: requests.count })} end={<Ends a={<Count n={requests.count} />} b={<Next />} />} onPress={() => router.push('/wave-requests')} /></View> : null}
+      {!items && failed ? <LoadFailed again={load} /> : !items ? <View style={inside}><InboxShapes /></View> : !rows.length ? <Empty icon="notifications-outline" title={t('noActivity')} /> : <>
+        <View style={inside}>{fresh.map((x) => <HappenedRow key={keyOf(x)} x={x} fresh />)}</View>
+        {fresh.length && old.length ? <Band /> : null}
+        <View style={inside}>{old.map((x) => <HappenedRow key={keyOf(x)} x={x} />)}</View>
+        {rows.length > shown.length ? <Press onPress={() => setWhole(true)} style={{ height: 52, alignItems: 'center', justifyContent: 'center' }}><T muted weight="semi" size={16}>{t('seeAll')}</T></Press> : null}
+      </>}
     </View>
   );
 }

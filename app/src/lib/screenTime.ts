@@ -66,6 +66,8 @@ export function spend(seconds: number) {
   kept.days = { ...kept.days, [d]: (kept.days[d] || 0) + seconds };
   save(); judge();
 }
+/** A second of today watched on its own page: it counts, and says so at once. */
+export function tick() { if (!ready) return; const d = dayKey(); kept.days = { ...kept.days, [d]: (kept.days[d] || 0) + 1 }; save(); tell(); }
 export function setRules(patch: Partial<Rules>) { kept = { ...kept, rules: { ...kept.rules, ...patch } }; run = 0; save(true); pause = null; judge(); tell(); }
 /** Carrying on after a stop: 15 more minutes of the day, a new stretch, or the rest of this night. */
 export function carryOn() {

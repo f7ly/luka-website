@@ -34,3 +34,11 @@ export function under(section: Section, items: Item[]): Row[] {
 }
 /** The first two of a part, or three when the third is new as well. */
 export const latest = (rows: Row[], seenAt?: string | null) => rows.slice(0, rows[2] && seenAt && rows[2].at > seenAt ? 3 : 2);
+
+export type Sort = 'all' | Section | 'mention';
+/** Everything by time, or one kind of it. */
+export function byTime(sort: Sort, items: Item[]): Row[] {
+  if (sort === 'mention') return under('comment', items.filter((x) => x.kind === 'mention'));
+  if (sort !== 'all') return under(sort, items);
+  return (['follow', 'like', 'comment'] as const).flatMap((s) => under(s, items)).sort((a, b) => (a.at < b.at ? 1 : -1));
+}
