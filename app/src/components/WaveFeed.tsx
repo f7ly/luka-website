@@ -7,6 +7,8 @@ import { placeAt, totalSeconds } from '../lib/waveClips';
 import { StitchIntro } from './StitchIntro';
 import { Translated } from './Translated';
 import { useAwake } from '../lib/awake';
+import { framesOf } from '../lib/videoStill';
+import { SongPanel } from './SongPanel';
 import { cornerOf, useSquare } from '../lib/affiliates';
 import { handStories, highlightsOf, storiesOf } from '../lib/stories';
 import { warmNow } from '../lib/api';
@@ -28,11 +30,11 @@ import { useCatalog } from '../lib/catalog';
 import { onChange } from '../lib/fresh';
 import { useFit } from '../lib/screenFit';
 import { BAR_LIFT, OverPicture, SHADE } from '../lib/onPicture';
-import { calmly, FeedAcross, FeedScroll, setLastPhoto, setSeeking, useSeeking, useSideways } from '../lib/seeking';
+import { calmly, FeedAcross, FeedScroll, setLastPhoto, setBare, setSeeking, useBare, useSeeking, useSideways } from '../lib/seeking';
 import { useSettings } from '../lib/settings';
 import { isPosted, posted } from '../lib/justPosted';
 import { clock, patchWave, setViewing, showsWords, stashWave, reportView, setMark, setRepost, short, subscribeWaves, useViewing, wavesVersion, withChanges, type Said, type Wave } from '../lib/waves';
-import { Avatar, Icon, Press, smallCover, T, VerifiedBadge } from './ui';
+import { Avatar, Icon, Press, smallCover, T, VerifiedBadge, tight } from './ui';
 import { arrive, leave } from '../lib/motion';
 import { RichText } from './RichText';
 import { onNow, WaveOverlays } from './WaveOverlays';
@@ -144,7 +146,7 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
   const [mid, setMid] = useState(startIndex);
   useEffect(() => { if (mid === active) return; const id = setTimeout(() => setMid(active), 520); return () => clearTimeout(id); }, [active, mid]);
   const [comments, setComments] = useState<Wave | null>(null);
-  const [more, setMore] = useState<Wave | null>(null);
+  const [more, setMore] = useState<Wave | null>(null); const [song, setSong] = useState<Wave | null>(null);
   useSyncExternalStore(subscribeWaves, wavesVersion, wavesVersion);
   // A refreshed list (new first wave) starts from the top.
   const listRef = useRef<FlatList<Wave>>(null);
@@ -177,14 +179,15 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
   const now = useRef({ list, active, height }); now.current = { list, active, height };
   const openComments = useCallback((w: Wave) => setComments(w), []);
   const openMore = useCallback((w: Wave) => setMore(w), []);
+  const openSong = useCallback((w: Wave) => setSong(w), []);
   const ended = useCallback((id: number) => {
     const { list: l, active: a, height: h } = now.current;
     if (l[a]?.id === id && a + 1 < l.length) listRef.current?.scrollToOffset({ offset: (a + 1) * h, animated: true });
   }, []);
   const renderItem = useCallback(({ item, index }: { item: Wave; index: number }) => (
-    <WavePage wave={item} width={width} height={height} active={focused && index === active} here={index === active} near={index === active || (index >= mid - 1 && index <= mid + 2)}
-      bottomInset={bottomInset} onComments={openComments} onMore={openMore} onEnded={ended} calm={calm} opened={opened} />
-  ), [opened, width, height, focused, active, mid, bottomInset, openComments, openMore, ended, calm]);
+    <WavePage wave={item} width={width} height={height} active={focused && !song && index === active} here={index === active} near={index === active || (index >= mid - 1 && index <= mid + 2)}
+      bottomInset={bottomInset} onComments={openComments} onSong={openSong} onMore={openMore} onEnded={ended} calm={calm} opened={opened} />
+  ), [opened, width, height, focused, active, mid, bottomInset, openComments, openSong, openMore, ended, calm]);
   // In the browser: the arrow keys go from wave to wave.
   useEffect(() => {
     if (Platform.OS !== 'web' || !focused) return;
@@ -198,18 +201,23 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
   }, [focused, comments, more]);
   // Comments up: the wave shrinks to the room left above them and keeps playing, like TikTok.
   const room = (opened ? height : screen) * (1 - COMMENTS_PART) - insetsTop - 6;
+  const small = Math.min(1, Math.max(0.2, Math.min(0.49, room / (height * 0.42)))); const left = Math.min(height, room / small);
   const shrink = useAnimatedStyle(() => ({
-    transform: [{ translateY: interpolate(calm.value, [0, 1], [0, insetsTop], Extrapolation.CLAMP) }, { scale: interpolate(calm.value, [0, 1], [1, Math.max(0.2, room / height)], Extrapolation.CLAMP) }],
+    height: interpolate(calm.value, [0, 1], [height, left], Extrapolation.CLAMP),
+    transform: [{ translateY: interpolate(calm.value, [0, 1], [0, insetsTop], Extrapolation.CLAMP) }, { scale: interpolate(calm.value, [0, 1], [1, small], Extrapolation.CLAMP) }],
     transformOrigin: 'top',
-    borderRadius: interpolate(calm.value, [0, 1], [0, 40], Extrapolation.CLAMP),
+    borderRadius: interpolate(calm.value, [0, 1], [0, 16 / small], Extrapolation.CLAMP),
   }) as any);
+  // What's kept of it is a little over the middle.
+  const middle = useAnimatedStyle(() => ({ transform: [{ translateY: interpolate(calm.value, [0, 1], [0, -(height - left) * 0.44], Extrapolation.CLAMP) }] }));
   if (!list.length) {
     return <View style={{ height, width: whole, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', padding: 30 }}>{loading ? <ActivityIndicator color="#fff" /> : empty}</View>;
   }
   const again = async () => { if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); setRefreshing(true); try { await onRefresh?.(); } finally { setRefreshing(false); } };
   return (
     <View style={{ height, width: whole, backgroundColor: '#000', overflow: 'hidden' }}>
-      <Animated.View style={[{ height, width, alignSelf: 'center', overflow: 'hidden' }, shrink]}>
+      <Animated.View style={[{ width, alignSelf: 'center', overflow: 'hidden' }, shrink]}>
+      <Animated.View style={[{ height, width }, middle]}>
       <FeedAcross.Provider value={across || null}><FeedScroll.Provider value={native}>
       <GestureDetector gesture={native}>
       <FlatList
@@ -242,15 +250,17 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
       </GestureDetector>
       </FeedScroll.Provider></FeedAcross.Provider>
       </Animated.View>
+      </Animated.View>
       {/* Pull to refresh: the wheel under the top tabs (the phone's own sits under them, out of sight). */}
       {onRefresh ? <PullSpinner y={pull} refreshing={refreshing} top={insetsTop + 52} light /> : null}
       <WaveComments wave={comments} onClose={() => setComments(null)} part={COMMENTS_PART} calm={calm} focus={openComment} />
       <WaveMore wave={more} onClose={() => setMore(null)} onRemoved={onRemoved} />
+      {song ? <SongPanel key={song.id} wave={song} onClose={() => setSong(null)} /> : null}
     </View>
   );
 }
 
-const STRIP = 36;
+const PILL = (rtl: boolean) => ({ flexDirection: rtl ? 'row-reverse' as const : 'row' as const, alignItems: 'center' as const, gap: 5, paddingHorizontal: 11, height: 27, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.42)', maxWidth: '100%' as const });
 const SOFT_WHITE = 'rgba(255,255,255,0.93)';
 /** 7,738 in full up to ten thousand, then 12.3K. */
 const full = (n: number) => (n < 1e4 ? Math.max(0, n || 0).toLocaleString('en-US') : n < 1e6 ? (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K' : short(n));
@@ -262,9 +272,9 @@ const searchFor = (w: Wave, song?: string) => {
   return String(tag || w.location || (w.title && w.title.length < 40 ? w.title : '') || song || '').replace(/_/g, ' ').slice(0, 40).trim();
 };
 
-const WavePage = memo(function WavePage({ here, wave, width, height, active, near, bottomInset, onComments, onMore, onEnded, calm, opened }: {
+const WavePage = memo(function WavePage({ here, wave, width, height, active, near, bottomInset, onComments, onSong, onMore, onEnded, calm, opened }: {
   opened?: boolean;
-  wave: Wave; width: number; height: number; /** The one on screen, also while another page is over it: it's held there and carries on from the same moment. */ here: boolean; active: boolean; near: boolean; bottomInset: number; onComments: (w: Wave) => void; onMore: (w: Wave) => void; onEnded: (id: number) => void; calm: SharedValue<number>;
+  wave: Wave; width: number; height: number; /** The one on screen, also while another page is over it: it's held there and carries on from the same moment. */ here: boolean; active: boolean; near: boolean; bottomInset: number; onComments: (w: Wave) => void; onSong: (w: Wave) => void; onMore: (w: Wave) => void; onEnded: (id: number) => void; calm: SharedValue<number>;
 }) {
   const { t, rtl, lang, colors } = useSettings(); const square = useSquare(wave.author.avatar);
   const account = useAccount();
@@ -355,6 +365,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
     try { await api(`/api/app/w/waves/${wave.id}`, { method: 'DELETE', token: account.token }); } catch (e: any) { if (![404, 410].includes(e?.status)) { toast(e?.message || t('somethingWrong')); return; } }
     dropWave(wave.id); if (opened && router.canGoBack()) router.back(); };
   const more = () => onMore(wave);
+  const options = () => { if (!wave.mine) openMoreAt('options'); more(); };
   // Still being checked (nothing says so; only sending it to people waits): asked until it's through.
   useEffect(() => {
     if (!active || wave.state !== 'checking') return;
@@ -363,12 +374,13 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
   }, [active, wave.state, wave.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Held near a side: plays at 2x until you let go (anywhere else a hold opens the menu), like TikTok.
   const [fast, setFast] = useState(false);
+  useEffect(() => { if (!fast) return; setBare('all'); return () => setBare(''); }, [fast]);
   const pressX = useRef(0);
   const hold = () => {
     if (wave.kind !== 'photo' && (pressX.current < width * 0.24 || pressX.current > width * 0.76)) {
       setFast(true);
       if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
-    } else more();
+    } else { openMoreAt('hold'); more(); }
   };
   const chrome = useAnimatedStyle(() => ({ opacity: interpolate(calm.value, [0, 0.35], [1, 0], Extrapolation.CLAMP) }));
   const requested = !wave.author.artistId && askedPerson(wave.author.id);
@@ -395,18 +407,16 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
   const heard = useSoundOn();
   const viewing = useViewing();
   const clear = viewing.clear;
-  // Tall (about 9:16) fills the screen; anything wider shows whole, without zooming in.
-  // The picture ends where the bar under it begins.
-  const area = height - bottomInset;
-  // Photos keep their own shape, whole, never cut; only a tall video fills the screen.
-  // The same size wherever it's opened: the picture stands on the bar under it (in the feed the page itself ends there).
-  const stage = area; const under = bottomInset;
+  // The picture is the whole screen, behind the tabs and the bar; a wide one shows whole, without zooming in.
+  const area = height; const stage = area; const under = 0;
   const fit = wave.kind === 'photo' ? 'contain' : fitFor(wave.width, wave.height, width, area);
+  // While the line is held there's only the picture and the line.
+  const seeking = Boolean(useBare()) && active;
   const side = rtl ? 'left' : 'right';
-  // A strip along the foot of the picture: its playlist, a search that goes with it, or (your own) sending it round.
+  // Over the name: its playlist, a search that goes with it, or (your own) sending it round.
   const look = opened && wave.mine ? '' : searchFor(wave, heardSong && heardSong.id > 0 ? heardSong.title : undefined);
   const strip = wave.state ? '' : wave.series ? 'series' : opened && wave.mine ? 'spread' : !wave.mine && look ? 'search' : '';
-  const bottom = bottomInset + (strip ? STRIP : 0);
+  const bottom = bottomInset + 12;
   // How tall the words are: the dots of a photo wave and the rising comments stand right above them.
   const [words, setWords] = useState(90);
   const many = wave.kind === 'photo' && (wave.photos?.length || 0) > 1;
@@ -416,11 +426,11 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
       {/* Its cover stays under the video the whole time, so nothing blinks as the video comes and goes. */}
       {wave.kind !== 'photo' && wave.poster ? <Image source={{ uri: posted(wave.poster) }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fit} /> : null}
       {near && wave.kind === 'photo' ? (
-        <WavePhoto wave={wave} track={track} active={here} paused={paused || !awake || !active} onEnded={onEnded} fit={fit} barBottom={bottomInset} width={width} height={stage} dotsBottom={bottom + 9 + words + 14} onTap={tap} onLong={more} />
+        <WavePhoto wave={wave} track={track} active={here} paused={paused || !awake || !active} onEnded={onEnded} fit={fit} barBottom={bottomInset} width={width} height={stage} dotsBottom={bottom + 9 + words + 14} onTap={tap} onLong={() => { openMoreAt('hold'); more(); }} />
       ) : near ? (
         <WaveVideo bare wave={wave} track={track} active={here && !opening} paused={paused || !awake || !active} fit={fit} barBottom={bottomInset} under={under} fast={fast} onEnded={onEnded} onWords={timed ? setWordsOn : undefined} saidBottom={clear ? bottom + 60 : bottom + 9 + words + 22} />
       ) : wave.kind === 'photo' && wave.poster ? (
-        <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={Platform.OS === 'web' ? fitFor(wave.width, wave.height, width, area) : fit} />
+        <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fitFor(wave.width, wave.height, width, area)} />
       ) : null}
       {wave.kind !== 'photo' ? <TuneLayers tune={wave.edits?.tune} area={pictureArea(width, area, wave, fit === 'cover')} /> : null}
       <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, width, height: stage }}><FilterTint filter={wave.edits?.filter} /></View>
@@ -442,8 +452,8 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
         </Press>
       ) : null}
       {fast ? (
-        <View pointerEvents="none" style={{ position: 'absolute', top: insets.top + 56, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 32, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.5)' }}>
-          <T weight="bold" size={13} style={{ color: '#fff' }}>2x</T><Icon name="play-forward" size={14} color="#fff" />
+        <View pointerEvents="none" style={{ position: 'absolute', top: insets.top + 16, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, width: 94, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.55)' }}>
+          <T weight="bold" size={15} style={{ color: '#fff' }}>2x</T><View style={{ flexDirection: 'row' }}><Icon name="w-play" size={15} color="#fff" /><View style={{ marginLeft: -5 }}><Icon name="w-play" size={15} color="#fff" /></View></View>
         </View>
       ) : null}
       {/* Against the rules: taken down; its maker sees why, and can only delete it. */}
@@ -458,7 +468,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
           </Press>
         </View>
       ) : null}
-      {clear || fast || wave.state === 'blocked' || wave.state === 'review' ? null : <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, chrome]}>
+      {clear || fast || wave.state === 'blocked' || wave.state === 'review' ? null : <Animated.View pointerEvents={seeking ? 'none' : 'box-none'} style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, chrome, seeking && { opacity: 0 }]}>
       {/* The comment this wave answers: tap it to go to that comment. */}
       {active ? <JoinCard wave={wave} top={insets.top + 62} /> : null}
       {together ? <PartnersSheet wave={wave} open={together} onClose={() => setTogether(false)} /> : null}
@@ -467,17 +477,17 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
       {/* And over the tabs at the top. */}
       <LinearGradient pointerEvents="none" colors={SHADE} locations={[0, 0.45, 1]} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: insets.top + 96 }} />
       {/* A soft shade under the text so it reads on bright videos. */}
-      <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.55)']} style={{ position: 'absolute', left: 0, right: 0, bottom: under, height: 340 + bottomInset - under }} />
+      <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.42)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.66)']} locations={[0, 0.17, 0.58, 1]} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
 
       <OverPicture value>
       {/* The buttons down the side: who made it, like, comments, save, send on, and the sound's disc. */}
-      <View style={{ position: 'absolute', [side]: 3, width: 56, bottom: bottom + 14, alignItems: 'center' }}>
-        <View style={{ alignItems: 'center', marginBottom: 25 }}>
+      <View style={{ position: 'absolute', [side]: 0, width: 68, bottom: bottom + 12, alignItems: 'center' }}>
+        <View style={{ alignItems: 'center', marginBottom: 23 }}>
           {/* A story of theirs is up: a white ring (faint once watched); a tap watches it, holding goes to the profile. */}
           <Press onPress={wave.author.story ? watchStory : openAuthor} onLongPress={openAuthor} scaleTo={0.92} accessibilityLabel={wave.author.name} style={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center' }}>
-            {wave.author.story ? <View pointerEvents="none" style={{ position: 'absolute', width: 54, height: 54, borderRadius: square ? cornerOf(44) + 5 : 27, borderWidth: storyState(wave) === 'new' ? 2.5 : 1.5, borderColor: storyState(wave) === 'new' ? '#fff' : 'rgba(255,255,255,0.5)' }} /> : null}
-            <View style={{ width: 44, height: 44, borderRadius: square ? cornerOf(44) : 22, overflow: 'hidden', borderWidth: wave.author.story ? 0 : 0.5, borderColor: 'rgba(255,255,255,0.45)' }}>
-              <Avatar name={wave.author.name} uri={wave.author.avatar || undefined} size={44} />
+            {wave.author.story ? <View pointerEvents="none" style={{ position: 'absolute', width: 64, height: 64, borderRadius: square ? cornerOf(56) + 5 : 32, borderWidth: storyState(wave) === 'new' ? 2.5 : 1.5, borderColor: storyState(wave) === 'new' ? '#fff' : 'rgba(255,255,255,0.5)' }} /> : null}
+            <View style={{ width: 56, height: 56, borderRadius: square ? cornerOf(56) : 28, overflow: 'hidden', borderWidth: wave.author.story ? 0 : 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
+              <Avatar name={wave.author.name} uri={wave.author.avatar || undefined} size={wave.author.story ? 56 : 52} />
             </View>
           </Press>
           {justFollowed || (!wave.mine && !requested && !(wave.author.artistId ? account.isFollowing(wave.author.artistId) : followsPerson(wave.author.id, wave.author.following))) ? (
@@ -485,13 +495,15 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
           ) : null}
         </View>
         <LikeButton on={wave.liked} label={wave.likes ? full(wave.likes) : t('likeWord')} says={t('likeWord')} onPress={() => like()} />
-        {wave.allowComments ? <SideButton icon="chatbubble-ellipses" flip label={wave.comments ? full(wave.comments) : t('addFirst')} says={t('comments')} onPress={askComments} /> : null}
+        {wave.allowComments ? <SideButton icon="w-comment-on" label={wave.comments ? full(wave.comments) : t('addFirst')} says={t('comments')} onPress={askComments} /> : null}
         {/* On yours the bookmark has its place here; on others' it's in the two lines. */}
         {wave.mine && !wave.state ? <SaveButton on={wave.saved} label={wave.saves ? full(wave.saves) : t('save')} says={t('saveWave')} onPress={keep} /> : null}
         {canRepost ? <RepostButton on={wave.reposted} count={wave.reposts ? full(wave.reposts) : ''} onPress={() => repost()} /> : null}
-        {wave.mine ? null : <SideButton icon="arrow-redo" label={wave.shares ? full(wave.shares) : t('share')} says={t('share')} onPress={share} />}
-        <LinesOrSong cover={heardSong?.cover} active={here} hold={!active} spinning={active && !paused} says={t('moreOptions')} name={heardSong?.title || ''}
-          onLines={() => { if (!wave.mine) openMoreAt('options'); more(); }} onSong={() => { if (heardSong) router.push({ pathname: '/sound', params: { id: String(heardSong.id) } }); }} />
+        <SideButton icon="w-share-on" label={wave.shares ? full(wave.shares) : t('share')} says={t('share')} onPress={share} />
+        <View style={{ height: 42 }} />
+        {heardSong ? <Disc cover={heardSong.cover || wave.author.avatar} name={heardSong.title} spinning={active && !paused} onPress={() => onSong(wave)} onLongPress={options} /> : (
+          <Press haptic onPress={options} scaleTo={0.85} accessibilityLabel={t('moreOptions')} style={{ width: 56, height: 44, alignItems: 'center', justifyContent: 'center' }}><View style={shadow}><Icon name="w-more" size={30} color={SOFT_WHITE} /></View></Press>
+        )}
       </View>
       </OverPicture>
 
@@ -500,8 +512,8 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
 
       <OverPicture value>
       {/* Bottom left: name, caption, sound */}
-      <View onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); setWords((x) => (x === h ? x : h)); }} style={{ position: 'absolute', left: 12, right: 84, bottom: bottom + 9, gap: 6, ...(rtl ? { left: 84, right: 12 } : {}) }}>
-        <FriendFaces wave={wave} active={active && !clear} onRepost={canRepost ? () => repost(true) : undefined} />
+      <View onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); setWords((x) => (x === h ? x : h)); }} style={{ position: 'absolute', left: 22, right: 87, bottom: bottom + 9, ...(rtl ? { left: 87, right: 22 } : {}) }}>
+        <FriendFaces wave={wave} active={active && !clear} />
         {wave.repostedBy?.length ? null : <RepostNudge wave={wave} active={active} onRepost={() => repost(true)} />}
         {/* Where it is, over the name. */}
         {wave.stitch ? (
@@ -509,57 +521,42 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
             <Icon name="cut" size={13} color="#fff" /><T weight="bold" size={12.5} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{t('stitchFrom', { name: wave.stitch.name })}</T>
           </Press>
         ) : null}
-        {wave.location || wave.people?.length ? (
+        {wave.location || wave.people?.length || strip ? (
           <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
             {wave.location ? (
-              <Press onPress={() => router.push({ pathname: '/wave-search', params: { q: wave.location } })} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 3, paddingHorizontal: 5, height: 21, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.22)', maxWidth: '100%' }}>
-                <Icon name="location-outline" size={13} color="#fff" /><T weight="bold" size={12.5} style={{ color: '#fff', flexShrink: 1 }} numberOfLines={1}>{wave.location}</T>
+              <Press onPress={() => router.push({ pathname: '/wave-search', params: { q: wave.location } })} style={PILL(rtl)}>
+                <Icon name="location-outline" size={14} color="#fff" /><T weight="semi" size={13} style={{ color: '#fff', flexShrink: 1 }} numberOfLines={1}>{wave.location}</T>
               </Press>
             ) : null}
             <TaggedPill wave={wave} />
+            {strip ? (
+              <Press onPress={() => (strip === 'series' ? router.push({ pathname: '/wave-playlist' as any, params: { id: String(wave.series!.id), name: wave.series!.name } }) : strip === 'spread' ? share() : router.push({ pathname: '/wave-search', params: { q: look } }))} style={PILL(rtl)}>
+                <Icon name={strip === 'series' ? 'albums-outline' : strip === 'spread' ? 'flame' : 'w-search'} size={14} color="#fff" />
+                <T weight="semi" size={13} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{strip === 'series' ? t('playlistColon', { name: wave.series!.name }) + '  ' + wave.series!.at + '/' + wave.series!.count : strip === 'spread' ? t('spreadWave') : look}</T>
+              </Press>
+            ) : null}
           </View>
         ) : null}
         <Press onPress={() => (wave.partners?.length || wave.partnersAsked?.length ? setTogether(true) : openAuthor())} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 5, alignSelf: rtl ? 'flex-end' : 'flex-start' }}>
-          <T weight="bold" size={16.5} style={{ color: '#fff', flexShrink: 1 }} numberOfLines={1}>{partnersName(wave, t)}</T>
-          {wave.author.verified && !wave.partners?.length ? <VerifiedBadge of={wave.author} tone={wave.author.verified} size={14} owner={wave.author.owner} /> : null}
-          {/* Like TikTok: a Photo mark on photo posts, and when it was posted. */}
-          {wave.kind === 'photo' ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 5, height: 20, borderRadius: 5, backgroundColor: 'rgba(40,40,40,0.5)', marginStart: 3 }}>
-              <Icon name="copy" size={12} color="#fff" /><T weight="bold" size={12.5} style={{ color: '#fff' }}>{t('photoMode')}</T>
-            </View>
-          ) : null}
-          <T size={14.5} style={{ color: 'rgba(255,255,255,0.55)' }}>· {postedAt(wave.at, lang)}</T>
+          <T weight="bold" size={17.5} style={{ color: '#fff', flexShrink: 1, letterSpacing: tight(partnersName(wave, t), -0.4) }} numberOfLines={1}>{partnersName(wave, t)}</T>
+          {wave.author.verified && !wave.partners?.length ? <VerifiedBadge of={wave.author} tone={wave.author.verified} size={17} owner={wave.author.owner} /> : null}
+          <T size={14} style={{ color: 'rgba(255,255,255,0.75)' }}>{postedAt(wave.at, lang)}</T>
         </Press>
-        {wave.title ? <T weight="bold" size={15.5} style={{ color: '#fff' }} numberOfLines={2}>{wave.title}</T> : null}
+        {wave.title ? <T weight="bold" size={15.5} style={{ color: '#fff', marginTop: 4 }} numberOfLines={2}>{wave.title}</T> : null}
         {wave.caption ? <Caption text={wave.caption} onMore={openPost} /> : null}
         {wave.caption ? <Translated text={wave.caption} color="#fff" faint="rgba(255,255,255,0.75)" /> : null}
         {wave.ai ? <T weight="medium" size={13} style={{ color: 'rgba(255,255,255,0.65)', marginTop: 4, textAlign: rtl ? 'right' : 'left' }}>{t('aiContains')}</T> : null}
         {heardSong ? (
-          <Press onPress={() => router.push({ pathname: '/sound', params: { id: String(heardSong.id) } })} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6 }}>
-            <Icon name="musical-notes" size={14} color="#fff" />
-            <T weight="medium" size={14} style={{ color: '#fff', flexShrink: 1 }} numberOfLines={1}>{heardSong.id < 0 ? t('originalSoundBy', { name: heardSong.title }) : track ? heardSong.title + ' · ' + catalog.artistOf(heardSong).name : t('containsSong', { name: heardSong.title })}</T>
-          </Press>
-        ) : null}
-        {heardSong && heardSong.id > 0 ? (
-          <Press onPress={() => router.push({ pathname: '/track/[id]', params: { id: String(heardSong.id) } })} scaleTo={0.96} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6, marginTop: 2, paddingHorizontal: 10, height: 28, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.18)' }}>
-            <Icon name="play" size={12} color="#fff" />
-            <T weight="bold" size={12} style={{ color: '#fff' }}>{t('listenFullTrdd')}</T>
+          <Press onPress={() => onSong(wave)} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 7, marginTop: 8 }}>
+            <Icon name="w-song" size={18} color="#fff" />
+            <T weight="medium" size={14.5} style={{ color: '#fff', flexShrink: 1 }} numberOfLines={1}>{heardSong.id < 0 ? t('originalSoundBy', { name: heardSong.title }) : track ? heardSong.title + ' · ' + catalog.artistOf(heardSong).name : t('containsSong', { name: heardSong.title })}</T>
           </Press>
         ) : null}
       </View>
       </OverPicture>
-      {strip ? (
-        <Press onPress={() => (strip === 'series' ? router.push({ pathname: '/wave-playlist' as any, params: { id: String(wave.series!.id), name: wave.series!.name } }) : strip === 'spread' ? share() : router.push({ pathname: '/wave-search', params: { q: look } }))} scaleTo={1}
-          style={{ position: 'absolute', left: 0, right: 0, bottom: bottomInset, height: STRIP, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, backgroundColor: 'rgba(58,58,58,0.72)' }}>
-          <Icon name={strip === 'series' ? 'albums-outline' : strip === 'spread' ? 'flame' : 'search'} size={16} color="#fff" />
-          <T weight="bold" size={13.5} numberOfLines={1} style={{ color: '#fff', flex: 1, textAlign: rtl ? 'right' : 'left' }}>{strip === 'series' ? t('playlistColon', { name: wave.series!.name }) : strip === 'spread' ? t('spreadWave') : t('searchDot', { q: look })}</T>
-          {strip === 'series' ? <T size={12} style={{ color: 'rgba(255,255,255,0.8)' }}>{wave.series!.at}/{wave.series!.count}</T> : null}
-          <Icon name="chevron-forward" size={17} color="#fff" flip />
-        </Press>
-      ) : null}
       {/* Opened by itself, the bar under it: yours says how it's doing; anyone else's takes a comment. */}
       {opened ? (
-        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: bottomInset, backgroundColor: '#000', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'flex-start', paddingTop: 8, paddingHorizontal: 12 }}>
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: bottomInset, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'flex-start', paddingTop: 8, paddingHorizontal: 12 }}>
           {wave.mine ? (
             <>
               <View style={{ flex: 1, height: 33, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 8, paddingHorizontal: 7 }}>
@@ -576,7 +573,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
               )}
             </>
           ) : wave.allowComments ? (
-            <Press onPress={askComments} scaleTo={0.99} accessibilityLabel={t('addComment')} style={{ flex: 1, height: 36, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: '#262626' }}>
+            <Press onPress={askComments} scaleTo={0.99} accessibilityLabel={t('addComment')} style={{ flex: 1, height: 38, borderRadius: 19, paddingHorizontal: 16, justifyContent: 'center', backgroundColor: 'rgba(18,19,23,0.86)' }}>
               <T size={14.5} style={{ color: 'rgba(255,255,255,0.55)', textAlign: rtl ? 'right' : 'left' }}>{t('addComment')}</T>
             </Press>
           ) : null}
@@ -650,7 +647,7 @@ function CutVideo({ wave, track, active, paused, fit, barBottom, under = 0, fast
       {active && saidBottom && showsWords(wave, seeing) ? <SaidLine lines={wave.words!} at={place.src} bottom={saidBottom} /> : null}
       {waiting ? <BufferLine bottom={barBottom} /> : null}
       {active && length ? (
-        <SeekBar bottom={barBottom} quiet={!paused} length={length} at={scrub ?? at} onStart={() => setScrub(cuts.now())} onMove={(sec) => { setScrub(sec); cuts.seek(sec); }} onEnd={(sec) => { cuts.seek(sec); setScrub(null); }} />
+        <SeekBar bottom={barBottom} quiet={!paused} length={length} at={scrub ?? at} poster={wave.poster} shots={(times, got) => framesOf(player, wave.video, times.map((x) => placeAt(clips, x).src), got, 200)} onStart={() => setScrub(cuts.now())} onMove={(sec) => { setScrub(sec); cuts.seek(sec); }} onEnd={(sec) => { cuts.seek(sec); setScrub(null); }} />
       ) : null}
     </>
   );
@@ -764,7 +761,7 @@ function WholeVideo({ wave, track, active, paused, fit, barBottom, under = 0, fa
       {waiting ? <BufferLine bottom={barBottom} /> : null}
       {/* How far into the wave, like TikTok: drag along the bar to move through it. */}
       {active && length ? (
-        <SeekBar bottom={barBottom} quiet={!paused} length={length} at={scrub ?? Math.max(0, (Number(time?.currentTime) || 0) - from)}
+        <SeekBar bottom={barBottom} quiet={!paused} length={length} at={scrub ?? Math.max(0, (Number(time?.currentTime) || 0) - from)} poster={wave.poster} shots={(times, got) => framesOf(player, wave.video, times.map((x) => from + x), got, 200)}
           onStart={() => { setScrub(Math.max(0, (player.currentTime || 0) - from)); try { player.pause(); sound.pause(); player.seekTolerance = { toleranceBefore: 0.3, toleranceAfter: 0.3 }; player.scrubbingModeOptions = { scrubbingModeEnabled: true }; } catch { /* gone */ } }}
           onMove={(sec) => { setScrub(sec); try { player.currentTime = from + sec; } catch { /* gone */ } }}
           onEnd={(sec) => {
@@ -842,17 +839,18 @@ export function WavePhoto({ wave, track, active, paused, fit, barBottom, width, 
       {active && wave.edits?.voice ? <WaveVoice voice={wave.edits.voice} on={!paused && heard} /> : null}
       {/* Photos have no progress line (like TikTok): where you are shows as 1 / 5 instead. */}
       {list.length > 1 ? (
-        <View pointerEvents="none" style={{ position: 'absolute', top: counterTop ?? topInset + 56, right: 12, paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', zIndex: 5 }}>
-          <T weight="bold" size={12} style={{ color: '#fff' }}>{index + 1 + ' / ' + list.length}</T>
+        <View pointerEvents="none" style={{ position: 'absolute', top: counterTop ?? topInset + 52, right: 13, paddingHorizontal: 11, height: 27, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.42)', justifyContent: 'center', zIndex: 5 }}>
+          <T weight="semi" size={13} style={{ color: '#fff' }}>{index + 1 + '/' + list.length}</T>
         </View>
       ) : null}
     </>
   );
 }
 
-/** The progress line at the bottom; grows while you drag it and shows the time, like TikTok. */
-function SeekBar({ bottom, length, at, quiet, onStart, onMove, onEnd }: { bottom: number; /** Playing: out of sight until it's touched or paused. */ quiet?: boolean; length: number; at: number; onStart: () => void; onMove: (sec: number) => void; onEnd: (sec: number) => void }) {
-  const wide = useSharedValue(1);
+const IN = 44, SHOT = { width: 92, height: 138 };
+/** The progress line. Held, everything else goes and it's thick, with the time and a small picture of that moment over the finger. */
+function SeekBar({ bottom, length, at, quiet, poster, shots, onStart, onMove, onEnd }: { bottom: number; /** Playing: out of sight until it's touched or paused. */ quiet?: boolean; length: number; at: number; /** Until a moment's own picture is ready. */ poster?: string; /** Pictures of these moments, told as they come. */ shots: (times: number[], got: (i: number, picture: any) => void) => () => void; onStart: () => void; onMove: (sec: number) => void; onEnd: (sec: number) => void }) {
+  const wide = useSharedValue(1); const foot = useSafeAreaInsets().bottom;
   const [dragging, setDragging] = useState(false);
   const feed = useContext(FeedScroll);
   const held = useSharedValue(false); const edge = useSharedValue(0);
@@ -861,14 +859,19 @@ function SeekBar({ bottom, length, at, quiet, onStart, onMove, onEnd }: { bottom
   useEffect(() => { if (!held.value) part.value = now; }, [now]); // eslint-disable-line react-hooks/exhaustive-deps
   const on = useRef({ onStart, onMove, onEnd, length }); on.current = { onStart, onMove, onEnd, length };
   const open = useRef(false);
+  // The moments' pictures are made the first time it's held, once.
+  const count = Math.max(6, Math.min(16, Math.ceil(length))); const [frames, setFrames] = useState<any[]>([]); const asked = useRef<(() => void) | null>(null);
+  const take = () => { if (!asked.current) asked.current = shots(Array.from({ length: count }, (_, i) => ((i + 0.5) / count) * length), (i, x) => setFrames((l) => { const n = [...l]; n[i] = x; return n; })); };
+  useEffect(() => () => asked.current?.(), []);
+  const want = Math.min(count - 1, Math.floor(now * count)); let near: any; for (let d = 0; d < count && !near; d++) near = frames[want - d] || frames[want + d];
   // The video follows a few times a second while the line keeps up with the finger; it lands exactly when the finger lifts.
   const move = useRef(calmly(90, (v: number) => on.current.onMove(v * on.current.length))).current;
-  const start = (v: number) => { open.current = true; setSeeking(true); setDragging(true); on.current.onStart(); move.call(v); };
+  const start = (v: number) => { open.current = true; setSeeking(true); setDragging(true); take(); on.current.onStart(); move.call(v); };
   const end = (v: number) => { move.stop(); if (!open.current) return; open.current = false; setSeeking(false); setDragging(false); on.current.onEnd(v * on.current.length); };
   // Gone while it was held (another wave, another page): the feed is never left locked.
   useEffect(() => () => { move.stop(); if (open.current) { open.current = false; setSeeking(false); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const drag = useMemo(() => {
-    const to = (x: number) => { 'worklet'; return Math.max(0, Math.min(1, (x - edge.value) / wide.value)); };
+    const to = (x: number) => { 'worklet'; return Math.max(0, Math.min(1, (x - edge.value - IN) / Math.max(1, wide.value - IN * 2))); };
     const g = Gesture.Pan().minDistance(0).maxPointers(1).shouldCancelWhenOutside(false)
       .onBegin((e) => { held.value = true; edge.value = e.absoluteX - e.x; part.value = to(e.absoluteX); big.value = withTiming(1, { duration: 120 }); runOnJS(start)(part.value); })
       .onUpdate((e) => { part.value = to(e.absoluteX); runOnJS(move.call)(part.value); })
@@ -876,23 +879,37 @@ function SeekBar({ bottom, length, at, quiet, onStart, onMove, onEnd }: { bottom
       .onFinalize(() => { if (!held.value) return; held.value = false; big.value = withTiming(0, { duration: 160 }); runOnJS(end)(part.value); });
     return feed ? g.blocksExternalGesture(feed) : g;
   }, [feed]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Held, the line stands at the same height wherever the wave was opened.
+  const rise = bottom - Math.max(80, foot + 46);
+  const all = useAnimatedStyle(() => ({ transform: [{ translateY: rise * big.value }] }));
   const fill = useAnimatedStyle(() => ({ width: `${part.value * 100}%` }));
-  const line = useAnimatedStyle(() => ({ height: 2 + 4 * big.value }));
-  const knob = useAnimatedStyle(() => ({ left: `${part.value * 100}%`, opacity: big.value, transform: [{ scale: big.value }] }) as any);
+  const line = useAnimatedStyle(() => ({ height: 2 + 6 * big.value, marginLeft: IN * big.value, marginRight: IN * big.value }));
+  const knob = useAnimatedStyle(() => ({ left: IN + part.value * (wide.value - IN * 2) - 10, opacity: big.value, transform: [{ scale: big.value }] }));
+  const shot = useAnimatedStyle(() => ({ left: Math.max(14, Math.min(wide.value - SHOT.width - 14, IN + part.value * (wide.value - IN * 2) - SHOT.width / 2)) }));
   return (
+    <>
+    {dragging ? <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.72)']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: '50%', zIndex: 19 }} /> : null}
     <GestureDetector gesture={drag}>
-    <View collapsable={false} style={{ position: 'absolute', left: 0, right: 0, bottom: bottom - 10, height: 24, justifyContent: 'center', zIndex: 20, elevation: 20 }} onLayout={(e) => { wide.value = e.nativeEvent.layout.width || 1; }}>
-      {dragging ? (
-        <View pointerEvents="none" style={{ position: 'absolute', bottom: 60, alignSelf: 'center' }}>
-          <T weight="bold" size={22} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4 }}>{clock(at)} <T size={22} style={{ color: 'rgba(255,255,255,0.6)' }}>/ {clock(length)}</T></T>
-        </View>
-      ) : null}
-      <Animated.View pointerEvents="none" style={[{ borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.25)', opacity: quiet && !dragging ? 0 : 1 }, BAR_LIFT, line]}>
-        <Animated.View style={[{ height: '100%', borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.9)' }, fill]} />
+    <View collapsable={false} style={{ position: 'absolute', left: 0, right: 0, bottom: bottom - 10, height: 24, zIndex: 20, elevation: 20 }} onLayout={(e) => { wide.value = e.nativeEvent.layout.width || 1; }}>
+      <Animated.View pointerEvents="none" style={[{ height: 24, justifyContent: 'center' }, all]}>
+        {dragging ? (
+          <>
+            <Animated.View style={[{ position: 'absolute', bottom: 86, ...SHOT, borderRadius: 16, borderWidth: 3, borderColor: '#fff', backgroundColor: '#1b1b1b', overflow: 'hidden' }, shot]}>
+              {near || poster ? <Image source={near || { uri: poster }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}
+            </Animated.View>
+            <View style={{ position: 'absolute', bottom: 42, alignSelf: 'center' }}>
+              <T weight="bold" size={22} maxFontSizeMultiplier={1.2} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4 }}>{clock(at)} <T weight="bold" size={22} maxFontSizeMultiplier={1.2} style={{ color: 'rgba(255,255,255,0.55)' }}>/ {clock(length)}</T></T>
+            </View>
+          </>
+        ) : null}
+        <Animated.View style={[{ borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.3)', opacity: quiet && !dragging ? 0 : 1 }, BAR_LIFT, line]}>
+          <Animated.View style={[{ height: '100%', borderRadius: 4, backgroundColor: '#fff' }, fill]} />
+        </Animated.View>
+        <Animated.View style={[{ position: 'absolute', width: 20, height: 20, borderRadius: 10, backgroundColor: '#fff' }, knob]} />
       </Animated.View>
-      <Animated.View pointerEvents="none" style={[{ position: 'absolute', marginLeft: -7, width: 14, height: 14, borderRadius: 7, backgroundColor: '#fff' }, knob]} />
     </View>
     </GestureDetector>
+    </>
   );
 }
 
@@ -928,7 +945,7 @@ function FollowPlus({ onPress, onDone }: { onPress: () => void; onDone: () => vo
   );
 }
 
-function SideButton({ icon, label, onPress, color = SOFT_WHITE, on, flip, says }: { icon: any; label: string; onPress: () => void; color?: string; flip?: boolean; says: string; /** Turning on gives the icon a small pop, like a heartbeat. */ on?: boolean }) {
+function SideButton({ icon, label, onPress, color = SOFT_WHITE, on, says }: { icon: any; label: string; onPress: () => void; color?: string; says: string; /** Turning on gives the icon a small pop, like a heartbeat. */ on?: boolean }) {
   const pop = useSharedValue(1);
   const was = useRef(on);
   useEffect(() => {
@@ -937,40 +954,12 @@ function SideButton({ icon, label, onPress, color = SOFT_WHITE, on, flip, says }
   }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
   const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   return (
-    <Press haptic onPress={onPress} scaleTo={0.85} accessibilityLabel={label && label !== says ? says + ' ' + label : says} style={{ alignItems: 'center', width: 56, height: label ? 66 : 52 }}>
-      <Animated.View style={[{ height: 36, alignItems: 'center', justifyContent: 'center' }, shadow, popStyle]}>
-        <View style={flip ? { transform: [{ scaleX: -1 }] } : undefined}><Icon name={icon} size={label ? 33 : 27} color={color} /></View>
+    <Press haptic onPress={onPress} scaleTo={0.85} accessibilityLabel={label && label !== says ? says + ' ' + label : says} style={{ alignItems: 'center', width: 68, height: 64 }}>
+      <Animated.View style={[{ height: 37, alignItems: 'center', justifyContent: 'center' }, shadow, popStyle]}>
+        <Icon name={icon} size={37} color={color} />
       </Animated.View>
-      {label ? <T weight="medium" size={13} numberOfLines={1} style={{ color: '#fff', marginTop: -1, textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 2 }}>{label}</T> : null}
+      {label ? <T weight="semi" size={13} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ color: '#fff', lineHeight: 17, marginTop: 1, textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 2 }}>{label}</T> : null}
     </Press>
-  );
-}
-
-/** In one place: the two lines (the rest of what can be done with it), and after 6 seconds the song's picture for 12.5, and so on. */
-function LinesOrSong({ cover, active, hold, spinning, says, name, onLines, onSong }: { cover?: string; active: boolean; /** Another page is over it. */ hold: boolean; spinning: boolean; says: string; name: string; onLines: () => void; onSong: () => void }) {
-  const [song, setSong] = useState(false);
-  const look = useSharedValue(0);
-  // With another page over it (the song's own, say) it stays as it is, and turns on when you're back.
-  useEffect(() => { if (!active) setSong(false); }, [active, cover]);
-  useEffect(() => {
-    if (!active || !cover || hold) return;
-    const id = setTimeout(() => setSong(!song), song ? 12500 : 6000);
-    return () => clearTimeout(id);
-  }, [active, cover, song, hold]);
-  useEffect(() => { look.value = withTiming(song ? 1 : 0, { duration: 260, easing: Easing.out(Easing.cubic) }); }, [song]); // eslint-disable-line react-hooks/exhaustive-deps
-  const lines = useAnimatedStyle(() => ({ opacity: 1 - look.value, transform: [{ scale: 1 - look.value * 0.3 }] }));
-  const disc = useAnimatedStyle(() => ({ opacity: look.value, transform: [{ scale: 0.7 + look.value * 0.3 }] }));
-  const line = (w: number) => <View style={{ width: w, height: 2.4, borderRadius: 2, backgroundColor: SOFT_WHITE, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } }} />;
-  return (
-    <View style={{ width: 56, height: 48, alignItems: 'center', justifyContent: 'center' }}>
-      <Animated.View pointerEvents={song ? 'none' : 'auto'} accessibilityElementsHidden={song} style={[{ position: 'absolute' }, lines]}>
-        <Press haptic onPress={onLines} scaleTo={0.85} accessibilityLabel={says} style={{ width: 56, height: 48, alignItems: 'center', justifyContent: 'center' }}>
-          <View style={{ width: 24, gap: 6 }}>{line(24)}{line(16)}</View>
-        </Press>
-      </Animated.View>
-      {/* Holding the picture opens the lines' page too. */}
-      {cover ? <Animated.View pointerEvents={song ? 'auto' : 'none'} accessibilityElementsHidden={!song} style={[{ position: 'absolute' }, disc]}><Disc cover={cover} name={name} spinning={spinning && song} onPress={onSong} onLongPress={onLines} /></Animated.View> : null}
-    </View>
   );
 }
 
@@ -983,9 +972,9 @@ function Disc({ cover, name, spinning, onPress, onLongPress }: { cover?: string;
   }, [spinning]); // eslint-disable-line react-hooks/exhaustive-deps
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }));
   return (
-    <Press onPress={onPress} onLongPress={onLongPress} disabled={!cover} scaleTo={0.9} accessibilityLabel={name}>
-      <Animated.View style={[{ width: 40, height: 40, borderRadius: 20, overflow: 'hidden', backgroundColor: '#1b1b1b' }, style]}>
-        <Image source={cover ? { uri: smallCover(cover) } : require('../../assets/vinyl.png')} style={{ width: 40, height: 40 }} contentFit="cover" />
+    <Press onPress={onPress} onLongPress={onLongPress} scaleTo={0.9} accessibilityLabel={name}>
+      <Animated.View style={[{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#0c0c0d', alignItems: 'center', justifyContent: 'center' }, style]}>
+        <Image source={cover ? { uri: smallCover(cover) } : require('../../assets/vinyl.png')} style={{ width: 28, height: 28, borderRadius: 14 }} contentFit="cover" />
       </Animated.View>
     </Press>
   );
@@ -1014,17 +1003,17 @@ function Caption({ text, onMore }: { text: string; onMore: () => void }) {
   const more = t('moreInline');
   useEffect(() => { setCut(null); }, [text]);
   return (
-    <Press onPress={onMore}>
+    <Press onPress={onMore} style={{ marginTop: 4 }}>
       {/* Measured once out of sight: where the second line ends, less the room "… more" takes. */}
       {cut === null ? (
-        <RichText text={text} size={15} style={{ position: 'absolute', left: 0, right: 0, opacity: 0, lineHeight: 22 }} onLines={(lines) => {
+        <RichText text={text} size={15.5} style={{ position: 'absolute', left: 0, right: 0, opacity: 0, lineHeight: 22 }} onLines={(lines) => {
           if (lines.length <= 2) { setCut(text); return; }
           const second = lines[1].replace(/\s+$/, '');
           setCut((lines[0] + (second.length > more.length + 14 ? second.slice(0, -(more.length + 5)) : second)).replace(/\s+$/, ''));
         }} />
       ) : null}
-      {cut !== null && cut !== text ? <RichText text={cut} tail={'… '} more={more} size={15} color="#fff" numberOfLines={2} style={{ lineHeight: 22, textAlign: rtl ? 'right' : 'left' }} />
-        : <RichText text={text} size={15} color="#fff" numberOfLines={2} style={{ lineHeight: 22 }} />}
+      {cut !== null && cut !== text ? <RichText text={cut} tail={'… '} more={more} size={15.5} color="#fff" numberOfLines={2} style={{ lineHeight: 22, textAlign: rtl ? 'right' : 'left' }} />
+        : <RichText text={text} size={15.5} color="#fff" numberOfLines={2} style={{ lineHeight: 22 }} />}
     </Press>
   );
 }

@@ -5,6 +5,11 @@ let held = false; const watchers = new Set<() => void>();
 export const setSeeking = (on: boolean) => { if (held === on) return; held = on; watchers.forEach((w) => w()); };
 export const seekingNow = () => held;
 export const useSeeking = () => useSyncExternalStore((w) => { watchers.add(w); return () => { watchers.delete(w); }; }, seekingNow, seekingNow);
+// What's over the wave steps away: all of it while the line is held, while it plays at 2x and under the list a long press
+// opens; under a panel ('foot') everything but the tabs at the top.
+type Bare = '' | 'foot' | 'all'; let bare: Bare = ''; const bareNow = (): Bare => (held ? 'all' : bare); const bareWatchers = new Set<() => void>();
+export const setBare = (b: Bare) => { if (bare === b) return; bare = b; bareWatchers.forEach((w) => w()); };
+export const useBare = () => useSyncExternalStore((w) => { watchers.add(w); bareWatchers.add(w); return () => { watchers.delete(w); bareWatchers.delete(w); }; }, bareNow, bareNow);
 // A swipe sideways has begun: nothing under it goes up or down until the finger lifts.
 let sideways = false; const sideWatchers = new Set<() => void>();
 export const setSideways = (on: boolean) => { if (sideways === on) return; sideways = on; sideWatchers.forEach((w) => w()); };

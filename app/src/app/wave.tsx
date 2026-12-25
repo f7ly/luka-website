@@ -18,7 +18,7 @@ import { dropWave, waveById } from '../lib/wavesDb';
 import { usePlayer } from '../lib/player';
 import { askReposts } from '../components/WaveRepost';
 import { OverPicture } from '../lib/onPicture';
-import { useSeeking } from '../lib/seeking';
+import { useBare, useSeeking } from '../lib/seeking';
 import { useSettings } from '../lib/settings';
 import { handedWaves, listOf, oneWave, savedWaves, useViewing, type Wave } from '../lib/waves';
 
@@ -67,7 +67,7 @@ export default function WaveScreen() {
   // Drawn to the left: whoever made it, beside it.
   const [at, setAt] = useState<number | null>(null); const now = waves?.[at ?? start];
   const side = useAuthorSide({ wave: now, on: !viewing.clear, bottom: insets.bottom + 73 }); const beside = side.open;
-  const nav = useNavigation(); const seeking = useSeeking(); useEffect(() => { nav.setOptions({ gestureEnabled: !seeking && !beside } as any); }, [seeking, beside]); // eslint-disable-line react-hooks/exhaustive-deps
+  const nav = useNavigation(); const seeking = useSeeking(); const bare = useBare() === 'all'; useEffect(() => { nav.setOptions({ gestureEnabled: !seeking && !beside } as any); }, [seeking, beside]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <View style={{ flex: 1, backgroundColor: '#000', overflow: 'hidden' }}>
       <GestureDetector gesture={side.gesture} touchAction="pan-y">
@@ -83,9 +83,9 @@ export default function WaveScreen() {
       {failed && !waves ? <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'center' }}><LoadFailed light again={read} /></View> : null}
       <WaveRest active={focused && Boolean(waves)} />
       {/* Back, and a search from here. */}
-      {viewing.clear ? null : <OverPicture value><Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top: insets.top + 4, left: 0, right: 0, height: 36, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 12 }, bar]}>
+      {viewing.clear ? null : <OverPicture value><Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top: insets.top + 4, left: 0, right: 0, height: 36, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 12 }, bar, bare && { opacity: 0 }]}>
         <Press onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12} accessibilityLabel={t('back')} style={{ width: 36, height: 36, justifyContent: 'center' }}><Icon name="chevron-back" size={25} color="#fff" flip /></Press>
-        <Press onPress={() => router.push('/wave-search')} scaleTo={0.985} accessibilityLabel={t('findRelated')} style={{ flex: 1, height: 36, borderRadius: 11, borderWidth: 1, borderColor: 'rgba(255,255,255,0.9)', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 12, gap: 7 }}>
+        <Press onPress={() => router.push('/wave-search')} scaleTo={0.985} accessibilityLabel={t('findRelated')} style={{ flex: 1, height: 38, borderRadius: 19, backgroundColor: 'rgba(18,19,23,0.5)', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 12, gap: 7 }}>
           <Icon name="search" size={18} color="rgba(255,255,255,0.75)" />
           <T weight="medium" size={15.5} numberOfLines={1} style={{ flex: 1, color: 'rgba(255,255,255,0.75)', textAlign: rtl ? 'right' : 'left' }}>{t('findRelated')}</T>
           <View style={{ width: 0.5, height: 15, backgroundColor: 'rgba(255,255,255,0.45)' }} />

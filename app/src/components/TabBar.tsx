@@ -9,6 +9,7 @@ import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { useFit } from '../lib/screenFit';
+import { useBare } from '../lib/seeking';
 import { useSettings } from '../lib/settings';
 import type { IconName } from './icons';
 import { barTop, BottomBar, type BarItem } from './BottomBar';
@@ -39,7 +40,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
   const account = useAccount();
   const artistMode = account.asArtist && Boolean(account.listener?.artist);
   const unread = useUnread(); const fit = useFit();
-  const onWaves = state.routes[state.index]?.name === 'waves';
+  const onWaves = state.routes[state.index]?.name === 'waves'; const seeking = Boolean(useBare());
 
   // Like Spotify: Create opens a sheet above the tabs, then the "name your playlist" screen.
   const [sheet, setSheet] = useState(false);
@@ -59,7 +60,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
   // Beside the side menu (tablet or computer, in the browser) only the playing song stays down here.
   if (fit.rail && !onWaves) return <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 10 }}><MiniPlayer /></View>;
   // Waves has its own bar (the way back to the music is at its top corner).
-  if (onWaves) return <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', left: 0, right: 0, bottom: 0 }, cut]}><Animated.View pointerEvents="box-none" style={aside}><WavesBar inset={insets.bottom} /></Animated.View></Animated.View>;
+  if (onWaves) return <Animated.View pointerEvents={seeking ? 'none' : 'box-none'} style={[{ position: 'absolute', left: 0, right: 0, bottom: 0 }, cut, seeking && { opacity: 0 }]}><Animated.View pointerEvents="box-none" style={aside}><WavesBar inset={insets.bottom} /></Animated.View></Animated.View>;
   return (
     <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }} pointerEvents="box-none">
       <Modal visible={sheetShown} transparent animationType="none" onRequestClose={() => setSheet(false)}>

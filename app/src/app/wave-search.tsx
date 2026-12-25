@@ -1,16 +1,15 @@
 // Search in Waves, like TikTok's: before typing, Discover (trending hashtags with their waves, then
-// Explore: popular waves that go on as you scroll); while typing, suggestions; searched, tabs for Top, Accounts,
-// Sounds (only there), Hashtags and Waves, with filters (order, date, not watched yet).
+// Explore: popular waves that go on as you scroll); while typing, suggestions; searched, tabs for Top, Waves, People,
+// Sounds (only there) and Tags, with filters (order, date, not watched yet).
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '../lib/storage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Animated from 'react-native-reanimated';
 import { ActivityIndicator, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar, Cover, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
+import { Avatar, Cover, GlassIcon, Icon, Press, T, tight, VerifiedBadge } from '../components/ui';
 import { ChallengeRow } from '../components/Challenge';
-import { WaveTiles } from '../components/WaveGrid';
 import { FollowButton } from '../components/SuggestedPeople';
 import { RowScroll } from '../components/WaveSheets';
 import { useAccount } from '../lib/account';
@@ -21,13 +20,17 @@ import { SearchFilters, type Filters } from '../components/SearchFilters';
 import { useCatalog } from '../lib/catalog';
 import { findSounds } from '../lib/searchIndex';
 import { useSettings } from '../lib/settings';
-import { arrive } from '../lib/motion';
-import { short, type Wave } from '../lib/waves';
+import { apart } from '../lib/words';
+import { handWaves, short, useCity, type Wave } from '../lib/waves';
 
 type Person = { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; following?: boolean };
 type Found = { people: Person[]; tags: { tag: string; count: number }[]; waves: Wave[]; /** More of the waves are there. */ more?: boolean };
 type Discover = { tags: { tag: string; count: number; waves: Wave[] }[]; top: Wave[] };
-const HISTORY = 'luka.waveSearches';
+const HISTORY = 'luka.waveSearches'; const SEEN = 'luka.waveSearchFaces';
+/** What a recent search was: a person, a song, or words with what they found. */
+type Past = { person?: Person; sound?: number; cover?: string; sub?: string; count?: number };
+type Hot = { words: { tag: string; hot: boolean; count?: number; cover?: string }[]; city?: { en: string; ar: string } };
+const trendOf = (city?: { en: string } | null) => '/api/app/w/trending' + (city ? '?city=' + encodeURIComponent(city.en) : '');
 type Tab = 'top' | 'accounts' | 'sounds' | 'tags' | 'waves';
 
 export default function WaveSearch() {
@@ -55,18 +58,21 @@ export default function WaveSearch() {
   const historyKey = HISTORY + (account.listener?.id ? '.' + account.listener.id : '');
   useEffect(() => { let on = true; (async () => { const v = (await AsyncStorage.getItem(historyKey)) ?? (await AsyncStorage.getItem(HISTORY)); if (on) setHistory(JSON.parse(v || '[]')); })().catch(() => {}); return () => { on = false; }; }, [historyKey]);
   const keep = (list: string[]) => { setHistory(list); AsyncStorage.setItem(historyKey, JSON.stringify(list)).catch(() => {}); };
-  const remember = () => { const n = q.trim(); if (n) keep([n, ...history.filter((x) => x !== n)].slice(0, 12)); };
+  const [past, setPast] = useState<Record<string, Past>>({}); const pastKey = SEEN + (account.listener?.id ? '.' + account.listener.id : '');
+  useEffect(() => { let on = true; setPast({}); AsyncStorage.getItem(pastKey).then((v) => { if (on && v) setPast(JSON.parse(v)); }).catch(() => {}); return () => { on = false; }; }, [pastKey]);
+  const note = (name: string, what: Past, list = history) => setPast((m) => { const next: Record<string, Past> = {}; for (const h of new Set([name, ...list])) { const v = h === name ? what : m[h]; if (v) next[h] = v; } AsyncStorage.setItem(pastKey, JSON.stringify(next)).catch(() => {}); return next; });
+  const top = (name: string, what: Past) => { keep([name, ...history.filter((x) => x !== name)].slice(0, 12)); note(name, what); };
   const [tab, setTab] = useState<Tab>('top');
   const searched = useRef(new Map<string, Found>());
   const [found, setFound] = useState<Found | null>(null); const [failed, setFailed] = useState(false);
   const [discover, setDiscover] = useState<Discover | null>(peek<Discover>('/api/app/w/discover', account.token) || null);
   // What people are on about right now, and the hashtags you follow.
-  const [hot, setHot] = useState<{ tag: string; hot: boolean }[]>(peek<{ words: { tag: string; hot: boolean }[] }>('/api/app/w/trending', account.token)?.words || []);
+  const city = useCity(); const [trend, setTrend] = useState<Hot>(peek<Hot>(trendOf(city), account.token) || { words: [] }); const hot = trend.words;
   const [mine, setMine] = useState<string[]>(peek<{ tags: string[] }>('/api/app/w/tags/following', account.token)?.tags || []);
   useFocusEffect(useCallback(() => {
-    api<{ words: { tag: string; hot: boolean }[] }>('/api/app/w/trending', { token: account.token }).then((r) => setHot(r.words)).catch(() => {});
+    api<Hot>(trendOf(city), { token: account.token }).then(setTrend).catch(() => {});
     if (account.token) api<{ tags: string[] }>('/api/app/w/tags/following', { token: account.token }).then((r) => setMine(r.tags)).catch(() => {});
-  }, [account.token]));
+  }, [account.token, city?.en]));
   useEffect(() => { api<Discover>('/api/app/w/discover', { token: account.token }).then(setDiscover).catch(() => {}); }, [account.token]);
   useEffect(() => {
     const n = q.trim();
@@ -86,6 +92,13 @@ export default function WaveSearch() {
     return () => { stale = true; clearTimeout(timer); };
   }, [q, account.token, filters.sort, filters.days]);
   const waves = useMemo(() => { const l = found?.waves || []; if (!filters.fresh) return l; const seen = seenOf(account.token, l.map((w) => w.id)); return l.filter((w) => !seen.has(w.id)); }, [found, filters.fresh, account.token]);
+  // What the words found, kept beside them for the next time.
+  useEffect(() => {
+    const n = q.trim(); if (!went || !n || !found || filtered || past[n]?.person || past[n]?.sound) return;
+    const low = n.replace(/^#/, '').toLowerCase(); const tag = found.tags.find((g) => g.tag.toLowerCase() === low); const w = found.waves[0];
+    const cover = w ? w.poster || (w.kind === 'photo' ? w.video : '') : ''; const count = tag?.count ?? (found.more ? undefined : found.waves.length);
+    if (past[n]?.cover !== cover || past[n]?.count !== count) note(n, { cover, count });
+  }, [went, found]); // eslint-disable-line react-hooks/exhaustive-deps
   // The rest of the waves found, a page at a time as you near the end.
   const foundPage = useRef({ slot: '', page: 0, busy: false });
   const moreFound = async () => {
@@ -135,47 +148,75 @@ export default function WaveSearch() {
   }, [q, found, history]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openPerson = (p: Person) => router.push({ pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } });
+  const [every, setEvery] = useState(false);
+  const seePerson = (p: Person) => { top(p.name, { person: p }); openPerson(p); };
+  const start = rtl ? 'right' as const : 'left' as const;
+  const row = { flexDirection: dir, alignItems: 'center' as const, gap: 14, minHeight: 66 };
+  const two = (name: string, sub?: string, end?: React.ReactNode, wide = false) => (
+    <View style={{ flex: 1, minWidth: 0 }}>
+      <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="semi" size={16.5} numberOfLines={1} style={{ flexShrink: 1, textAlign: start }}>{name}</T>{end}</View>
+      {sub ? <T muted size={14} numberOfLines={1} style={{ textAlign: start, marginTop: wide ? 0 : 1 }}>{sub}</T> : null}
+    </View>
+  );
+  const badge = (p: Person) => (p.verified ? <VerifiedBadge of={p} tone={p.verified} size={14} owner={p.owner} /> : null);
+  const picture = (uri?: string, icon: any = 'w-search') => <View style={{ width: 50, height: 50, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>{uri ? <Image source={{ uri }} style={{ width: 50, height: 50 }} contentFit="cover" /> : <Icon name={icon} size={22} color={colors.muted} />}</View>;
   const personRow = (p: Person) => (
-    <Press key={(p.artistId ? 'a' : 'p') + (p.artistId || p.id)} onPress={() => openPerson(p)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
-      <Avatar name={p.name} uri={p.avatar || undefined} size={52} />
-      <View style={{ flex: 1 }}>
-        <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge of={p} tone={p.verified} size={13} owner={p.owner} /> : null}</View>
-        {p.username ? <T muted size={13}>@{p.username}</T> : null}
-      </View>
-      <FollowButton person={p} />
+    <Press key={(p.artistId ? 'a' : 'p') + (p.artistId || p.id)} onPress={() => seePerson(p)} style={[row, { gap: 13, minHeight: 72 }]}>
+      <Avatar name={p.name} uri={p.avatar || undefined} size={56} />
+      {two(p.name, p.username || undefined, badge(p), true)}
+      <FollowButton person={p} pill />
     </Press>
   );
   const soundRow = (x: any) => (
-    <Press key={x.id} onPress={() => router.push({ pathname: '/sound', params: { id: String(x.id) } })} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
-      <Cover uri={x.cover} size={52} radius={6} />
-      <View style={{ flex: 1 }}><T weight="bold" size={15} numberOfLines={1}>{x.title}</T><T muted size={13} numberOfLines={1}>{catalog.artistOf(x).name}</T></View>
+    <Press key={x.id} onPress={() => { top(x.title, { sound: x.id, cover: x.cover, sub: catalog.artistOf(x).name }); router.push({ pathname: '/sound', params: { id: String(x.id) } }); }} style={row}>
+      <Cover uri={x.cover} size={50} radius={16} />
+      {two(x.title, catalog.artistOf(x).name)}
     </Press>
   );
   const tagRow = (g: { tag: string; count: number }) => (
-    <Press key={g.tag} onPress={() => router.push({ pathname: '/wave-tag', params: { tag: g.tag } })} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
-      <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={22}>#</T></View>
-      <View style={{ flex: 1 }}><T weight="bold" size={15}>#{g.tag}</T><T muted size={13}>{short(g.count)} {t('wavesWord')}</T></View>
+    <Press key={g.tag} onPress={() => router.push({ pathname: '/wave-tag', params: { tag: g.tag } })} style={row}>
+      <View style={{ width: 50, height: 50, borderRadius: 16, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={22}>#</T></View>
+      {two('#' + g.tag, t('nWavesWord', { n: short(g.count) }))}
     </Press>
   );
-  const tabs: [Tab, string][] = [['top', t('topTab')], ['accounts', t('accountsTab')], ['sounds', t('soundsTab')], ['tags', t('hashtagsTab')], ['waves', t('wavesTab')]];
+  // Two across, each with its words and whose it is.
+  const cards = (list: Wave[]) => {
+    const wide = (width - 28 - 9) / 2;
+    return (
+      <View style={{ flexDirection: dir, flexWrap: 'wrap', columnGap: 9, rowGap: 15, paddingHorizontal: 14 }}>
+        {list.map((w) => { const said = (w.title || w.caption || '').replace(/\s+/g, ' ').trim(); const uri = w.poster || (w.kind === 'photo' ? w.video : ''); return (
+          <Press key={w.id} onPress={() => router.push({ pathname: '/wave', params: { id: String(w.id), list: 'hand:' + handWaves(list) } })} scaleTo={0.98} accessibilityLabel={said || w.author.name} style={{ width: wide }}>
+            <View style={{ height: Math.round(wide * 1.27), borderRadius: 20, overflow: 'hidden', backgroundColor: colors.raised }}>
+              {uri ? <Image source={{ uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={180} /> : null}
+              <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.35)']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 56 }} />
+              <View style={{ position: 'absolute', [rtl ? 'left' : 'right']: 10, bottom: 9, flexDirection: 'row', alignItems: 'center', gap: 4 } as any}><Icon name="w-heart-on" size={16} color="#fff" /><T weight="semi" size={13} style={{ color: '#fff' }}>{short(w.likes)}</T></View>
+            </View>
+            {said ? <T weight="semi" size={15} numberOfLines={1} style={{ marginTop: 7, textAlign: start }}>{said}</T> : null}
+            <View style={{ flexDirection: dir, alignItems: 'center', gap: 6, marginTop: said ? 3 : 7 }}><Avatar name={w.author.name} uri={w.author.avatar || undefined} size={19} /><T muted size={13} numberOfLines={1} style={{ flexShrink: 1 }}>{apart(w.author.name)}</T></View>
+          </Press>
+        ); })}
+      </View>
+    );
+  };
+  const head = (label: string, end?: React.ReactNode) => <View style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingBottom: 7 }}><T weight="bold" size={21} numberOfLines={1} style={{ flex: 1, textAlign: start, letterSpacing: tight(label, -0.6) }}>{label}</T>{end}</View>;
+  const tabs: [Tab, string][] = [['top', t('topTab')], ['waves', t('wavesTab')], ['accounts', t('peopleTabW')], ['sounds', t('soundsTab')], ['tags', t('tagsTabW')]];
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, flexDirection: dir, alignItems: 'center', gap: 8 }}>
-        <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
-        <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 12, borderRadius: 8, backgroundColor: colors.raised }}>
-          <Icon name="search" size={17} color={colors.muted} />
-          <TextInput ref={box} value={q} onChangeText={setQ} onSubmitEditing={() => { if (q.trim()) search(q); }} autoFocus={!given} placeholder={t('searchWaves')} placeholderTextColor={colors.faint} autoCapitalize="none" returnKeyType="search"
-            style={{ flex: 1, minWidth: 0, color: colors.text, ...font.medium, fontSize: 15, writingDirection: 'auto', outlineStyle: 'none' } as any} />
-          {q ? <Press onPress={() => { setQ(''); box.current?.focus(); }} hitSlop={8}><Icon name="close-circle" size={17} color={colors.muted} /></Press> : null}
+      <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 14, flexDirection: dir, alignItems: 'center', gap: q ? 10 : 9 }}>
+        {q ? <Press onPress={() => router.back()} hitSlop={12} accessibilityLabel={t('back')}><Icon name="w-back" size={26} flip /></Press> : <GlassIcon icon="w-back" size={50} iconSize={22} flip onPress={() => router.back()} label={t('back')} />}
+        <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 10, height: q ? 46 : 50, paddingHorizontal: 16, borderRadius: 25, backgroundColor: colors.raised }}>
+          <Icon name="w-search" size={20} color={colors.muted} />
+          <TextInput ref={box} value={q} onChangeText={setQ} onSubmitEditing={() => { if (q.trim()) search(q); }} autoFocus={!given} placeholder={t('search')} placeholderTextColor={colors.muted} accessibilityLabel={t('searchWaves')} autoCapitalize="none" returnKeyType="search"
+            style={{ flex: 1, minWidth: 0, height: 46, paddingVertical: 0, color: colors.text, ...font.regular, fontSize: 16, textAlign: start, writingDirection: 'auto', outlineStyle: 'none' } as any} />
+          {q ? <Press onPress={() => { setQ(''); box.current?.focus(); }} hitSlop={10} accessibilityLabel={t('clearShort')}><Icon name="w-close" size={18} color={colors.muted} /></Press> : null}
         </View>
-        {went && q.trim() ? <GlassIcon icon="options-outline" onPress={() => setChoosing(true)} label={t('filterWord')} /> : null}
-        {went && filtered ? <View pointerEvents="none" style={{ position: 'absolute', [rtl ? 'left' : 'right']: 14, bottom: 32, width: 9, height: 9, borderRadius: 5, backgroundColor: colors.brand } as any} /> : null}
+        {went && q.trim() ? <Press onPress={() => setChoosing(true)} hitSlop={10} accessibilityLabel={t('filterWord')}><Icon name="w-sliders" size={24} />{filtered ? <View style={{ position: 'absolute', top: -2, right: -3, width: 9, height: 9, borderRadius: 5, backgroundColor: colors.solid }} /> : null}</Press> : null}
       </View>
       {q.trim() && !went ? (
         <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 8, paddingBottom: insets.bottom + 40 }}>
           {suggestions.map((s) => (
-            <Press key={s.kind + s.text} onPress={() => (s.person ? (remember(), openPerson(s.person)) : search(s.text))} scaleTo={0.99} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 46 }}>
-              {s.person ? <Avatar name={s.person.name} uri={s.person.avatar || undefined} size={30} /> : <View style={{ width: 30, alignItems: 'center' }}><Icon name={s.kind === 'past' ? 'time-outline' : 'search'} size={18} color={colors.muted} /></View>}
+            <Press key={s.kind + s.text} onPress={() => (s.person ? seePerson(s.person) : search(s.text))} scaleTo={0.99} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 46 }}>
+              {s.person ? <Avatar name={s.person.name} uri={s.person.avatar || undefined} size={30} /> : <View style={{ width: 30, alignItems: 'center' }}><Icon name={s.kind === 'past' ? 'time-outline' : 'w-search'} size={19} color={colors.muted} /></View>}
               <T size={15} weight={s.kind === 'own' ? 'bold' : 'medium'} numberOfLines={1} style={{ flex: 1 }}>{s.person ? s.person.name : s.text}{s.person?.username ? <T muted size={13}>{'  @' + s.person.username}</T> : null}</T>
               {s.person ? null : <Press onPress={() => setQ(s.text + ' ')} hitSlop={10} accessibilityLabel={s.text}><View style={{ transform: [{ rotate: rtl ? '45deg' : '-45deg' }] }}><Icon name="arrow-up-outline" size={17} color={colors.faint} /></View></Press>}
             </Press>
@@ -183,15 +224,16 @@ export default function WaveSearch() {
         </ScrollView>
       ) : q.trim() ? (
         <>
-          <RowScroll style={{ flexGrow: 0, marginTop: 8, borderBottomWidth: 0.5, borderBottomColor: colors.line }} contentContainerStyle={{ paddingHorizontal: 12, gap: 20, flexDirection: dir }}>
+          <View style={{ flexDirection: dir, justifyContent: 'space-between', paddingHorizontal: 14, paddingTop: 8, paddingBottom: 6 }}>
             {tabs.map(([k, label]) => (
-              <Press key={k} onPress={() => setTab(k)} style={{ paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: tab === k ? colors.text : 'transparent' }}>
-                <T weight="bold" size={15} muted={tab !== k}>{label}</T>
+              <Press key={k} onPress={() => setTab(k)} hitSlop={4} accessibilityState={{ selected: tab === k }} style={{ paddingHorizontal: 6, paddingTop: 7, height: 44, alignItems: 'center' }}>
+                <T weight={tab === k ? 'bold' : 'medium'} size={16} muted={tab !== k} numberOfLines={1} maxFontSizeMultiplier={1.15}>{label}</T>
+                <View style={{ width: 6, height: 6, borderRadius: 3, marginTop: 5, backgroundColor: tab === k ? colors.text : 'transparent' }} />
               </Press>
             ))}
-          </RowScroll>
+          </View>
           <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" onScroll={nearFoundEnd} scrollEventThrottle={100} contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
-            <View style={{ paddingHorizontal: 16 }}>
+            <View style={{ paddingHorizontal: 14 }}>
               {tab === 'top' ? <>
                 {(found?.people || []).slice(0, 3).map(personRow)}
                 {(found?.tags || []).slice(0, 2).map(tagRow)}
@@ -201,49 +243,45 @@ export default function WaveSearch() {
               {tab === 'tags' ? (found?.tags || []).map(tagRow) : null}
             </View>
             {!found && tab !== 'sounds' ? (failed ? null : <ActivityIndicator color={colors.muted} style={{ marginTop: 50 }} />) : bare ? <T muted style={{ textAlign: 'center', marginTop: 50 }}>{t('noResultsFor', { q: q.trim() })}</T> : null}
-            {(tab === 'top' || tab === 'waves') && waves.length ? <View style={{ marginTop: 10 }}><WaveTiles waves={waves} list="" width={width} /></View> : null}
+            {(tab === 'top' || tab === 'waves') && waves.length ? <View style={{ marginTop: 8 }}>{cards(waves)}</View> : null}
           </ScrollView>
         </>
       ) : (
-        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" onScroll={nearEnd} scrollEventThrottle={100} contentContainerStyle={{ paddingBottom: insets.bottom + 40, paddingTop: 12, gap: 22 }}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" onScroll={nearEnd} scrollEventThrottle={100} contentContainerStyle={{ paddingBottom: insets.bottom + 40, paddingTop: 19, gap: 22 }}>
           {history.length ? (
             <View style={{ paddingHorizontal: 16 }}>
-              {history.map((h) => (
-                <Press key={h} onPress={() => search(h)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 9 }}>
-                  <Icon name="time-outline" size={18} color={colors.muted} />
-                  <T size={15} numberOfLines={1} style={{ flex: 1 }}>{h}</T>
-                  <Press onPress={() => { keep(history.filter((x) => x !== h)); if (account.token) api('/api/app/w/searched?q=' + encodeURIComponent(h.replace(/^[#@]/, '')), { method: 'DELETE', token: account.token }).catch(() => {}); }} hitSlop={10}><Icon name="close" size={16} color={colors.muted} /></Press>
+              {head(t('recentShort'), <Press onPress={() => { keep([]); setPast({}); AsyncStorage.removeItem(pastKey).catch(() => {}); if (account.token) api('/api/app/w/searched', { method: 'DELETE', token: account.token }).catch(() => {}); }} hitSlop={10}><T muted weight="semi" size={15}>{t('clearShort')}</T></Press>)}
+              {(every ? history : history.slice(0, 4)).map((h) => { const x = past[h] || {}; return (
+                <Press key={h} onPress={() => (x.person ? seePerson(x.person) : x.sound ? router.push({ pathname: '/sound', params: { id: String(x.sound) } }) : search(h))} style={row}>
+                  {x.person ? <Avatar name={x.person.name} uri={x.person.avatar || undefined} size={50} /> : picture(x.cover, x.sound ? 'w-song' : 'w-search')}
+                  {two(h, x.person ? x.person.username : x.sound ? x.sub : x.count ? t('nWavesWord', { n: short(x.count) }) : undefined, x.person ? badge(x.person) : null)}
+                  <Press onPress={() => { keep(history.filter((y) => y !== h)); if (account.token) api('/api/app/w/searched?q=' + encodeURIComponent(h.replace(/^[#@]/, '')), { method: 'DELETE', token: account.token }).catch(() => {}); }} hitSlop={12} accessibilityLabel={t('removeWord')}><Icon name="w-close" size={18} color={colors.muted} /></Press>
+                </Press>
+              ); })}
+              {history.length > 4 && !every ? <Press onPress={() => setEvery(true)} style={{ alignSelf: 'center', paddingVertical: 8 }}><T muted weight="semi" size={14}>{t('showAll')}</T></Press> : null}
+            </View>
+          ) : null}
+          {hot.length ? (
+            <View style={{ paddingHorizontal: 16 }}>
+              {head(trend.city ? t('hotInCity', { name: rtl ? trend.city.ar : trend.city.en }) : t('hotSearches'), <Press onPress={() => router.push('/wave-top' as any)} hitSlop={8}><T muted weight="semi" size={15}>{t('topWaves')}</T></Press>)}
+              {hot.slice(0, 8).map((g, i) => (
+                <Press key={g.tag} onPress={() => search('#' + g.tag)} style={row}>
+                  {picture(g.cover, 'w-search')}
+                  {two(g.tag, g.count ? t('nWavesWord', { n: short(g.count) }) : undefined)}
+                  <T weight="bold" size={20} muted={i > 2}>{i + 1}</T>
                 </Press>
               ))}
-              {history.length > 2 ? <Press onPress={() => { keep([]); if (account.token) api('/api/app/w/searched', { method: 'DELETE', token: account.token }).catch(() => {}); }} style={{ alignSelf: 'center', paddingVertical: 6 }}><T muted weight="bold" size={13}>{t('clearAll')}</T></Press> : null}
             </View>
           ) : null}
           {mine.length ? (
             <View style={{ gap: 10 }}>
-              <T weight="bold" size={16} style={{ paddingHorizontal: 16 }}>{t('hashtagsYouFollow')}</T>
+              <View style={{ paddingHorizontal: 16 }}>{head(t('hashtagsYouFollow'))}</View>
               <RowScroll contentContainerStyle={{ paddingHorizontal: 16, gap: 8, flexDirection: dir }}>
                 {mine.map((g) => <Press key={g} onPress={() => router.push({ pathname: '/wave-tag', params: { tag: g } })} style={{ paddingHorizontal: 14, height: 36, borderRadius: 18, backgroundColor: colors.raised, justifyContent: 'center' }}><T weight="bold" size={14}>#{g}</T></Press>)}
               </RowScroll>
             </View>
           ) : null}
           <ChallengeRow />
-          {hot.length ? (
-            <View style={{ paddingHorizontal: 16, gap: 4 }}>
-              <View style={{ flexDirection: dir, alignItems: 'center', marginBottom: 4 }}>
-                <T weight="bold" size={16} style={{ flex: 1, textAlign: rtl ? 'right' : 'left' }}>{t('hotSearches')}</T>
-                <Press onPress={() => router.push('/wave-top' as any)} hitSlop={8} style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><Icon name="trophy-outline" size={15} color={colors.brandInk} /><T weight="bold" size={13} style={{ color: colors.brandInk }}>{t('topWaves')}</T></Press>
-              </View>
-              {hot.slice(0, 8).map((g, i) => (
-                <Animated.View key={g.tag} entering={arrive(i)}>
-                  <Press onPress={() => search('#' + g.tag)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, minHeight: 38 }}>
-                    <T weight="bold" size={15} style={{ width: 20, textAlign: 'center', color: i < 3 ? colors.brandInk : colors.muted }}>{i + 1}</T>
-                    <T weight="medium" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{g.tag}</T>
-                    {g.hot ? <Icon name="flame" size={15} color={colors.brandInk} /> : null}
-                  </Press>
-                </Animated.View>
-              ))}
-            </View>
-          ) : null}
           {(discover?.tags || []).map((g) => (
             <View key={g.tag} style={{ gap: 8 }}>
               <Press onPress={() => router.push({ pathname: '/wave-tag', params: { tag: g.tag } })} style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 16 }}>
@@ -251,9 +289,9 @@ export default function WaveSearch() {
                 <View style={{ flex: 1 }}><T weight="bold" size={15}>{g.tag}</T><T muted size={12}>{t('trending')}</T></View>
                 <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 2 }}><T muted size={12}>{short(g.count)}</T><Icon name="chevron-forward" size={13} color={colors.muted} flip /></View>
               </Press>
-              <RowScroll contentContainerStyle={{ paddingHorizontal: 16, gap: 4, flexDirection: dir }}>
+              <RowScroll contentContainerStyle={{ paddingHorizontal: 16, gap: 7, flexDirection: dir }}>
                 {g.waves.map((w) => (
-                  <Press key={w.id} onPress={() => router.push({ pathname: '/wave', params: { id: String(w.id), list: `tag:${g.tag}` } })} style={{ width: 110, height: 150, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.raised }}>
+                  <Press key={w.id} onPress={() => router.push({ pathname: '/wave', params: { id: String(w.id), list: `tag:${g.tag}` } })} style={{ width: 110, height: 150, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.raised }}>
                     {w.poster ? <Image source={{ uri: w.poster }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}
                   </Press>
                 ))}
@@ -262,8 +300,8 @@ export default function WaveSearch() {
           ))}
           {explore.length ? (
             <View style={{ gap: 10 }}>
-              <T weight="bold" size={18} style={{ paddingHorizontal: 16 }}>{t('exploreWord')}</T>
-              <WaveTiles waves={explore} list="" width={width} />
+              <View style={{ paddingHorizontal: 16 }}>{head(t('exploreWord'))}</View>
+              {cards(explore)}
             </View>
           ) : null}
           {discover && !discover.tags.length && !explore.length ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noWavesYet')}</T> : null}

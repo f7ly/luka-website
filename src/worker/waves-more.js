@@ -1,3 +1,4 @@
+import { cityOf, cityPicked, fromCity } from './wave-reposts.js';
 import { followersAmong } from './ties.js';
 import { badge } from './badge.js';
 import { lockedOnes } from './blocks.js';
@@ -348,15 +349,23 @@ export async function handleWavesMore(h) {
 
   // ---------- What to search for: hashtags and sounds rising this week, and people many watch ----------
   if (path === '/api/app/w/trending' && method === 'GET') {
-    const rows = await visible((await db.select('app_waves', 'select=id,account_id,artist_id,visibility,status,tags,location,views,likes,created_at&' + live + '&explore=is.true' + '&created_at=gte.' + new Date(Date.now() - 14 * 864e5).toISOString() + '&order=views.desc&limit=400').catch(() => [])) || []);
-    const now = Date.now(); const say = new Map(); const by = new Map();
-    for (const w of rows) {
-      const heat = (Math.log1p(Number(w.views) || 0) + Math.log1p(Number(w.likes) || 0) * 2 + 1) * Math.pow(0.5, (now - Date.parse(w.created_at)) / 864e5 / 4);
-      for (const t of new Set(w.tags || [])) { say.set(t, (say.get(t) || 0) + heat); if (!by.has(t)) by.set(t, new Set()); by.get(t).add(Number(w.account_id)); }
-    }
-    // One person using a hashtag again and again doesn't make it a trend.
-    const words = [...say].map(([t, v]) => [t, v * Math.min(2, 0.6 + by.get(t).size * 0.4)]).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([tag, v], i) => ({ tag, hot: i < 3 && v > 2 }));
-    return reply({ words });
+    const read = async (from) => visible((await db.select('app_waves', 'select=id,kind,account_id,artist_id,visibility,status,tags,location,poster_path,video_path,views,likes,created_at&' + live + '&explore=is.true' + (from ? '&or=(' + from + ')' : '') + '&created_at=gte.' + new Date(Date.now() - 14 * 864e5).toISOString() + '&order=views.desc&limit=400').catch(() => [])) || []);
+    // Your city's own when there's enough from there (named in the answer), or everyone's.
+    const place = cityPicked(url.searchParams.get('city')) || cityOf(request); const near = place ? fromCity(place) : '';
+    const words = near ? risingTags(await read(near), publicFile) : [];
+    if (words.length >= 3) return reply({ words, city: { en: place.en, ar: place.ar } });
+    return reply({ words: risingTags(await read(''), publicFile) });
   }
   return null;
+}
+
+/** Hashtags by how much is going on under them, each with how many waves it has and the most watched one's picture. */
+function risingTags(rows, publicFile) {
+    const now = Date.now(); const say = new Map(); const by = new Map(); const many = new Map(); const face = new Map();
+    for (const w of rows) {
+      const heat = (Math.log1p(Number(w.views) || 0) + Math.log1p(Number(w.likes) || 0) * 2 + 1) * Math.pow(0.5, (now - Date.parse(w.created_at)) / 864e5 / 4);
+      for (const t of new Set(w.tags || [])) { many.set(t, (many.get(t) || 0) + 1); if (!face.get(t)) face.set(t, w.poster_path || (w.kind === 'photo' ? w.video_path : '')); say.set(t, (say.get(t) || 0) + heat); if (!by.has(t)) by.set(t, new Set()); by.get(t).add(Number(w.account_id)); }
+    }
+    // One person using a hashtag again and again doesn't make it a trend.
+    return [...say].map(([t, v]) => [t, v * Math.min(2, 0.6 + by.get(t).size * 0.4)]).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([tag, v], i) => ({ tag, hot: i < 3 && v > 2, count: many.get(tag), cover: face.get(tag) ? publicFile(face.get(tag)) : '' }));
 }
