@@ -1,6 +1,6 @@
 // A Waves profile: a background picture fading into the page, the picture with its note, the name with @username under it, the
-// numbers on one line, the bio and links, Add bio and Drafts (yours) or Follow and Message, then the tabs with a pill that
-// glides: Trdds (an artist's), Waves, Private (yours), Reposts, Tagged, Saved (yours) and Liked (yours, or theirs when they show it).
+// numbers on one line, the bio and links, Add bio and Drafts (yours), then the tabs with a pill that
+// glides. (Someone else's top is its own: components/PersonHead.) Trdds (an artist's), Waves, Private (yours), Reposts, Tagged, Saved (yours) and Liked (yours, or theirs when they show it).
 import * as Clipboard from 'expo-clipboard';
 import { GlassMenu, type GlassItem } from '../components/GlassMenu';
 import { useCatalog } from '../lib/catalog';
@@ -24,7 +24,8 @@ import { Count } from '../components/Count';
 import { LockIcon } from '../components/LockIcon';
 import { MainButton } from '../components/kit';
 import { GLIDE, TABS_TALL, TabPills, type TabFace } from '../components/TabPill';
-import { SuggestedPeople } from '../components/SuggestedPeople';
+import { SuggestedCards } from '../components/SuggestedPeople';
+import { BannerFade, bannerTall, headAt, PageNote, PersonHead } from '../components/PersonHead';
 import { useFullMenu, type Full } from '../components/FullMenu';
 import { MenuSheet, reportReasons, toast, type MenuItem } from '../components/WaveSheets';
 import { useAffiliates, type Tied } from '../lib/affiliates';
@@ -35,6 +36,7 @@ import { changePicture } from '../lib/profilePhotos';
 import { useFitter } from '../components/PhotoCropper';
 import { useBackgroundMenu } from '../components/BackgroundMenu';
 import { useFresh } from '../lib/fresh';
+import { askAlerts } from '../lib/notifications';
 import { useWavesPlace } from '../lib/wavesNav';
 import { orGone } from '../lib/gone';
 import { dropWavesBy, waveById, wavesBy } from '../lib/wavesDb';
@@ -45,7 +47,7 @@ import { monthYear } from '../lib/saudiDate';
 import { paletteOf, wornAs, type MyTheme } from '../lib/themes';
 import { Ground } from '../components/Backdrop';
 import { short, type Wave, type WaveAuthor } from '../lib/waves';
-import { FACE_BOX, FACE_EDGE, ProfilePicture, type FaceRing } from '../components/StoryTray';
+import { BIG_BOX, BIG_EDGE, FACE_BOX, FACE_EDGE, ProfilePicture, type FaceRing } from '../components/StoryTray';
 import { ProfileNote } from '../components/Notes';
 import { ringDrawn, ringTurn } from '../lib/ring';
 import { useSideways } from '../lib/seeking';
@@ -68,6 +70,7 @@ type Profile = {
   /** When the account was made. */ joinedAt?: string;
   /** Someone tagged them in a wave you may see. */ tagged?: boolean;
   /** Where each list goes on from (0: all of it is here). */ next?: Partial<Record<Tab, number>>;
+  /** You hear about their new waves (there only for accounts you may turn it on for). */ bell?: boolean;
   /** What you may do to this account, each naming what a tap does; the server says, and checks again. */
   powers?: { ban?: 'ban' | 'unban'; verify?: 'verify' | 'unverify'; label?: 'label' | 'unlabel' } | null; banned?: boolean; full?: Full | null;
 };
@@ -76,7 +79,7 @@ type Profile = {
 function sketch(kind: 'artist' | 'person', id: number, token: string | null): Profile | null {
   const waves = wavesBy(token, kind, id);
   if (!waves.length) return null;
-  return { author: waves[0].author, mine: waves[0].mine, stats: { following: -1, followers: -1, likes: -1 }, waves: waves.filter((w) => !w.visibility || w.visibility === 'everyone'), liked: [] };
+  return { author: waves[0].author, mine: waves[0].mine, stats: { following: -1, followers: -1, likes: -1 }, background: waves[0].author.behind, waves: waves.filter((w) => !w.visibility || w.visibility === 'everyone'), liked: [] };
 }
 const gone = (p?: Profile | null) => (p?.author?.gone ? { ...p, author: orGone(p.author) } : p || null);
 type Tab = 'music' | 'waves' | 'private' | 'reposts' | 'tagged' | 'saved' | 'liked';
@@ -86,6 +89,9 @@ type Way = { side?: Side; me?: { kind: string; id: string }; who?: { kind: strin
 /** A friend's profile wears their theme, when they let friends see it. */
 /** The stories each profile had when it was last open: its ring is there from the first moment the next time. */
 const knownStories = new Map<string, StoryGroup[]>();
+
+/** The buttons under someone's name. */
+const BUTTON = { height: 46, borderRadius: 23, paddingHorizontal: 12, gap: 6 } as const;
 
 export default function WaveProfile(way: Way) {
   const { colors } = useSettings(); const { token } = useAccount();
@@ -111,7 +117,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   // The wave they came from: its maker's name and picture are here from the first moment.
   const [came] = useState<Wave | null>(() => side?.wave || (!me && !who && params.from ? waveById(account.token, Number(params.from)) : null));
   const goBack = () => (side ? side.back() : router.canGoBack() ? router.back() : router.replace('/'));
-  const [data, setRaw] = useState<Profile | null>(() => gone(peek<Profile>(path, account.token)) || sketch(which, Number(id), account.token) || (came ? { author: came.author, mine: came.mine, stats: { following: -1, followers: -1, likes: -1 }, waves: [], liked: [] } as Profile : null));
+  const [data, setRaw] = useState<Profile | null>(() => gone(peek<Profile>(path, account.token)) || sketch(which, Number(id), account.token) || (came ? { author: came.author, mine: came.mine, stats: { following: -1, followers: -1, likes: -1 }, background: came.author.behind, waves: [], liked: [] } as Profile : null));
   // From a wave, what's under the name comes in all at once, when all of it is here: nothing on the page moves after.
   const lists = `/api/app/w/playlists/of/${which}/${Number(id)}`;
   const [whole, setWhole] = useState(() => !came || Boolean(peek(path, account.token) && peek(lists, account.token) && highlightsKept(which, Number(id), account.token)));
@@ -213,7 +219,8 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const fitter = useFitter();
   const backMenu = useBackgroundMenu({ has: Boolean(data?.background), shown: (uri) => setRaw((d) => (d ? { ...d, background: uri } : d)), now: () => data?.background || '', after: () => load() });
   const faceRef = useRef<any>(null);
-  const openFace = () => { faceRef.current?.measureInWindow((x: number, y: number, w: number) => setBig({ kind: 'face', uri: a?.avatar || '', name: a?.name || '', from: { x: x + FACE_EDGE, y: y + FACE_EDGE, size: (w || FACE_BOX) - FACE_EDGE * 2 } })); };
+  const edge = data?.mine ? FACE_EDGE : BIG_EDGE;
+  const openFace = () => { faceRef.current?.measureInWindow((x: number, y: number, w: number) => setBig({ kind: 'face', uri: a?.avatar || '', name: a?.name || '', from: { x: x + edge, y: y + edge, size: (w || FACE_BOX) - edge * 2 } })); };
   // From the picture opened big: a new one, there at once.
   const changeBig = () => {
     const said = (e: any) => toast(sayWhy(e, t));
@@ -233,6 +240,13 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const reportUser = () => {
     if (!a?.id || !account.token) { router.push('/account'); return; }
     setMenu({ title: t('reportAccount'), items: reportReasons(t as any, (reason) => { api(`/api/app/s/messages/${a.id}/report`, { method: 'POST', body: { reasons: [reason] }, token: account.token }).then(() => toast(t('reportSent'))).catch(() => {}); }) });
+  };
+  // The bell: on or off at once; what it was comes back if the change didn't go through.
+  const ringBell = () => {
+    if (!data || !a?.id || !account.token) { router.push('/account'); return; }
+    const on = !data.bell; const show = (bell: boolean) => setRaw((d) => { if (!d) return d; const next = { ...d, bell }; keepAnswer(path, account.token, next); return next; });
+    show(on); if (on) askAlerts().catch(() => {});
+    api(`/api/app/w/bell/${a.id}`, { method: on ? 'PUT' : 'DELETE', token: account.token }).catch((e: any) => { show(!on); toast(sayWhy(e, t)); });
   };
   const [limited, setLimited] = useState(false); const theirId = data?.mine ? 0 : a?.id || 0;
   useEffect(() => { if (!theirId || !account.token) return; const w = setTimeout(() => { api<{ on: boolean }>('/api/app/w/restrict/' + theirId, { token: account.token }).then((r) => setLimited(r.on)).catch(() => {}); }, 900); return () => clearTimeout(w); }, [theirId, account.token]);
@@ -274,26 +288,31 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const toMain = (m: Tied) => router.push({ pathname: '/wave-profile', params: m.artistId ? { kind: 'artist', id: String(m.artistId) } : { kind: 'person', id: String(m.id) } });
   const ringed: FaceRing = stories.length ? { fresh: !stories[0].allSeen, close: stories[0].closeFriends } : !asked1 && came?.author.story ? { fresh: came.author.story === 'new', close: false } : null;
   const watch = data?.locked ? null : ringed; const ringKey = which + id + (account.token || ''); const latest = stories[0]?.latest;
+  const write = (quiet: boolean) => <MainButton label={t('message')} quiet={quiet} onPress={() => router.push({ pathname: '/chat', params: { id: String(a!.id) } })} style={BUTTON} />;
   const stat = (n: number, label: string, onPress?: () => void) => (
     <Press onPress={onPress} disabled={!onPress} hitSlop={8} style={{ flexDirection: dir, alignItems: 'baseline', gap: 4 }}>
-      {n < 0 ? <T weight="bold" size={14.5}>-</T> : !data?.mine ? <T weight="bold" size={14.5}>{short(n)}</T> : <Count value={n} format={short} weight="bold" size={14.5} />}
+      {n < 0 ? <T weight="bold" size={14.5}>-</T> : <Count value={n} format={short} weight="bold" size={14.5} />}
       <T muted size={14.5}>{label}</T>
     </Press>
   );
+  const people = (what: string) => router.push({ pathname: '/people-list', params: { id: String(a!.id), kind: what, waves: '1', name: a!.name } });
   const tabs: TabFace[] = [
     // An artist with the label: their trdds.
     ...(songs ? [{ key: 'music', label: t('musicTab'), off: 'w-song', on: 'w-song-on' }] : []),
-    { key: 'waves', label: t('postsTab'), off: 'w-grid', on: 'w-grid-on' },
+    ...(data?.mine || data?.waves.length || (data?.next?.waves || 0) > 0 ? [{ key: 'waves', label: t('postsTab'), off: 'w-grid', on: 'w-grid-on' }] : []),
     ...(data?.mine ? [{ key: 'private', label: t('privateWord'), off: 'w-lock', on: 'w-lock-on' }] : []),
     // Only when there's something in them: they reposted, or someone tagged them. (The same arrows as on the wave.)
     ...(data?.reposts?.length ? [{ key: 'reposts', label: t('repostsWord'), image: require('../../assets/repost.png') }] : []),
-    ...(data?.tagged ? [{ key: 'tagged', label: t('taggedWord'), off: 'w-person', on: 'w-person-on' }] : []),
+    ...(data?.tagged ? [{ key: 'tagged', label: t('taggedWord'), off: 'w-person', on: 'w-person-on', boxed: !data.mine }] : []),
     ...(data?.mine ? [{ key: 'saved', label: t('savedWaves'), off: 'w-save', on: 'w-save-on' }] : []),
-    ...(data?.showLiked ? [{ key: 'liked', label: t('likesWord'), off: 'w-heart', on: 'w-heart-on' }] : []),
+    ...(data?.showLiked && (data.mine || data.liked?.length) ? [{ key: 'liked', label: t('likesWord'), off: 'w-heart', on: 'w-heart-on' }] : []),
   ];
   order.current = tabs.map((x) => x.key as Tab);
-  const lost = Boolean(data) && !tabs.some((x) => x.key === tab);
-  useEffect(() => { if (lost) { setLeaving(null); showTab('waves'); }; }, [lost]);
+  // (Someone else's: only what has something in it. One alone needs no row.) Before their answer comes, the waves are where it stays.
+  const answered = (data?.stats.followers ?? -1) >= 0; const home = (answered && tabs[0]?.key as Tab) || 'waves';
+  const lost = Boolean(data) && tab !== home && !tabs.some((x) => x.key === tab) || (answered && tab === 'waves' && home !== 'waves' && !tabs.some((x) => x.key === 'waves'));
+  useEffect(() => { if (lost) { setLeaving(null); showTab(home); } }, [lost, home]);
+  const rowed = Boolean(data?.mine || (!data?.locked && !data?.blocked && tabs.length > 1)); const tabsTall = rowed ? TABS_TALL : 0;
   const foundIn = (k: Tab) => (k === 'tagged' ? tagged || [] : k === 'liked' ? data?.liked : k === 'private' ? data?.privateWaves : k === 'reposts' ? data?.reposts : k === 'saved' ? data?.saved : data?.waves) || [];
   const allIn = (k: Tab) => {
     const first = foundIn(k); const rest = parts[k]?.waves || []; if (!rest.length) return first;
@@ -303,13 +322,15 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const list = useMemo(() => allIn(tab), [tab, tagged, data, parts]); // eslint-disable-line react-hooks/exhaustive-deps
   const going = useMemo(() => (leaving ? allIn(leaving.tab) : []), [leaving, tagged, data, parts]); // eslint-disable-line react-hooks/exhaustive-deps
   const emptyOf = (tab: Tab) => tab === 'waves' ? (data?.mine ? t('shareYourDay') : t('noWavesTheirs')) : tab === 'private' ? t('noPrivateWaves') : tab === 'tagged' ? t('noTagged') : tab === 'reposts' ? t('noReposts') : tab === 'saved' ? t('noSavedWaves') : t('noLikedWaves');
+  // (Not known yet: its place is kept, so the buttons beside it don't move.)
+  const bellThere = Boolean(data && !data.mine && account.token && a?.id && !a.gone && !data.blocked && !data.locked && (data.bell !== undefined || (!answered && !data.private)));
   const top = insets.top + 4; const has = Boolean(data?.background && !data.locked);
   const pulled = useSharedValue(0);
   const pull = usePullToRefresh(() => load());
   const onScroll = useAnimatedScrollHandler({ onScroll: (e) => { pulled.value = e.contentOffset.y; pull.onScroll(e.contentOffset.y); const at = Date.now(); if (at - askedAt.value > 300 && e.contentOffset.y + e.layoutMeasurement.height * 2 > e.contentSize.height) { askedAt.value = at; runOnJS(nearEnd)(); } }, onEndDrag: (e) => { pull.onEnd(e.contentOffset.y); } });
   // The background sits behind the page: it scrolls with it and stretches when pulled down, so there is
   // no empty gap and the system's refresh spinner shows on top of it, like every other app.
-  const BG = top + 154;
+  const BG = data?.mine ? top + 154 : bannerTall(top);
   // Scrolled past the tabs: they stay at the top with the name, like TikTok. The kept row shows only from the moment the
   // page's own reaches its place, so there's never one over the other.
   const lowY = useSharedValue(0); const tabsIn = useSharedValue(9999); const boxY = useSharedValue(0); const gridY = useSharedValue(-1);
@@ -328,6 +349,9 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   // Moved up: the buttons and the clock stand on a plain bar, never on the name or the picture; the name comes into it.
   // The name stands between the buttons, whatever each side holds.
   const nameRoom = data?.mine ? { [rtl ? 'paddingLeft' : 'paddingRight']: 160, [rtl ? 'paddingRight' : 'paddingLeft']: me ? 66 : 116 } : { paddingHorizontal: 118 };
+  // Someone else's stands beside the way back, with its badge.
+  const nameSide = { height: 44, flexDirection: dir, alignItems: 'center' as const, gap: 5, [rtl ? 'paddingRight' : 'paddingLeft']: 58, [rtl ? 'paddingLeft' : 'paddingRight']: data?.blocked || data?.locked ? 112 : 160 } as any;
+  const nameUp = data?.mine ? <T weight="bold" size={17} numberOfLines={1}>{a?.name}</T> : <><T weight="bold" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{a?.name}</T>{a?.verified ? <VerifiedBadge tone={a.verified} size={15} owner={a.owner} /> : null}</>;
   const topBar = useAnimatedStyle(() => ({ opacity: interpolate(pulled.value, [6, 34], [0, 1], Extrapolation.CLAMP) }));
   const topName = useAnimatedStyle(() => ({ opacity: interpolate(pulled.value, [64, 96], [0, 1], Extrapolation.CLAMP), transform: [{ translateY: interpolate(pulled.value, [64, 96], [8, 0], Extrapolation.CLAMP) }] }));
   // A swipe sideways over the waves goes to the next tab.
@@ -347,27 +371,14 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
         ) : null}
         {k === 'saved' && folders && data?.mine ? <CollectionGrid width={width} /> : null}
         {data?.blocked ? (
-          <View style={{ alignItems: 'center', gap: 10, paddingTop: 40, paddingHorizontal: 40 }}>
-            {data.youBlocked ? <Icon name="ban-outline" size={40} color={colors.muted} /> : null}
-            <T weight="bold" size={17} style={{ textAlign: 'center' }}>{data.youBlocked ? t('youBlockedThem') : t('noPostsWord')}</T>
-            {data.youBlocked ? null : <T muted size={14}>{t('accountGone')}</T>}
-          </View>
-        ) : data?.banned ? (
-          <View style={{ alignItems: 'center', gap: 10, paddingTop: 40, paddingHorizontal: 40 }}>
-            <Icon name="hand-left-outline" size={40} color={colors.muted} />
-            <T weight="bold" size={17} style={{ textAlign: 'center' }}>{t('bannedNow')}</T>
-          </View>
-        ) : data?.locked ? (
-          <View style={{ alignItems: 'center', gap: 10, paddingTop: 40, paddingHorizontal: 40 }}>
-            <LockIcon size={44} color={colors.muted} />
-            <T weight="bold" size={16}>{t('privateAccountTitle')}</T>
-            <T muted size={13} style={{ textAlign: 'center' }}>{t('privateAccountFollow')}</T>
-          </View>
-        ) : (k === 'saved' && folders) || k === 'music' ? null : shown.length ? (
+          data.youBlocked ? <PageNote icon="w-block" title={t('youBlockedName', { name: a?.username ? '@' + a.username : a?.name || '' })} /> : <PageNote icon="w-person" title={t('noPostsWord')} more={t('accountGone')} />
+        ) : data?.banned ? <PageNote icon="w-block" title={t('bannedNow')} />
+        : data?.locked ? <PageNote lock title={t('privateAccountTitle')} more={t('privateAccountFollow')} />
+        : (k === 'saved' && folders) || k === 'music' ? null : shown.length ? (
           <>
             {<View onLayout={(e) => { if (k === tab) gridY.value = e.nativeEvent.layout.y; }}><WaveTiles waves={shown} list="" width={width} watched={k === 'waves' ? came?.id : undefined} /></View>}
           </>
-        ) : k === 'tagged' && !tagged ? <ActivityIndicator color={colors.muted} style={{ marginTop: 50 }} /> : data ? (
+        ) : k === 'tagged' && !tagged ? <ActivityIndicator color={colors.muted} style={{ marginTop: 50 }} /> : data && !data.mine ? (answered ? <PageNote icon="w-grid" title={emptyOf(k)} /> : null) : data ? (
           <View style={{ alignItems: 'center', gap: 14, paddingTop: 50 }}>
             <Icon name="images-outline" size={44} color={colors.muted} />
             <T weight="bold" size={17}>{emptyOf(k)}</T>
@@ -385,20 +396,27 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
     <View style={{ flex: 1, backgroundColor: colors.page, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
       <Icon name={missing === 'gone' ? 'person-outline' : 'cloud-offline-outline'} size={42} color={colors.muted} />
       {missing === 'gone' ? <T weight="bold" size={17}>{t('accountGone')}</T> : <Press onPress={() => { setMissing(''); load(); }}><T weight="bold" size={16}>{t('tryAgain')}</T></Press>}
-      {me ? null : <View style={{ position: 'absolute', top: top + 1, [rtl ? 'right' : 'left']: 16 }}><Tops over={false} plain={topBar} items={[{ icon: 'w-back', flip: true, onPress: goBack, label: t('back') }]} /></View>}
+      {me ? null : <View style={{ position: 'absolute', top: top + 1, [rtl ? 'right' : 'left']: 6 }}><Tops light over={false} plain={topBar} items={[{ icon: 'w-back', flip: true, onPress: goBack, label: t('back') }]} /></View>}
     </View>
   );
   if (!data) {
     const bar = (w: any, h: number, more = {}) => <View style={{ width: w, height: h, borderRadius: h / 2.4, backgroundColor: colors.raised, ...more }} />;
     return (
-      <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: top + 114 }}>
-        <View style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 22, gap: 16 }}>
-          <View style={{ width: FACE_BOX, height: FACE_BOX, borderRadius: FACE_BOX / 2, backgroundColor: colors.raised }} />
-          <View style={{ flex: 1, gap: 9, alignItems: rtl ? 'flex-end' : 'flex-start' }}>{bar('62%', 23)}{bar('38%', 14)}</View>
-        </View>
-        <View style={{ flexDirection: dir, gap: 22, marginTop: 17, paddingHorizontal: 22 }}>{[0, 1, 2].map((i) => <View key={i}>{bar(78, 15)}</View>)}</View>
+      <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: me ? top + 114 : headAt(top, false) }}>
+        {me ? <>
+          <View style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 22, gap: 16 }}>
+            <View style={{ width: FACE_BOX, height: FACE_BOX, borderRadius: FACE_BOX / 2, backgroundColor: colors.raised }} />
+            <View style={{ flex: 1, gap: 9, alignItems: rtl ? 'flex-end' : 'flex-start' }}>{bar('62%', 23)}{bar('38%', 14)}</View>
+          </View>
+          <View style={{ flexDirection: dir, gap: 22, marginTop: 17, paddingHorizontal: 22 }}>{[0, 1, 2].map((i) => <View key={i}>{bar(78, 15)}</View>)}</View>
+        </> : (
+          <View style={{ flexDirection: dir, alignItems: 'center', height: BIG_BOX, gap: 10, [rtl ? 'paddingRight' : 'paddingLeft']: 20, [rtl ? 'paddingLeft' : 'paddingRight']: 16 + BIG_EDGE }}>
+            <View style={{ flex: 1, gap: 8, alignItems: rtl ? 'flex-end' : 'flex-start' }}>{bar('62%', 28)}{bar('38%', 15)}<View style={{ flexDirection: dir, gap: 26, marginTop: 6 }}>{[0, 1, 2].map((i) => <View key={i}>{bar(48, 32)}</View>)}</View></View>
+            <View style={{ width: 96, height: 96, borderRadius: 48, backgroundColor: colors.raised }} />
+          </View>
+        )}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 3, marginTop: 120 }}>{Array.from({ length: 9 }, (_, i) => <View key={i} style={{ width: Math.floor((width - 6) / 3), height: tileRow(width) - 3, backgroundColor: colors.raised, opacity: 0.6 }} />)}</View>
-        {me ? null : <View style={{ position: 'absolute', top: top + 1, [rtl ? 'right' : 'left']: 16 }}><Tops over={false} plain={topBar} items={[{ icon: 'w-back', flip: true, onPress: goBack, label: t('back') }]} /></View>}
+        {me ? null : <View style={{ position: 'absolute', top: top + 1, [rtl ? 'right' : 'left']: 6 }}><Tops light over={false} plain={topBar} items={[{ icon: 'w-back', flip: true, onPress: goBack, label: t('back') }]} /></View>}
       </View>
     );
   }
@@ -407,8 +425,10 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
       {data?.background && !data.locked ? (
         <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' }, back]}>
           <Image source={{ uri: data.background }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
-          <LinearGradient colors={['rgba(0,0,0,0)', colors.bg]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 66 }} />
-          <LinearGradient colors={[colors.dark ? 'rgba(0,0,0,0.42)' : 'rgba(255,255,255,0.3)', 'rgba(0,0,0,0)']} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 120 }} />
+          {data.mine ? <>
+            <LinearGradient colors={['rgba(0,0,0,0)', colors.bg]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 66 }} />
+            <LinearGradient colors={[colors.dark ? 'rgba(0,0,0,0.42)' : 'rgba(255,255,255,0.3)', 'rgba(0,0,0,0)']} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 120 }} />
+          </> : <BannerFade />}
         </Animated.View>
       ) : null}
       <Animated.ScrollView ref={scroller} scrollEnabled={!(side && goingAside)} showsVerticalScrollIndicator={false} onScroll={onScroll} scrollEventThrottle={16} refreshControl={Platform.OS === 'android' ? <RefreshControl refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} /> : undefined} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
@@ -416,7 +436,8 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
         {/* (Measured by their heights: a browser says nothing when something only moves.) */}
         <View onLayout={(e) => { lowY.value = e.nativeEvent.layout.height; }}>
         {/* Background picture, fading into the page; pulling down stretches it (no empty gap above). */}
-        <Pressable onPress={() => { if (data?.background) setBig({ kind: 'back', uri: data.background, name: a?.name || '' }); else if (data?.mine) backMenu.open(); }} accessibilityLabel={data?.background ? t('backgroundWord') : undefined} style={{ height: top + (has ? 114 : 76) }} />
+        <Pressable onPress={() => { if (data?.background) setBig({ kind: 'back', uri: data.background, name: a?.name || '' }); else if (data?.mine) backMenu.open(); }} accessibilityLabel={data?.background ? t('backgroundWord') : undefined} style={{ height: data?.mine ? top + (has ? 114 : 76) : headAt(top, has) }} />
+        {data?.mine ? <>
         <View style={{ flexDirection: dir, paddingHorizontal: 22, gap: 16, alignItems: 'center' }}>
           <View ref={faceRef} collapsable={false}>
             {/* (One button either way, so the picture isn't put up again when a story turns out to be there.) */}
@@ -444,13 +465,32 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
           {four && !data?.blocked ? stat(theirs.length, t(theirs.length === 1 ? 'affiliateOne' : 'affiliatesWord'), () => router.push({ pathname: '/affiliates' as any, params: { id: String(a!.id) } })) : null}
           {stat(data?.stats.posts ?? ((data?.stats.followers ?? 0) < 0 ? -1 : data?.waves.length ?? 0), t('postsTab'), () => setTab('waves'))}
         </View>
+        </> : data && a ? (
+          <PersonHead of={a} numbers={data.stats} tied={theirs.length} shut={data.blocked} locked={data.private} ring={watch} turn={ringTurn(ringKey, latest)} onDrawn={() => ringDrawn(ringKey, latest)} faceRef={faceRef} onMain={toMain}
+            onFace={a.gone ? undefined : watch ? watchStories : openFace} onHold={a.gone ? undefined : openFace} faceLabel={t(watch ? 'storyWord' : 'profilePhoto')}
+            note={a.id && !a.gone && !data.blocked && !data.locked && account.token ? <ProfileNote account={a.id} name={a.name} mine={false} over tail={rtl ? 'right' : 'left'} /> : null}
+            onFollowing={a.id ? () => people('following') : undefined} onFollowers={a.id ? () => people('followers') : undefined} onTied={() => router.push({ pathname: '/affiliates' as any, params: { id: String(a.id) } })} />
+        ) : null}
 
         </View>
         <View style={{ opacity: whole ? 1 : 0 }} pointerEvents={whole ? 'auto' : 'none'}>
-        <View onLayout={(e) => { tabsIn.value = e.nativeEvent.layout.height; boxY.value = e.nativeEvent.layout.height + (data?.locked ? 0 : TABS_TALL); }} style={{ paddingBottom: 17 }}>
-        {a?.bio && !data?.locked ? <T size={15} style={{ paddingHorizontal: 22, marginTop: 11, lineHeight: 21, writingDirection: 'auto' as any }}>{a.bio}</T> : null}
+        <View onLayout={(e) => { tabsIn.value = e.nativeEvent.layout.height; boxY.value = e.nativeEvent.layout.height + tabsTall; }} style={{ paddingBottom: data?.mine ? 17 : rowed ? 9 : 14 }}>
+        {/* Someone else: what to do comes first. Following them already, writing to them is the big one. */}
+        {data && !data.mine && !data.banned && (!data.blocked || data.youBlocked) ? (
+          <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 16, marginTop: 18 }}>
+            {data.blocked ? <View style={{ flex: 1 }}><MainButton label={t('unblockWord')} onPress={() => block(false)} style={BUTTON} /></View> : (
+              <>
+                {following && a?.id ? <View style={{ flex: 1 }}>{write(false)}</View> : <View style={{ flex: 1 }}><MainButton label={asked ? t('requestedWord') : following ? t(data.followsMe ? 'friends' : 'followingBtn') : t(data.followsMe ? 'followBack' : 'followBtn')} quiet={asked || following} end={following ? 'w-down' : undefined} onPress={follow} style={BUTTON} /></View>}
+                {following && a?.id ? <MainButton label={t(data.followsMe ? 'friends' : 'followingBtn')} quiet end="w-down" onPress={follow} style={{ ...BUTTON, gap: 5, paddingHorizontal: 17 }} /> : a?.id ? <View style={{ flex: 1 }}>{write(true)}</View> : null}
+                <Press haptic onPress={() => (account.token ? setSuggest(!suggest) : router.push('/account'))} scaleTo={0.9} accessibilityLabel={t('suggestedForYou')} accessibilityState={{ expanded: suggest }} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: suggest ? colors.solid : colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name="w-add-person-on" size={23} color={suggest ? colors.solidText : colors.text} /></Press>
+              </>
+            )}
+          </View>
+        ) : null}
+        {suggest && data && !data.mine && !data.blocked ? <SuggestedCards /> : null}
+        {a?.bio && !data?.locked ? <T size={15} style={{ paddingHorizontal: data?.mine ? 22 : 20, marginTop: data?.mine ? 11 : 14, lineHeight: 21, writingDirection: 'auto' as any }}>{a.bio}</T> : null}
         {(data?.joinedAt && a?.id) || (!data?.locked && data?.links?.length) ? (
-          <View style={{ flexDirection: dir, flexWrap: 'wrap', columnGap: 16, rowGap: 8, paddingHorizontal: 22, marginTop: 13 }}>
+          <View style={{ flexDirection: dir, flexWrap: 'wrap', columnGap: 16, rowGap: 8, paddingHorizontal: data?.mine ? 22 : 20, marginTop: data?.mine ? 13 : a?.bio ? 7 : 14 }}>
             {(data?.locked ? [] : data?.links || []).map((l) => (
               <Press key={l} onPress={() => Linking.openURL(l).catch(() => {})} hitSlop={5} style={{ maxWidth: '100%', flexDirection: dir, alignItems: 'center', gap: 5 }}>
                 <Icon name="w-link" size={16} /><T weight="semi" size={14} numberOfLines={1} style={{ flexShrink: 1 }}>{l.replace(/^https?:\/\//, '')}</T>
@@ -458,39 +498,25 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
             ))}
             {data?.joinedAt && a?.id ? (
               <Press onPress={() => router.push({ pathname: '/account-about' as any, params: { id: String(a.id) } })} hitSlop={5} accessibilityLabel={t('aboutAccount')} style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}>
-                <Icon name="w-calendar" size={16} color={colors.muted} /><T muted size={14}>{t('joinedWhen', { when: monthYear(data.joinedAt, lang) })}</T><Icon name="w-next-b" flip size={12} color={colors.muted} />
+                <Icon name="w-calendar" size={16} color={colors.muted} /><T muted size={14}>{t('joinedWhen', { when: monthYear(data.joinedAt, lang, !data.mine) })}</T><Icon name="w-next-b" flip size={12} color={colors.muted} />
               </Press>
             ) : null}
           </View>
         ) : null}
 
-        <View style={{ flexDirection: dir, flexWrap: data?.mine ? 'wrap' : 'nowrap', gap: 8, paddingHorizontal: data?.mine ? 22 : 16, marginTop: 14 }}>
-          {data?.mine ? (
-            <>
-              {!a?.bio ? <Small icon="w-plus" label={t('addBio')} onPress={() => router.push({ pathname: '/wave-edit-profile', params: { what: 'bio' } })} /> : null}
-              {waiting.drafts ? <Small icon="w-doc" label={t('drafts')} n={waiting.drafts} onPress={() => router.push('/wave-drafts' as any)} /> : null}
-              {waiting.scheduled ? <Small icon="w-clock" label={t('scheduledWaves')} n={waiting.scheduled} onPress={() => router.push('/wave-scheduled')} /> : null}
-            </>
-          ) : data?.banned ? null : data?.blocked ? (
-            // Blocked: no follow or message; the one who blocked can unblock here.
-            data.youBlocked ? (
-              <View style={{ flex: 1 }}><MainButton label={t('unblockWord')} quiet onPress={() => block(false)} style={{ height: 46, borderRadius: 23, paddingHorizontal: 12, gap: 6 }} /></View>
-            ) : null
-          ) : (
-            <>
-              <View style={{ flex: 1 }}><MainButton label={asked ? t('requestedWord') : following ? (data?.followsMe ? t('friends') : t('followingBtn')) : data?.followsMe ? t('followBack') : t('followBtn')} quiet={following || asked} end={following ? 'chevron-down' : undefined} onPress={follow} style={{ height: 46, borderRadius: 23, paddingHorizontal: 12, gap: 6 }} /></View>
-              {a?.id ? <View style={{ flex: 1 }}><MainButton label={t('message')} quiet onPress={() => router.push({ pathname: '/chat', params: { id: String(a.id) } })} style={{ height: 46, borderRadius: 23, paddingHorizontal: 12, gap: 6 }} /></View> : null}
-            </>
-          )}
-        </View>
-
-        {suggest && !data?.mine ? <SuggestedPeople /> : null}
+        {data?.mine ? (
+          <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 8, paddingHorizontal: 22, marginTop: 14 }}>
+            {!a?.bio ? <Small icon="w-plus" label={t('addBio')} onPress={() => router.push({ pathname: '/wave-edit-profile', params: { what: 'bio' } })} /> : null}
+            {waiting.drafts ? <Small icon="w-doc" label={t('drafts')} n={waiting.drafts} onPress={() => router.push('/wave-drafts' as any)} /> : null}
+            {waiting.scheduled ? <Small icon="w-clock" label={t('scheduledWaves')} n={waiting.scheduled} onPress={() => router.push('/wave-scheduled')} /> : null}
+          </View>
+        ) : null}
         {/* Highlights: stories kept on the profile. */}
-        {id && !data?.blocked && !data?.locked ? <View style={{ marginTop: 17 }}><StoryHighlights kind={which} id={Number(id)} mine={Boolean(data?.mine)} /></View> : null}
+        {id && !data?.blocked && !data?.locked ? <StoryHighlights kind={which} id={Number(id)} mine={Boolean(data?.mine)} above={data?.mine ? 17 : 16} /> : null}
         </View>
-        <View>{data?.locked ? null : tabRow}</View>
+        <View>{rowed ? tabRow : null}</View>
         <GestureDetector gesture={sideways} touchAction="pan-y">
-        <View collapsable={false} style={{ overflow: 'hidden', minHeight: Math.max(420, height - barH - 8 - TABS_TALL - (insets.bottom + 120)) }}>
+        <View collapsable={false} style={{ overflow: 'hidden', minHeight: Math.max(420, height - barH - 8 - tabsTall - (insets.bottom + 120)) }}>
           {leaving && leaving.tab !== tab ? <Animated.View key={leaving.tab} pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, width }, goes]}>{inTab(leaving.tab, going)}</Animated.View> : null}
           <Animated.View key={tab} style={comes}>{inTab(tab, list)}</Animated.View>
         </View>
@@ -506,10 +532,10 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
         </Animated.View>
       ) : null}
       <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, height: barH + 2, paddingTop: top, backgroundColor: colors.bg }, topBar]}>
-        <Animated.View style={[{ height: 44, alignItems: 'center', justifyContent: 'center', ...nameRoom }, topName]}><T weight="bold" size={17} numberOfLines={1}>{a?.name}</T></Animated.View>
+        <Animated.View style={[data?.mine ? { height: 44, alignItems: 'center', justifyContent: 'center', ...nameRoom } : nameSide, topName]}>{nameUp}</Animated.View>
       </Animated.View>
-      <Animated.View pointerEvents={stuck && !data?.locked ? 'auto' : 'none'} style={[{ position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: colors.bg, paddingTop: top, display: data?.locked ? 'none' : 'flex' }, pinnedBar]}>
-        <View style={{ height: 46, alignItems: 'center', justifyContent: 'center', paddingBottom: 2, marginBottom: 8, ...nameRoom }}><T weight="bold" size={17} numberOfLines={1}>{a?.name}</T></View>
+      <Animated.View pointerEvents={stuck && rowed ? 'auto' : 'none'} style={[{ position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: colors.bg, paddingTop: top, display: rowed ? 'flex' : 'none' }, pinnedBar]}>
+        <View style={data?.mine ? { height: 46, alignItems: 'center', justifyContent: 'center', paddingBottom: 2, marginBottom: 8, ...nameRoom } : { ...nameSide, height: 46, paddingBottom: 2, marginBottom: 8 }}>{nameUp}</View>
         {tabRow}
       </Animated.View>
       {data?.mine ? <SwitchAccount open={switcher} onClose={() => setSwitcher(false)} /> : null}
@@ -521,44 +547,44 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
       {/* Top buttons over the background. */}
       <GlassMenu open={dots} onClose={() => setDots(false)} top={top + 42} from={{ x: rtl ? 16 : width - 62, width: 46 }} wide={236} page scheme={colors.dark ? 'dark' : 'light'} items={dotItems} />
       {data?.mine ? <WaveMenu open={tools} onClose={() => setTools(false)} songs={songs} /> : null}
-      <View pointerEvents="box-none" style={{ position: 'absolute', top: top + 1, left: 16, right: 16, flexDirection: dir, alignItems: 'center', gap: 8 }}>
-        {me ? null : <Tops over={has} plain={topBar} items={[{ icon: 'w-back', flip: true, onPress: goBack, label: t('back') }]} />}
+      <View pointerEvents="box-none" style={{ position: 'absolute', top: top + 1, [rtl ? 'right' : 'left']: data?.mine || has ? 16 : 6, [rtl ? 'left' : 'right']: data?.mine ? 16 : has ? 18 : 7, flexDirection: dir, alignItems: 'center', gap: 8 }}>
+        {me ? null : <Tops over={has} plain={topBar} light={!data?.mine} items={[{ icon: 'w-back', flip: true, onPress: goBack, label: t('back') }]} />}
         {data?.mine ? <Tops over={has} plain={topBar} items={[{ icon: 'w-add-person-on', onPress: () => router.push('/find-people' as any), label: t('findPeople') }]} /> : null}
         <View pointerEvents="none" style={{ flex: 1 }} />
-        <Tops over={has} plain={topBar} items={data?.mine ? [
+        <Tops over={has} plain={topBar} light={!data?.mine} items={data?.mine ? [
           { icon: 'w-pen-on', onPress: () => router.push('/wave-edit-profile'), label: t('editProfile') }, { icon: 'w-steps-on', onPress: () => router.push('/wave-viewers' as any), label: t('profileViewersWord') },
           { icon: 'w-menu', onPress: () => setTools(true), label: t('moreOptions') },
-        ] : [{ icon: 'w-share', flip: true, onPress: share, label: t('share') }, ...(a?.id ? [{ icon: 'w-more', onPress: () => setDots(true), label: t('moreOptions') }] : [])]} />
+        ] : [...(bellThere ? [{ icon: data?.bell ? 'w-bell-on' : 'w-bell', onPress: ringBell, label: t('waveBell'), on: Boolean(data?.bell) }] : []), { icon: 'w-share', flip: true, onPress: share, label: t('share') }, ...(a?.id ? [{ icon: 'w-more', onPress: () => setDots(true), label: t('moreOptions') }] : [])]} />
       </View>
     </View>
   );
 }
 
-/** The top of the page while the wave is only beginning to move: the same name, picture and places as the page itself. */
+/** The top of the page while the wave is only beginning to move: the same name, picture, numbers and places as the page itself. */
 export function ProfileFace({ wave }: { wave: Wave }) {
-  const { t, colors, rtl } = useSettings(); const insets = useSafeAreaInsets(); const a = orGone(wave.author); const dir = rtl ? 'row-reverse' as const : 'row' as const;
+  const { colors, rtl } = useSettings(); const { token } = useAccount(); const insets = useSafeAreaInsets(); const a = orGone(wave.author); const top = insets.top + 4;
+  const kind = a.artistId ? 'artist' : 'person'; const id = Number(a.artistId || a.id); const known = peek<Profile>(pathOf(kind, String(id)), token);
+  const story = knownStories.get(kind + id + (token || '')); const tied = useAffiliates(Number(a.id) || 0);
+  const behind = known ? (known.locked ? '' : known.background || '') : a.behind || ''; const nothing = { following: -1, followers: -1, likes: -1 };
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <View style={{ height: insets.top + 80 }} />
-      <View style={{ flexDirection: dir, paddingHorizontal: 22, gap: 16, alignItems: 'center' }}>
-        <ProfilePicture uri={a.avatar || undefined} name={a.name} ring={wave.author.story ? { fresh: wave.author.story === 'new' } : null} />
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <View style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', maxWidth: '100%', flexDirection: dir, alignItems: 'center', gap: 6 }}><T weight="bold" size={23} numberOfLines={2} style={{ flexShrink: 1, lineHeight: 29 }}>{a.name}</T>{a.verified ? <VerifiedBadge tone={a.verified} size={18} owner={a.owner} /> : null}</View>
-          <HandleLine username={a.username} labels={a.labels} of={a} size={14} />
-        </View>
-      </View>
-      <View style={{ flexDirection: dir, gap: 22, paddingHorizontal: 22, marginTop: 17 }}>{(['followingTab', 'followers', 'postsTab'] as const).map((k) => <View key={k} style={{ flexDirection: dir, alignItems: 'baseline', gap: 4 }}><T weight="bold" size={14.5}>-</T><T muted size={14.5}>{t(k)}</T></View>)}</View>
+      {behind ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: bannerTall(top), overflow: 'hidden' }}><Image source={{ uri: behind }} style={{ width: '100%', height: '100%' }} contentFit="cover" /><BannerFade /></View> : null}
+      <View style={{ height: headAt(top, Boolean(behind)) }} />
+      <PersonHead of={known?.author && !known.author.gone ? known.author : a} numbers={known?.stats || nothing} tied={tied.length} shut={known?.blocked} locked={known?.private} ring={story?.length ? { fresh: !story[0].allSeen, close: story[0].closeFriends } : wave.author.story ? { fresh: wave.author.story === 'new' } : null} />
+      <View style={{ position: 'absolute', top: top + 1, [rtl ? 'right' : 'left']: behind ? 16 : 6 }}><Tops over={Boolean(behind)} light plain={{ opacity: 0 }} items={[{ icon: 'w-back', flip: true, onPress: () => {}, label: '' }]} /></View>
     </View>
   );
 }
 
-/** The buttons at the top of the page: one is a circle, several share a capsule. Over a background picture they stand on a veil. */
-function Tops({ items, over, plain }: { /** How far the page's own bar has come up behind them. */ plain: any; items: { icon: any; onPress: () => void; label: string; flip?: boolean }[]; over: boolean }) {
-  const { colors, rtl } = useSettings(); const many = items.length > 1;
+/** The buttons at the top of the page: one is a circle, several share a capsule. Over a background picture they stand on a veil.
+ *  On someone else's page (`light`) there's nothing round them, and the veil goes as the page's own bar comes. */
+function Tops({ items, over, plain, light }: { light?: boolean; /** How far the page's own bar has come up behind them. */ plain: any; items: { icon: any; onPress: () => void; label: string; flip?: boolean; on?: boolean }[]; over: boolean }) {
+  const { colors, rtl } = useSettings(); const many = items.length > 1; const size = light ? 26 : 22; const cell = !light ? 42 : over ? (many ? 47 : 42) : 48;
   return (
-    <View style={{ height: 42, borderRadius: 21, backgroundColor: over ? colors.veil : colors.raised, flexDirection: rtl ? 'row-reverse' : 'row', paddingHorizontal: many ? 5 : 0 }}>
-      {over ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 21, backgroundColor: colors.raised }, plain]} /> : null}
-      {items.map((x) => <Press key={x.icon} onPress={x.onPress} hitSlop={{ top: 6, bottom: 6 }} scaleTo={0.86} accessibilityLabel={x.label} style={{ width: 42, height: 42, alignItems: 'center', justifyContent: 'center' }}><Icon name={x.icon} size={22} flip={x.flip} /></Press>)}
+    <View style={{ height: 42, borderRadius: 21, backgroundColor: light ? undefined : over ? colors.veil : colors.raised, flexDirection: rtl ? 'row-reverse' : 'row', paddingHorizontal: many && (!light || over) ? 5 : 0 }}>
+      {light && over ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 21, overflow: 'hidden' }]}><View style={{ flex: 1, backgroundColor: colors.veil }} /><Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.page }, plain]} /></Animated.View> : null}
+      {over && !light ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 21, backgroundColor: colors.raised }, plain]} /> : null}
+      {items.map((x) => <Press key={x.icon} haptic={x.on !== undefined} onPress={x.onPress} hitSlop={{ top: 6, bottom: 6 }} scaleTo={0.86} accessibilityLabel={x.label} accessibilityState={x.on === undefined ? undefined : { selected: x.on }} style={{ width: cell, height: 42, alignItems: 'center', justifyContent: 'center' }}><Icon name={x.icon} size={size} flip={x.flip} /></Press>)}
     </View>
   );
 }

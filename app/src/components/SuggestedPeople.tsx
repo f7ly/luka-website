@@ -1,17 +1,19 @@
 // People to follow, like TikTok's Suggested accounts: a row of cards, each with why it's there and Follow.
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useAccount } from '../lib/account';
 import { api, peek, warm } from '../lib/api';
 import { askedPerson, followPerson, followsPerson, noteAsked, usePeopleFollows } from '../lib/people';
 import { useSettings } from '../lib/settings';
+import { RowScroll } from './WaveSheets';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 
-export type Suggested = { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; reason?: string; requested?: boolean; following?: boolean };
+export type Suggested = { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; reason?: string; /** Who you follow that follows them. */ by?: string; requested?: boolean; following?: boolean };
 
 /** Follow, Following or Requested for anyone: the same button (and the same answer) on every list. */
-export function FollowButton({ person, dark, wide, pill, back, onChange }: { person: Suggested; dark?: boolean; wide?: boolean; /** Round ends. */ pill?: boolean; /** They follow you: "Follow back". */ back?: boolean; onChange?: (on: boolean) => void }) {
+export function FollowButton({ person, dark, wide, pill, card, back, onChange }: { /** Across a card, in the page's own black and white. */ card?: boolean; person: Suggested; dark?: boolean; wide?: boolean; /** Round ends. */ pill?: boolean; /** They follow you: "Follow back". */ back?: boolean; onChange?: (on: boolean) => void }) {
   const { t, colors } = useSettings();
   const account = useAccount();
   usePeopleFollows();
@@ -30,8 +32,8 @@ export function FollowButton({ person, dark, wide, pill, back, onChange }: { per
   };
   const quiet = on || asked;
   return (
-    <Press haptic onPress={press} scaleTo={0.95} style={{ height: pill ? 36 : 34, minWidth: pill ? 0 : 92, alignSelf: wide ? 'stretch' : 'auto', paddingHorizontal: pill ? 15 : 14, borderRadius: pill ? 18 : 7, alignItems: 'center', justifyContent: 'center', backgroundColor: quiet ? (dark ? 'rgba(255,255,255,0.16)' : colors.raised) : dark ? colors.over : colors.brand }}>
-      <T weight={pill ? 'semi' : 'bold'} size={pill ? 14 : 13} numberOfLines={1} style={{ color: quiet ? (dark ? '#fff' : colors.text) : dark ? colors.overText : colors.brandText }}>{asked ? t('requestedWord') : on ? (back ? t('friends') : t('followingBtn')) : back ? t('followBack') : t('followBtn')}</T>
+    <Press haptic onPress={press} scaleTo={0.95} style={{ height: pill ? 36 : 34, minWidth: pill ? 0 : 92, alignSelf: wide || card ? 'stretch' : 'auto', paddingHorizontal: pill ? 15 : card ? 8 : 14, borderRadius: pill ? 18 : card ? 17 : 7, alignItems: 'center', justifyContent: 'center', backgroundColor: card ? (quiet ? colors.inSheet : colors.solid) : quiet ? (dark ? 'rgba(255,255,255,0.16)' : colors.raised) : dark ? colors.over : colors.brand }}>
+      <T weight={pill ? 'semi' : 'bold'} size={pill || card ? 14 : 13} numberOfLines={1} style={{ color: card ? (quiet ? colors.text : colors.solidText) : quiet ? (dark ? '#fff' : colors.text) : dark ? colors.overText : colors.brandText }}>{asked ? t('requestedWord') : on ? (back ? t('friends') : t('followingBtn')) : back ? t('followBack') : t('followBtn')}</T>
     </Press>
   );
 }
@@ -41,6 +43,38 @@ export function whySuggested(reason: string | undefined, t: (k: any, v?: any) =>
   if (reason === 'taste') return t('closeTaste');
   if (reason?.startsWith('mutual:')) return t('mutualFriends', { n: reason.slice(7) });
   return t('popularAccount');
+}
+
+/** On someone's profile, under its buttons: the same people on bigger cards. */
+export function SuggestedCards() {
+  const { width } = useWindowDimensions();
+  const { t, colors, rtl } = useSettings(); const { token } = useAccount(); const path = '/api/app/w/suggested'; const dir = rtl ? 'row-reverse' as const : 'row' as const;
+  const [people, setPeople] = useState<Suggested[] | null>(peek<{ people: Suggested[] }>(path, token)?.people || null); const [gone, setGone] = useState<number[]>([]);
+  useEffect(() => { if (token) api<{ people: Suggested[] }>(path, { token }).then((r) => setPeople(r.people || [])).catch(() => setPeople((l) => l || [])); }, [token]);
+  const list = (people || []).filter((p) => !gone.includes(p.id));
+  const why = (p: Suggested) => (p.by ? t('followedByName', { name: p.by }) : p.artistId && (!p.reason || p.reason === 'popular') ? t('labelArtist') : whySuggested(p.reason, t));
+  return (
+    <Animated.View entering={FadeIn.duration(180)} style={{ marginTop: 16 }}>
+      <View style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, marginBottom: 11 }}>
+        <T weight="bold" size={16.5}>{t('suggestedForYou')}</T>
+        <Press onPress={() => router.push('/find-people' as any)} hitSlop={10}><T muted weight="semi" size={14}>{t('seeAll')}</T></Press>
+      </View>
+      {people && !list.length ? <T muted size={14} style={{ textAlign: 'center', paddingVertical: 22 }}>{t('noSuggestions')}</T> : (
+        <RowScroll contentContainerStyle={{ minWidth: width, minHeight: 188, paddingHorizontal: 16, gap: 8, flexDirection: dir }}>
+          {list.map((p) => (
+            <Press key={p.id} onPress={() => router.push({ pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } })} scaleTo={0.98}
+              style={{ width: 138, borderRadius: 24, backgroundColor: colors.raised, paddingTop: 16, paddingHorizontal: 12, paddingBottom: 12, alignItems: 'center' }}>
+              <Avatar name={p.name} uri={p.avatar || undefined} size={74} />
+              <View style={{ maxWidth: '100%', flexDirection: dir, alignItems: 'center', gap: 4, marginTop: 10 }}><T weight="semi" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge of={p} tone={p.verified} size={13} owner={p.owner} /> : null}</View>
+              <T muted size={12.5} numberOfLines={1} style={{ marginTop: 2, marginBottom: 11 }}>{why(p)}</T>
+              <FollowButton person={p} card back={p.reason === 'followsYou'} />
+              <Press onPress={() => setGone((g) => [...g, p.id])} hitSlop={8} accessibilityLabel={t('removeWord')} style={{ position: 'absolute', top: 8, [rtl ? 'left' : 'right']: 8, width: 22, height: 22, alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={15} color={colors.muted} /></Press>
+            </Press>
+          ))}
+        </RowScroll>
+      )}
+    </Animated.View>
+  );
 }
 
 export function SuggestedPeople({ dark, title = true, onFollowed }: { dark?: boolean; title?: boolean; onFollowed?: () => void }) {

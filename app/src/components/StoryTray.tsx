@@ -59,23 +59,29 @@ export function StoryRing({ uri, name, size, fresh, close, children, spinning }:
   );
 }
 
+/** A picture with its colours taken out. */
+const Greyed = ({ round }: { round: number }) => <><View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: round, backgroundColor: '#808080', mixBlendMode: 'saturation' } as any} /><View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: round, backgroundColor: 'rgba(0,0,0,0.45)' }} /></>;
+
 /** The big picture on a profile. It keeps one size and one place: a story's ring comes and goes around it, never moving it. */
 export const FACE_BOX = 92; export const FACE_EDGE = 5; const FACE_LINE = 2;
+/** The same on someone else's profile, where it's bigger. */
+export const BIG_BOX = 110; export const BIG_EDGE = 7; const BIG_LINE = 3;
 export type FaceRing = { fresh: boolean; close?: boolean } | null;
-export function ProfilePicture({ uri, name, ring, turn = 0, onDrawn }: { uri?: string; name: string; ring: FaceRing; /** Another number: the ring draws itself, once (0: it just stands there). */ turn?: number; onDrawn?: () => void }) {
-  const { colors } = useSettings(); const square = useSquare(uri); const size = FACE_BOX - FACE_EDGE * 2;
-  const round = { position: 'absolute' as const, width: FACE_BOX, height: FACE_BOX, borderRadius: square ? cornerOf(size) + FACE_EDGE : FACE_BOX / 2 };
+export function ProfilePicture({ uri, name, ring, turn = 0, onDrawn, big, grey }: { big?: boolean; /** Without its colours (blocked). */ grey?: boolean; uri?: string; name: string; ring: FaceRing; /** Another number: the ring draws itself, once (0: it just stands there). */ turn?: number; onDrawn?: () => void }) {
+  const BOX = big ? BIG_BOX : FACE_BOX; const EDGE = big ? BIG_EDGE : FACE_EDGE; const LINE = big ? BIG_LINE : FACE_LINE;
+  const { colors } = useSettings(); const square = useSquare(uri); const size = BOX - EDGE * 2;
+  const round = { position: 'absolute' as const, width: BOX, height: BOX, borderRadius: square ? cornerOf(size) + EDGE : BOX / 2 };
   const plain = Boolean(ring && (!ring.fresh || ring.close)); const one = plain ? solidOf(ring!.fresh ? CLOSE_GREEN : colors.faint) : null; const many = colors.dark ? STORY_RING : RING_LIGHT;
   const has = Boolean(ring); const [drawn, setDrawn] = useState(0); const was = useRef(has); // (`was`: a ring was already there when this turn began)
   const drawing = has && turn > 0 && drawn !== turn; const told = useRef(onDrawn); told.current = onDrawn; const end = useCallback(() => { was.current = true; setDrawn(turn); told.current?.(); }, [turn]);
   useEffect(() => { if (!has) was.current = false; }, [has]);
   return (
-    <View style={{ width: FACE_BOX, height: FACE_BOX, alignItems: 'center', justifyContent: 'center' }}>
-      {!ring ? <View style={{ ...round, borderWidth: 1.5, borderColor: colors.line }} /> : drawing ? <View style={{ position: 'absolute', width: FACE_BOX, height: FACE_BOX, opacity: one ? one.opacity : 1 }}><RingDashes box={FACE_BOX} edge={FACE_LINE} corner={square ? round.borderRadius : undefined} shades={one ? [one.color, one.color] : many} fresh={!was.current} turn={turn} onEnd={end} /></View>
+    <View style={{ width: BOX, height: BOX, alignItems: 'center', justifyContent: 'center' }}>
+      {!ring ? big ? null : <View style={{ ...round, borderWidth: 1.5, borderColor: colors.line }} /> : drawing ? <View style={{ position: 'absolute', width: BOX, height: BOX, opacity: one ? one.opacity : 1 }}><RingDashes box={BOX} edge={LINE} corner={square ? round.borderRadius : undefined} shades={one ? [one.color, one.color] : many} fresh={!was.current} turn={turn} onEnd={end} /></View>
         : one ? <View style={{ ...round, backgroundColor: one.color, opacity: one.opacity }} /> : <LinearGradient colors={[...many] as any} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={round} />}
       {/* The page shows between the ring and the picture. */}
-      {ring ? <View style={{ position: 'absolute', width: FACE_BOX - FACE_LINE * 2, height: FACE_BOX - FACE_LINE * 2, borderRadius: square ? cornerOf(size) + FACE_EDGE - FACE_LINE : FACE_BOX / 2, backgroundColor: colors.bg }} /> : null}
-      <Avatar key="face" name={name} uri={uri} size={size} />
+      {ring ? <View style={{ position: 'absolute', width: BOX - LINE * 2, height: BOX - LINE * 2, borderRadius: square ? cornerOf(size) + EDGE - LINE : BOX / 2, backgroundColor: colors.bg }} /> : null}
+      <View key="face" style={grey ? { isolation: 'isolate' } as any : undefined}><Avatar name={name} uri={uri} size={size} />{grey ? <Greyed round={square ? cornerOf(size) : size / 2} /> : null}</View>
     </View>
   );
 }

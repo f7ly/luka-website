@@ -169,6 +169,9 @@ export function onAlertOpened(handler: (itemId: number) => void, onTicket?: (tic
   return () => subscription.remove();
 }
 
+/** Asks to show alerts, when that was never answered. */
+export async function askAlerts() { if (Platform.OS !== 'web' && (await Notifications.getPermissionsAsync()).status === 'undetermined') await Notifications.requestPermissionsAsync(); }
+
 /** A song you asked to be reminded of, said by the phone itself at that time. False when alerts aren't allowed. */
 export async function remindSong(id: number, title: string, body: string, when: Date) {
   let { status } = await Notifications.getPermissionsAsync();

@@ -6,7 +6,7 @@ import type { Overlay } from './waveDraft';
 import Storage, { readNow } from './storage';
 import { keepList, keepWaves, keptList, noteWaveSeen } from './wavesDb';
 
-export type WaveAuthor = { labels?: string[]; id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; following: boolean; /** A story of theirs is up. */ story?: 'new' | 'seen' };
+export type WaveAuthor = { labels?: string[]; id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; following: boolean; /** A story of theirs is up. */ story?: 'new' | 'seen'; /** The picture behind their profile's top. */ behind?: string };
 export type Wave = {
   id: number; kind?: 'video' | 'photo'; video: string; poster: string; caption: string;
   trackId: number | null; /** The song Content ID heard in its own sound. */ matchedTrackId?: number | null; /** Its original sound (its own, or another wave's). */ original?: import('./originals').Original; soundStart: number; soundVolume: number; videoVolume: number;

@@ -41,6 +41,7 @@ import { handleAbout } from './account-about.js';
 import { handleArtistMusic, soundFirst } from './artist-music.js';
 import { handleAppeals } from './wave-appeals.js';
 import { handleRestricts, isRestricted, restrictedBy } from './restricts.js';
+import { bellOn, handleBells } from './bells.js';
 import { handleTranslate } from './translate.js';
 import { profileLook } from './judge.js';
 import { isOfficial, labelsOf, specialOnes } from './labels.js';
@@ -369,7 +370,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       edits: w.edits && typeof w.edits === 'object' ? (w.edits.voice?.path ? { ...w.edits, voice: { url: publicFile(w.edits.voice.path), from: w.edits.voice.from || 0, seconds: w.edits.voice.seconds || 0, volume: w.edits.voice.volume ?? 1 , ...(w.edits.voice.effect ? { effect: w.edits.voice.effect } : {}) } } : w.edits) : {},
       at: w.created_at,
       // With a story up: a ring around them (coloured while there's something new).
-      author: { ...who(w), ...(rings.has(storyOwner(w)) ? { story: rings.get(storyOwner(w)) } : {}) },
+      author: { ...who(w), ...(rings.has(storyOwner(w)) ? { story: rings.get(storyOwner(w)) } : {}), ...(conf(w.account_id).background_path ? { behind: conf(w.account_id).background_path.startsWith('/') ? url.origin + conf(w.account_id).background_path : publicFile(conf(w.account_id).background_path) } : {}) },
       liked: did.liked.has(Number(w.id)),
       saved: did.saved.has(Number(w.id)),
       reposted: did.reposted.has(Number(w.id)), ...(Number(w.reposts) ? { reposts: Number(w.reposts) } : {}),
@@ -531,7 +532,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
 
   // ---------- Watching (open to everyone) ----------
 
-  { const answer = await handleRestricts({ path, method, db, me, reply, fail, faces }) || await handleTranslate({ path, method, request, env, ctx, me, reply, fail, text, body, allowed }); if (answer) return answer; }
+  { const answer = await handleRestricts({ path, method, db, me, reply, fail, faces }) || await handleBells({ path, method, db, me, reply, fail }) || await handleTranslate({ path, method, request, env, ctx, me, reply, fail, text, body, allowed }); if (answer) return answer; }
   // Paused: hidden from everyone and signed out everywhere, until it's signed in to again.
   if (path === '/api/app/w/pause' && method === 'POST') {
     if (!me) return fail('Sign in first.', 401);
@@ -835,8 +836,9 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       accountId ? db.select('app_wave_reposts', 'select=wave_id&account_id=eq.' + accountId + '&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []) : [],
       mine ? db.select('app_wave_saves', 'select=wave_id&account_id=eq.' + me + '&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []) : [],
       me && !mine && accountId ? themeFor(db, me, accountId) : null,
-      accountId ? db.select('app_listeners', 'select=created_at&id=eq.' + accountId + '&limit=1').then((r) => r?.[0]?.created_at || null).catch(() => null) : null];
-    const [rows, real, iFollow, liked, joined, confs, , asked, theyFollow, reposted, saves, theme, joinedAt] = await Promise.all([
+      accountId ? db.select('app_listeners', 'select=created_at&id=eq.' + accountId + '&limit=1').then((r) => r?.[0]?.created_at || null).catch(() => null) : null,
+      me && !mine && accountId ? bellOn(db, me, accountId) : false];
+    const [rows, real, iFollow, liked, joined, confs, , asked, theyFollow, reposted, saves, theme, joinedAt, bell] = await Promise.all([
       db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + filter + (mine ? '&status=neq.removed' : '&' + live) + '&order=pinned_at.desc.nullslast,created_at.desc&limit=200').then((r) => r || []).catch(() => []),
       db.rpc('app_follow_counts', { p_account: accountId || 0, p_artist: artistId || 0 }).then((x) => (Array.isArray(x) ? x[0] : x) || null).catch(() => null),
       me && !mine ? (artistId
@@ -922,6 +924,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       author: { ...author, ...(locked ? { bio: '' } : {}), following: Boolean(iFollow) }, mine, requested, followsMe, ...(powers ? { powers } : {}), ...(full ? { full } : {}),
       stats: { following: Number(real?.following) || 0, followers: Number(real?.followers) || 0, likes: Math.max(likes, Number(real?.likes) || 0), posts },
       waves, privateWaves, reposts: again, saved, liked: likedWaves, tagged, showLiked, locked, next, private: Boolean(conf.private),
+      // The bell: for those you follow and for public accounts.
+      ...(me && !mine && accountId && (iFollow || !conf.private) ? { bell } : {}),
       ...(theme && !locked ? { theme } : {}), ...(joinedAt && !locked ? { joinedAt } : {}), background: conf.background_path && !locked ? (conf.background_path.startsWith('/') ? url.origin + conf.background_path : publicFile(conf.background_path)) : '', backgroundVideo: conf.background_path && conf.background_video && !locked ? publicFile(conf.background_video) : '', links: locked ? [] : conf.links || [],
     });
   }
@@ -1203,7 +1207,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const f = await myFollows();
     const [mine, circle, makers, blocked, twins] = await Promise.all([
       followersOf(db, me, 200).catch(() => []),
-      f.people.size ? db.select('app_people_follows', 'select=followee_id&follower_id=in.(' + [...f.people].slice(0, 200).join(',') + ')&limit=3000').then((r) => r || []).catch(() => []) : [],
+      f.people.size ? db.select('app_people_follows', 'select=followee_id,follower_id&follower_id=in.(' + [...f.people].slice(0, 200).join(',') + ')&limit=3000').then((r) => r || []).catch(() => []) : [],
       db.select('app_waves', 'select=account_id,artist_id,views,likes&' + shownToAll + '&order=views.desc&limit=300').then((r) => r || []).catch(() => []),
       blockedWith(),
       db.select('app_taste_near', 'select=near_id,score&account_id=eq.' + me + '&order=score.desc&limit=30').then((r) => r || []).catch(() => []),
@@ -1211,13 +1215,13 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const why = new Map(); const points = new Map();
     const add = (id, n, reason) => { const k = Number(id); if (!k || k === me || f.people.has(k) || blocked.has(k)) return; points.set(k, (points.get(k) || 0) + n); if (!why.has(k)) why.set(k, reason); };
     for (const x of mine) add(x, 5, 'followsYou');
-    const mutual = {}; for (const r of circle) mutual[Number(r.followee_id)] = (mutual[Number(r.followee_id)] || 0) + 1;
+    const mutual = {}; const through = {}; for (const r of circle) { const k = Number(r.followee_id); mutual[k] = (mutual[k] || 0) + 1; through[k] ||= Number(r.follower_id); }
     for (const [k, n] of Object.entries(mutual)) add(k, Math.min(4, n), 'mutual:' + n);
     for (const r of twins) add(r.near_id, Number(r.score) * 3, 'taste');
     for (const w of makers) add(w.account_id, 0.3 + Math.log1p(Number(w.views) || 0) * 0.1, 'popular');
     const ids = [...points].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([k]) => k);
-    const [face, conf, asked] = await Promise.all([faces(ids), settingsOf(ids), ids.length ? db.select('app_follow_requests', 'select=owner_id&requester_id=eq.' + me + '&owner_id=in.(' + ids.join(',') + ')').then((r) => new Set(nums(r, 'owner_id'))).catch(() => new Set()) : new Set()]);
-    const people = ids.map((id) => { const p = face(id); return p && conf(id).suggest_me !== false && !(p.artistId && f.artists.has(p.artistId)) && (p.name || p.username) ? { ...p, reason: why.get(id), requested: asked.has(id) } : null; }).filter(Boolean).slice(0, 30);
+    const [face, conf, asked] = await Promise.all([faces([...ids, ...ids.map((k) => through[k]).filter(Boolean)]), settingsOf(ids), ids.length ? db.select('app_follow_requests', 'select=owner_id&requester_id=eq.' + me + '&owner_id=in.(' + ids.join(',') + ')').then((r) => new Set(nums(r, 'owner_id'))).catch(() => new Set()) : new Set()]);
+    const people = ids.map((id) => { const p = face(id); return p && conf(id).suggest_me !== false && !(p.artistId && f.artists.has(p.artistId)) && (p.name || p.username) ? { ...p, reason: why.get(id), ...(String(why.get(id)).startsWith('mutual:') && face(through[id])?.name ? { by: face(through[id]).name } : {}), requested: asked.has(id) } : null; }).filter(Boolean).slice(0, 30);
     return reply({ people });
   }
   const systemPage = await handleSystemNotes({ path, method, url, db, me, reply, fail, mediaUrl: publicFile });
