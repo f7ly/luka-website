@@ -25,7 +25,7 @@ import { useCatalog } from '../lib/catalog';
 import { onChange } from '../lib/fresh';
 import { useFit } from '../lib/screenFit';
 import { BAR_LIFT, OverPicture, SHADE } from '../lib/onPicture';
-import { calmly, FeedScroll, setSeeking, useSeeking } from '../lib/seeking';
+import { calmly, FeedAcross, FeedScroll, setLastPhoto, setSeeking, useSeeking } from '../lib/seeking';
 import { useSettings } from '../lib/settings';
 import { isPosted, posted } from '../lib/justPosted';
 import { clock, patchWave, setViewing, showsWords, stashWave, reportView, setMark, setRepost, short, subscribeWaves, useViewing, wavesVersion, withChanges, type Said, type Wave } from '../lib/waves';
@@ -202,7 +202,7 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
   return (
     <View style={{ height, width: whole, backgroundColor: '#000', overflow: 'hidden' }}>
       <Animated.View style={[{ height, width, alignSelf: 'center', overflow: 'hidden' }, shrink]}>
-      <FeedScroll.Provider value={native}>
+      <FeedAcross.Provider value={across || null}><FeedScroll.Provider value={native}>
       <GestureDetector gesture={native}>
       <FlatList
         ref={listRef}
@@ -232,7 +232,7 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
         scrollEventThrottle={onRefresh ? 32 : undefined}
       />
       </GestureDetector>
-      </FeedScroll.Provider>
+      </FeedScroll.Provider></FeedAcross.Provider>
       </Animated.View>
       {/* Pull to refresh: the wheel under the top tabs (the phone's own sits under them, out of sight). */}
       {onRefresh ? <PullSpinner y={pull} refreshing={refreshing} top={insetsTop + 52} light /> : null}
@@ -738,7 +738,8 @@ export function WavePhoto({ wave, track, active, paused, fit, barBottom, width, 
   const list = wave.photos?.length ? wave.photos : [wave.video];
   const ratio = wave.width && wave.height ? wave.height / wave.width : undefined;
   const [index, setIndex] = useState(0);
-  const watched = useRef({ seconds: 0, done: false });
+  const watched = useRef({ seconds: 0, done: false }); const atLast = index >= list.length - 1;
+  useEffect(() => { if (active) setLastPhoto(atLast); }, [active, atLast]);
   // Like TikTok's photo mode: the trdd plays on to its end (then again) while the photos turn over;
   // it starts from the top each time the wave comes on screen, and a pause carries on where it was.
   const started = useRef(false);
@@ -778,10 +779,10 @@ export function WavePhoto({ wave, track, active, paused, fit, barBottom, width, 
         </Pressable>
       )}
       {active && wave.edits?.voice ? <WaveVoice voice={wave.edits.voice} on={!paused && heard} /> : null}
-      {/* Photos have no progress line (like TikTok): where you are shows as 1/5 instead. */}
-      {list.length > 1 && dotsBottom === undefined ? (
+      {/* Photos have no progress line (like TikTok): where you are shows as 1 / 5 instead. */}
+      {list.length > 1 ? (
         <View pointerEvents="none" style={{ position: 'absolute', top: counterTop ?? topInset + 56, right: 12, paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', zIndex: 5 }}>
-          <T weight="bold" size={12} style={{ color: '#fff' }}>{index + 1}/{list.length}</T>
+          <T weight="bold" size={12} style={{ color: '#fff' }}>{index + 1 + ' / ' + list.length}</T>
         </View>
       ) : null}
     </>

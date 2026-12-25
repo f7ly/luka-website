@@ -4,10 +4,12 @@
 // photo its full time again. A pause (tap) holds it too and carries on with the time that was left.
 // The dots under them follow your finger, and the photos after this one are fetched ahead.
 import { Image } from 'expo-image';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { FeedAcross, FeedScroll } from '../lib/seeking';
 import { posted } from '../lib/justPosted';
 import { MovingPhoto, WholePhoto, type Edits } from './WaveLook';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, runOnJS, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 /** How long each photo stays before the next one slides in. */
@@ -105,20 +107,28 @@ export function PhotoPager({ photos, width, height, fit, playing, active = true,
   };
   const settle = useRef<any>(null);
 
-  return (
-    <>
-      <Animated.ScrollView ref={ref} horizontal pagingEnabled showsHorizontalScrollIndicator={false} bounces={count > 1} scrollEventThrottle={16}
+  // In a feed: at the last photo the same swipe goes on to the page's own.
+  const feed = useContext(FeedScroll); const across = useContext(FeedAcross);
+  const own = useMemo(() => (across && feed ? Gesture.Native().simultaneousWithExternalGesture(across, feed) : null), [across, feed]);
+  // (A browser takes every sideways swipe for itself; from the last photo it leaves the one onwards alone.)
+  const onward = Platform.OS === 'web' && own && index === count - 1 ? ({ touchAction: 'pan-y pan-left' } as any) : null;
+  const pages = (
+      <Animated.ScrollView ref={ref} horizontal pagingEnabled showsHorizontalScrollIndicator={false} bounces={count > 1 && !own} scrollEventThrottle={16}
         style={{ position: 'absolute', top: 0, left: 0, width, height }} onScroll={onScroll}
         onScrollBeginDrag={() => { if (settle.current) clearTimeout(settle.current); grab(); }}
         // Paging always ends in momentum on a phone; this catches a slow drag that doesn't.
         onScrollEndDrag={(e) => { const x = e.nativeEvent.contentOffset.x; settle.current = setTimeout(() => settled(offset.value || x), 450); }}
         onMomentumScrollEnd={(e) => { if (settle.current) clearTimeout(settle.current); if (touching.current) settled(e.nativeEvent.contentOffset.x); }}>
         {photos.map((u, i) => (
-          <Pressable key={u + i} onPress={onTap} onLongPress={onLong} delayLongPress={450} style={{ width, height, overflow: 'hidden' }}>
+          <Pressable key={u + i} onPress={onTap} onLongPress={onLong} delayLongPress={450} style={[{ width, height, overflow: 'hidden' }, onward]}>
             <MovingPhoto motion={motion} on={playing && i === index} show={i === index} seconds={HOLD / 1000}>{fit === 'contain' ? <WholePhoto uri={u} width={width} height={height} ratio={i ? undefined : ratio} /> : <Image source={{ uri: posted(u) }} style={{ width: '100%', height: '100%' }} contentFit={fit} cachePolicy="memory-disk" recyclingKey={u} />}</MovingPhoto>
           </Pressable>
         ))}
       </Animated.ScrollView>
+  );
+  return (
+    <>
+      {own ? <GestureDetector gesture={own}>{pages}</GestureDetector> : pages}
       {count > 1 ? <Dots count={count} index={index} bottom={dotsBottom} /> : null}
     </>
   );

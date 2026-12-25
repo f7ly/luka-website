@@ -6,7 +6,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import WaveProfile, { ProfileFace } from '../app/wave-profile';
 import { sideAt } from '../lib/wavesNav';
-import { useSeeking } from '../lib/seeking';
+import { useLastPhoto, useSeeking } from '../lib/seeking';
 import type { Wave } from '../lib/waves';
 import { Ground } from './Backdrop';
 
@@ -48,8 +48,9 @@ export function useAuthorSide({ wave, on, bottom, bar }: { wave?: Wave; on: bool
   const { width } = useWindowDimensions(); const seeking = useSeeking(); const [open, setOpen] = useState(false); const across = useRef<any>(undefined);
   const slide = useSharedValue(0); const began = useSharedValue(0);
   const came = () => { if (Platform.OS !== 'web') require('expo-haptics').selectionAsync().catch(() => {}); setOpen(true); };
+  const last = useLastPhoto();
   const gesture = Gesture.Pan().withRef(across).activeOffsetX([-22, 9999]).failOffsetX(12).failOffsetY([-14, 14]).maxPointers(1).hitSlop({ bottom: -bottom })
-    .enabled(on && !seeking && !open && Boolean(wave?.author) && !(wave?.kind === 'photo' && (wave.photos?.length || 0) > 1))
+    .enabled(on && !seeking && !open && Boolean(wave?.author) && (last || !(wave?.kind === 'photo' && (wave.photos?.length || 0) > 1)))
     .onStart((e) => { began.value = e.translationX; })
     .onUpdate((e) => { slide.value = Math.min(width, Math.max(0, began.value - e.translationX)); })
     .onEnd((e) => {
