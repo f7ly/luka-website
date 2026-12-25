@@ -10,9 +10,10 @@ let albums: PhoneAlbum[] = []; let everything = ''; let reading: Promise<PhoneAl
 export const albumsNow = () => albums;
 
 /** Which album holds everything: the phone's own, never one somebody made with the same name. */
-export function allOf(list: PhoneAlbum[]) {
-  const own = list.filter((a) => a.type === 'smartAlbum'); const most = Math.max(0, ...own.map((a) => a.assetCount));
-  return (own.find((a) => ALL.test(a.title.trim())) || own.find((a) => a.assetCount === most && !SAVED.test(a.title.trim())))?.id || '';
+export function allOf(list: PhoneAlbum[], total = 0) {
+  const own = list.filter((a) => a.type === 'smartAlbum');
+  // In a language not listed here: only one that really has as many as the whole phone.
+  return (own.find((a) => ALL.test(a.title.trim())) || (total ? own.find((a) => a.assetCount >= total && !SAVED.test(a.title.trim())) : undefined))?.id || '';
 }
 /** Recently Saved first, then the biggest; the one with everything is Recents already. */
 export const inOrder = (list: PhoneAlbum[], all: string) => list.filter((a) => a.assetCount > 0 && a.id !== all)
@@ -20,8 +21,8 @@ export const inOrder = (list: PhoneAlbum[], all: string) => list.filter((a) => a
 
 /** The albums, read once at a time. */
 export function readAlbums(ML: any): Promise<PhoneAlbum[]> {
-  reading ||= ML.getAlbumsAsync({ includeSmartAlbums: true }).then((list: PhoneAlbum[]) => {
-    const all = Platform.OS === 'android' ? '' : allOf(list); if (all && all !== everything) Storage.setItem(KEY, all).catch(() => {});
+  reading ||= ML.getAlbumsAsync({ includeSmartAlbums: true }).then(async (list: PhoneAlbum[]) => {
+    const all = Platform.OS === 'android' ? '' : allOf(list) || allOf(list, (await ML.getAssetsAsync({ first: 1, mediaType: ['photo', 'video'] }).catch(() => null))?.totalCount || 0); if (all && all !== everything) Storage.setItem(KEY, all).catch(() => {});
     everything = all; albums = inOrder(list, all); return albums;
   }).finally(() => { reading = null; });
   return reading!;

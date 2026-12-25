@@ -59,3 +59,17 @@ run('who can send requests, and who can add to groups', async ({ s, token, write
   await set({ group_adds: 'everyone' }); assert.equal((await post(2, '/groups', { people: [1, 5] })).status, 200);
   await set({ group_adds: 'nobody', messages: 'x' }); const { settings } = (await s.call('GET', '/api/app/w/settings', { token: token[1] })).data; assert.equal(settings.group_adds, 'everyone'); assert.equal(settings.messages, 'followers');
 });
+
+run('nothing tells the writer a request was seen before it is accepted', async ({ s, token, write, post, alerts }) => {
+  const id = (await write(2, 1, 'hi')).data.id; const react = () => s.call('POST', `${S}/message/${id}/react`, { token: token[1], body: { emoji: '❤️' } });
+  assert.equal((await react()).status, 403); assert.equal(alerts(2).length, 0);
+  const path = 'dm/2/0f8fad5b-d9cb-469f-a165-70867728950e.jpg'; const pic = (await s.call('POST', `${S}/messages/1`, { token: token[2], body: { media: { kind: 'photo', path, w: 8, h: 8, once: true } } })).data.id;
+  assert.equal((await post(1, `/more/chat/2/open/${pic}`)).status, 403); assert.ok(!s.db.rows('app_messages').find((m) => m.id === pic).media.opened);
+  await post(1, '/requests', { ids: [2], accept: true }); assert.equal((await react()).status, 200); assert.equal((await post(1, `/more/chat/2/open/${pic}`)).status, 200);
+});
+run('sixty chats cost the inbox no more questions than three', async ({ s, get }) => {
+  const at = (n) => new Date(Date.now() - n * 1000).toISOString(); const people = Array.from({ length: 60 }, (_, i) => 100 + i);
+  s.db.seed('app_listeners', people.map((id) => ({ id, username: 'p' + id, name: 'P' + id, email: id + '@x.co' }))); s.db.seed('app_messages', people.map((id, i) => ({ from_id: id, to_id: 1, body: 'hi', created_at: at(i), read_at: null, gone_at: null })));
+  let asked = 0; const real = globalThis.fetch; globalThis.fetch = (...x) => { asked += 1; return real(...x); };
+  try { const box = await get(1, '/inbox'); assert.equal(box.requests, 60); assert.ok(asked < 40, asked + ' questions'); asked = 0; await get(1, '/unread'); assert.ok(asked < 25, asked + ' questions'); } finally { globalThis.fetch = real; }
+});

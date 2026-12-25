@@ -44,7 +44,7 @@ import { handleRestricts, isRestricted, restrictedBy } from './restricts.js';
 import { handleTranslate } from './translate.js';
 import { profileLook } from './judge.js';
 import { isOfficial, labelsOf, specialOnes } from './labels.js';
-import { noticeOf, takersOf } from './requests.js';
+import { noticeOf, noticesOf, takersOf } from './requests.js';
 
 // A heavy video goes up in at most this many pieces (40 MB each).
 const BIG_PARTS = 16;
@@ -1535,11 +1535,9 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (!ok.length) return 0;
     if (grant) await db.upsert('app_story_recipients', ok.map((to) => ({ story_id: storyId, account_id: to, sent_by: me })), { onConflict: 'story_id,account_id', ignoreDuplicates: true, returning: false }).catch(() => {});
     await db.insert('app_messages', ok.map((to) => ({ from_id: me, to_id: to, body: '', track_id: null, story_id: storyId, story_note: 'share' })), { returning: false });
-    for (const to of ok) {
-      tellLive(env, ctx, to, { t: 'message', from: me });
-      const say = await noticeOf(db, to, me, '', 'Sent you a story');
-      if (say) await db.insert('app_alerts', { title: viewer?.name || 'LuKa', body: say.body, listener_id: to, link: say.link }, { returning: false }).catch(() => {});
-    }
+    for (const to of ok) tellLive(env, ctx, to, { t: 'message', from: me });
+    const say = await noticesOf(db, ok, me, '', 'Sent you a story'); const rows = ok.filter((to) => say.get(to)).map((to) => ({ title: viewer?.name || 'LuKa', body: say.get(to).body, listener_id: to, link: say.get(to).link }));
+    if (rows.length) await db.insert('app_alerts', rows, { returning: false }).catch(() => {});
     return ok.length;
   };
   // Each post has a number of its own, the same however often the phone tries: what it became, if it did.
@@ -1834,7 +1832,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       }
       await db.insert('app_messages', { from_id: me, to_id: owner, body: message, track_id: null, story_id: id, story_note: note }, { returning: false });
       tellLive(env, ctx, owner, { t: 'message', from: me });
-      await db.insert('app_alerts', { title: viewer?.name || 'LuKa', body: (act === 'react' ? 'Reacted ' + message + ' to your story' : act === 'answer' ? 'Answered your question: ' + message.slice(0, 100) : 'Replied to your story: ' + message.slice(0, 100)), listener_id: owner, link: '/chat?id=' + me }, { returning: false }).catch(() => {});
+      const say = await noticeOf(db, owner, me, message, act === 'react' ? 'Reacted ' + message + ' to your story' : act === 'answer' ? 'Answered your question: ' + message.slice(0, 100) : 'Replied to your story: ' + message.slice(0, 100));
+      if (say) await db.insert('app_alerts', { title: viewer?.name || 'LuKa', body: say.body, listener_id: owner, link: say.link }, { returning: false }).catch(() => {});
       return reply({ ok: true });
     }
     if (act === 'vote' && method === 'POST') {

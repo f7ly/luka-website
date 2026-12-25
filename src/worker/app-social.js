@@ -285,7 +285,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     }
     for (const [other, m] of [...last.entries()]) if (hidden.has(other) && m.created_at <= hidden.get(other)) last.delete(other);
     // (If it can't be told, everything stays among the chats.)
-    const asking = await requestsAmong(db, me, [...last.keys()]).catch(() => new Set());
+    const asking = await requestsAmong(db, me, [...last.keys()], new Set((sent || []).map((m) => Number(m.to_id)))).catch(() => new Set());
     // Cleared away before: only what came since counts.
     const kept = (o) => (said.get(o) || []).filter((m) => !hidden.has(o) || m.created_at > hidden.get(o)).map((m) => String(m.body || ''));
     if (!waiting && asking.size) { const r = await rulesOf(db, me).catch(() => ({ hide: false })); asks = [...last.keys()].filter((o) => asking.has(o) && !(r.hide && kept(o).some((w) => unwanted(w, r.words)))).length; }

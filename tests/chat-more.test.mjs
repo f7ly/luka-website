@@ -9,6 +9,7 @@ const M = '/api/app/s/more'; const G = '/api/app/s/groups'; const past = () => n
 const clock = (s) => chatClock(createSupabase(s.env), s.env, { waitUntil: () => {} });
 run('polls and stars in a chat: only for the people in it', async (s) => {
   const a = await s.person(1); const b = await s.person(2); const c = await s.person(3);
+  s.db.seed('app_people_follows', [{ follower_id: 2, followee_id: 1 }]);
   assert.equal((await s.call('POST', '/api/app/s/messages/2', { token: a, body: { media: { kind: 'poll', question: 'Where?', options: ['Sea'] } } })).status, 400);
   const id = (await s.call('POST', '/api/app/s/messages/2', { token: a, body: { media: { kind: 'poll', question: 'Where?', options: ['Sea', 'Home'] } } })).data.id;
   assert.equal((await s.call('POST', `${M}/chat/1/vote/${id}`, { token: c, body: { option: 1 } })).status, 404);
@@ -20,6 +21,7 @@ run('polls and stars in a chat: only for the people in it', async (s) => {
 });
 run('a photo seen once: its address is given a single time, to the one it was sent to', async (s) => {
   const a = await s.person(1); const b = await s.person(2); const path = 'dm/1/11111111-2222-3333-4444-555555555555.jpg';
+  s.db.seed('app_people_follows', [{ follower_id: 2, followee_id: 1 }]);
   const id = (await s.call('POST', '/api/app/s/messages/2', { token: a, body: { media: { kind: 'photo', path, once: true } } })).data.id;
   const seen = (await s.call('GET', '/api/app/s/messages/1', { token: b })).data.messages[0].media; assert.deepEqual([seen.once, seen.opened, seen.url], [true, false, '']);
   assert.equal((await s.call('GET', '/api/app/s/shared/chat/1?kind=photos', { token: b })).data.items.length, 0);
@@ -49,6 +51,7 @@ run('groups: an admin takes people out but not the owner; who has read is shown 
 });
 run('made in the chat’s camera: its look, words and song go with it; one that may be replayed opens twice', async (s) => {
   const a = await s.person(1); const b = await s.person(2); const f = (n, ext) => `dm/1/${String(n).repeat(8)}-2222-3333-4444-555555555555.${ext}`;
+  s.db.seed('app_people_follows', [{ follower_id: 2, followee_id: 1 }]);
   const video = { kind: 'video', path: f(1, 'mp4'), poster: f(2, 'jpg'), over: f(3, 'png'), filter: 'gold', track: 7, muted: true, w: 1080, h: 1920, seconds: 9, layout: { fit: 'cover', ratio: 0.56, x: 9, y: 0, scale: 1, rotate: 0, trim: { from: 2, to: 11 }, back: { type: 'color', colors: ['#000000', 'red'] } } };
   await s.call('POST', '/api/app/s/messages/2', { token: a, body: { media: video } });
   const kept = (await s.call('GET', '/api/app/s/messages/1', { token: b })).data.messages[0].media;

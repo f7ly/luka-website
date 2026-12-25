@@ -13,18 +13,40 @@ export function unwanted(words, mine = []) {
   return LINK.test(s) || RUDE.test(s) || /(.)\1{11,}/u.test(s) || mine.some((w) => w && low.includes(String(w).toLowerCase()));
 }
 
-/** Of these people, the ones whose chat with `me` is still a request. */
-export async function requestsAmong(db, me, ids) {
-  const list = [...new Set((ids || []).map(Number))].filter((x) => x && x !== Number(me) && !isOfficial(x));
+// Who among `list` has a message on one side of a chat with `me`. Asked together, a thousand lines at a time: a long
+// chat fills a page by itself, so whoever is still missing is asked for again without it.
+async function wroteAmong(db, col, mine, me, list) {
+  const have = new Set(); let left = [...list];
+  for (let turn = 0; left.length && turn < 6; turn++) {
+    const rows = (await db.select('app_messages', 'select=' + col + '&' + mine + '=eq.' + Number(me) + '&' + col + '=in.(' + left.join(',') + ')&order=id.desc&limit=1000')) || [];
+    for (const x of nums(rows, col)) have.add(x);
+    if (rows.length < 1000) break;
+    left = left.filter((x) => !have.has(x));
+  }
+  return have;
+}
+
+/** Of these people, the ones whose chat with `me` is still a request. `wrote`: whom I'm known to have written to. */
+export async function requestsAmong(db, me, ids, wrote = new Set()) {
+  const list = [...new Set((ids || []).map(Number))].filter((x) => x && x !== Number(me) && !isOfficial(x) && !wrote.has(x));
   if (!me || !list.length) return new Set();
-  const those = list.join(',');
-  const [followed, wrote, taken] = await Promise.all([
+  const [followed, taken] = await Promise.all([
     followedAmong(db, me, list),
-    // One line of mine to each is enough to know; asked one by one so a long chat never hides another.
-    Promise.all(list.map((x) => db.select('app_messages', 'select=to_id&from_id=eq.' + Number(me) + '&to_id=eq.' + x + '&limit=1'))).then((r) => nums(r.flatMap((y) => y || []), 'to_id')),
-    db.select('app_message_marks', 'select=other_id&listener_id=eq.' + Number(me) + '&accepted=eq.true&other_id=in.(' + those + ')').then((r) => nums(r, 'other_id')),
+    db.select('app_message_marks', 'select=other_id&listener_id=eq.' + Number(me) + '&accepted=eq.true&other_id=in.(' + list.join(',') + ')').then((r) => nums(r, 'other_id')),
   ]);
-  return new Set(list.filter((x) => !followed.has(x) && !wrote.has(x) && !taken.has(x)));
+  const left = list.filter((x) => !followed.has(x) && !taken.has(x));
+  const mine = await wroteAmong(db, 'to_id', 'from_id', me, left);
+  return new Set(left.filter((x) => !mine.has(x)));
+}
+/** Of these people, the ones who know `me`: they follow me, wrote to me, or accepted me. */
+async function knownBy(db, me, ids) {
+  const list = [...new Set((ids || []).map(Number))].filter((x) => x && x !== Number(me)); if (!list.length) return new Set();
+  const [follow, taken] = await Promise.all([
+    followersAmong(db, me, list),
+    db.select('app_message_marks', 'select=listener_id&other_id=eq.' + Number(me) + '&accepted=eq.true&listener_id=in.(' + list.join(',') + ')').then((r) => nums(r, 'listener_id')),
+  ]);
+  const wrote = await wroteAmong(db, 'from_id', 'to_id', me, list.filter((x) => !follow.has(x) && !taken.has(x)));
+  return new Set([...follow, ...taken, ...wrote]);
 }
 
 /** How `me` takes requests. */
@@ -39,18 +61,7 @@ export async function takersOf(db, me, ids) {
   const rows = (await db.select('app_wave_settings', 'select=account_id,messages&account_id=in.(' + list.join(',') + ')')) || [];
   const rule = new Map(rows.map((r) => [Number(r.account_id), r.messages || 'everyone']));
   const asked = list.filter((x) => ['fans', 'followers'].includes(rule.get(x)));
-  const known = new Set(); let fanOf = new Set();
-  if (asked.length) {
-    const q = asked.join(',');
-    const [followMe, wrote, taken, mine] = await Promise.all([
-      followersAmong(db, me, asked),
-      Promise.all(asked.map((x) => db.select('app_messages', 'select=from_id&from_id=eq.' + x + '&to_id=eq.' + Number(me) + '&limit=1'))).then((r) => nums(r.flatMap((y) => y || []), 'from_id')),
-      db.select('app_message_marks', 'select=listener_id&other_id=eq.' + Number(me) + '&accepted=eq.true&listener_id=in.(' + q + ')').then((r) => nums(r, 'listener_id')),
-      asked.some((x) => rule.get(x) === 'fans') ? followedAmong(db, me, asked) : new Set(),
-    ]);
-    for (const s of [followMe, wrote, taken]) for (const x of s) known.add(x);
-    fanOf = mine;
-  }
+  const [known, fanOf] = await Promise.all([knownBy(db, me, asked), asked.some((x) => rule.get(x) === 'fans') ? followedAmong(db, me, asked) : new Set()]);
   return new Set(list.filter((x) => { const r = rule.get(x) || 'everyone'; return r === 'everyone' || (r !== 'none' && (known.has(x) || (r === 'fans' && fanOf.has(x)))); }));
 }
 /** Why `other` doesn't take messages from `me`, or ''. */
@@ -60,14 +71,24 @@ export async function notTaken(db, me, other) {
   return who === 'followers' ? 'Only people they follow can message them.' : who === 'fans' ? 'Only their followers can message them.' : 'This account doesn\'t take messages.';
 }
 
-/** What `to` is told about a message from `from`: as it is, that someone wants to write, or nothing (unwanted). */
-export async function noticeOf(db, to, from, words, seen) {
+/** What each of `tos` is told about a message from `from`: as it is, that someone wants to write, or nothing (unwanted). */
+export async function noticesOf(db, tos, from, words, seen) {
+  const list = [...new Set((tos || []).map(Number))]; const plain = { body: seen, link: '/chat?id=' + from };
+  if (!list.length) return new Map();
   try {
-    if (!(await requestsAmong(db, to, [from])).has(Number(from))) return { body: seen, link: '/chat?id=' + from };
-    const r = await rulesOf(db, to); if (r.hide && unwanted(words, r.words)) return null;
-    return { body: 'Wants to send you a message', link: '/message-requests' };
-  } catch { return { body: seen, link: '/chat?id=' + from }; }
+    const known = isOfficial(from) ? new Set(list) : await knownBy(db, from, list); const strange = list.filter((x) => !known.has(x));
+    const rows = strange.length ? (await db.select('app_wave_settings', 'select=account_id,hide_unwanted,filter_words&account_id=in.(' + strange.join(',') + ')')) || [] : [];
+    const rule = new Map(rows.map((r) => [Number(r.account_id), r]));
+    return new Map(list.map((x) => {
+      if (known.has(x)) return [x, plain];
+      const r = rule.get(x) || {}; return [x, r.hide_unwanted !== false && unwanted(words, r.filter_words || []) ? null : { body: 'Wants to send you a message', link: '/message-requests' }];
+    }));
+  } catch { return new Map(list.map((x) => [x, plain])); }
 }
+export const noticeOf = async (db, to, from, words, seen) => (await noticesOf(db, [to], from, words, seen)).get(Number(to)) || null;
+/** Something that would tell them it was seen (a reaction, a vote, opening what's seen once) waits for the request to be accepted. */
+export const stillAsking = async (db, me, other) => (await requestsAmong(db, me, [other])).has(Number(other));
+export const ACCEPT_FIRST = 'Accept the request first.';
 
 /** GET: the two folders. POST { ids | all: 'known' | 'spam', accept }: take them in, or clear them away. */
 export async function handleRequests({ path, method, request, db, me, reply, fail, body, threads, tell }) {

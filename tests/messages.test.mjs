@@ -23,6 +23,7 @@ run('replies, photos and voice notes; only your own files and this chat’s mess
 
 run('reactions: people in the chat only, one each, changed or taken back', async (s) => {
   const a = await s.person(1); const b = await s.person(2); const c = await s.person(3);
+  s.db.seed('app_people_follows', [{ follower_id: 2, followee_id: 1 }]);
   const id = (await s.call('POST', '/api/app/s/messages/2', { token: a, body: { body: 'x' } })).data.id;
   const react = (token, emoji) => s.call('POST', `/api/app/s/message/${id}/react`, { token, body: { emoji } });
   assert.equal((await react(c, '❤️')).status, 404); assert.equal((await react(b, 'lol')).status, 400);

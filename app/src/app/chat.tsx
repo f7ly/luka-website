@@ -75,7 +75,7 @@ export default function Chat() {
   const [looking, setLooking] = useState<string | null>(null); const [film, setFilm] = useState<string | null>(null); const [made, setMade] = useState<{ of: Made; once: boolean } | null>(null);
   const [lit, setLit] = useState(0);
   const box = useRef<any>(null); const spots = useRef(new Map<number, number>());
-  const bodyMenu = (m: Msg) => { if (m.id < 0) return; if (Platform.OS !== 'web') require('expo-haptics').impactAsync().catch(() => {}); setHolding(m); };
+  const bodyMenu = (m: Msg) => { if (m.id < 0 || convoRef.current.request) return; if (Platform.OS !== 'web') require('expo-haptics').impactAsync().catch(() => {}); setHolding(m); };
   const answer = (m: Msg) => { if (m.id < 0) return; stopEditing(); setAnswering(m); setTimeout(() => box.current?.focus(), 60); };
   const goTo = (id: number) => { const y = spots.current.get(id); if (y === undefined) return; scroll.current?.scrollTo({ y: Math.max(0, y - 140), animated: true }); setLit(id); setTimeout(() => setLit(0), 1400); };
   const react = (m: Msg, emoji: string) => {

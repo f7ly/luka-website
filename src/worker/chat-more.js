@@ -1,6 +1,6 @@
 // The same in a chat of two and a group: polls, starred messages, messages sent later, messages that go by themselves
 // after a while, and a photo that can be looked at once (between two people only).
-import { noticeOf, notTaken } from './requests.js';
+import { ACCEPT_FIRST, noticeOf, notTaken, stillAsking } from './requests.js';
 import { tellLive } from './live-notes.js';
 import { filesOf, madeOut } from './messages-more.js';
 
@@ -84,6 +84,7 @@ export async function handleChatMore({ path, method, request, env, ctx, db, me, 
     return reply({ ok: true });
   }
   if (method !== 'POST') return fail('Not found.', 404);
+  if (!group && Number(m.from_id) !== me && await stillAsking(db, me, id)) return fail(ACCEPT_FIRST, 403);
   if (what === 'vote') {
     const option = Number((await body(request)).option);
     if (m.media?.kind !== 'poll' || !Number.isInteger(option) || option < 0 || option >= m.media.options.length) return fail('Pick one of these.');

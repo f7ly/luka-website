@@ -8,7 +8,8 @@ const a = (id, title, assetCount, type = 'smartAlbum') => ({ id, title, assetCou
 const phone = [a('v', 'Videos', 5389), a('p', 'Pinterest', 713, 'album'), a('s', 'Recently Saved', 13057), a('r', 'Recents', 13348), a('e', 'Hidden', 0), a('x', 'Recents', 4, 'album')];
 
 test('everything is the phone’s own Recents, in any language, never one somebody made', () => {
-  assert.equal(P.allOf(phone), 'r'); assert.equal(P.allOf([a('1', 'Récents', 90), a('2', 'Vidéos', 20), a('3', 'Mine', 90, 'album')]), '1'); assert.equal(P.allOf([]), '');
+  assert.equal(P.allOf(phone), 'r'); assert.equal(P.allOf([a('1', 'Récents', 90), a('2', 'Vidéos', 20), a('3', 'Mine', 90, 'album')], 90), '1'); assert.equal(P.allOf([]), '');
+  assert.equal(P.allOf([a('2', 'Vidéos', 20), a('4', 'Favoris', 5)], 90), '', 'never one that leaves photos out');
 });
 test('Recents is not said twice, and Recently Saved comes first', () => {
   assert.deepEqual(P.inOrder(phone, 'r').map((x) => x.id), ['s', 'v', 'p', 'x']);

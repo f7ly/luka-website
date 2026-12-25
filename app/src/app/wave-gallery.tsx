@@ -230,7 +230,7 @@ export default function WaveGallery() {
       ) : (
         <View style={{ flex: 1 }}>
         <FlatList key={tab + (album?.id || '')} inverted showsVerticalScrollIndicator={false} data={rows} keyExtractor={(r) => r[r.length - 1].id} getItemLayout={(_, i) => ({ length: size, offset: size * i, index: i })}
-          onEndReached={() => { if (more) load(false); }} onEndReachedThreshold={1.5} onScroll={scrolled} scrollEventThrottle={32} removeClippedSubviews windowSize={9} contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end' }}
+          onEndReached={() => { if (more) load(false); }} onEndReachedThreshold={1.5} onScroll={scrolled} scrollEventThrottle={32} windowSize={9} contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end' }}
           ListEmptyComponent={more ? <ActivityIndicator style={{ marginBottom: 60 }} /> : <T muted style={{ textAlign: 'center', marginBottom: 60 }}>{t('nothingHere')}</T>}
           renderItem={({ item: row }) => (
             <View style={{ flexDirection: 'row', height: size }}>
