@@ -100,7 +100,7 @@ export default function WaveActivity() {
       </View>
       <View style={{ flex: 1 }}>
       <ScrollView showsVerticalScrollIndicator={false} refreshControl={<RefreshControl tintColor={colors.text} refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} />} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: insets.bottom + 60 }}>
-        {requests.count && (filter === 'all' || people) ? <InboxRow face={<RoundIcon icon="person-add" color="#8b5cf6" />} title={t('followRequests')} line={requests.faces.map((f) => apart(f.name)).join('، ') + (requests.count > requests.faces.length ? ` +${requests.count - requests.faces.length}` : '')} bold end={<Count n={requests.count} />} onPress={() => router.push('/wave-requests')} /> : null}
+        {requests.count && (filter === 'all' || people) ? <InboxRow face={<RoundIcon icon="person-add" color="#4b4d58" />} title={t('followRequests')} line={requests.faces.map((f) => apart(f.name)).join('، ') + (requests.count > requests.faces.length ? ` +${requests.count - requests.faces.length}` : '')} bold end={<Count n={requests.count} />} onPress={() => router.push('/wave-requests')} /> : null}
         {few ? <T muted size={14} style={{ marginTop: 6, marginBottom: 4 }}>{t('priorityWord')}</T> : null}
         {!items && failed ? <LoadFailed again={load} /> : !items ? <InboxShapes /> : !shown.length ? <Empty icon={people ? 'people-outline' : 'flash-outline'} title={t('noActivity')} /> : rows.map((x, i) => (
           <View key={x.kind + x.person.id + ':' + (x.waveId || 0) + x.at}>

@@ -48,7 +48,7 @@ export default function MessageRequests() {
       <T weight="bold" size={12.5} style={{ color: on ? colors.bg : colors.text }}>{label}</T>{n ? <T weight="medium" size={12.5} style={{ color: on ? colors.bg : colors.muted }}>{n}</T> : null}
     </Pressable>
   );
-  const link = (label: string, press: () => void, size = 14.5) => <Press onPress={press} hitSlop={10}><T weight="bold" size={size} style={{ color: colors.brandInk, textAlign: 'center' }}>{label}</T></Press>;
+  const link = (label: string, press: () => void, size = 14.5) => <Press onPress={press} hitSlop={10}><T weight="bold" size={size} style={{ color: colors.solidInk, textAlign: 'center' }}>{label}</T></Press>;
   const shut = both && ['none', 'followers'].includes(both.who);
   const empty = !both ? <PeopleShapes button={false} /> : (
     <View style={{ flex: 1, alignItems: 'center', paddingTop: 96, paddingHorizontal: 40 }}>
@@ -82,7 +82,7 @@ export default function MessageRequests() {
               <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight={x.unread ? 'bold' : 'medium'} size={15} numberOfLines={1} style={{ flexShrink: 1, ...side }}>{x.person.name}</T>{x.person.verified ? <VerifiedBadge of={x.person} tone={x.person.verified} size={13} owner={x.person.owner} /> : null}</View>
               <View style={{ flexDirection: dir }}><T muted={!x.unread} weight={x.unread ? 'bold' : 'regular'} size={14} numberOfLines={1} style={{ flexShrink: 1, ...side }}>{apart(lineOf(x))}</T><T muted size={14}>{' · ' + ago(x.at)}</T></View>
             </View>
-            {picking ? <Icon name={picked.includes(x.person.id) ? 'checkmark-circle' : 'ellipse-outline'} size={25} color={picked.includes(x.person.id) ? colors.brandInk : colors.muted} /> : null}
+            {picking ? <Icon name={picked.includes(x.person.id) ? 'checkmark-circle' : 'ellipse-outline'} size={25} color={picked.includes(x.person.id) ? colors.solidInk : colors.muted} /> : null}
           </Press>
         )} />
       {list.length ? (

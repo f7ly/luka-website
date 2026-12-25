@@ -76,7 +76,7 @@ export function MessageBanner() {
           <Press onPress={open} scaleTo={0.985} accessibilityLabel={`${name}. ${saidLine(t, said.body)}`} style={{ height: TALL, flexDirection: row, alignItems: 'center', gap: 11, paddingHorizontal: 11 }}>
             <View>
               <Avatar name={said.person?.name || name} uri={said.person?.avatar || undefined} size={48} />
-              <View style={{ position: 'absolute', right: -3, bottom: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.brand, borderWidth: 2, borderColor: '#28282a', alignItems: 'center', justifyContent: 'center' }}><Icon name="paper-plane" size={9} color="#fff" /></View>
+              <View style={{ position: 'absolute', right: -3, bottom: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.theme ? colors.solid : '#fff', borderWidth: 2, borderColor: '#28282a', alignItems: 'center', justifyContent: 'center' }}><Icon name="paper-plane" size={9} color={colors.theme ? colors.solidText : '#000'} /></View>
             </View>
             <View style={{ flex: 1, gap: 2 }}>
               <View style={{ flexDirection: row, alignItems: 'center', gap: 5 }}>

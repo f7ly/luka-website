@@ -43,6 +43,8 @@ export const mediaOut = (m, origin) => (m?.kind === 'poll' ? { kind: 'poll', url
   // Looked at once: its address is only given when it's opened.
   : m?.once ? { kind: m.kind || 'photo', url: '', w: m.w || 0, h: m.h || 0, seconds: 0, once: true, opened: Boolean(m.opened), ...(m.again ? { again: true, first: Boolean(m.first) } : {}) }
   : m?.path ? { kind: m.kind, url: link(m.path, origin), w: m.w || 0, h: m.h || 0, seconds: m.seconds || 0, ...(m.poster ? { poster: link(m.poster, origin) } : {}), ...madeOut(m, origin), ...(m.kind === 'sticker' ? { path: m.path } : {}) } : null);
+/** Made in the camera and still to be looked at: one to open once that wasn't, or a kept one in a message not read yet. */
+export const isShot = (m) => { const x = m.media; return Boolean(['photo', 'video'].includes(x?.kind) && x.path && (x.once ? !x.opened && !x.first : !m.read_at && (x.over || x.filter || x.layout || x.track || x.muted))); };
 /** One line for the list of chats and the alert. */
 export const mediaWord = (m) => (m?.kind === 'photo' ? '📷 Photo' : m?.kind === 'video' ? '🎥 Video' : m?.kind === 'poll' ? '📊 Poll' : m?.kind === 'voice' ? '🎤 Voice note' : m?.kind === 'sticker' ? '🌟 Sticker' : '');
 

@@ -9,7 +9,7 @@ import { handleChatShared, stickerIn } from './chat-shared.js';
 import { TRACK_COLUMNS, studioArtistOf } from './app-extras.js';
 import { tellLive } from './live-notes.js';
 import { cardsOf } from './faces.js';
-import { handleMessagesMore, mediaIn, mediaOut, mediaWord, reactionsOf, sentBefore } from './messages-more.js';
+import { handleMessagesMore, isShot, mediaIn, mediaOut, mediaWord, reactionsOf, sentBefore } from './messages-more.js';
 import { switchOn } from './app-config.js';
 import { carriedMedia, hiddenOf, presenceOf } from './message-actions.js';
 import { profileLook } from './judge.js';
@@ -290,6 +290,9 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const kept = (o) => (said.get(o) || []).filter((m) => !hidden.has(o) || m.created_at > hidden.get(o)).map((m) => String(m.body || ''));
     if (!waiting && asking.size) { const r = await rulesOf(db, me).catch(() => ({ hide: false })); asks = [...last.keys()].filter((o) => asking.has(o) && !(r.hide && kept(o).some((w) => unwanted(w, r.words)))).length; }
     for (const other of [...last.keys()]) if (asking.has(other) !== waiting) last.delete(other);
+    // Made in the camera for you and not looked at yet: played one after another from the list, the first sent first.
+    const origin = new URL(request.url).origin;
+    const shotsOf = (o) => { const list = (said.get(o) || []).filter((m) => isShot(m) && !(hidden.has(o) && m.created_at <= hidden.get(o))).slice(0, 20).reverse(); return list.length ? { moments: list.map((m) => ({ id: Number(m.id), at: m.created_at, media: mediaOut(m.media, origin) })) } : {}; };
     const mark = new Map((marks || []).map((x) => [Number(x.other_id), x]));
     const pinnedAt = (o) => mark.get(o)?.pinned_at || '';
     const order = [...last.entries()].sort((a, b) => pinnedAt(b[0]).localeCompare(pinnedAt(a[0])));
@@ -297,7 +300,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     for (const id of gone) { who.set(id, nobody(id, runs.get(id)?.username || who.get(id)?.username)); runs.delete(id); here.active.delete(id); }
     // Someone's 'active' shows once they've written to you.
     const wrote = new Set((inbox || []).map((m) => Number(m.from_id)));
-    const list = order.map(([other, m]) => ({ ...(runs.has(other) ? { streak: runs.get(other) } : {}), pinned: Boolean(pinnedAt(other)), muted: Boolean(mark.get(other)?.muted), flagged: Boolean(mark.get(other)?.unread), ...(wrote.has(other) && here.active.has(other) ? { active: here.active.get(other) } : {}), ...(Number(m.from_id) === me && m.read_at && here.seen(other) ? { seen: true } : {}), media: m.media?.kind || null, person: who.get(other) || { id: other, name: '', username: '', avatar: '', verified: false }, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, story: m.story_note ? String(m.story_note).split(':')[0] : null, at: m.created_at, mine: Number(m.from_id) === me, unread: m.unread }));
+    const list = order.map(([other, m]) => ({ ...(runs.has(other) ? { streak: runs.get(other) } : {}), pinned: Boolean(pinnedAt(other)), muted: Boolean(mark.get(other)?.muted), flagged: Boolean(mark.get(other)?.unread), ...(wrote.has(other) && here.active.has(other) ? { active: here.active.get(other) } : {}), ...(Number(m.from_id) === me && m.read_at && here.seen(other) ? { seen: true } : {}), media: m.media?.kind || null, ...(waiting || gone.has(other) ? {} : shotsOf(other)), person: who.get(other) || { id: other, name: '', username: '', avatar: '', verified: false }, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, story: m.story_note ? String(m.story_note).split(':')[0] : null, at: m.created_at, mine: Number(m.from_id) === me, unread: m.unread }));
     return waiting ? list.map((thread) => ({ thread, said: kept(thread.person.id) })) : list;
   };
   if (path === '/api/app/s/inbox' && method === 'GET') return reply({ threads: await threadsOf(false), requests: asks });

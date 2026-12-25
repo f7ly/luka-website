@@ -89,7 +89,7 @@ export function paletteOf(worn: string): Palette | null {
     line: clear(s.text, 0.12), glass: clear(s.dark ? s.raised : s.surface, 0.62), glassEdge: s.dark ? clear(s.text, 0.16) : 'rgba(255,255,255,0.9)',
     accent: brand, accentText: '#ffffff', danger: readable(base.danger, grounds),
     brand, brandInk: readable(brand, grounds), brandOver: readable(brand, ['#000000', '#1c1c1e']), brandSoft: clear(brand, 0.16),
-    red: readable('#fe2c55', grounds), blue: brand, blueInk: readable(brand, grounds), mine: brand, mineText: '#ffffff', solid: brand, solidText: '#ffffff', on: brand,
+    red: readable('#fe2c55', grounds), blue: brand, blueInk: readable(brand, grounds), mine: brand, mineText: '#ffffff', solid: brand, solidText: '#ffffff', solidInk: readable(brand, grounds), on: brand,
     page: s.art ? 'transparent' : s.bg, art: drawing, artColor: s.art || '',
   };
   made.set(worn, p); return p;
@@ -102,7 +102,7 @@ export function still(c: Palette): Palette {
   let p = stills.get(c);
   if (!p) {
     const base = c.dark ? dark : light; const grounds = [base.bg, base.surface, base.raised];
-    stills.set(c, p = { ...base, theme: '', accent: c.accent, accentText: c.accentText, brand: c.brand, brandInk: readable(c.brand, grounds), brandOver: c.brandOver, brandSoft: c.brandSoft, blue: c.blue, blueInk: readable(c.brand, grounds), mine: c.mine, mineText: c.mineText, solid: c.solid, solidText: c.solidText, on: c.on });
+    stills.set(c, p = { ...base, theme: '', accent: c.accent, accentText: c.accentText, brand: c.brand, brandInk: readable(c.brand, grounds), brandOver: c.brandOver, brandSoft: c.brandSoft, blue: c.blue, blueInk: readable(c.brand, grounds), mine: c.mine, mineText: c.mineText, solid: c.solid, solidText: c.solidText, solidInk: readable(c.brand, grounds), on: c.on });
   }
   return p;
 }
