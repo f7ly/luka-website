@@ -10,33 +10,27 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
-import { peek } from '../lib/api';
+import { api, peek } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
 import { saveSound, short, soundsList, type Sounds } from '../lib/waves';
 import { Cover, Icon, Press, T } from './ui';
 
 type Tab = 'hot' | 'foryou' | 'saved' | 'recent';
+export type SoundTab = Tab;
 
-/** Like TikTok: a tap picks the sound at once and it plays (no trimming step); the sheet stays open to
- *  try others. `selected` is the sound in use; `quiet` when the screen behind already plays it. */
-export function SoundPicker({ open, onClose, onPick, selected, quiet, playing = true, onToggle, inlineTop, topValue }: { /** The sheet's top, shared with the screen behind (so it moves with it). */ topValue?: SharedValue<number>; /** Shown in the screen from this height down (no dark cover), like Instagram's story music. */ inlineTop?: number; open: boolean; onClose: () => void; onPick: (track: Track) => void; selected?: number | null; quiet?: boolean; /** When the screen behind plays the sound: is it playing, and pause/play it. */ playing?: boolean; onToggle?: () => void }) {
-  const { t, colors, font, rtl } = useSettings();
-  const account = useAccount();
-  const catalog = useCatalog();
-  const insets = useSafeAreaInsets();
-  const dir = rtl ? 'row-reverse' as const : 'row' as const;
+/** The lists of sounds, read once the sheet is open. */
+export function useSounds(open: boolean) {
+  const account = useAccount(); const catalog = useCatalog();
   const [tab, setTab] = useState<Tab>('foryou');
   const [q, setQ] = useState('');
   const [data, setData] = useState<Sounds | null>(peek<Sounds>('/api/app/w/sounds', account.token) || null);
   const [saved, setSaved] = useState<number[]>(data?.saved || []);
-  const [hearing, setHearing] = useState<number | null>(null);
-  const preview = useAudioPlayer(null);
-  useQuietAway(preview);
   useEffect(() => {
-    if (!open) { try { preview.pause(); } catch { /* gone */ } setHearing(null); return; }
+    if (!open) return;
     soundsList(account.token).then((r) => { setData(r); setSaved(r.saved); }).catch(() => setData((d) => d || { hot: [], saved: [], recent: [], counts: {} }));
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const usable = useMemo(() => catalog.tracks.filter((x) => x.audioUrl && x.kind !== 'video'), [catalog.tracks]);
   const byIds = (ids: number[]) => ids.map((id) => catalog.byId(id)).filter((x): x is Track => Boolean(x && x.audioUrl));
   const rows: Track[] = useMemo(() => {
@@ -49,6 +43,36 @@ export function SoundPicker({ open, onClose, onPick, selected, quiet, playing = 
     const seen = new Set(liked.map((x) => x.id));
     return [...liked, ...usable.filter((x) => !seen.has(x.id))].slice(0, 80);
   }, [q, tab, data, saved, usable, account.likes]); // eslint-disable-line react-hooks/exhaustive-deps
+  // How long they are, a list at a time.
+  const [lengths, setLengths] = useState<Record<string, number>>({}); const list = open ? rows.slice(0, 80).map((x) => x.id).join() : '';
+  useEffect(() => {
+    if (!list) return; let on = true;
+    const id = setTimeout(() => { api<{ lengths: Record<string, number> }>('/api/app/w/lengths?ids=' + list, { token: account.token }).then((r) => { if (on) setLengths((v) => ({ ...v, ...r.lengths })); }).catch(() => {}); }, 300);
+    return () => { on = false; clearTimeout(id); };
+  }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toggleSave = (x: Track) => {
+    if (!account.token) return;
+    const on = !saved.includes(x.id);
+    setSaved((s) => (on ? [x.id, ...s] : s.filter((y) => y !== x.id)));
+    saveSound(x.id, on, account.token);
+  };
+  return { tab, setTab, q, setQ, rows, saved, toggleSave, counts: data?.counts || {}, lengths, waiting: !data && tab === 'hot' };
+}
+
+/** Like TikTok: a tap picks the sound at once and it plays (no trimming step); the sheet stays open to
+ *  try others. `selected` is the sound in use; `quiet` when the screen behind already plays it. */
+export function SoundPicker({ open, onClose, onPick, selected, quiet, playing = true, onToggle, inlineTop, topValue }: { /** The sheet's top, shared with the screen behind (so it moves with it). */ topValue?: SharedValue<number>; /** Shown in the screen from this height down (no dark cover), like Instagram's story music. */ inlineTop?: number; open: boolean; onClose: () => void; onPick: (track: Track) => void; selected?: number | null; quiet?: boolean; /** When the screen behind plays the sound: is it playing, and pause/play it. */ playing?: boolean; onToggle?: () => void }) {
+  const { t, colors, font, rtl } = useSettings();
+  const catalog = useCatalog();
+  const insets = useSafeAreaInsets();
+  const dir = rtl ? 'row-reverse' as const : 'row' as const;
+  const { tab, setTab, q, setQ, rows, saved, toggleSave, counts, waiting } = useSounds(open);
+  const [hearing, setHearing] = useState<number | null>(null);
+  const preview = useAudioPlayer(null);
+  useQuietAway(preview);
+  useEffect(() => {
+    if (!open) { try { preview.pause(); } catch { /* gone */ } setHearing(null); }
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const hear = (x: Track) => {
     // Tapping the sound already chosen pauses it (tap again to play), like TikTok.
     if (quiet && x.id === selected && onToggle) { onToggle(); return; }
@@ -60,12 +84,6 @@ export function SoundPicker({ open, onClose, onPick, selected, quiet, playing = 
       preview.play();
       setHearing(x.id);
     } catch { /* gone */ }
-  };
-  const toggleSave = (x: Track) => {
-    if (!account.token) return;
-    const on = !saved.includes(x.id);
-    setSaved((s) => (on ? [x.id, ...s] : s.filter((y) => y !== x.id)));
-    saveSound(x.id, on, account.token);
   };
   const tabs: [Tab, string][] = [['hot', t('soundsHot')], ['foryou', t('forYou')], ['saved', t('soundsSaved')], ['recent', t('soundsRecent')]];
   // Inline (story music): its top follows the finger; let go and it settles full, back, or closes.
@@ -122,12 +140,12 @@ export function SoundPicker({ open, onClose, onPick, selected, quiet, playing = 
           </View>
         ) : null}
         <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
-          {!data && tab === 'hot' ? <ActivityIndicator color={colors.muted} style={{ marginTop: 24 }} /> : !rows.length ? (
+          {waiting ? <ActivityIndicator color={colors.muted} style={{ marginTop: 24 }} /> : !rows.length ? (
             <T muted style={{ textAlign: 'center', marginTop: 30, paddingHorizontal: 30 }}>{tab === 'saved' ? t('noSavedSounds') : t('nothingYet')}</T>
           ) : rows.slice(0, settled ? undefined : 7).map((x) => {
             const on = hearing === x.id || selected === x.id;
             const sounding = quiet ? selected === x.id && playing : hearing === x.id;
-            const count = Number(data?.counts?.[String(x.id)] || 0);
+            const count = Number(counts[String(x.id)] || 0);
             return (
               <Press key={x.id} onPress={() => hear(x)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 9, backgroundColor: on ? colors.raised : 'transparent' }}>
                 <View>

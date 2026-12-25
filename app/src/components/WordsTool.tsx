@@ -2,8 +2,8 @@
 // right edge, the styles or colours over the keyboard, and a way to mention someone; and the little menu over words
 // that were put on.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
+import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
@@ -13,18 +13,22 @@ import { useSettings } from '../lib/settings';
 import type { Overlay } from '../lib/waveDraft';
 import { mentioning, withMention } from '../lib/wordMention';
 import { KeyboardSpace } from './KeyboardSpace';
-import { FONT_STYLES, OverlayText, WAVE_FONTS } from './WaveOverlays';
-import { NEW_WORDS } from './StoryMaker';
+import { FONT_STYLES, OverlayText, sansFor, WAVE_FONTS, wordLook, wordsRoom } from './WaveOverlays';
+import { NEW_WORDS as WORDS } from './StoryMaker';
 import { Avatar, Icon, Press, T } from './ui';
 
 const COLOURS = ['#ffffff', '#000000', '#ea4040', '#ff933d', '#f2cd46', '#78c25e', '#17c3b2', '#1aa7c9', '#3496f0', '#2444b3', '#5756d4', '#8a5cd6', '#b833d6', '#d36aa0', '#5b3a34', '#a3553f', '#a8895a', '#3f5a43', '#3f6b8a', '#253552', '#92cbd3', '#8fa3e8', '#b3a4ee', '#e0a6d6', '#eba39a', '#e6e29a', '#92979e', '#33363b'];
-const LOOKS: Overlay['style'][] = ['plain', 'outline', 'box', 'soft'];
+/** Words as they start on a wave. */
+export const NEW_WORDS: Overlay = { ...WORDS, font: 'sans', size: 26, y: 0.5 };
+const LOOKS: Overlay['style'][] = ['plain', 'outline', 'box', 'soft', 'lift'];
+const GLIDE = { duration: 240, easing: Easing.out(Easing.cubic) };
 const SIDES: NonNullable<Overlay['align']>[] = ['center', 'left', 'right'];
 const TALL = 235, SMALL = 14, BIG = 80;
 
 /** The letter that shows what's behind the words now. */
 function LookIcon({ look }: { look: Overlay['style'] }) {
   if (look === 'outline') return <View style={{ width: 26, height: 26, alignItems: 'center', justifyContent: 'center' }}><OverlayText o={{ ...NEW_WORDS, text: 'A', size: 22, style: 'outline', color: '#000000' }} /></View>;
+  if (look === 'lift') return <View style={{ width: 26, height: 26, alignItems: 'center', justifyContent: 'center' }}><OverlayText o={{ ...NEW_WORDS, text: 'A', size: 23, style: 'lift' }} /></View>;
   const full = look === 'box';
   return <View style={{ width: 24, height: 24, borderRadius: 5, borderWidth: full || look === 'soft' ? 0 : 2, borderColor: '#fff', backgroundColor: full ? '#fff' : look === 'soft' ? 'rgba(255,255,255,0.3)' : 'transparent', alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: full ? '#000' : '#fff', lineHeight: 19 }}>A</T></View>;
 }
@@ -32,7 +36,22 @@ function LookIcon({ look }: { look: Overlay['style'] }) {
 type Person = { id: number; name: string; username: string; avatar?: string | null };
 
 /** Writing. Done (or a tap outside) puts the words on; empty ones come off. */
-export function WordsTool({ start, onDone }: { start: Overlay; onDone: (o: Overlay) => void }) {
+export function WordsTool({ start, from, onReady, onDone }: { start: Overlay; /** Where they were on the screen (their middle), how large next to being written, and how turned: they come from there. */ from?: { x: number; y: number; scale: number; rotate: number } | null; /** They're drawn here now. */ onReady?: () => void; onDone: (o: Overlay, /** Their middle on the screen. */ at: { x: number; y: number } | null) => void }) {
+  const { font: fonts } = useSettings(); const { width: W } = useWindowDimensions(); const room = wordsRoom(W);
+  const spot = useRef<any>(null); const came = useRef(false);
+  const dx = useSharedValue(0), dy = useSharedValue(0), ds = useSharedValue(1), dr = useSharedValue(0), seen = useSharedValue(from ? 0 : 1);
+  const coming = useAnimatedStyle(() => ({ opacity: seen.value, transform: [{ translateX: dx.value }, { translateY: dy.value }, { rotate: dr.value + 'deg' }, { scale: ds.value }] as any }));
+  const middle = (then: (p: { x: number; y: number } | null) => void) => { if (!spot.current?.measureInWindow) return then(null); spot.current.measureInWindow((x: number, y: number, w: number, h: number) => then(w && h ? { x: x + w / 2, y: y + h / 2 } : null)); };
+  const arrive = () => {
+    if (came.current) return; came.current = true;
+    if (!from) { onReady?.(); return; }
+    middle((p) => {
+      if (p) { dx.value = from.x - p.x; dy.value = from.y - p.y; ds.value = from.scale; dr.value = from.rotate; dx.value = withTiming(0, GLIDE); dy.value = withTiming(0, GLIDE); ds.value = withTiming(1, GLIDE); dr.value = withTiming(0, GLIDE); }
+      seen.value = 1; onReady?.();
+    });
+  };
+  const leaving = useRef(false);
+  const finish = () => { if (leaving.current) return; leaving.current = true; middle((p) => onDone({ ...o, text: o.text.trim() ? o.text : '' }, p)); };
   const { t } = useSettings(); const insets = useSafeAreaInsets(); const account = useAccount();
   const [o, setO] = useState<Overlay>({ ...NEW_WORDS, ...start }); const [colours, setColours] = useState(false);
   // The size: half of its bar stands outside the edge until it's held.
@@ -55,30 +74,28 @@ export function WordsTool({ start, onDone }: { start: Overlay; onDone: (o: Overl
     return () => { on = false; clearTimeout(id); };
   }, [naming, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const side = o.align || 'center'; const place = side === 'left' ? 'flex-start' : side === 'right' ? 'flex-end' : 'center';
-  const font = o.font || 'modern';
+  const font = o.font || 'sans';
   return (
     <KeyboardSpace style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)' }}>
-      <View style={{ height: insets.top + 60, paddingTop: insets.top + 12, flexDirection: 'row', justifyContent: 'center', gap: 20 }}>
+      <View style={{ height: insets.top + 60, paddingTop: insets.top + 18, flexDirection: 'row', justifyContent: 'center', gap: 19 }}>
         <Press onPress={() => setColours(false)} hitSlop={9} accessibilityLabel={t('textStyle')} style={{ width: 28, height: 36, alignItems: 'center', justifyContent: 'center' }}><OverlayText o={{ ...NEW_WORDS, text: 'A', size: 24, font: 'typewriter' }} /></Press>
         <Press onPress={() => setColours(true)} hitSlop={9} accessibilityLabel={t('colourWord')} style={{ width: 28, height: 36, alignItems: 'center', justifyContent: 'center' }}>
           <LinearGradient colors={['#ff3b30', '#ffcc00', '#34c759', '#0a84ff', '#af52de']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 25, height: 25, borderRadius: 12.5, borderWidth: 2, borderColor: '#fff' }} />
         </Press>
         <Press onPress={() => setO({ ...o, style: LOOKS[(LOOKS.indexOf(o.style) + 1) % LOOKS.length] })} hitSlop={9} accessibilityLabel={t('textBackground')} style={{ width: 28, height: 36, alignItems: 'center', justifyContent: 'center' }}><LookIcon look={o.style} /></Press>
-        <Press onPress={() => setO({ ...o, style: o.style === 'lift' ? 'plain' : 'lift' })} hitSlop={9} accessibilityLabel={t('textShadow')} style={{ width: 28, height: 36, alignItems: 'center', justifyContent: 'center' }}>
-          <View style={{ width: 25, height: 25, borderRadius: 5, borderWidth: 2, borderColor: '#fff', backgroundColor: o.style === 'lift' ? '#fff' : 'transparent', alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={14} style={{ color: o.style === 'lift' ? '#000' : '#fff', lineHeight: 18, marginRight: 5 }}>A</T><View style={{ position: 'absolute', top: 2, right: 1 }}><Icon name="sparkles" size={9} color={o.style === 'lift' ? '#000' : '#fff'} /></View></View>
-        </Press>
         <Press onPress={() => setO({ ...o, align: SIDES[(SIDES.indexOf(side) + 1) % SIDES.length] })} hitSlop={9} accessibilityLabel={t('alignWord')} style={{ width: 28, height: 36, justifyContent: 'center', gap: 4, alignItems: place }}>
           {[23, 14, 23, 14].map((wide, i) => <View key={i} style={{ width: wide, height: 2.2, borderRadius: 1.1, backgroundColor: '#fff' }} />)}
         </Press>
-        <Press onPress={() => onDone(o)} hitSlop={12} style={{ position: 'absolute', right: 16, top: insets.top + 12, height: 36, justifyContent: 'center' }}><T weight="medium" size={15} style={{ color: '#fff' }}>{t('done')}</T></Press>
+        <Press onPress={finish} hitSlop={12} style={{ position: 'absolute', right: 16, top: insets.top + 18, height: 36, justifyContent: 'center' }}><T size={15.5} style={{ color: '#fff', ...sansFor(t('done')) }}>{t('done')}</T></Press>
       </View>
       {/* A tap around the words puts them on. */}
-      <Pressable onPress={() => onDone(o)} style={{ flex: 1, justifyContent: 'center', alignItems: place, paddingHorizontal: 34 }}>
-        <OverlayText o={o} input={(look) => (<View>
-          {/* In the browser the box doesn't grow with its words: the same words, unseen, give it its size. */}
-          {Platform.OS === 'web' ? <T style={[look, { opacity: 0, minWidth: 24 }]}>{o.text + '\u200b'}</T> : null}
-          <TextInput autoFocus value={o.text} onChangeText={(text) => setO((v) => ({ ...v, text }))} multiline maxLength={120} selectionColor="#fe2c55" accessibilityLabel={t('typeSomething')} style={[look, { minWidth: 24, maxWidth: '100%', writingDirection: 'auto', paddingTop: 0, paddingLeft: 0 }, Platform.OS === 'web' ? { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', outlineStyle: 'none', overflow: 'hidden' } : null] as any} />
-        </View>)} />
+      <Pressable onPress={finish} style={{ flex: 1, justifyContent: 'center', paddingHorizontal: (W - room) / 2, paddingBottom: 26 }}>
+        {/* What's seen is the very thing that goes on the picture; the field over it, unseen, only takes the typing, so nothing moves as it grows. */}
+        <View style={{ width: room, alignItems: place }}>
+          <Animated.View ref={spot} collapsable={false} onLayout={arrive} style={[{ minWidth: 2 }, coming]}><OverlayText o={{ ...o, text: o.text || '\u200b', style: o.text ? o.style : 'plain' }} max={room} /></Animated.View>
+          <TextInput autoFocus value={o.text} onChangeText={(text) => setO((v) => ({ ...v, text }))} multiline scrollEnabled={false} maxLength={120} selectionColor="#fe2c55" accessibilityLabel={t('typeSomething')}
+            style={[wordLook(o, fonts.bold), { position: 'absolute', top: 0, left: 0, width: room, bottom: -o.size, color: 'transparent', padding: 0, paddingTop: 0, margin: 0, writingDirection: 'auto' }, Platform.OS === 'web' ? { outlineStyle: 'none', overflow: 'hidden', caretColor: '#fe2c55' } : null] as any} />
+        </View>
       </Pressable>
       <View ref={bar} onLayout={() => bar.current?.measure((_x: number, _y: number, _w: number, _h: number, _px: number, py: number) => { top.current = py || 0; })} accessibilityLabel={t('textSize')}
         onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false}
@@ -89,24 +106,24 @@ export function WordsTool({ start, onDone }: { start: Overlay; onDone: (o: Overl
           <View style={{ position: 'absolute', top: (1 - part) * TALL - 15, width: 30, height: 30, borderRadius: 15, backgroundColor: '#fff' }} />
         </Animated.View>
       </View>
-      <View style={{ height: 32, marginBottom: 12 }}>
+      <View style={{ height: 32, marginBottom: 14 }}>
         <ScrollView key={colours ? 'c' : 's'} horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: colours ? 13 : 12, paddingHorizontal: 16, alignItems: 'center' }}>
           {colours ? COLOURS.map((c) => { const on = o.color === c; const d = on ? 28 : 23; return (
             <Press key={c} onPress={() => setO({ ...o, color: c })} hitSlop={6} accessibilityLabel={c} style={{ width: d, height: d, borderRadius: d / 2, backgroundColor: c, borderWidth: 2, borderColor: '#fff' }}><View /></Press>
           ); }) : (WAVE_FONTS.includes(font) ? WAVE_FONTS : [font, ...WAVE_FONTS]).map((key) => { const f = FONT_STYLES.find((x) => x.key === key); if (!f) return null; const on = font === key; return (
             <Press key={key} onPress={() => setO({ ...o, font: key })} style={{ height: 32, minWidth: 74, paddingHorizontal: 12, borderRadius: 6, borderWidth: 1.2, borderColor: on ? '#fff' : 'rgba(255,255,255,0.32)', backgroundColor: 'rgba(0,0,0,0.2)', alignItems: 'center', justifyContent: 'center' }}>
-              <OverlayText o={{ ...NEW_WORDS, text: t(key === 'modern' ? 'wordsClassic' : f.word), size: 13, font: key }} />
+              <OverlayText o={{ ...NEW_WORDS, text: t(f.word), size: 13, font: key }} />
             </Press>
           ); })}
         </ScrollView>
       </View>
-      <View style={{ height: 50, backgroundColor: 'rgba(60,56,52,0.75)', justifyContent: 'center' }}>
+      <View style={{ height: 48, backgroundColor: 'rgba(60,56,52,0.75)', justifyContent: 'center' }}>
         {naming !== null && people.length ? (
           <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 16, paddingHorizontal: 16, alignItems: 'center' }}>
             {people.map((p) => <Press key={p.id} onPress={() => setO((v) => ({ ...v, text: withMention(v.text, p.username).slice(0, 120) }))} style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><Avatar name={p.name} uri={p.avatar || undefined} size={30} /><T weight="medium" size={14} style={{ color: '#fff' }}>{p.username}</T></Press>)}
           </ScrollView>
         ) : (
-          <Press onPress={() => setO((v) => (mentioning(v.text) !== null ? v : { ...v, text: (v.text && !/\s$/.test(v.text) ? v.text + ' ' : v.text) + '@' }))} style={{ height: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 }}><Icon name="at" size={18} color="#fff" /><T weight="medium" size={14.5} style={{ color: '#fff' }}>{t('mentionWord')}</T></Press>
+          <Press onPress={() => setO((v) => (mentioning(v.text) !== null ? v : { ...v, text: (v.text && !/\s$/.test(v.text) ? v.text + ' ' : v.text) + '@' }))} style={{ height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 }}><Icon name="at" size={18} color="#fff" /><T size={14.5} style={{ color: '#fff', ...sansFor(t('mentionWord')) }}>{t('mentionWord')}</T></Press>
         )}
       </View>
     </KeyboardSpace>
@@ -114,12 +131,12 @@ export function WordsTool({ start, onDone }: { start: Overlay; onDone: (o: Overl
 }
 
 /** Round words that were tapped: a dashed line (and how tall they are, for the menu to stand over them). */
-export function Chosen({ on, children, onTall }: { on: boolean; children: ReactNode; onTall: (h: number) => void }) {
-  const tall = useRef(40); useEffect(() => { if (on) onTall(tall.current); }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
+export function Chosen({ on, k = 1, children, onTall }: { on: boolean; /** How much larger than seen it's drawn. */ k?: number; children: ReactNode; onTall: (h: number) => void }) {
+  const tall = useRef(40); useEffect(() => { if (on) onTall(tall.current / k); }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <View onLayout={(e) => { tall.current = e.nativeEvent.layout.height; if (on) onTall(tall.current); }}>
+    <View onLayout={(e) => { tall.current = e.nativeEvent.layout.height; if (on) onTall(tall.current / k); }}>
       {children}
-      {on ? <View pointerEvents="none" style={{ position: 'absolute', top: -8, bottom: -8, left: -9, right: -9, borderRadius: 9, borderWidth: 1.2, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.85)' }} /> : null}
+      {on ? <View pointerEvents="none" style={{ position: 'absolute', top: -8 * k, bottom: -8 * k, left: -9 * k, right: -9 * k, borderRadius: 9 * k, borderWidth: 1.2 * k, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.85)' }} /> : null}
     </View>
   );
 }

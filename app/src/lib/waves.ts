@@ -46,7 +46,7 @@ export type Wave = {
 export type Stitch = { waveId: number; video: string; poster: string; from: number; seconds: number; speed: number; filter?: string; width: number; height: number; trackId: number | null; soundStart: number; soundVolume: number; videoVolume: number; name: string; username: string };
 export type FeedTab = 'foryou' | 'following' | 'friends' | 'community' | 'city';
 export type WaveComment = { id: number; body: string; at: string; mine: boolean; person: { id: number; name: string; username: string; avatar: string; verified: boolean } };
-export type Sounds = { hot: number[]; saved: number[]; recent: number[]; counts: Record<string, number> };
+export type Sounds = { hot: number[]; saved: number[]; recent: number[]; counts: Record<string, number>; };
 
 export const MAX_WAVE_SECONDS = 60;
 

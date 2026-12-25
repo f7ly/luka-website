@@ -294,11 +294,20 @@ function CountdownLook({ s, k }: { s: { title: string; at: string }; k: number }
  *  the fingers on the UI thread, like Instagram: drag, pinch and turn at once (two fingers anywhere on
  *  it), it lifts a little while held, snaps straight with a tick, and drops into the bin with a shrink.
  *  The new spot is handed back once, when the fingers let go (then it's drawn again at its size, sharp). */
-export function Placed({ x, y, w, h, scale = 1, rotate = 0, children, move }: {
+export function Placed({ x, y, w, h, scale = 1, rotate = 0, children, move, wide }: {
+  /** May be wider than the picture (its own width is set). */ wide?: boolean;
   x: number; y: number; w: number; h: number; /** Its size, for pinching (1 = as made). */ scale?: number; rotate?: number; children: ReactNode;
   move?: { top: number; onMove: (at: { x: number; y: number; scale: number; rotate: number }) => void; onTap?: () => void; onDrag?: (on: boolean) => void; onOver?: (over: boolean) => void; onDrop?: () => void; /** Stops in the middle, with a line there. */ guide?: boolean; min?: number; max?: number; /** Hold still (a sheet is open over it). */ off?: boolean };
 }) {
   const [height, setHeight] = useState(0);
+  if (wide) {
+    // Round its spot from the start, with nothing to measure first.
+    return (
+      <View pointerEvents="none" style={{ position: 'absolute', left: -2 * w, width: 5 * w, top: -h, height: 3 * h, alignItems: 'center', justifyContent: 'center', transform: [{ translateX: (x - 0.5) * w }, { translateY: (y - 0.5) * h }, { rotate: (rotate || 0) + 'deg' }] }}>
+        <View>{children}</View>
+      </View>
+    );
+  }
   if (!move) {
     return (
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, width: w, alignItems: 'center', opacity: height ? 1 : 0, transform: [{ translateX: (x - 0.5) * w }, { translateY: y * h - height / 2 }] }}>
