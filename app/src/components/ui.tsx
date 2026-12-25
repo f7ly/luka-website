@@ -242,11 +242,12 @@ function GlowLayer({ src, bg }: { src: string; bg: string }) {
 const OFFICIAL = { dark: require('../../assets/official-dark.png'), light: require('../../assets/official-light.png') };
 type Mark = { size?: number; onImage?: boolean; owner?: boolean; /** The `verified` it came with: `true`, or a colour of its own. */ tone?: unknown };
 /** The mark, and beside it the picture of the main account of whoever it's on. */
-export function VerifiedBadge({ of, page, onMain, ...mark }: Mark & { /** Whose it is, as an account. */ of?: Whose; /** Or as an artist's page. */ page?: Whose; /** On a profile: a tap on it. */ onMain?: (main: Tied) => void }) {
+export function VerifiedBadge({ of, page, ...mark }: Mark & { /** Whose it is, as an account (left out on a profile: there it's beside the label). */ of?: Whose; /** Or as an artist's page. */ page?: Whose }) {
   const main = useMain(page || of, Boolean(page)); const { rtl } = useSettings(); if (!main) return <Seal {...mark} />;
-  const side = Math.round((mark.size || 18) * 0.92); const round = { width: side, height: side, borderRadius: Math.max(2.5, side * 0.24) };
-  const face = <View style={{ ...round, overflow: 'hidden', backgroundColor: '#2a2a2c', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(128,128,128,0.55)' }} accessibilityLabel={'@' + main.username}><Image source={{ uri: absoluteUrl(main.avatar) }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" autoplay={false} /></View>;
-  return <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 4 }}><Seal {...mark} />{onMain ? <Press onPress={() => onMain(main)} hitSlop={10} scaleTo={0.9}>{face}</Press> : face}</View>;
+  return <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 4 }}><Seal {...mark} /><MainFace main={main} side={Math.round((mark.size || 18) * 0.92)} /></View>;
+}
+function MainFace({ main, side }: { main: Tied; side: number }) {
+  return <View style={{ width: side, height: side, borderRadius: Math.max(2.5, side * 0.24), overflow: 'hidden', backgroundColor: '#2a2a2c', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(128,128,128,0.55)' }} accessibilityLabel={'@' + main.username}><Image source={{ uri: absoluteUrl(main.avatar) }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" autoplay={false} /></View>;
 }
 function Seal({ size = 18, onImage, owner: owns = false, tone }: Mark) {
   const box = Math.round(size * 0.92);
@@ -277,10 +278,10 @@ function Seal({ size = 18, onImage, owner: owns = false, tone }: Mark) {
 }
 
 /** The line under a profile's name: @username · Artist (or Special Access, or Official). A long username is the one that's cut. */
-export function HandleLine({ username, labels, size = 15 }: { username?: string; labels?: string[]; size?: number }) {
-  const { t, colors, rtl, bigger } = useSettings();
+export function HandleLine({ username, labels, size = 15, of, onMain }: { username?: string; labels?: string[]; size?: number; /** Whose it is: their main account's picture ends the line. */ of?: Whose; /** A tap on it. */ onMain?: (main: Tied) => void }) {
+  const { t, colors, rtl, bigger } = useSettings(); const main = useMain(of);
   const shown = (['artist', 'special', 'official'] as const).filter((l) => labels?.includes(l));
-  if (!username && !shown.length) return null;
+  if (!username && !shown.length && !main) return null;
   const line = { lineHeight: Math.round(size * 1.32), writingDirection: 'ltr' as const }; const most = shown.length ? 1.2 : 1.5;
   return (
     <View style={{ maxWidth: '100%', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center' }}>
@@ -291,6 +292,7 @@ export function HandleLine({ username, labels, size = 15 }: { username?: string;
           <T muted weight="medium" size={size} numberOfLines={1} maxFontSizeMultiplier={most} style={line}>{t(l === 'artist' ? 'labelArtist' : l === 'official' ? 'labelOfficial' : 'labelSpecial')}</T>
         </View>
       ))}
+      {main ? <Press onPress={() => onMain?.(main)} disabled={!onMain} hitSlop={12} scaleTo={0.9} style={{ flexShrink: 0, marginHorizontal: 8 }}><MainFace main={main} side={Math.round(size * 1.14 * Math.min(bigger, most))} /></Press> : null}
     </View>
   );
 }

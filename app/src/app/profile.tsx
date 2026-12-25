@@ -60,9 +60,9 @@ export default function Profile() {
             {/* The blue badge, when LuKa Studio verified this listener. */}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               <T weight="bold" size={26} numberOfLines={2} style={{ flexShrink: 1 }}>{face.name}</T>
-              {face.verified ? <VerifiedBadge of={{ id: account.listener?.id }} tone={face.verified} size={20} owner={face.owner} /> : null}
+              {face.verified ? <VerifiedBadge tone={face.verified} size={20} owner={face.owner} /> : null}
             </View>
-            <HandleLine username={face.username || undefined} labels={counts?.labels} size={13} />
+            <HandleLine username={face.username || undefined} labels={counts?.labels} size={13} of={{ id: account.listener?.id }} />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               <Press onPress={() => router.push({ pathname: '/people-list', params: { id: String(me.id), kind: 'followers' } })} hitSlop={6}>
                 <T muted size={13}><T weight="bold" size={13}>{counts?.followers ?? 0}</T> {t('followers')}</T>
