@@ -44,7 +44,7 @@ export function TopListeners() {
           <View style={{ flex: 1, gap: 2 }}>
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}>
               <T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{fan.username || fan.name}</T>
-              {fan.verified ? <VerifiedBadge tone={fan.verified} size={13} /> : null}
+              {fan.verified ? <VerifiedBadge of={fan} tone={fan.verified} size={13} /> : null}
             </View>
             <T muted size={13}>{t('playsN', { n: fan.plays.toLocaleString('en-US') } as any)}</T>
           </View>

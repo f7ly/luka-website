@@ -43,7 +43,7 @@ export function StudioHome({ data, tracks, todo, go, toMetric, toNeeds, add }: {
       <Press onPress={() => router.push({ pathname: '/artist', params: { id: String(a.id) } })} scaleTo={0.985} style={{ flexDirection: dir, alignItems: 'center', gap: 16 }}>
         <Avatar name={a.name} uri={a.avatar || undefined} size={84} />
         <View style={{ flex: 1 }}>
-          <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><T weight="bold" size={17} numberOfLines={1} style={{ flexShrink: 1 }}>{a.name}</T>{a.verified || a.owner ? <VerifiedBadge tone={a.verified} size={15} owner={a.owner} /> : null}</View>
+          <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><T weight="bold" size={17} numberOfLines={1} style={{ flexShrink: 1 }}>{a.name}</T>{a.verified || a.owner ? <VerifiedBadge page={a} tone={a.verified} size={15} owner={a.owner} /> : null}</View>
           <T weight="bold" size={34} style={[side, { lineHeight: 44 }]}>{data.stats.followers.toLocaleString('en-US')}</T>
           <T muted size={14} style={side}>{t('studioTotalFollowers')}</T>
         </View>

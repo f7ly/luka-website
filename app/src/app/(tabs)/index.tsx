@@ -138,7 +138,7 @@ export default function Home() {
               <Avatar name={a.name} uri={a.avatar || a.cover} size={140} />
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, maxWidth: 140 }}>
                 <T weight="bold" size={14} numberOfLines={1} style={{ textAlign: 'center', flexShrink: 1 }}>{a.name}</T>
-                {a.verified || a.owner ? <VerifiedBadge tone={a.verified} size={13} owner={a.owner} /> : null}
+                {a.verified || a.owner ? <VerifiedBadge page={a} tone={a.verified} size={13} owner={a.owner} /> : null}
               </View>
             </Press>
           ))}
@@ -271,7 +271,7 @@ export default function Home() {
               <Avatar name={a.name} uri={a.avatar || a.cover} size={artistSize} />
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, maxWidth: artistSize }}>
                 <T weight="bold" size={13} numberOfLines={1} style={{ textAlign: 'center', flexShrink: 1 }}>{a.name}</T>
-                {a.verified || a.owner ? <VerifiedBadge tone={a.verified} size={12} owner={a.owner} /> : null}
+                {a.verified || a.owner ? <VerifiedBadge page={a} tone={a.verified} size={12} owner={a.owner} /> : null}
               </View>
             </Press>
           ))}

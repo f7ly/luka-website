@@ -81,7 +81,7 @@ export default function ChatInfo() {
         {finding ? null : (
           <View style={{ alignItems: 'center', gap: 6, paddingBottom: 22 }}>
             {group ? <GroupFace faces={(g?.group.people || []).filter((x) => x.id !== Number(listener?.id))} size={88} /> : <Avatar name={person?.name || ''} uri={person?.avatar || undefined} size={92} />}
-            <View style={{ flexDirection: dir, alignItems: 'center', gap: 5, marginTop: 6 }}><T weight="bold" size={20} numberOfLines={1}>{group ? (g ? groupTitle(g.group, Number(listener?.id)) : '') : person?.name}</T>{person?.verified ? <VerifiedBadge tone={person?.verified} size={16} owner={person.owner} /> : null}</View>
+            <View style={{ flexDirection: dir, alignItems: 'center', gap: 5, marginTop: 6 }}><T weight="bold" size={20} numberOfLines={1}>{group ? (g ? groupTitle(g.group, Number(listener?.id)) : '') : person?.name}</T>{person?.verified ? <VerifiedBadge of={person} tone={person?.verified} size={16} owner={person.owner} /> : null}</View>
             <T muted size={13}>{group ? t('peopleN', { n: g?.group.people.length || 0 }) : activeLine(convo?.active, t) || (person?.username ? '@' + person.username : '')}</T>
             <View style={{ flexDirection: dir, justifyContent: 'center', marginTop: 14 }}>
               {group ? button(muted ? 'notifications-off' : 'notifications-outline', t(muted ? 'unmuteChat' : 'muteChat'), mute) : person?.gone ? null : button('people', t('createGroupWord'), () => router.push({ pathname: '/new-message', params: { with: String(id) } }))}

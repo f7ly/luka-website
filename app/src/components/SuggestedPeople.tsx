@@ -63,7 +63,7 @@ export function SuggestedPeople({ dark, title = true, onFollowed }: { dark?: boo
             <Press onPress={() => setGone((g) => [...g, p.id])} hitSlop={10} style={{ position: 'absolute', top: 6, right: 6 }}><Icon name="close" size={16} color={dark ? 'rgba(255,255,255,0.6)' : colors.muted} /></Press>
             <Avatar name={p.name} uri={p.avatar || undefined} size={74} />
             <View style={{ alignItems: 'center', gap: 2, alignSelf: 'stretch' }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><T weight="bold" size={14} numberOfLines={1} style={{ flexShrink: 1, color: ink }}>{p.name}</T>{p.verified ? <VerifiedBadge tone={p.verified} size={12} owner={p.owner} /> : null}</View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><T weight="bold" size={14} numberOfLines={1} style={{ flexShrink: 1, color: ink }}>{p.name}</T>{p.verified ? <VerifiedBadge of={p} tone={p.verified} size={12} owner={p.owner} /> : null}</View>
               <T size={12} numberOfLines={1} style={{ color: dark ? 'rgba(255,255,255,0.6)' : colors.muted }}>{whySuggested(p.reason, t)}</T>
             </View>
             <FollowButton person={p} dark={dark} wide back={p.reason === 'followsYou'} onChange={(on) => { if (on) setTimeout(() => onFollowed?.(), 700); }} />
@@ -92,7 +92,7 @@ export function SuggestedRows() {
         <Press key={p.id} onPress={() => router.push({ pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } })} scaleTo={0.99} style={{ flexDirection: dir, alignItems: 'center', gap: 12, height: 72 }}>
           <Avatar name={p.name} uri={p.avatar || undefined} size={56} />
           <View style={{ flex: 1, gap: 2 }}>
-            <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="medium" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge tone={p.verified} size={14} owner={p.owner} /> : null}</View>
+            <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="medium" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge of={p} tone={p.verified} size={14} owner={p.owner} /> : null}</View>
             <T muted size={14} numberOfLines={1}>{whySuggested(p.reason, t)}</T>
           </View>
           <FollowButton person={p} pill back={p.reason === 'followsYou'} />

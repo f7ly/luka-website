@@ -7,7 +7,7 @@ import { REASONS } from './powers.js';
 import { handleFullMusic } from './full-music.js';
 import { handleFullPost } from './full-waves.js';
 
-const NO = { no: ['Not allowed.', 403], gone: ['Not found.', 404], mark: ['Not allowed.', 403], reason: ['Pick a reason.', 400] };
+const NO = { no: ['Not allowed.', 403], gone: ['Not found.', 404], tied: ['This account can’t be its main account.', 400], mark: ['Not allowed.', 403], reason: ['Pick a reason.', 400] };
 const PERSON_ACTS = ['ban', 'unban', 'hide', 'show', 'verify', 'unverify', 'label', 'unlabel', 'special', 'unspecial', 'delete'];
 const HANDLE = /^(?=.{1,24}$)[A-Za-z0-9](?:[A-Za-z0-9._]*[A-Za-z0-9])?$/;
 const first = (rows) => (rows || [])[0] || null;
@@ -15,11 +15,12 @@ const first = (rows) => (rows || [])[0] || null;
 /** What each option on this account would do now (the three dots show exactly these). */
 export async function fullFor(db, me, account) {
   const id = Number(account); if (!isOfficial(me) || !id || isOfficial(id)) return null;
-  const [them, pages, special, labels, held] = await Promise.all([
+  const [them, pages, special, labels, held, tied] = await Promise.all([
     db.select('app_listeners', 'select=id,verified,locked,owner_account&id=eq.' + id + '&limit=1').then(first),
     db.select('app_artists', 'select=id,verified,owner&listener_page=eq.0&account_id=eq.' + id).then((r) => r || []),
     specialOnes(db, [id]), labelsOf(db, id),
     db.select('app_full_holds', 'select=ref&kind=eq.person&ref=eq.' + id + '&limit=1').then(first),
+    db.select('app_affiliates', 'select=main_id&account_id=eq.' + id + '&limit=1').then(first).catch(() => null),
   ]);
   if (!them) return null;
   const safe = Boolean(them.owner_account) || id === 6; const fixed = [them, ...pages].some((x) => Number(x.verified) > 1 || Number(x.owner));
@@ -28,6 +29,7 @@ export async function fullFor(db, me, account) {
     ...(fixed ? {} : { verify: (pages.length ? pages : [them]).some((x) => Number(x.verified)) ? 'unverify' : 'verify' }),
     ...(special.has(id) ? {} : { label: labels.includes('artist') ? 'unlabel' : 'label' }),
     special: special.has(id) ? 'unspecial' : 'special',
+    main: tied ? 'untie' : 'tie',
     ...(held ? { hide: 'show' } : safe ? {} : { hide: 'hide' }),
     ...(them.locked === 'ban' ? { ban: 'unban' } : safe ? {} : { ban: 'ban' }),
     ...(safe ? {} : { delete: 'delete' }),
@@ -89,6 +91,12 @@ export async function handleFull(all) {
   }
   if (method === 'POST') {
     const data = await body(request); const act = String(data.act || '');
+    if (act === 'tie' || act === 'untie') {
+      const main = act === 'tie' ? Number(data.main) || 0 : null; if (main === 0) return fail('Not found.', 404);
+      const said = await db.rpc('app_full_affiliate', { p_actor: me, p_account: id, p_main: main });
+      if (said !== 'ok' && said !== 'same') return fail(...(NO[said] || NO.no));
+      return reply({ ok: true, full: await fullFor(db, me, id) });
+    }
     if (!PERSON_ACTS.includes(act)) return fail('Not allowed.', 403);
     // It doesn't come back: only when it was confirmed.
     if (act === 'delete' && data.sure !== true) return fail('Not allowed.', 400);

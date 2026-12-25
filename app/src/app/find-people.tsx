@@ -58,7 +58,7 @@ export default function FindPeople() {
           <Press onPress={() => router.push({ pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } })} scaleTo={0.99} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 9 }}>
             <Avatar name={p.name} uri={p.avatar || undefined} size={50} />
             <View style={{ flex: 1, gap: 2 }}>
-              <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge tone={p.verified} size={13} owner={p.owner} /> : null}</View>
+              <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge of={p} tone={p.verified} size={13} owner={p.owner} /> : null}</View>
               <T muted size={13} numberOfLines={1}>{found || !p.reason ? '@' + p.username : whySuggested(p.reason, t)}</T>
             </View>
             <FollowButton person={p} back={p.reason === 'followsYou'} />

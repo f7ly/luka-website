@@ -42,7 +42,7 @@ export default function Who() {
               <View style={{ flexShrink: 1, gap: 2 }}>
                 <View style={[row, { gap: 6, alignItems: 'center' }]}>
                   <T weight="medium" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{entry.listener.artist.name}</T>
-                  {entry.listener.artist.verified ? <VerifiedBadge tone={entry.listener.artist.verified} size={15} owner={entry.listener.artist.owner} /> : null}
+                  {entry.listener.artist.verified ? <VerifiedBadge page={entry.listener.artist} tone={entry.listener.artist.verified} size={15} owner={entry.listener.artist.owner} /> : null}
                 </View>
                 <T muted size={13}>{t('artistAccount')}</T>
               </View>
@@ -52,7 +52,7 @@ export default function Who() {
               <Avatar name={entry.listener.name} uri={entry.listener.avatar} size={64} />
               <View style={[row, { gap: 6, alignItems: 'center', flexShrink: 1 }]}>
                 <T weight="medium" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{entry.listener.name}</T>
-                {entry.listener.verified ? <VerifiedBadge tone={entry.listener.verified} size={15} /> : null}
+                {entry.listener.verified ? <VerifiedBadge of={entry.listener} tone={entry.listener.verified} size={15} /> : null}
               </View>
             </Press>
           )}

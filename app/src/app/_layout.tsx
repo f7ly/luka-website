@@ -22,6 +22,7 @@ import { useKeptReady } from '../lib/keepReady';
 import { AccountSlide, PageHold } from '../components/AccountSlide';
 import { SwitchOverlay } from '../components/SwitchOverlay';
 import { TrackMenuProvider } from '../components/TrackMenu';
+import { AffiliatesSync } from '../lib/affiliates';
 import { HiddenSync } from '../components/FullMenu';
 import { ThemeFade } from '../components/ThemeFade';
 import { ThemeSync } from '../lib/myTheme';
@@ -262,6 +263,7 @@ export default function RootLayout() {
                     <Tour />
                     <DownloadsSync />
                     <HiddenSync />
+                    <AffiliatesSync />
                     <ThemeSync />
                     <SwitchOverlay />
                     <AppLock />

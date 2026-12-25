@@ -435,7 +435,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
       <View style={{ flex: 1, gap: 3 }}>
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
           <T muted weight="bold" size={12} numberOfLines={1} style={{ flexShrink: 1 }}>{c.person.name}</T>
-          {c.person.verified ? <VerifiedBadge tone={c.person.verified} size={11} owner={(c.person as any).owner} /> : null}
+          {c.person.verified ? <VerifiedBadge of={c.person} tone={c.person.verified} size={11} owner={(c.person as any).owner} /> : null}
           {c.creator ? <T size={12} style={{ color: ink(colors, '#4da3e6') }}>· {t('creator')}</T> : null}
           {c.hidden ? <Icon name="eye-off-outline" size={13} color={colors.muted} /> : null}
           {c.pinned ? <T muted size={12}>· {t('pinnedWord')}</T> : null}
@@ -596,7 +596,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
                 <Press key={p.id} onPress={() => mention(p.username)} style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 8 }}>
                   <Avatar name={p.name} uri={p.avatar || undefined} size={34} />
                   <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="bold" size={14} numberOfLines={1}>{p.name}</T>{p.verified ? <VerifiedBadge tone={p.verified} size={12} /> : null}</View>
+                    <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="bold" size={14} numberOfLines={1}>{p.name}</T>{p.verified ? <VerifiedBadge of={p} tone={p.verified} size={12} /> : null}</View>
                     <T muted size={12}>@{p.username}</T>
                   </View>
                 </Press>

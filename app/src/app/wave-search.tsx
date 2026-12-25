@@ -142,7 +142,7 @@ export default function WaveSearch() {
     <Press key={(p.artistId ? 'a' : 'p') + (p.artistId || p.id)} onPress={() => openPerson(p)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
       <Avatar name={p.name} uri={p.avatar || undefined} size={52} />
       <View style={{ flex: 1 }}>
-        <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge tone={p.verified} size={13} owner={p.owner} /> : null}</View>
+        <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge of={p} tone={p.verified} size={13} owner={p.owner} /> : null}</View>
         {p.username ? <T muted size={13}>@{p.username}</T> : null}
       </View>
       <FollowButton person={p} />

@@ -136,10 +136,10 @@ export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCoun
     </Animated.View>
   );
   const title = (text: string) => <T weight="bold" size={17} style={{ color: '#fff', paddingHorizontal: 16, paddingTop: 18, paddingBottom: 6, textAlign: align }}>{text}</T>;
-  const name = (p: { name: string; username: string; verified?: boolean; owner?: boolean }) => (
+  const name = (p: { id?: number; artistId?: number; name: string; username: string; verified?: boolean; owner?: boolean }) => (
     <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
       <T weight="bold" size={15} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{p.username || p.name}</T>
-      {p.verified ? <VerifiedBadge tone={p.verified} size={13} owner={p.owner} /> : null}
+      {p.verified ? <VerifiedBadge of={p} tone={p.verified} size={13} owner={p.owner} /> : null}
     </View>
   );
   const top = data ? (

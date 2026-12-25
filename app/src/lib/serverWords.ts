@@ -23,7 +23,7 @@ const AR: Record<string, string> = {
   'Ten bans a day. Try again tomorrow.': '10 بنود باليوم. جرّب بكرة.',
   'Pick a reason.': 'اختر السبب.',
   'Not allowed.': 'ما عندك صلاحية.',
-  'Not found.': 'ما لقيناه.', 'This account is private.': 'هالحساب خاص.',
+  'Not found.': 'ما لقيناه.', 'This account can’t be its main account.': 'ما يصير يكون هالحساب هو الرئيسي.', 'This account is private.': 'هالحساب خاص.',
   'Not yours.': 'هذا مو لك.',
   'Nothing to change.': 'ما فيه شي يتغيّر.',
   'Only followers can comment on this wave.': 'التعليق على هالموجة للمتابعين بس.',
