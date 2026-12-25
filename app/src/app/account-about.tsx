@@ -3,7 +3,6 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Logo } from '../components/Logo';
 import { Avatar, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useMain } from '../lib/affiliates';
@@ -44,7 +43,6 @@ export default function AccountAbout() {
               {a.verified ? <VerifiedBadge of={a} tone={a.verified} size={20} owner={a.owner} /> : null}
             </View>
             {a.username ? <T muted size={15} style={{ writingDirection: 'ltr' }}>@{a.username}</T> : null}
-            <View style={{ marginTop: 18 }}><Logo size={38} /></View>
           </View>
           {place ? row('location-outline', t('madeIn'), place) : null}
           {data.createdAt ? row('calendar-outline', t('madeOn'), dayMonthYear(data.createdAt, lang)) : null}
