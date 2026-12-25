@@ -10,6 +10,7 @@ import { useAudioPlayer } from 'expo-audio';
 import { useReleasingSharedObject } from 'expo';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import { createVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Keyboard, Linking, Platform, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
@@ -27,6 +28,7 @@ import { api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
+import { BAR_LIFT, OverPicture, SHADE } from '../lib/onPicture';
 import { ago } from '../lib/social';
 import { reportError } from '../lib/errors';
 import { isOnline } from '../lib/online';
@@ -646,6 +648,11 @@ export default function StoryScreen() {
             </View>
             <FilterTint filter={story.filter} />
           </Animated.View>
+          {/* Soft shades under the words, so they read on a white one too. */}
+          <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, chrome]}>
+            <LinearGradient colors={SHADE} locations={[0, 0.45, 1]} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 128 }} />
+            <LinearGradient colors={SHADE} locations={[0, 0.45, 1]} start={{ x: 0, y: 1 }} end={{ x: 0, y: 0 }} style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 128 }} />
+          </Animated.View>
           {story.drawing ? <Image pointerEvents="none" source={{ uri: story.drawing }} style={{ position: 'absolute', top: 0, left: 0, width: frame.w, height: frame.h }} contentFit="fill" cachePolicy="memory-disk" /> : null}
           <View pointerEvents="box-none" onTouchStart={() => { stickerAt.current = Date.now(); }} style={{ position: 'absolute', top: 0, left: 0, width: frame.w, height: frame.h }}>
           <StoryLayers overlays={story.overlays} stickers={story.stickers} w={frame.w} h={frame.h} k={frame.k} face={face}
@@ -692,12 +699,13 @@ export default function StoryScreen() {
         </GestureDetector>
 
         {/* Top: a bar per story, then who posted it. */}
+        <OverPicture value>
         <Animated.View pointerEvents={held ? 'none' : 'box-none'} style={[{ position: 'absolute', top: frame.top + 8, left: 8, right: 8, gap: 10 }, chrome]}>
           <View style={{ flexDirection: dir, gap: 3 }}>
             {group.stories.map((s, i) => (
-              <View key={s.id} style={{ flex: 1, height: 2.5, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.35)', overflow: 'hidden', alignItems: rtl ? 'flex-end' : 'flex-start' }}>
+              <View key={s.id} style={[{ flex: 1, height: 2.5, borderRadius: 2 }, BAR_LIFT]}><View style={{ flex: 1, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.35)', overflow: 'hidden', alignItems: rtl ? 'flex-end' : 'flex-start' }}>
                 {i < si ? <View style={{ width: '100%', height: '100%', backgroundColor: '#fff' }} /> : i === si ? <Animated.View style={[{ height: '100%', backgroundColor: '#fff' }, fill]} /> : null}
-              </View>
+              </View></View>
             ))}
           </View>
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 4 }}>
@@ -722,7 +730,10 @@ export default function StoryScreen() {
           </View>
         </Animated.View>
 
+        </OverPicture>
+
         {/* Under the story: a reply, a heart, and reactions; on yours, who saw it. */}
+        <OverPicture value>
         <KeyboardSpace pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
           <Animated.View style={[{ height: typing ? STORY_BAR : below, paddingBottom: typing ? 0 : Math.max(0, below - STORY_BAR), justifyContent: 'center', backgroundColor: typing ? '#000' : 'transparent' }, chromeLow]}>
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 14, height: STORY_BAR }}>
@@ -784,6 +795,7 @@ export default function StoryScreen() {
             </View>
           </Animated.View>
         </KeyboardSpace>
+        </OverPicture>
       </Animated.View>
       </Animated.View>
       </Animated.View>

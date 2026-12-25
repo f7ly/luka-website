@@ -18,6 +18,8 @@ import { useAccount } from '../../lib/account';
 import { api, warm, warmNow } from '../../lib/api';
 import { settle } from '../../lib/motion';
 import { usePlayer } from '../../lib/player';
+import { OverPicture } from '../../lib/onPicture';
+import { useSeeking } from '../../lib/seeking';
 import { useSettings } from '../../lib/settings';
 import { feed, feedAt, feedKept, fillFeeds, loadBadge, onFeedKept, tabIsFresh, takeFeed, useCity, useViewing, type FeedTab, type Wave } from '../../lib/waves';
 import { SuggestedPeople } from '../../components/SuggestedPeople';
@@ -210,11 +212,12 @@ export default function WavesTab() {
     const to = ORDER[i + (left ? 1 : -1)];
     if (to) go(to, left ? 1 : -1); else back();
   };
+  const seeking = useSeeking();
   const edge = tab === ORDER[0];
   const sideways = Gesture.Pan().activeOffsetX([-22, 22]).failOffsetY([-14, 14]).maxPointers(1)
     // Not over the progress line at the bottom, nor over photos you can swipe through.
     .hitSlop({ bottom: -(wavesBarTop(insets.bottom) + 24) })
-    .enabled(tab !== 'friends' && !clear && !coming && !(nowWave?.kind === 'photo' && (nowWave.photos?.length || 0) > 1))
+    .enabled(!seeking && tab !== 'friends' && !clear && !coming && !(nowWave?.kind === 'photo' && (nowWave.photos?.length || 0) > 1))
     // From where the finger was when it began to count, so the page doesn't start with a jump.
     .onStart((e) => { began.value = e.translationX; })
     .onUpdate((e) => { const x = e.translationX - began.value; slide.value = place0.value * width - (edge && x > 0 ? x * 0.2 : x); })
@@ -284,6 +287,7 @@ export default function WavesTab() {
         { icon: 'play-forward-outline', label: t('carryOn'), onPress: () => { handOverDraft(unsaved); router.push('/wave-post'); } },
         { icon: 'trash-outline', label: t('discard'), danger: true, onPress: () => noteUnsaved(null) },
       ] : []} />
+      <OverPicture value>
       {/* Clear display hides the top bar too. */}
       <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top, left: 0, right: 0, height: 40, display: clear ? 'none' : 'flex' }, bar]}>
         {/* At the corner: back to the music; on Friends, your story and theirs. */}
@@ -305,6 +309,7 @@ export default function WavesTab() {
           <Icon name="search" size={25} color="#fff" />
         </Press>
       </Animated.View>
+      </OverPicture>
       <GlassMenu open={choosing} onClose={() => setChoosing(false)} top={top + 36} from={wordAt} items={(['foryou', 'community', 'city'] as const).map((k) => ({ icon: ({ foryou: 'sparkles-outline', community: 'chatbubbles-outline', city: 'location-outline' } as const)[k], label: nameOf(k), on: k === tab, onPress: () => { if (k !== tab) pick(k); } }))} />
       {/* The bar's other pages, in place. */}
       {account.listener && made.inbox ? <Place on={place === 'inbox'} under={!onFeed}>{inbox}</Place> : null}
