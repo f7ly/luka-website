@@ -88,15 +88,19 @@ test('each account has its own theme, kept with it', async () => {
   } finally { s.done(); }
 });
 
-test('no red of the app\'s own is left: only what people pick themselves (words, backgrounds, looks) has it', () => {
+test('no red of the app\'s own is left: only a like that\'s on, and what people pick themselves (words, backgrounds, looks), has it', () => {
   // The colours to write or paint with, the rainbow button, a look, a story's colours, a group's name.
   const picked = /COLOURS|_COLORS|BACKS|TONES|STORY_GRADIENT|'#ff3b30', '#ffcc00'|key: 'sunset'|key: 'vivid'/;
   const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(dir + '/' + f.name) : /\.tsx?$/.test(f.name) && f.name !== 'themes.ts' ? [dir + '/' + f.name] : []));
-  const red = ([r, g, b]) => r > 200 && g < 110 && b < 110 && r - Math.max(g, b) > 100; const left = [];
+  const red = ([r, g, b]) => r > 200 && g < 110 && b < 110 && r - Math.max(g, b) > 100; const left = []; const liked = [];
   for (const f of files('app/src')) readFileSync(f, 'utf8').split('\n').forEach((line, n) => {
+    if (line === "export const LIKED = '#FF3347';" && f === 'app/src/lib/theme.ts') return;
+    if (/^import .*\bLIKED\b.*lib\/theme'/.test(line)) liked.push(f.split('/').pop());
     if (picked.test(line)) return;
     if (/style: 'destructive'|destructiveButtonIndex/.test(line)) left.push(f + ':' + (n + 1));
     for (const m of line.matchAll(/#([0-9a-f]{6})\b|rgba\((\d+), ?(\d+), ?(\d+)/gi)) if (red(m[1] ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : [m[2], m[3], m[4]].map(Number))) left.push(f + ':' + (n + 1) + ' ' + m[0]);
   });
   assert.deepEqual(left, []);
+  // A wave's like, the heart of a double tap and a comment's like: nowhere else.
+  assert.deepEqual([...new Set(liked)].sort(), ['WaveActions.tsx', 'WaveComments.tsx', 'WaveFeed.tsx', 'wave-comments-inbox.tsx', 'wave-detail.tsx']);
 });

@@ -33,6 +33,7 @@ import { RichText } from './RichText';
 import { fullState, useFullMenu, useFullOf } from './FullMenu';
 import { MenuSheet, reportReasons, ToastHost, toast, type MenuItem } from './WaveSheets';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
+import { LIKED } from '../lib/theme';
 import { ink, clear } from '../lib/themes';
 
 type Media = { kind: 'image' | 'sticker' | 'voice'; path?: string; url: string; width: number; height: number; seconds: number };
@@ -471,7 +472,7 @@ function Comments({ wave: opened, onClose, part = 0.7, calm, focus }: CommentsPr
             <View>
               <Avatar name={maker?.name || ''} uri={maker?.avatar || undefined} size={20} />
               <View style={{ position: 'absolute', right: -5, bottom: -3, width: 13, height: 13, borderRadius: 7, backgroundColor: colors.sheet, alignItems: 'center', justifyContent: 'center' }}>
-                <Icon name="heart" size={10} color={colors.red} />
+                <Icon name="heart" size={10} color={LIKED} />
               </View>
             </View>
           ) : null}
@@ -479,7 +480,7 @@ function Comments({ wave: opened, onClose, part = 0.7, calm, focus }: CommentsPr
         </View>
       </View>
       <Press onPress={() => like(c)} hitSlop={8} accessibilityLabel={t('likeWord')} accessibilityState={{ selected: c.liked }} style={{ width: 34, alignItems: 'center', paddingTop: 8 }}>
-        <Pop on={c.liked}><Icon name={c.liked ? 'w-heart-on' : 'w-heart'} size={21} color={c.liked ? colors.brandOver : colors.muted} /></Pop>
+        <Pop on={c.liked}><Icon name={c.liked ? 'w-heart-on' : 'w-heart'} size={21} color={c.liked ? LIKED : colors.muted} /></Pop>
         <T muted size={12.5}>{c.likes ? short(c.likes) : ' '}</T>
       </Press>
     </Pressable>

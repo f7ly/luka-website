@@ -23,6 +23,7 @@ import { useAccount } from '../lib/account';
 import { API_BASE } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
+import { LIKED } from '../lib/theme';
 import { oneWave, patchWave, reportShare, short, stashedWave, subscribeWaves, setMark, wavesVersion, withChanges, type Wave } from '../lib/waves';
 
 export default function WaveDetail() {
@@ -135,7 +136,7 @@ export default function WaveDetail() {
         <Press onPress={() => (wave.allowComments ? setComments(wave) : undefined)} style={{ flex: 1, height: 40, borderRadius: 20, backgroundColor: colors.bg, justifyContent: 'center', paddingHorizontal: 14 }}>
           <T muted size={14} numberOfLines={1}>{wave.allowComments ? t('addComment') : t('commentsOff')}</T>
         </Press>
-        {action(wave.liked ? 'heart' : 'heart-outline', short(wave.likes), like, wave.liked ? colors.red : undefined)}
+        {action(wave.liked ? 'heart' : 'heart-outline', short(wave.likes), like, wave.liked ? LIKED : undefined)}
         {wave.allowComments ? action('chatbubble-ellipses-outline', short(wave.comments), () => setComments(wave)) : null}
         {action(wave.saved ? 'bookmark' : 'bookmark-outline', short(wave.saves), save, wave.saved ? '#facd00' : undefined)}
         {action('arrow-redo-outline', short(wave.shares), share)}

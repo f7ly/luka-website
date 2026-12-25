@@ -337,7 +337,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   };
   const shape = async (rows) => {
     const list = (rows || []).filter(Boolean);
-    const [stitched, who, did, conf, answers, extra, together, rings, originals] = await Promise.all([stitchesOf(list, { db, me, authors, settingsOf, blockedWith, publicFile }), authors(list), marks(list.map((w) => Number(w.id))), settingsOf(list.map((w) => w.account_id)), answeredComments(list), dressed(list, { db, me, faces, nums, blockedWith }), partnersOf(db, list.map((w) => Number(w.id)), me, { faces, blockedWith }), storyRings(list), originalsFor(db, list, { authors, publicFile, nums })]);
+    const [stitched, who, did, conf, answers, extra, together, rings, originals] = await Promise.all([stitchesOf(list, { db, me, authors, settingsOf, blockedWith, publicFile }), authors(list), marks(list.map((w) => Number(w.id))), settingsOf(list.map((w) => w.account_id)), answeredComments(list), dressed(list, { db, me, faces, nums, blockedWith }), partnersOf(db, list.map((w) => Number(w.id)), me, { faces, blockedWith }), storyRings(list), originalsFor(db, list, { authors, publicFile, nums, settingsOf })]);
     return list.map((w) => ({
       id: Number(w.id),
       kind: w.kind === 'photo' ? 'photo' : 'video',
@@ -1449,7 +1449,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const count = new Map();
     const slid = new Map();
     for (const v of tallies) { const k = Number(v.story_id) + ':' + Number(v.sticker); const e = slid.get(k) || { n: 0, sum: 0 }; e.n += 1; e.sum += Number(v.option); slid.set(k, e); if (Number(v.option) > 3) continue; const c = count.get(k) || [0, 0, 0, 0]; c[Number(v.option)] = (c[Number(v.option)] || 0) + 1; count.set(k, c); }
-    const [who, sounds] = await Promise.all([authors(allowedRows), soundsByWave(db, allowedRows.filter((s) => !s.track_id && !s.video_muted && !s.matched_track_id).map((s) => Number(s.matched_wave_id)), { authors, publicFile })]);
+    const [who, sounds] = await Promise.all([authors(allowedRows), soundsByWave(db, allowedRows.filter((s) => !s.track_id && !s.video_muted && !s.matched_track_id).map((s) => Number(s.matched_wave_id)), { authors, publicFile, settingsOf })]);
     const groups = new Map();
     for (const s of [...allowedRows].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))) {
       const key = storyOwner(s);

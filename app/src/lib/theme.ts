@@ -88,3 +88,5 @@ export const fonts: Record<Weight, Letters> = { regular: letters('400'), medium:
 export const wordsFont = (rtl: boolean) => (rtl ? 'Cairo_700Bold' : Platform.OS === 'web' ? 'SpaceGrotesk_700Bold, Cairo_700Bold, system-ui, sans-serif' : 'SpaceGrotesk_700Bold');
 
 export const spring = { damping: 16, stiffness: 220, mass: 0.7 };
+/** A like that's on, on every ground. */
+export const LIKED = '#FF3347';
