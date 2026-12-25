@@ -79,15 +79,27 @@ export const feed = (tab: FeedTab, token: string | null, opts: { skip?: number[]
     if (taste.tags.size) q.set('tags', packed(taste.tags, 30));
   }
   if (opts.before) q.set('before', opts.before);
+  const region = tab === 'city' ? picked : null; if (region) q.set('city', region.en);
   lastToken = token;
-  return api<{ waves: Wave[]; signIn?: boolean; version?: string; city?: City | null }>(`/api/app/w/feed?${q}`, { token }).then((r) => { remember(r.waves || []); if (r.city) setCity(r.city); if (r.version) feedVersion = r.version; return r; });
+  return api<{ waves: Wave[]; signIn?: boolean; version?: string; city?: City | null }>(`/api/app/w/feed?${q}`, { token }).then((r) => { if (tab === 'city' && region !== picked) throw new Error('another region'); remember(r.waves || []); if (r.city && !region) setCity(r.city); if (r.version) feedVersion = r.version; return r; });
 };
 // The city the feed was asked from (its name in both languages), for the tab that carries it.
 export type City = { ar: string; en: string };
-let city: City | null = (() => { try { return JSON.parse(readNow('luka.waves.city') || 'null'); } catch { return null; } })();
-const cityWatchers = new Set<() => void>();
+const keptCity = (key: string): City | null => { try { return JSON.parse(readNow(key) || 'null'); } catch { return null; } };
+let city = keptCity('luka.waves.city'); let picked = keptCity('luka.waves.region');
+const cityWatchers = new Set<() => void>(); const onCity = (w: () => void) => { cityWatchers.add(w); return () => { cityWatchers.delete(w); }; };
 function setCity(next: City) { if (city?.en === next.en) return; city = next; Storage.setItem('luka.waves.city', JSON.stringify(next)).catch(() => {}); cityWatchers.forEach((w) => w()); }
-export const useCity = () => useSyncExternalStore((w) => { cityWatchers.add(w); return () => { cityWatchers.delete(w); }; }, () => city, () => city);
+/** The city that tab shows: the one picked, or the one you're in. */
+export const useCity = () => useSyncExternalStore(onCity, () => picked || city, () => picked || city);
+export const useRegion = () => useSyncExternalStore(onCity, () => picked, () => picked);
+export const currentCity = () => city;
+/** Another region (null: the one you're in): the tab begins again with its waves. */
+export function pickRegion(next: City | null) {
+  if (picked?.en === next?.en) return;
+  picked = next; Storage.setItem('luka.waves.region', JSON.stringify(next)).catch(() => {});
+  feedKept.city = []; feedAt.city = 0; for (const k of [...freshTabs]) if (k.endsWith('city')) freshTabs.delete(k);
+  keepList(lastToken, 'city', []); cityWatchers.forEach((w) => w()); feedWatchers.forEach((f) => f('city'));
+}
 export type SoundWaves = { waves: Wave[]; count: number; /** The trdd is yours. */ mine?: boolean; /** The wave its artist put first (0: none). */ featured?: number };
 export const listOf = (kind: 'person' | 'artist' | 'sound', id: number, token: string | null) => api<SoundWaves>(kind === 'sound' && id < 0 ? `/api/app/w/original/${-id}` : `/api/app/w/${kind}/${id}`, { token });
 export const savedWaves = (token: string | null) => api<{ waves: Wave[] }>('/api/app/w/saved', { token });

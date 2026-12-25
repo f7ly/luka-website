@@ -1,5 +1,7 @@
 // Reposts: who sent a wave on (the people you follow first) with what they said, a heart on each, and
 // which waves offer "Repost to followers" by themselves. And the feeds of a city and of the community.
+import { SAUDI_CITIES } from './saudi-cities.js';
+
 const nums = (rows, k) => [...new Set((rows || []).map((r) => Number(r[k])).filter(Boolean))];
 
 /** The offer comes up on some waves only: ones people you follow sent on or made, and about one in four
@@ -87,13 +89,24 @@ export async function handleReposts({ path, method, request, db, me, reply, fail
 }
 
 // Cities people write in either language, so "جدة" and "Jeddah" are the same place.
-const CITIES = [['Jeddah', 'جدة', 'جده', 'Jiddah'], ['Riyadh', 'الرياض', 'Ar Riyad'], ['Mecca', 'مكة', 'مكه', 'Makkah', 'Makkah al Mukarramah'], ['Medina', 'المدينة المنورة', 'المدينه', 'Madinah', 'Al Madinah'], ['Dammam', 'الدمام', 'Ad Dammam'], ['Khobar', 'الخبر', 'Al Khobar', 'Al Khubar'], ['Taif', 'الطائف', 'الطايف', "At Ta'if"], ['Tabuk', 'تبوك'], ['Abha', 'أبها', 'ابها'], ['Khamis Mushait', 'خميس مشيط', 'Khamis Mushayt'], ['Najran', 'نجران'], ['Jazan', 'جازان', 'جيزان', 'Jizan'], ['Hail', 'حائل', 'حايل', "Ha'il"], ['Buraydah', 'بريدة', 'بريده', 'Buraidah'], ['Yanbu', 'ينبع'], ['Al Ahsa', 'الأحساء', 'الاحساء', 'Hofuf', 'Al Hufuf'], ['Jubail', 'الجبيل', 'Al Jubail'], ['Sharurah', 'شرورة', 'شروره'],
-  ['Dubai', 'دبي'], ['Abu Dhabi', 'أبوظبي', 'ابوظبي'], ['Sharjah', 'الشارقة', 'الشارقه'], ['Kuwait City', 'الكويت', 'Kuwait'], ['Doha', 'الدوحة', 'الدوحه', 'قطر'], ['Manama', 'المنامة', 'المنامه', 'البحرين'], ['Muscat', 'مسقط'], ['Cairo', 'القاهرة', 'القاهره'], ['Amman', 'عمّان', 'عمان'], ['Baghdad', 'بغداد'], ["Sana'a", 'صنعاء', 'Sanaa'], ['Aden', 'عدن']];
+const ABROAD = [['Dubai', 'دبي'], ['Abu Dhabi', 'أبوظبي', 'ابوظبي'], ['Sharjah', 'الشارقة', 'الشارقه'], ['Kuwait City', 'الكويت', 'Kuwait'], ['Doha', 'الدوحة', 'الدوحه', 'قطر'], ['Manama', 'المنامة', 'المنامه', 'البحرين'], ['Muscat', 'مسقط'], ['Cairo', 'القاهرة', 'القاهره'], ['Amman', 'عمّان', 'عمان'], ['Baghdad', 'بغداد'], ["Sana'a", 'صنعاء', 'Sanaa'], ['Aden', 'عدن']];
+const CITIES = [...SAUDI_CITIES, ...ABROAD];
+// The big ones are found in what people write too. A small one's name is often a common word (الوجه, بدر), so there only the
+// place put on the wave counts, or its name as a tag.
+const BIG = 18;
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+const shaped = (known) => { const at = SAUDI_CITIES.indexOf(known); return { en: known[0], ar: known[1], all: known, small: at >= BIG }; };
 /** The city a request came from: its names. Nothing about it is kept. */
 export function cityOf(request) {
   const c = String(request.cf?.city || '').trim();
   if (!c) return null;
   const known = CITIES.find((n) => n.some((x) => same(x, c)));
-  return known ? { en: known[0], ar: known[1], all: known } : { en: c, ar: c, all: [c] };
+  return known ? shaped(known) : { en: c, ar: c, all: [c] };
+}
+/** One picked from the list, by its English name. */
+export function cityPicked(name) { const known = SAUDI_CITIES.find((c) => c[0] === String(name || '')); return known ? shaped(known) : null; }
+/** What makes a wave from there, for the database. */
+export function fromCity(place) {
+  const like = (k, n) => k + '.ilike.' + encodeURIComponent('*' + n.replace(/[,()*%"\\]/g, ' ') + '*');
+  return place.all.flatMap((n) => (place.small ? [like('location', n), like('caption', '#' + n.replace(/ /g, '_'))] : ['location', 'caption', 'title'].map((k) => like(k, n)))).join(',');
 }

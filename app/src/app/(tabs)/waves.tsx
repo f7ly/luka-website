@@ -21,7 +21,7 @@ import { usePlayer } from '../../lib/player';
 import { OverPicture } from '../../lib/onPicture';
 import { useSeeking } from '../../lib/seeking';
 import { useSettings } from '../../lib/settings';
-import { feed, feedAt, feedKept, fillFeeds, loadBadge, onFeedKept, tabIsFresh, takeFeed, useCity, useViewing, type FeedTab, type Wave } from '../../lib/waves';
+import { feed, feedAt, feedKept, fillFeeds, loadBadge, onFeedKept, tabIsFresh, takeFeed, pickRegion, useCity, useRegion, useViewing, type FeedTab, type Wave } from '../../lib/waves';
 import { SuggestedPeople } from '../../components/SuggestedPeople';
 import { useFresh } from '../../lib/fresh';
 import { onLive } from '../../lib/live';
@@ -34,7 +34,8 @@ import Inbox from '../messages';
 import WaveProfile from '../wave-profile';
 import { AuthorSide, useAuthorSide } from '../../components/AuthorSide';
 import { wavesBarTop } from '../../components/WavesBar';
-import { columnsAtTop, WaveColumns } from '../../components/WaveColumns';
+import { CitySheet } from '../../components/CitySheet';
+import { columnsAtTop, columnsToTop, WaveColumns } from '../../components/WaveColumns';
 import { WaveTabs } from '../../components/WaveTabs';
 import { MenuSheet } from '../../components/WaveSheets';
 import { handOverDraft, noteUnsaved, startWave, takeUnsaved, type Draft } from '../../lib/waveDraft';
@@ -60,7 +61,7 @@ function Side({ at, slide, width, behind, children }: { at: number; slide: Share
 
 export default function WavesTab() {
   const { t, lang, rtl, colors } = useSettings();
-  const city = useCity();
+  const city = useCity(); const region = useRegion(); const [choosing, setChoosing] = useState(false);
   const account = useAccount();
   // Your profile opens straight away: an account that runs an artist page is that page.
   const myProfile = account.listener?.artist ? { kind: 'artist', id: String(account.listener.artist.id) } : { kind: 'person', id: String(account.listener?.id) };
@@ -289,7 +290,7 @@ export default function WavesTab() {
       {(['city', 'community'] as const).map((k) => {
         const me = home.current; const at = coming?.tab === k ? coming.slot : k === me ? slot : slot + ORDER.indexOf(k) - ORDER.indexOf(me); if (coming?.tab !== k && Math.abs(at - slot) > 1) return null;
         if (coming && coming.tab !== k && k !== me && at === coming.slot) return null;
-        return <Side key={k} at={at} slide={slide} width={width} behind={k !== me || Boolean(coming)}><WaveColumns name={k} waves={lists[k]} width={width} height={height} top={top + 44} bottom={bottomInset} loading={!lists[k].length && (loading || !tabIsFresh(k, account.token))} empty={emptyOf(k)} onEnd={() => { if (k === 'city') load(k, true); }} onRefresh={() => load(k)} /></Side>;
+        return <Side key={k === 'city' ? 'city' + (region?.en || '') : k} at={at} slide={slide} width={width} behind={k !== me || Boolean(coming)}><WaveColumns name={k} waves={lists[k]} width={width} height={height} top={top + 44} bottom={bottomInset} loading={!lists[k].length && (loading || !tabIsFresh(k, account.token))} empty={emptyOf(k)} onEnd={() => { if (k === 'city') load(k, true); }} onRefresh={() => load(k)} /></Side>;
       })}
       {/* The tabs beside this one peek in as you swipe: the wave each was left on. */}
       {([-1, 0, 1] as const).map((side) => {
@@ -322,7 +323,7 @@ export default function WavesTab() {
               {newest.length ? <View style={{ flexDirection: 'row' }}>{newest.map((p, i) => <View key={p.id} style={{ marginLeft: i ? -7 : 0, zIndex: 3 - i, borderRadius: 13, borderWidth: 1.5, borderColor: 'rgba(0,0,0,0.45)' }}><Avatar name={p.name} uri={p.avatar || undefined} size={22} /></View>)}</View> : null}
             </Press>
           </View> : <View style={{ position: 'absolute', left: 48, right: 48, top: -5 }}>
-            <WaveTabs tabs={ORDER.map((k) => ({ key: k, label: nameOf(k) }))} on={tab} coming={coming?.tab} slide={slide} slot={slot} width={width} pick={pick} room={width - 96} />
+            <WaveTabs tabs={ORDER.map((k) => ({ key: k, label: nameOf(k), extra: k === 'city' ? <Press onPress={() => setChoosing(true)} hitSlop={{ top: 10, bottom: 8, left: 2, right: 10 }} accessibilityLabel={t('changeRegion')} style={{ paddingLeft: 5, height: 34, justifyContent: 'center' }}><Icon name="caret-down" size={12} color="#fff" /></Press> : undefined }))} on={tab} coming={coming?.tab} slide={slide} slot={slot} width={width} pick={pick} room={width - 96} />
           </View>}
         <Press onPress={() => router.push('/wave-search')} hitSlop={10} accessibilityLabel={t('search')} style={{ position: 'absolute', right: 15, top: 0, width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="search" size={25} color="#fff" />
@@ -330,6 +331,7 @@ export default function WavesTab() {
       </Animated.View>
       </OverPicture>
       {isLast ? <AuthorSide at={slot + 1} slide={slide} width={width} wave={lists[tab][feedAt[tab] || 0] || nowWave} open={sideOpen} onClosed={() => setSideOpen(false)} bar /> : null}
+      <CitySheet open={choosing} onClose={() => setChoosing(false)} picked={region} onPick={(c) => { if (c?.en !== region?.en) { columnsToTop('city'); pickRegion(c); if (tab === 'city') load('city'); } if (tab !== 'city') pick('city'); }} />
       {tab === 'friends' ? pal.page : null}
       {/* The bar's other pages, in place. */}
       {account.listener && made.inbox ? <Place on={place === 'inbox'} under={!onFeed}>{inbox}</Place> : null}

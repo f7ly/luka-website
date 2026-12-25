@@ -24,7 +24,7 @@ import { settleWave, verdict } from './wave-gate.js';
 import { judge, logLook, noteStrike, restingUntil, storyLooked } from './judge.js';
 import { originalsFor, soundsByWave, soundToUse } from './original-sounds.js';
 import { findWaves } from './vectors.js';
-import { cityOf, handleReposts, withNudge } from './wave-reposts.js';
+import { cityOf, cityPicked, fromCity, handleReposts, withNudge } from './wave-reposts.js';
 import { cleanSteps, highlightSet, noteReshares, storySticker, storyViewers } from './story-activity.js';
 import { chainSticker, joinChain, openChain } from './story-chains.js';
 import { bestTimes } from './best-times.js';
@@ -549,12 +549,13 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   { const answer = await handleReposts({ path, method, request, db, me, reply, fail, body, text, mediaUrl, blockedWith, canSee, allowed, faces, lookAt, ctx, name: viewer?.name || viewer?.username || 'Someone' }); if (answer) return answer; }
   if (path === '/api/app/w/feed' && method === 'GET') {
     // The city's own tab carries its name.
-    const place = cityOf(request); const city = place ? { en: place.en, ar: place.ar } : null;
+    const picked = url.searchParams.get('tab') === 'city' ? cityPicked(url.searchParams.get('city')) : null;
+    const place = picked || cityOf(request); const city = place ? { en: place.en, ar: place.ar } : null;
     const other = url.searchParams.get('tab');
     if (other === 'city' || other === 'community') {
       let before = text(url.searchParams.get('before'), 40); const got = []; let more = true;
       // City: waves that say they're from there. Community: the ones people talk about most this month.
-      const said = place ? place.all.flatMap((n) => ['location', 'caption', 'title'].map((k) => k + '.ilike.' + encodeURIComponent('*' + n.replace(/[,()*%"\\]/g, ' ') + '*'))).join(',') : '';
+      const said = place ? fromCity(place) : '';
       if (other === 'city' && !said) return reply({ waves: [], city });
       if (other === 'community') {
         if (before) return reply({ waves: [], city });
