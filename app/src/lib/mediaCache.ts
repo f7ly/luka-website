@@ -4,6 +4,7 @@
 // the least used going first; each file can also have an end (a story's 24 hours).
 import { Platform } from 'react-native';
 import { database, quietly } from './db';
+import { wholeFile } from './onPhone';
 import { isOnline } from './online';
 import { songSaverOn } from './songCache';
 import storage from './storage';
@@ -12,6 +13,7 @@ const FS: any = Platform.OS === 'web' ? null : (() => { try { return require('ex
 const DIR: string = FS?.cacheDirectory ? FS.cacheDirectory + 'media/' : '';
 const LIMIT = 300 * 1024 * 1024;
 const INDEX = 'luka.media.index';
+/** `path` is only the file's name: the folder it's in can move with an update. */
 type Entry = { path: string; size: number; used: number; expires: number };
 const kept = new Map<string, Entry>();
 const flying = new Map<string, Promise<string | null>>();
@@ -26,9 +28,17 @@ const ready: Promise<void> = (async () => {
     if (db) for (const r of db.getAllSync<{ url: string; path: string; size: number; used: number; expires: number }>('SELECT url, path, size, used, expires FROM media')) kept.set(r.url, { path: r.path, size: r.size, used: r.used, expires: r.expires });
     else for (const [url, e] of JSON.parse((await storage.getItem(INDEX)) || '[]') as [string, Entry][]) kept.set(url, e);
   } catch { /* start empty */ }
-  // Past their end: gone.
+  // Past their end: gone. So are the ones the phone cleared; and older lists kept the whole path.
   const now = Date.now();
-  for (const [url, e] of [...kept]) if (e.expires && e.expires < now) drop(url);
+  for (const [url, e] of [...kept]) {
+    const name = e.path.split('/').pop() || '';
+    if (name !== e.path) { e.path = name; persist(url, e); }
+    if (!name || (e.expires && e.expires < now)) { drop(url); continue; }
+    const info = await FS.getInfoAsync(DIR + name, { size: true }).catch(() => null);
+    if (!info?.exists || (info.size ?? 0) < 1024 || (e.size && info.size !== e.size)) drop(url);
+  }
+  // Files nobody lists (a download that was cut) only take room.
+  try { const names = new Set([...kept.values()].map((e) => e.path)); for (const f of await FS.readDirectoryAsync(DIR)) if (!names.has(f)) FS.deleteAsync(DIR + f, { idempotent: true }).catch(() => {}); } catch { /* next time */ }
 })();
 
 function persist(url: string, e: Entry | null) {
@@ -44,7 +54,7 @@ function drop(url: string) {
   const e = kept.get(url);
   kept.delete(url);
   persist(url, null);
-  if (e) FS?.deleteAsync(e.path, { idempotent: true }).catch(() => {});
+  if (e?.path) FS?.deleteAsync(DIR + e.path.split('/').pop(), { idempotent: true }).catch(() => {});
 }
 function trim() {
   let total = [...kept.values()].reduce((n, e) => n + e.size, 0);
@@ -61,11 +71,14 @@ export function cachedFile(url?: string | null): string | null {
   if (!url) return null;
   const e = kept.get(url);
   if (!e) return null;
-  if (e.expires && e.expires < Date.now()) { drop(url); return null; }
+  const path = DIR + e.path.split('/').pop();
+  if ((e.expires && e.expires < Date.now()) || !wholeFile(path, e.size)) { drop(url); return null; }
   e.used = Date.now();
   persist(url, e);
-  return e.path;
+  return path;
 }
+/** The phone's copy didn't play: gone, and fetched again another time. */
+export const forgetFile = (url: string) => { if (kept.has(url)) drop(url); };
 
 const nameOf = (url: string) => {
   let h = 2166136261;
@@ -77,22 +90,24 @@ const nameOf = (url: string) => {
 /** Fetches a file onto the phone (once, even if asked twice); resolves with its path, or null. */
 export function keepMedia(url: string, until = 0): Promise<string | null> {
   if (!DIR || !url || !/^https?:/.test(url)) return Promise.resolve(null);
-  const have = kept.get(url);
-  if (have) return Promise.resolve(have.path);
+  const have = cachedFile(url);
+  if (have) return Promise.resolve(have);
   const going = flying.get(url);
   if (going) return going;
   const job = (async () => {
     await ready;
-    if (kept.has(url)) return kept.get(url)!.path;
+    const had = cachedFile(url); if (had) return had;
     const path = DIR + nameOf(url);
     const part = path + '.part';
     try {
       const res = await FS.downloadAsync(url, part);
       if (!res || res.status < 200 || res.status >= 300) { await FS.deleteAsync(part, { idempotent: true }).catch(() => {}); return null; }
       const info = await FS.getInfoAsync(part, { size: true });
-      if (!info?.exists || (info.size ?? 0) < 1024) { await FS.deleteAsync(part, { idempotent: true }).catch(() => {}); return null; }
+      const said = Number(res.headers?.['Content-Length'] ?? res.headers?.['content-length']) || 0; const packed = res.headers?.['Content-Encoding'] ?? res.headers?.['content-encoding'];
+      if (!info?.exists || (info.size ?? 0) < 1024 || (said && !packed && info.size !== said)) { await FS.deleteAsync(part, { idempotent: true }).catch(() => {}); return null; }
+      await FS.deleteAsync(path, { idempotent: true }).catch(() => {});
       await FS.moveAsync({ from: part, to: path });
-      const e = { path, size: info.size || 0, used: Date.now(), expires: until };
+      const e = { path: nameOf(url), size: info.size || 0, used: Date.now(), expires: until };
       kept.set(url, e);
       persist(url, e);
       trim();
@@ -115,7 +130,7 @@ export async function adoptMedia(url: string, from: string, until = 0) {
     await ready;
     const path = DIR + nameOf(url);
     await FS.copyAsync({ from, to: path });
-    const e = { path, size: (await FS.getInfoAsync(path, { size: true }))?.size || 0, used: Date.now(), expires: until };
+    const e = { path: nameOf(url), size: (await FS.getInfoAsync(path, { size: true }))?.size || 0, used: Date.now(), expires: until };
     kept.set(url, e); persist(url, e); trim();
   } catch { /* it's downloaded when it's watched */ }
 }
@@ -124,7 +139,7 @@ export async function adoptMedia(url: string, from: string, until = 0) {
 export async function keepAhead(items: { url: string; until?: number }[]) {
   if (!DIR || songSaverOn() || !isOnline()) return;
   await ready;
-  const todo = items.filter((x) => x.url && !kept.has(x.url));
+  const todo = items.filter((x) => x.url && !cachedFile(x.url));
   let next = 0;
   const worker = async () => { while (next < todo.length) { const x = todo[next++]; await keepMedia(x.url, x.until || 0); } };
   await Promise.all([worker(), worker()]);

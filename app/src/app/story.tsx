@@ -7,11 +7,11 @@
 import { originalTrack } from '../lib/originals';
 import { useQuietAway } from '../lib/awake';
 import { useAudioPlayer } from 'expo-audio';
-import { useEvent } from 'expo';
+import { useReleasingSharedObject } from 'expo';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createVideoPlayer, VideoView } from 'expo-video';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Keyboard, Linking, Platform, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { KeyboardSpace } from '../components/KeyboardSpace';
@@ -28,7 +28,10 @@ import { useCatalog } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
-import { cachedFile, keepAhead } from '../lib/mediaCache';
+import { reportError } from '../lib/errors';
+import { isOnline } from '../lib/online';
+import { storyWatch } from '../lib/storyWatch';
+import { cachedFile, forgetFile, keepAhead } from '../lib/mediaCache';
 import { SendToPeople } from '../components/SendToPeople';
 import { FloatingHearts } from '../components/FloatingHearts';
 import { ROW, StoryActivity } from '../components/StoryActivity';
@@ -40,7 +43,7 @@ import { changeHighlight, changeStory, deleteHighlight, archiveStory, deleteStor
 const QUICK = ['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯'];
 
 // From the phone when it's there; else it plays as it arrives, and stays on the phone after.
-const videoSource = (url: string) => { const own = cachedFile(url); return own || (Platform.OS !== 'web' && /^https?:/.test(url) ? { uri: url, useCaching: true } : url); };
+const videoSource = (url: string) => { const own = cachedFile(url) || (/^file:/.test(url) ? url : null); return { own: Boolean(own), from: own || (Platform.OS !== 'web' && /^https?:/.test(url) ? { uri: url, useCaching: true } : url) }; };
 
 export default function StoryScreen() {
   const { key, from, start } = useLocalSearchParams<{ key?: string; from?: string; start?: string }>();
@@ -157,17 +160,24 @@ export default function StoryScreen() {
 
   // The video, or the song over a photo (a video with a song plays the song, its own sound off; and
   // off too when its maker turned it off). From the phone when fetched ahead (opens at once).
-  const video = useVideoPlayer(story?.kind === 'video' ? videoSource(story.media) : null, (p) => { p.loop = false; p.muted = Boolean(track) || Boolean(story?.videoMuted); p.timeUpdateEventInterval = 0.1; });
-  const status = useEvent(video, 'statusChange', { status: video.status } as any);
+  // Chosen once for each story: a copy that lands on the phone meanwhile doesn't swap what's playing. A second try
+  // (`again`) is always from its address.
+  const [tried, setTried] = useState(0); const again = Boolean(story) && tried === story!.id;
+  const source = useMemo(() => (story?.kind !== 'video' ? null : again ? { own: false, from: story.media } : videoSource(story.media)), [story?.id, story?.media, story?.kind, again]);
+  // A player of its own for each, so nothing of the one before is left in it.
+  const video = useReleasingSharedObject(() => { const p = createVideoPlayer((source?.from ?? null) as any); p.loop = false; p.muted = Boolean(track) || Boolean(story?.videoMuted); p.timeUpdateEventInterval = 0.1; if (part) { try { p.currentTime = part.from; } catch { /* once it's in */ } } return p; }, [source]);
+  // What the player says, and what it is right now (the news can come before anyone listens, or never).
+  const [said, setSaid] = useState<{ video: unknown; status: string }>({ video: null, status: 'loading' });
+  const status = said.video === video ? said : { status: 'loading' };
   const sound = useAudioPlayer(track?.audioUrl ? { uri: track.audioUrl } : null);
   // The app's own music stops for stories; out of the app, the story's song stops too.
   useEffect(() => { if (player.playing) player.hush(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useQuietAway(sound);
 
-  useEffect(() => { endedFor.current = 0; cancelAnimation(progress); progress.value = 0; barOf.value = story?.id || 0; setReady(story?.kind === 'photo' ? false : status?.status === 'readyToPlay'); setReply(''); setAsking(null); }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (story?.kind === 'video' && status?.status === 'readyToPlay') setReady(true); }, [status?.status, story?.kind]);
+  useEffect(() => { endedFor.current = 0; cancelAnimation(progress); progress.value = 0; barOf.value = story?.id || 0; setReady(false); setTried(0); setReply(''); setAsking(null); }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (story?.kind === 'video' && status.status === 'readyToPlay') setReady(true); }, [status.status, video]); // eslint-disable-line react-hooks/exhaustive-deps
   // Starts at the chosen part's beginning.
-  useEffect(() => { if (part && status?.status === 'readyToPlay') { try { video.currentTime = part.from; } catch { /* not ready */ } } }, [story?.id, status?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (part && ready) { try { if (video.currentTime < part.from - 0.3) video.currentTime = part.from; } catch { /* not ready */ } } }, [ready, video]); // eslint-disable-line react-hooks/exhaustive-deps
   // While this one plays, the next ones come onto the phone.
   useEffect(() => {
     if (!group) return;
@@ -197,7 +207,7 @@ export default function StoryScreen() {
   useEffect(() => { if (story?.mine && story.id > 0 && !viewersKept.has(story.id)) viewersOfStory(story.id, account.token).catch(() => {}); }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(''), 1900); return () => clearTimeout(id); }, [toast]);
 
-  const endedFor = useRef(0);
+  const endedFor = useRef(0); const stoppedRef = useRef(true);
   const endOnce = () => { if (!story || endedFor.current === story.id) return; endedFor.current = story.id; finished(); };
   // A video says itself when it's over.
   const byItself = story?.kind === 'video';
@@ -223,29 +233,61 @@ export default function StoryScreen() {
     });
     const end = video.addListener('playToEnd', () => endOnce());
     return () => { tick.remove(); end.remove(); };
-  }, [story?.id, length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [story?.id, length, video]); // eslint-disable-line react-hooks/exhaustive-deps
   // A video that stops to load mid-way holds the bar too (it carries on when it can play again).
-  const buffering = story?.kind === 'video' && ready && status?.status === 'loading';
-  const stopped = held || typing || buffering || viewersOpen || highlightsOpen || sendOpen || ownMenu || mentionOpen || !ready || Boolean(asking) || menu || fullMenu.open;
+  const buffering = story?.kind === 'video' && ready && status.status === 'loading';
+  // Stopped by you, or by something open over it.
+  const paused = held || typing || viewersOpen || highlightsOpen || sendOpen || ownMenu || mentionOpen || Boolean(asking) || menu || fullMenu.open;
+  const stopped = paused || buffering || !ready;
+  // The video plays from the start, without waiting to be ready: some only say they are once they're asked to play.
+  useEffect(() => { if (story?.kind !== 'video') return; try { if (paused) video.pause(); else video.play(); } catch { /* being swapped */ } }, [paused, video]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Never stuck: from the phone, then from its address, then on to the next one; and each that didn't play is noted.
+  const pausedRef = useRef(paused); pausedRef.current = paused;
+  const photo = useRef('loading');
+  useLayoutEffect(() => { photo.current = 'loading'; }, [story?.id, again]);
+  useEffect(() => {
+    if (!story) return;
+    const film = story.kind === 'video'; const id = story.id; const url = story.media; let over = false;
+    const watch = storyWatch(again ? 'retry' : film && source?.own ? 'phone' : 'link');
+    let why = '';
+    const look = () => {
+      if (over) return;
+      const now = Date.now(); const held = pausedRef.current || AppState.currentState !== 'active';
+      let seen;
+      try { seen = film ? { now, held, status: String(video.status), time: video.currentTime || 0, length: part ? part.to : video.duration || 0, playing: video.playing } : photo.current === 'ready' ? null : { now, held, status: photo.current, time: 0, playing: true }; } catch { return; }
+      if (!seen) return;
+      const say = watch(seen);
+      if (film) { const is = say === 'ok' && seen.status !== 'readyToPlay' ? 'readyToPlay' : seen.status; setSaid((s) => (s.video === video && s.status === is ? s : { video, status: is })); }
+      if (say === 'play') { try { video.play(); } catch { /* gone */ } }
+      if (say !== 'again' && say !== 'next') return;
+      over = true;
+      // (Over without saying so is no fault.)
+      if (say === 'next' && film && seen.length && seen.time >= seen.length - 0.4) { endOnce(); return; }
+      if (isOnline()) reportError(`Story ${id} didn't play from ${again ? 'its address again' : source?.own ? 'the phone' : 'its address'}: ${why || seen.status} at ${seen.time.toFixed(1)}s`, { place: 'story' });
+      if (say === 'again') { if (film) forgetFile(url); setReady(false); setTried(id); } else nextRef.current();
+    };
+    look();
+    const news = film ? video.addListener('statusChange', (e: any) => { if (e?.error?.message) why = String(e.error.message).slice(0, 160); look(); }) : null;
+    const clock = setInterval(look, 250);
+    return () => { over = true; clearInterval(clock); news?.remove(); };
+  }, [story?.id, video, again]); // eslint-disable-line react-hooks/exhaustive-deps
+  stoppedRef.current = stopped;
   useEffect(() => {
     if (!story) return;
     try {
       if (stopped) {
         cancelAnimation(progress);
-        if (story.kind === 'video') video.pause();
         if (track?.audioUrl) sound.pause();
       } else {
         run();
-        if (story.kind === 'video') video.play();
         if (track?.audioUrl) sound.play();
       }
     } catch { /* the media is being swapped */ }
   }, [stopped, story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Back from another app: it plays on.
-  const stoppedRef = useRef(stopped); stoppedRef.current = stopped;
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state !== 'active' || stoppedRef.current || !story) return;
+      if (state !== 'active' || pausedRef.current || !story) return;
       setTimeout(() => { try { if (story.kind === 'video') video.play(); if (track?.audioUrl) sound.play(); } catch { /* gone */ } }, 150);
     });
     return () => sub.remove();
@@ -600,7 +642,7 @@ export default function StoryScreen() {
                   {/* The cover stays over it until the video's own first picture is there. */}
                   {story.poster && painted !== story.id ? <Image source={{ uri: story.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" cachePolicy="memory-disk" /> : null}
                 </>
-              ) : <Image source={{ uri: story.media }} style={{ flex: 1 }} contentFit="cover" cachePolicy="memory-disk" onLoad={() => setReady(true)} onError={() => setReady(true)} />}
+              ) : <Image key={again ? 'again' : 'first'} source={{ uri: story.media }} style={{ flex: 1 }} contentFit="cover" cachePolicy={again ? 'none' : 'memory-disk'} onLoad={() => { photo.current = 'ready'; setReady(true); }} onError={() => { if (photo.current !== 'ready') photo.current = 'error'; }} />}
             </View>
             <FilterTint filter={story.filter} />
           </Animated.View>

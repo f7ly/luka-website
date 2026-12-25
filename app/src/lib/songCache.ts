@@ -1,6 +1,7 @@
 // Songs kept on the phone, so they start at once (no network at all): the ones played, the next
 // in the queue, and the ones most likely to be tapped. About 200 songs at most; the ones not played
 // for the longest go first. Nothing is kept with Data Saver on.
+import { wholeFile } from './onPhone';
 import AsyncStorage from './storage';
 
 // The file module is part of Expo; if this build somehow lacks it, everything streams as before.
@@ -41,8 +42,10 @@ export function localSong(url: string): string | null {
   if (!DIR || !url) return null;
   const name = nameOf(url);
   const saved = downloaded.get(name);
-  if (saved) return saved;
+  if (saved) { if (wholeFile(saved, 0, MIN_SIZE)) return saved; downloaded.delete(name); Promise.resolve().then(changed); }
   const file = local.get(name);
+  // The phone clears these when it needs the room.
+  if (file && !wholeFile(file)) { local.delete(name); FS.deleteAsync(file, { idempotent: true }).catch(() => {}); return null; }
   if (file) { used[name] = Date.now(); saveUsed(); }
   return file || null;
 }
