@@ -214,7 +214,8 @@ export default function WavesTab() {
   };
   const seeking = useSeeking();
   const edge = tab === ORDER[0];
-  const sideways = Gesture.Pan().activeOffsetX([-22, 22]).failOffsetY([-14, 14]).maxPointers(1)
+  const across = useRef<any>(undefined);
+  const sideways = Gesture.Pan().withRef(across).activeOffsetX([-22, 22]).failOffsetY([-14, 14]).maxPointers(1)
     // Not over the progress line at the bottom, nor over photos you can swipe through.
     .hitSlop({ bottom: -(wavesBarTop(insets.bottom) + 24) })
     .enabled(!seeking && tab !== 'friends' && !clear && !coming && !(nowWave?.kind === 'photo' && (nowWave.photos?.length || 0) > 1))
@@ -250,7 +251,7 @@ export default function WavesTab() {
   const line = { flexDirection: rtl ? 'row-reverse' as const : 'row' as const, alignItems: 'center' as const, height: 30 };
   const remove = (id: number) => { kept[tab] = kept[tab].filter((w) => w.id !== id); setLists((l) => ({ ...l, [tab]: kept[tab] })); };
   const feedOf = (of: Tab) => (
-      <WaveFeed key={of + (of === 'friends' ? '' : fresh)} waves={lists[of]} height={height - bottomInset} focused={focused && onFeed && !resting && tab === of} loading={loading && !tabIsFresh(of, account.token)} calm={calm} startIndex={Math.min(feedAt[of] || 0, Math.max(0, lists[of].length - 1))} onIndex={of === 'friends' ? onFriendsIndex : onIndex}
+      <WaveFeed across={across} key={of + (of === 'friends' ? '' : fresh)} waves={lists[of]} height={height - bottomInset} focused={focused && onFeed && !resting && tab === of} loading={loading && !tabIsFresh(of, account.token)} calm={calm} startIndex={Math.min(feedAt[of] || 0, Math.max(0, lists[of].length - 1))} onIndex={of === 'friends' ? onFriendsIndex : onIndex}
         onEnd={() => load(of, true)} onRemoved={remove} onRefresh={() => load(of)}
         empty={
           <View style={{ alignItems: 'center', gap: 12, width: width - 60 }}>

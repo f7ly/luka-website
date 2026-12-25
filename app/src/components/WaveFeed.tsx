@@ -83,6 +83,7 @@ type Props = {
   onRefresh?: () => Promise<void> | void;
   /** The wave on screen, each time it changes. */
   onIndex?: (index: number) => void;
+  /** The swipe between the tabs, over this list. */ across?: React.RefObject<any>;
   /** 0 → 1 as the comments come up (the wave shrinks above them): the screen fades its own bar with it. */
   calm?: SharedValue<number>;
   /** Opens this wave's comments at once, at this comment (from a notification). */
@@ -121,7 +122,7 @@ function useAhead(list: Wave[], active: number, focused: boolean) {
   }, [active, list.slice(active + 1, active + 6).map((w) => w.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd, loading, empty, bottomInset = 0, onRemoved, onRefresh, onIndex, calm: outside, openComment, opened }: Props) {
+export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd, loading, empty, bottomInset = 0, onRemoved, onRefresh, onIndex, calm: outside, openComment, opened, across }: Props) {
   const ownCalm = useSharedValue(0);
   const calm = outside || ownCalm;
   const [refreshing, setRefreshing] = useState(false);
@@ -152,7 +153,8 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
     const first = viewableItems.find((v) => v.isViewable);
     if (first?.index != null) setActive(first.index);
   }).current;
-  const seeking = useSeeking(); const native = useMemo(() => Gesture.Native(), []);
+  const seeking = useSeeking(); // (The page's own swipe sideways goes on working over the list.)
+  const native = useMemo(() => (across ? Gesture.Native().simultaneousWithExternalGesture(across) : Gesture.Native()), [across]);
   const list = useMemo(() => waves.map(withChanges), [waves, wavesVersion()]); // eslint-disable-line react-hooks/exhaustive-deps
   useAhead(list, active, focused);
   // From a notification: the comments open by themselves, at that comment.
