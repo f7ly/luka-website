@@ -77,7 +77,7 @@ export default function HighlightEdit() {
     </View>
   );
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
+    <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top }}>
       <View style={{ height: 50, flexDirection: dir, alignItems: 'center', paddingHorizontal: 16 }}>
         <Press onPress={() => router.back()} hitSlop={10} style={{ width: 70 }}><T size={16} style={{ textAlign: rtl ? 'right' : 'left' }}>{t('cancel')}</T></Press>
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{id ? t('editHighlight') : t('newHighlight')}</T>

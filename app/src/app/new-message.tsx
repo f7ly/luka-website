@@ -81,7 +81,7 @@ export default function NewMessage() {
     const people = (q.trim() ? found.filter((p) => p.id !== me) : [...recent, ...following.filter((p) => !recentIds.has(p.id))]).filter((p) => !already.has(p.id));
     const can = picked.length >= (into ? 1 : 2);
     return (
-      <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top > 30 ? 18 : insets.top + 10 }}>
+      <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top > 30 ? 18 : insets.top + 10 }}>
         <View style={{ flexDirection: dir, alignItems: 'center', height: 40, paddingHorizontal: 16 }}>
           <Press onPress={() => router.back()} hitSlop={12} accessibilityLabel={t('back')} style={{ width: 40, alignItems: rtl ? 'flex-end' : 'flex-start' }}><Icon name="chevron-back" flip size={26} /></Press>
           <T weight="bold" size={18} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{t(into ? 'addPeople' : 'createGroupChat')}</T>
@@ -128,7 +128,7 @@ export default function NewMessage() {
     );
   }
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top > 30 ? 14 : insets.top + 8 }}>
+    <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top > 30 ? 14 : insets.top + 8 }}>
       <View style={{ alignItems: 'center', paddingBottom: 10 }}>
         <View style={{ width: 36, height: 5, borderRadius: 3, backgroundColor: colors.faint, marginBottom: 10 }} />
         <T weight="bold" size={17}>{t('newMessage')}</T>

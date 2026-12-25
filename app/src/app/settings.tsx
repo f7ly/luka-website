@@ -334,7 +334,7 @@ export default function SettingsScreen() {
   const found = q ? sections.flatMap((x) => visibleRows(x.rows)).filter((r) => (r.label + ' ' + r.find).toLowerCase().includes(q)) : [];
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={[row, { justifyContent: 'space-between', paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 8 }]}>
         <Press onPress={() => router.back()} hitSlop={10} accessibilityLabel={t('back')}>
           <Glass radius={22} interactive style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={24} flip /></Glass>

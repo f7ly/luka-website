@@ -61,7 +61,7 @@ export default function WaveName() {
   const date = after ? new Date(after).toLocaleDateString(lang === 'ar' ? 'ar-u-nu-latn-ca-gregory' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : '';
   const problem = wrong || (state === 'taken' ? t('usernameNo') : state === 'invalid' ? t('usernameBad') : '');
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 8, paddingHorizontal: 16 }}>
+    <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + 8, paddingHorizontal: 16 }}>
       <View style={{ flexDirection: dir, justifyContent: 'space-between', alignItems: 'center', height: 40 }}>
         <Press onPress={() => router.back()} hitSlop={10}><T size={16}>{t('cancel')}</T></Press>
         <Press onPress={save} disabled={!ready} hitSlop={10}>{saving ? <ActivityIndicator size="small" /> : <T weight="bold" size={16} style={{ color: colors.brandInk, opacity: ready ? 1 : 0.4 }}>{t('save')}</T>}</Press>

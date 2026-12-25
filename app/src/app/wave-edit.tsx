@@ -68,7 +68,7 @@ export default function WaveEdit() {
     } catch (problem: any) { setSaving(false); toast(problem?.message || t('somethingWrong')); }
   };
 
-  if (!wave) return <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator /></View>;
+  if (!wave) return <View style={{ flex: 1, backgroundColor: colors.page, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator /></View>;
   const visLabel = visibility === 'everyone' ? t('everyoneCanView') : visibility === 'followers' ? t('followersCanView') : visibility === 'friends' ? t('friendsCanView') : t('onlyYouCanView');
   const visIcon = visibility === 'everyone' ? 'earth-outline' : visibility === 'followers' ? 'people-outline' : visibility === 'friends' ? 'star-outline' : 'lock-closed-outline';
   const row = (icon: any, label: string, value: string, onPress: () => void) => (
@@ -82,7 +82,7 @@ export default function WaveEdit() {
   const insert = (mark: string) => { setCaption((c) => (c && !/\s$/.test(c) ? c + ' ' : c) + mark); setTimeout(() => captionRef.current?.focus(), 50); };
   const coverUri = cover || wave.poster || (wave.kind === 'photo' ? wave.video : '');
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, flexDirection: dir, alignItems: 'center' }}>
         <Press onPress={() => router.back()} hitSlop={10} style={{ width: 60 }}><Icon name="chevron-back" size={28} flip /></Press>
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('editPost')}</T>

@@ -67,7 +67,7 @@ export default function FullEdit() {
   const dir = rtl ? 'row-reverse' as const : 'row' as const; const start = rtl ? 'right' as const : 'left' as const;
   const box = { borderRadius: 12, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 16, paddingHorizontal: 14, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any;
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 8 }}>
+    <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + 8 }}>
       <View style={{ flexDirection: dir, justifyContent: 'space-between', alignItems: 'center', height: 40, paddingHorizontal: 16 }}>
         <Press onPress={() => (changed ? setLeaving(true) : router.back())} hitSlop={10}><T size={16}>{t('cancel')}</T></Press>
         <Press onPress={save} disabled={!changed || Boolean(busy)} hitSlop={10}>{busy === 'save' ? <ActivityIndicator size="small" /> : <T weight="bold" size={16} style={{ color: colors.brandInk, opacity: changed && !busy ? 1 : 0.4 }}>{t('save')}</T>}</Press>

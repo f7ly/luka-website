@@ -154,7 +154,7 @@ export default function WaveSettings() {
   const empty = (text: string) => <T muted style={{ textAlign: 'center', marginTop: 60, paddingHorizontal: 30 }}>{text}</T>;
   const spinner = <ActivityIndicator color={colors.muted} style={{ marginTop: 40 }} />;
 
-  if (!s) return <View style={{ flex: 1, backgroundColor: colors.bg }}>{header(page ? titles[page] : t('privacyTitle'), !page)}{spinner}{stuck ? empty(t('retrying')) : null}</View>;
+  if (!s) return <View style={{ flex: 1, backgroundColor: colors.page }}>{header(page ? titles[page] : t('privacyTitle'), !page)}{spinner}{stuck ? empty(t('retrying')) : null}</View>;
 
   // Links from before: it has a page of its own.
   if (page === 'viewers') return <Redirect href={'/wave-viewers' as any} />;
@@ -372,7 +372,7 @@ export default function WaveSettings() {
       return null;
     })();
     return (
-      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <View style={{ flex: 1, backgroundColor: colors.page }}>
         {header(titles[page])}
         <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 60 }}>{body}</ScrollView>
         <MenuSheet open={isPublic} onClose={() => setPublic(false)} title={t('privateOffAsk')} items={[{ icon: 'lock-open-outline', label: t('makePublic'), onPress: () => save({ private: false }) }]} />
@@ -392,7 +392,7 @@ export default function WaveSettings() {
   };
   const signOut = () => Alert.alert(t('signOut'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'destructive', onPress: () => { account.signOut(); router.back(); } }]);
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       {header(t('privacyTitle'), true)}
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
         {searchBox(word, setWord, t('searchSettings'))}

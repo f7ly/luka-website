@@ -30,7 +30,7 @@ export default function FindPeople() {
   const invite = () => router.push({ pathname: '/wave-qr' as any, params: me?.artist ? { kind: 'artist', id: String(me.artist.id), name: inWaves(me.artist).name, username: inWaves(me.artist).username || me.username || '', avatar: inWaves(me.artist).avatar || '', verified: '1' } : { id: String(me?.id), name: me?.name || '', username: me?.username || '', avatar: me?.avatar || '' } });
   const list = found || suggested;
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, flexDirection: dir, alignItems: 'center', gap: 8 }}>
         <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
         <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 12, borderRadius: 10, backgroundColor: colors.raised }}>

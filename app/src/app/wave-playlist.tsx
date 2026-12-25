@@ -46,7 +46,7 @@ export default function WavePlaylistPage() {
     api<{ waves: Wave[]; privateWaves?: Wave[] }>(`/api/app/w/profile/${mine}`, { token: account.token }).then((r) => { const have = new Set(waves.map((w) => w.id)); setEditing([...waves, ...[...r.waves, ...(r.privateWaves || [])].filter((w) => !have.has(w.id))]); }).catch(() => toast(t('somethingWrong')));
   };
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, paddingBottom: 10, flexDirection: dir, alignItems: 'center' }}>
         <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/waves' as any))} label={t('back')} />
         <View style={{ flex: 1 }} />

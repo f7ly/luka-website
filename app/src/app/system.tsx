@@ -44,7 +44,7 @@ export default function System() {
     { text: t('delete'), style: 'destructive', onPress: () => { setNotes((l) => (l || []).filter((x) => x.id !== n.id)); api(`${PATH}/${n.id}`, { method: 'DELETE', token }).catch(() => load()); } },
   ]);
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, paddingBottom: 8, flexDirection: dir, alignItems: 'center' }}>
         <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/waves' as any))} label={t('back')} />
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('systemNotes')}</T>

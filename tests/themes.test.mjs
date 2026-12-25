@@ -2,6 +2,7 @@
 // account keeps its own theme.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { openApp } from './app-lib.mjs';
 import { setup } from './helpers.mjs';
 
@@ -9,16 +10,19 @@ const { lib } = await openApp();
 const T = await lib('themes'); const { dark, light } = await lib('theme'); const { translate } = await lib('i18n');
 const all = T.THEMES.map((s) => [s.id, T.paletteOf(s.id)]);
 
-test('twelve colours, half with light words and half with dark ones, each with a name in both languages', () => {
+test('twelve colours and twelve seasons, half with light words and half with dark ones, each with a name in both languages', () => {
   assert.equal(T.COLOURS.length, 12); assert.equal(T.COLOURS.filter((x) => x.dark).length, 6);
+  assert.equal(T.SEASONS.length, 12); assert.equal(T.SEASONS.filter((x) => x.dark).length, 6);
+  for (const s of T.SEASONS) assert.ok(existsSync(new URL(`../app/assets/themes/${s.id}.webp`, import.meta.url)), s.id);
   assert.equal(new Set(T.THEMES.map((x) => x.id)).size, T.THEMES.length);
   for (const s of T.THEMES) for (const l of ['ar', 'en']) assert.ok(translate(l, 'theme_' + s.id) && translate(l, 'theme_' + s.id) !== 'theme_' + s.id, s.id);
 });
 test('every word is readable on every ground of every theme', () => {
   const low = [];
   for (const [id, p] of all) {
+    if (p.art) p.drawn = T.mix(p.bg, p.artColor, T.ART); // the strongest the drawing gets
     const say = (what, ink, ground, least) => { const c = T.contrast(ink, ground); if (c < least) low.push(`${id} ${what} ${c.toFixed(2)}`); };
-    for (const g of ['bg', 'surface', 'raised']) {
+    for (const g of ['bg', 'surface', 'raised', ...(p.art ? ['drawn'] : [])]) {
       for (const k of ['text']) say(k + '/' + g, p[k], p[g], 7);
       for (const k of ['muted', 'danger', 'red', 'brandInk', 'blueInk']) say(k + '/' + g, p[k], p[g], 4.5);
       say('faint/' + g, p.faint, p[g], 4.5);

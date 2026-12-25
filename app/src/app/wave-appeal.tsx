@@ -23,7 +23,7 @@ export default function WaveAppeal() {
   const state = a?.state; const why = a ? whyOf({ why: a.why }, t) : '';
   const look = state === 'waiting' ? ['hourglass', '#f08c2e', 'appealWaiting', 'appealWaitingSaid'] : state === 'accepted' || (a && !a.can && !state) ? ['checkmark-circle', '#2fa36b', 'appealYes', 'appealYesSaid'] : state === 'refused' ? ['close-circle', '#e5484d', 'appealNoWord', 'sysSaid_appealNo'] : null;
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, paddingBottom: 8, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center' }}>
         <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/waves' as any))} label={t('back')} />
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('appealTitle')}</T><View style={{ width: 44 }} />

@@ -53,7 +53,7 @@ export default function WaveAbout() {
   const start = rtl ? 'right' as const : 'left' as const;
   const box = { borderRadius: 12, backgroundColor: colors.raised, borderWidth: 1, borderColor: 'transparent' };
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 8, paddingHorizontal: 16 }}>
+    <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + 8, paddingHorizontal: 16 }}>
       <View style={{ flexDirection: dir, justifyContent: 'space-between', alignItems: 'center', height: 40 }}>
         <Press onPress={() => (changed && was ? setLeaving(true) : router.back())} hitSlop={10}><T size={16}>{t('cancel')}</T></Press>
         <Press onPress={save} disabled={!ready} hitSlop={10}>{saving ? <ActivityIndicator size="small" /> : <T weight="bold" size={16} style={{ color: colors.brandInk, opacity: ready ? 1 : 0.4 }}>{t('save')}</T>}</Press>

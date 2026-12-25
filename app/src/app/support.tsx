@@ -47,7 +47,7 @@ export default function Support() {
   const me = account.listener;
   if (!me) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 8, paddingHorizontal: 22 }}>
+      <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + 8, paddingHorizontal: 22 }}>
         <View style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', marginBottom: 26 }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
         <T weight="bold" size={28}>{t('supportOpen')}</T>
         <T muted size={15} style={{ marginTop: 10 }}>{t('supportSignIn')}</T>
@@ -61,7 +61,7 @@ export default function Support() {
   const input = { fontFamily: font.regular, fontSize: 16, color: colors.text, textAlign: (rtl ? 'right' : 'left') as 'right' | 'left', borderBottomWidth: 1, borderBottomColor: colors.faint, paddingVertical: 14 };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.page }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 22, paddingBottom: insets.bottom + 40 }}>
         <View style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', marginBottom: 26 }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
 

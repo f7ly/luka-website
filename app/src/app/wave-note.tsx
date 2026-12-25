@@ -33,7 +33,7 @@ export default function WaveNote() {
   const drop = async () => { setBusy(true); try { await dropNote(account.token); done(); } catch (e: any) { toast(e?.message || t('somethingWrong')); setBusy(false); } };
   const seen = { friends: t('friends'), close: t('closeFriendsWord') };
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 10 }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 10 }}>
       <View style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between', height: 42, paddingHorizontal: 16 }}>
         <Press onPress={done} hitSlop={10} accessibilityLabel={t('cancel')}><Icon name="close" size={28} /></Press>
         <T weight="bold" size={17}>{t('noteWord')}</T>

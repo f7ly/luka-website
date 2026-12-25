@@ -16,5 +16,5 @@ export default function JoinJam() {
     if (!account.listener) { router.replace('/account'); return; }
     join(String(code)).then(() => router.replace('/jam')).catch(() => { router.replace('/'); Alert.alert(t('jam'), t('jamEnded')); });
   }, [account.ready, account.listener?.id, code]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+  return <View style={{ flex: 1, backgroundColor: colors.page }} />;
 }

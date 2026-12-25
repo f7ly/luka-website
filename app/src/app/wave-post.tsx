@@ -416,7 +416,7 @@ export default function WavePost() {
 
   if (step === 'details') {
     return (
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page }}>
         <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, flexDirection: dir, alignItems: 'center', gap: 10 }}>
           <Press onPress={() => setStep('edit')} hitSlop={10} style={{ width: 44 }}><Icon name="chevron-back" size={28} flip /></Press>
           <View style={{ flex: 1 }} />

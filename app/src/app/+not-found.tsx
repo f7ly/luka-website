@@ -7,7 +7,7 @@ import { useSettings } from '../lib/settings';
 export default function NotFound() {
   const { t, colors } = useSettings();
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 30 }}>
+    <View style={{ flex: 1, backgroundColor: colors.page, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 30 }}>
       <Stack.Screen options={{ headerShown: false }} />
       <Icon name="compass-outline" size={62} color={colors.muted} />
       <T weight="bold" size={20} style={{ textAlign: 'center' }}>{t('pageMissing')}</T>

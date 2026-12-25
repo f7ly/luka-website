@@ -40,7 +40,7 @@ export default function FanSpotlight() {
   };
   const w = (width - 4) / 3;
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + 6 }}>
       <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', height: 44, paddingHorizontal: 16 }}>
         <Press onPress={() => router.back()} hitSlop={10} accessibilityLabel={t('back')} style={{ width: 60 }}><Icon name="chevron-back" size={28} flip /></Press>
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('fanSpotlight')}</T>

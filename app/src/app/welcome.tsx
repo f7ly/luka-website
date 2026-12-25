@@ -17,7 +17,7 @@ export default function Welcome() {
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, paddingHorizontal: 28, paddingBottom: insets.bottom + 26 }}>
+    <View style={{ flex: 1, backgroundColor: colors.page, paddingHorizontal: 28, paddingBottom: insets.bottom + 26 }}>
       {/* Back on one side, language and light/dark on the other (like the log-in screen). */}
       <Animated.View entering={FadeIn.duration(700)} style={{ paddingTop: insets.top + 10, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: signedIn ? 'space-between' : 'flex-end', height: insets.top + 54 }}>
         {signedIn ? (

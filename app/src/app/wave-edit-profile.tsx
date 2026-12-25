@@ -44,7 +44,7 @@ export default function WaveEditProfile() {
     has: Boolean(mine?.background), now: () => mine?.background || '',
     shown: (uri) => { const put = (d: any) => ({ ...d, background: uri }); setMine((d) => put(d || { author: {} })); putMine(account, put); }, after: read,
   });
-  if (!me) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+  if (!me) return <View style={{ flex: 1, backgroundColor: colors.page }} />;
 
   const photo = async (job: () => Promise<unknown>) => {
     if (photoBusy) return;
@@ -67,7 +67,7 @@ export default function WaveEditProfile() {
   const card = { marginHorizontal: 12, borderRadius: 16, backgroundColor: colors.raised, overflow: 'hidden' as const };
   const title = (text: string) => <T muted size={13.5} style={{ marginHorizontal: 28, marginTop: 24, marginBottom: 8, textAlign: start }}>{text}</T>;
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 50 }} showsVerticalScrollIndicator={false}>
         <Pressable onPress={back.open} accessibilityLabel={t('changeBackground')} style={{ height: TALL, backgroundColor: mine?.background ? colors.bg : colors.raised }}>
           {mine?.background ? <Image source={{ uri: absolute(mine.background) }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} /> : null}

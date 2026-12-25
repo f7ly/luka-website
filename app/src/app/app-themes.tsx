@@ -1,15 +1,16 @@
-// App themes: the colours, then the phone's own looks. Each card is the app in small, in the theme's colours.
+// App themes: the colours, the seasons, then the phone's own looks. Each card is the app in small, in the theme's colours.
 import { useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Backdrop } from '../components/Backdrop';
 import { ThemeSheet } from '../components/ThemeSheet';
 import { GlassIcon, Press, T } from '../components/ui';
 import type { WordKey } from '../lib/i18n';
 import { useWear } from '../lib/myTheme';
 import { coloursOf, useSettings } from '../lib/settings';
 import type { Palette } from '../lib/theme';
-import { COLOURS, SYSTEM } from '../lib/themes';
+import { COLOURS, SEASONS, SYSTEM } from '../lib/themes';
 
 const PLAIN: Record<string, WordKey> = { system: 'system', dark: 'darkMode', light: 'lightMode' };
 
@@ -28,6 +29,7 @@ function Small({ c, width, rtl }: { c: Palette; width: number; rtl: boolean }) {
   );
   return (
     <View style={{ width, height: width * 1.42, backgroundColor: c.bg, padding: 9 * u, gap: 9 * u }}>
+      <Backdrop colors={c} />
       <View style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between' }}>
         <View style={{ width: 34 * u, height: 7 * u, borderRadius: 4 * u, backgroundColor: c.text }} />
         <View style={{ width: 11 * u, height: 11 * u, borderRadius: 6 * u, backgroundColor: c.raised }} />
@@ -72,7 +74,7 @@ export default function AppThemes() {
     </View>
   );
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ flexDirection: dir, alignItems: 'center', paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 8 }}>
         <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
         <T weight="bold" size={18} style={{ flex: 1, textAlign: 'center' }}>{t('appThemes')}</T>
@@ -80,6 +82,7 @@ export default function AppThemes() {
       </View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ alignSelf: 'center', width: wide, paddingTop: 12, paddingBottom: insets.bottom + 40, gap: 34 }}>
         {part('themesOfColour', COLOURS.map((x) => x.id))}
+        {part('themesOfSeason', SEASONS.map((x) => x.id))}
         {part('themesOfPhone', SYSTEM)}
       </ScrollView>
       <ThemeSheet id={looking} name={looking ? nameOf(looking) : ''} onClose={() => setLooking(null)} onWear={wear} />

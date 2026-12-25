@@ -52,7 +52,7 @@ export default function SoundPage() {
   const track = catalog.byId(Number(id)) || (own ? originalTrack(original) : undefined);
   const w = (width - GAP * 2) / 3; const cell = { width: w, height: w * 1.33, backgroundColor: colors.raised };
   const back = <Press onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={10} accessibilityLabel={t('back')} style={{ width: 24 }}><Icon name="chevron-back" size={28} flip /></Press>;
-  if (!track) return <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 14, paddingHorizontal: 12 }}>{back}{data && !catalog.loading ? <T muted style={{ textAlign: 'center', marginTop: 120 }}>{t('noTrddsYet')}</T> : <ActivityIndicator color={colors.muted} style={{ marginTop: 120 }} />}</View>;
+  if (!track) return <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + 14, paddingHorizontal: 12 }}>{back}{data && !catalog.loading ? <T muted style={{ textAlign: 'center', marginTop: 120 }}>{t('noTrddsYet')}</T> : <ActivityIndicator color={colors.muted} style={{ marginTop: 120 }} />}</View>;
   const artist = catalog.artistOf(track); const title = own ? t('originalSound') : track.title;
   const state = hear.stateOf(track.id);
   const signed = (go: () => void) => () => (account.token ? go() : router.push('/account'));
@@ -66,7 +66,7 @@ export default function SoundPage() {
   ) : null;
   const canUse = !own || Boolean(originalOf(track.id)?.open);
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingTop: insets.top + 6, paddingBottom: 10, paddingHorizontal: 12 }}>
         {back}
         <Press onPress={() => router.push({ pathname: '/wave-search', params: { q: own ? track.title : `${track.title} ${artist.name}` } })} accessibilityLabel={t('search')} scaleTo={0.99} style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 8, height: 36, borderRadius: 8, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 10 }}>

@@ -63,7 +63,7 @@ export function Page({ children, inTabs = true, top = true, header, bar, pullCol
   const fill = useAnimatedStyle(() => ({ height: Math.max(0, -pulled.value) + 2 }));
   const back = useAnimatedStyle(() => (pulled.value < 0 ? { height: backdropHeight - pulled.value, transform: [{ translateY: 0 }] } : { height: backdropHeight, transform: [{ translateY: -pulled.value }] }) as any);
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       {pullColor ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: pullColor }, fill]} /> : null}
       {backdrop && backdropHeight ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' }, back]}>{backdrop}</Animated.View> : null}
       <PageScroll.Provider value={pulled}>

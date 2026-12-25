@@ -25,7 +25,7 @@ export default function Gifts() {
   useFresh(() => { api<{ gifts: Gift[] }>('/api/app/gifts', { token: account.token }).then((r) => setGifts(r.gifts || [])).catch(() => setGifts([])); }, { every: 60 });
   const list = (gifts || []).filter((g) => catalog.byId(g.item_id));
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 120, paddingHorizontal: 16, gap: 14 }}>
         <View style={[row, { gap: 12 }]}>
           <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />

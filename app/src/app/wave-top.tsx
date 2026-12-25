@@ -28,7 +28,7 @@ export default function WaveTop() {
   const chip = (on: boolean, label: string, go: () => void) => <Press key={label} onPress={go} style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, backgroundColor: on ? colors.solid : colors.raised, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: on ? colors.solidText : colors.text }}>{label}</T></Press>;
   const place = (i: number) => <T weight="bold" size={i < 3 ? 26 : 17} style={{ width: 36, textAlign: 'center', color: i < 3 ? colors.brandInk : colors.muted }}>{i + 1}</T>;
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, flexDirection: dir, alignItems: 'center' }}>
         <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('topWaves')}</T><View style={{ width: 44 }} />

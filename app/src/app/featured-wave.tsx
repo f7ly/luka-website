@@ -50,7 +50,7 @@ export default function FeaturedWave() {
   const upload = () => router.push({ pathname: '/wave-gallery', params: { sound: String(track) } });
   const w = (width - 3) / 3;
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + 6 }}>
       <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', height: 44, paddingHorizontal: 16 }}>
         <Press onPress={() => router.back()} hitSlop={10} style={{ width: 64, alignItems: rtl ? 'flex-end' : 'flex-start' }}><T size={16}>{t('cancel')}</T></Press>
         <T weight="bold" size={17} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{t('featuredSelect')}</T>

@@ -31,7 +31,7 @@ export default function ProfilePlaylists() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <Page inTabs={false} top={false}>
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16 }}>
           <Press onPress={() => router.back()} hitSlop={10} style={{ alignSelf: 'flex-start' }}>

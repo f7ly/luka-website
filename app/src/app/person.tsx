@@ -54,7 +54,7 @@ export default function PersonScreen() {
   const songsOf = (list: List) => list.items.map((x) => catalog.byId(x)).filter((x): x is Track => Boolean(x));
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
       <PageScroll.Provider value={pull}>
       <Animated.ScrollView showsVerticalScrollIndicator={false} onScroll={onPull} scrollEventThrottle={16} contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}>
         <LinearGradient colors={[ground(colors, '#3a3b40', '#d9d9de'), colors.bg]} style={{ paddingTop: insets.top + 56, paddingBottom: 22, alignItems: 'center', gap: 14 }}>

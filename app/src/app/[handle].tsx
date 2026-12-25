@@ -16,6 +16,6 @@ export default function ByName() {
   const [who, setWho] = useState<{ kind: string; id: number } | null | undefined>(undefined);
   useEffect(() => { if (!name) { setWho(null); return; } setWho(undefined); api<{ kind: string; id: number }>(`/api/app/w/profile/user/${encodeURIComponent(name)}`, { token }).then(setWho).catch(() => setWho(null)); }, [name, token]);
   if (who === null) return <NotFound />;
-  if (!who) return <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={colors.muted} /></View>;
+  if (!who) return <View style={{ flex: 1, backgroundColor: colors.page, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={colors.muted} /></View>;
   return <WaveProfile key={who.kind + who.id} who={{ kind: who.kind, id: String(who.id) }} />;
 }
