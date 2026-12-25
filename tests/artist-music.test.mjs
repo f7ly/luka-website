@@ -48,6 +48,7 @@ test('the featured wave: the artist’s own with that trdd, first on its sound p
     for (const no of [put(30, fan), put(10), put(31), put(12), put(30, artist, 9)]) assert.equal((await no).status, 404, 'not someone else’s, a closed one, or another trdd’s');
     const page = async (token) => { const d = (await s.call('GET', '/api/app/w/sound/1', { token })).data; return [d.waves.map((w) => w.id)[0], d.featured, d.mine, d.count]; };
     assert.deepEqual((await page(artist)).slice(1), [0, true, 3]);
+    assert.equal((await s.call('GET', '/api/app/w/sound/1', {})).data.seconds, 61); assert.equal((await s.call('GET', '/api/app/w/sound/2', {})).data.seconds, 0, 'not measured yet');
     assert.equal((await put(30)).status, 200);
     assert.deepEqual(await page(fan), [30, 30, false, 3]); assert.deepEqual(await page(), [30, 30, false, 3]); assert.equal((await own()).data.featured, 30); assert.deepEqual((await s.call('GET', '/api/app/w/music/5', { token: artist })).data.featured, [1]);
     // A private account: its waves are in nobody's feed, but its followers have the featured one first.

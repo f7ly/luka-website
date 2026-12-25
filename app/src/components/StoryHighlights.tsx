@@ -14,7 +14,7 @@ import { deleteHighlight, fetchAhead, handHighlights, highlightsKept, highlights
 import { MenuSheet, RowScroll } from './WaveSheets';
 import { Icon, Press, T } from './ui';
 
-const SIZE = 64;
+const SIZE = 53;
 
 export function StoryHighlights({ kind, id, mine }: { kind: 'person' | 'artist'; id: number; mine: boolean }) {
   const account = useAccount();
@@ -49,29 +49,29 @@ export function StoryHighlights({ kind, id, mine }: { kind: 'person' | 'artist';
     { text: t('cancel'), style: 'cancel' },
     { text: t('delete'), style: 'default', onPress: () => { setList(list.filter((x) => x.id !== h.id)); deleteHighlight(h.id, account.token).catch(load); } },
   ]);
-  const outer = SIZE + 8;
+  const outer = SIZE + 9;
   return (
     <>
-      <RowScroll contentContainerStyle={{ minWidth: width, gap: 14, paddingHorizontal: 16, paddingVertical: 10, flexDirection: rtl ? 'row-reverse' : 'row' }}>
+      <RowScroll contentContainerStyle={{ minWidth: width, gap: 14, paddingHorizontal: 21, paddingVertical: 0, flexDirection: rtl ? 'row-reverse' : 'row' }}>
         {list.map((h) => {
           const fresh = h.fresh && !seen.current.has(h.id);
           return (
             <Animated.View key={h.id} layout={reflow}>
               <Press onPress={() => open(h)} onLongPress={mine ? () => setHeld(h) : undefined} scaleTo={0.94} accessibilityLabel={h.title || t('highlightWord')} style={{ width: outer, alignItems: 'center', gap: 5 }}>
-                <View style={{ width: outer, height: outer, borderRadius: outer / 2, borderWidth: fresh ? 2 : 1, borderColor: fresh ? colors.text : colors.line, alignItems: 'center', justifyContent: 'center' }}>
+                <View style={{ width: outer, height: outer, borderRadius: outer / 2, borderWidth: fresh ? 2 : 1.5, borderColor: fresh ? colors.text : colors.line, alignItems: 'center', justifyContent: 'center' }}>
                   <View style={{ width: SIZE, height: SIZE, borderRadius: SIZE / 2, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
                     {h.cover ? <Image source={{ uri: h.cover }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" cachePolicy="memory-disk" /> : <Icon name="images-outline" size={24} color={colors.muted} />}
                   </View>
                 </View>
-                <T size={12} numberOfLines={1}>{h.title || t('highlightWord')}</T>
+                <T size={12.5} numberOfLines={1}>{h.title || t('highlightWord')}</T>
               </Press>
             </Animated.View>
           );
         })}
         {mine ? (
           <Press onPress={() => router.push('/highlight-edit' as any)} scaleTo={0.94} accessibilityLabel={t('newHighlight')} style={{ width: outer, alignItems: 'center', gap: 5 }}>
-            <View style={{ width: outer, height: outer, borderRadius: outer / 2, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={30} /></View>
-            <T size={12}>{t('newWord')}</T>
+            <View style={{ width: outer, height: outer, borderRadius: outer / 2, borderWidth: 1.5, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' }}><Icon name="w-plus" size={24} /></View>
+            <T size={12.5}>{t('newWord')}</T>
           </Press>
         ) : null}
       </RowScroll>

@@ -60,7 +60,7 @@ export function StoryRing({ uri, name, size, fresh, close, children, spinning }:
 }
 
 /** The big picture on a profile. It keeps one size and one place: a story's ring comes and goes around it, never moving it. */
-export const FACE_BOX = 120; export const FACE_EDGE = 4;
+export const FACE_BOX = 92; export const FACE_EDGE = 5; const FACE_LINE = 2;
 export type FaceRing = { fresh: boolean; close?: boolean } | null;
 export function ProfilePicture({ uri, name, ring, turn = 0, onDrawn }: { uri?: string; name: string; ring: FaceRing; /** Another number: the ring draws itself, once (0: it just stands there). */ turn?: number; onDrawn?: () => void }) {
   const { colors } = useSettings(); const square = useSquare(uri); const size = FACE_BOX - FACE_EDGE * 2;
@@ -71,8 +71,10 @@ export function ProfilePicture({ uri, name, ring, turn = 0, onDrawn }: { uri?: s
   useEffect(() => { if (!has) was.current = false; }, [has]);
   return (
     <View style={{ width: FACE_BOX, height: FACE_BOX, alignItems: 'center', justifyContent: 'center' }}>
-      {!ring ? null : drawing ? <View style={{ position: 'absolute', width: FACE_BOX, height: FACE_BOX, opacity: one ? one.opacity : 1 }}><RingDashes box={FACE_BOX} edge={FACE_EDGE} corner={square ? round.borderRadius : undefined} shades={one ? [one.color, one.color] : many} fresh={!was.current} turn={turn} onEnd={end} /></View>
+      {!ring ? <View style={{ ...round, borderWidth: 1.5, borderColor: colors.line }} /> : drawing ? <View style={{ position: 'absolute', width: FACE_BOX, height: FACE_BOX, opacity: one ? one.opacity : 1 }}><RingDashes box={FACE_BOX} edge={FACE_LINE} corner={square ? round.borderRadius : undefined} shades={one ? [one.color, one.color] : many} fresh={!was.current} turn={turn} onEnd={end} /></View>
         : one ? <View style={{ ...round, backgroundColor: one.color, opacity: one.opacity }} /> : <LinearGradient colors={[...many] as any} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={round} />}
+      {/* The page shows between the ring and the picture. */}
+      {ring ? <View style={{ position: 'absolute', width: FACE_BOX - FACE_LINE * 2, height: FACE_BOX - FACE_LINE * 2, borderRadius: square ? cornerOf(size) + FACE_EDGE - FACE_LINE : FACE_BOX / 2, backgroundColor: colors.bg }} /> : null}
       <Avatar key="face" name={name} uri={uri} size={size} />
     </View>
   );

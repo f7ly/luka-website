@@ -100,7 +100,7 @@ export function pickRegion(next: City | null) {
   feedKept.city = []; feedAt.city = 0; for (const k of [...freshTabs]) if (k.endsWith('city')) freshTabs.delete(k);
   keepList(lastToken, 'city', []); cityWatchers.forEach((w) => w()); feedWatchers.forEach((f) => f('city'));
 }
-export type SoundWaves = { waves: Wave[]; count: number; /** The trdd is yours. */ mine?: boolean; /** The wave its artist put first (0: none). */ featured?: number };
+export type SoundWaves = { waves: Wave[]; count: number; /** The trdd's length. */ seconds?: number; /** The trdd is yours. */ mine?: boolean; /** The wave its artist put first (0: none). */ featured?: number };
 export const listOf = (kind: 'person' | 'artist' | 'sound', id: number, token: string | null) => api<SoundWaves>(kind === 'sound' && id < 0 ? `/api/app/w/original/${-id}` : `/api/app/w/${kind}/${id}`, { token });
 export const savedWaves = (token: string | null) => api<{ waves: Wave[] }>('/api/app/w/saved', { token });
 export const oneWave = (id: number, token: string | null) => api<{ wave: Wave }>(`/api/app/w/waves/${id}`, { token });

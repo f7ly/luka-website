@@ -938,10 +938,11 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const filter = listX[1] === 'person' ? 'account_id=eq.' + id + '&artist_id=is.null' : listX[1] === 'artist' ? 'artist_id=eq.' + id : listX[1] === 'original' ? 'or=(id.eq.' + id + ',sound_wave_id.eq.' + id + ',matched_wave_id.eq.' + id + ')' : 'or=(track_id.eq.' + id + ',matched_track_id.eq.' + id + ')';
     const mine = listX[1] === 'person' && id === me;
     const sound = listX[1] === 'sound';
-    const [rows, count, top] = await Promise.all([
+    const [rows, count, top, long] = await Promise.all([
       db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + filter + (mine ? '&status=neq.removed' : '&' + (['sound', 'original'].includes(listX[1]) ? shownToAll : live)) + (['sound', 'original'].includes(listX[1]) ? '&order=created_at.desc' : '&order=pinned_at.desc.nullslast,created_at.desc') + '&limit=120').then((r) => r || []).catch(() => []),
       ['sound', 'original'].includes(listX[1]) ? db.select('app_waves', 'select=id&' + filter + '&' + shownToAll + '&limit=10000').then((r) => (r || []).length).catch(() => 0) : Promise.resolve(0),
       sound ? soundFirst(db, me, id) : null,
+      sound ? db.select('app_tracks', 'select=duration_ms&id=eq.' + id + '&published=eq.1&limit=1').catch(() => []) : null,
     ]);
     // The wave the artist put first comes first, however old it is.
     if (top?.first) {
@@ -950,7 +951,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       rows.unshift(...first);
     }
     const seenRows = await visible(rows);
-    return reply({ waves: await dress(seenRows), count: count || seenRows.length, ...(top ? { mine: top.mine, featured: seenRows.some((w) => Number(w.id) === top.first) ? top.first : 0 } : {}) });
+    return reply({ waves: await dress(seenRows), count: count || seenRows.length, ...(top ? { mine: top.mine, featured: seenRows.some((w) => Number(w.id) === top.first) ? top.first : 0 } : {}), ...(sound ? { seconds: Math.round((Number(long?.[0]?.duration_ms) || 0) / 1000) } : {}) });
   }
 
   // Sounds to pick from: Hot (most used in waves lately), Saved, Recent (what you used), and how

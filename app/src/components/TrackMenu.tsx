@@ -15,7 +15,8 @@ import { Cover, Icon, Press, T, useRow } from './ui';
 import { DragSheet } from './DragSheet';
 import { useFullMenu, useIsOfficial } from './FullMenu';
 
-type Menu = { open: (track: Track, options?: { playlistId?: number; /** Straight to choosing a playlist. */ picking?: boolean }) => void };
+type Menu = { open: (track: Track, options?: { playlistId?: number; /** Straight to choosing a playlist. */ picking?: boolean; /** Above the rest, from the page it's opened on. */ first?: First[] }) => void };
+type First = { icon: any; label: string; onPress: () => void };
 const MenuContext = createContext<Menu>({ open: () => {} });
 
 import { shareTrack } from './ShareSheet';
@@ -44,6 +45,7 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
   const [track, setTrack] = useState<Track | null>(null);
   const [inPlaylist, setInPlaylist] = useState<number | undefined>();
   const [picking, setPicking] = useState(false);
+  const [first, setFirst] = useState<First[]>([]);
   const lists = useLists();
   const player = usePlayer();
   // Your own song: your listener uploads, or your artist page (artist mode).
@@ -54,7 +56,7 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
   const [about, setAbout] = useState({ id: 0, title: '' });
   // The song stays while the sheet slides away; it is let go once the sheet is gone.
   const [visible, setVisible] = useState(false);
-  const open = useCallback((next: Track, options?: { playlistId?: number; picking?: boolean }) => { setTrack(next); setAbout({ id: next.id, title: next.title }); setInPlaylist(options?.playlistId); setPicking(Boolean(options?.picking)); setVisible(true); }, []);
+  const open = useCallback((next: Track, options?: { playlistId?: number; picking?: boolean; first?: First[] }) => { setTrack(next); setFirst(options?.first || []); setAbout({ id: next.id, title: next.title }); setInPlaylist(options?.playlistId); setPicking(Boolean(options?.picking)); setVisible(true); }, []);
   const close = () => setVisible(false);
   const shown = track;
 
@@ -90,7 +92,8 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
         {track ? (
               !picking ? (
                 <>
-                  {/* Same order as Spotify: share first, then liking and playlists, then the artist. */}
+                  {first.map((x) => action(x.icon, x.label, () => { close(); setTimeout(x.onPress, 300); }))}
+                  {/* Then share, liking and playlists, and the artist. */}
                   {action('share-outline', t('share'), () => { close(); setTimeout(() => shareTrack(track), 350); })}
                   {track.kind !== 'video' && account.listener && action('add-circle-outline', t('addToStory'), () => { const id = String(track.id); close(); if (inPlayer) router.back(); setTimeout(() => router.push({ pathname: '/story-create', params: { song: id } }), inPlayer ? 300 : 50); })}
                   {action('gift-outline', t('gift'), () => { if (!account.listener) { needAccount(); return; } const id = String(track.id); close(); if (inPlayer) router.back(); setTimeout(() => router.push({ pathname: '/gift', params: { id } }), inPlayer ? 300 : 50); })}

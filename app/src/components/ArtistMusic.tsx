@@ -1,10 +1,11 @@
-// The ♫ tab on an artist's Waves profile, like TikTok's: up to five fans' waves on top, then the artist's trdds, each with
-// how many waves use it, its length, and Pinned / New. The artist pins them and picks the fans' waves here.
+// The ♫ tab on an artist's Waves profile: the trdds' covers with their records, one large and the next beside it, then the
+// fans' waves the artist picked, then the other trdds with how many waves use each and its length.
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { cancelAnimation, Easing, runOnJS, type SharedValue, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useAccount } from '../lib/account';
 import { api, keepAnswer, peek } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
@@ -15,83 +16,75 @@ import { useFresh } from '../lib/fresh';
 import { startWave } from '../lib/waveDraft';
 import { handWaves, short, type Wave } from '../lib/waves';
 import { useTrackMenu } from './TrackMenu';
-import { Cover, Icon, Press, T } from './ui';
-import { MenuSheet, toast } from './WaveSheets';
+import { Avatar, Cover, Icon, Press, T, tight } from './ui';
+import { toast } from './WaveSheets';
 
 export type ArtistMusicData = { mine: boolean; pinned: number[]; fans: Wave[]; uses: Record<string, number>; made: number[]; /** Yours only: the trdds with a featured wave. */ featured?: number[]; seconds: Record<string, number> };
 export const musicPath = (id: number) => '/api/app/w/music/' + id;
 const NONE: ArtistMusicData = { mine: false, pinned: [], fans: [], uses: {}, made: [], seconds: {} };
 const NEW_DAYS = 30;
 
-function Mark({ label }: { label: string }) {
-  const { colors } = useSettings();
-  return <View style={{ borderWidth: 1, borderColor: colors.theme ? colors.brandInk : colors.faint, borderRadius: 5, paddingHorizontal: 5, height: 18, justifyContent: 'center' }}><T weight="medium" size={12} style={{ color: colors.brandInk }}>{label}</T></View>;
-}
+/** "1 wave · 4:46" */
+export const usedAndLong = (n: number, seconds: number, t: (k: any, v?: any) => string) => [n === 1 ? t('oneWaveWord') : t('nWavesWord', { n: short(n) }), seconds ? clock(seconds) : ''].filter(Boolean).join(' · ');
+const isNew = (x: Track) => Date.now() - Date.parse(x.createdAt) < NEW_DAYS * 864e5;
 
-function Song({ track, data, state, onHear, onPin }: { track: Track; data: ArtistMusicData; state: string; onHear: () => void; onPin: (id: number, on: boolean) => void }) {
-  const { t, colors, rtl } = useSettings();
-  const account = useAccount();
-  const menu = useTrackMenu();
-  const dir = rtl ? 'row-reverse' as const : 'row' as const;
-  const pinned = data.pinned.includes(track.id); const n = data.uses[track.id] || 0; const seconds = data.seconds[track.id] || 0;
-  const fresh = Date.now() - Date.parse(track.createdAt) < NEW_DAYS * 864e5;
-  // No featured wave on its sound page yet: the red + adds one.
-  const missing = data.mine && !(data.featured || []).includes(track.id);
-  const open = useSharedValue(state ? 1 : 0); const [out, setOut] = useState(Boolean(state));
-  // Heard: two buttons slide out from under the row.
-  useEffect(() => { if (state) setOut(true); open.value = withTiming(state ? 1 : 0, { duration: 220, easing: Easing.out(Easing.cubic) }, (done) => { if (done && !state) runOnJS(setOut)(false); }); }, [Boolean(state)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const under = useAnimatedStyle(() => ({ height: 48 * open.value, opacity: open.value }));
-  const signed = (go: () => void) => () => (account.token ? go() : router.push('/account'));
-  const page = () => router.push({ pathname: '/sound', params: { id: String(track.id) } });
-  const wave = () => (missing ? router.push({ pathname: '/featured-wave' as any, params: { artist: String(track.artistId), track: String(track.id) } }) : page());
-  const side = { width: 40, height: 40, alignItems: 'center' as const, justifyContent: 'center' as const };
+const FRONT = 212, SMALL = 170 / FRONT, STEP = 289, OUT = 72, DISC = FRONT * 0.94, SHELF = 12;
+/** A cover with its record half out of it; the record turns while it's heard. The next one waits smaller and dimmer beside it. */
+function Sleeve({ track, i, at, state, rtl, onPress, onLongPress }: { track: Track; i: number; at: SharedValue<number>; state: string; rtl: boolean; onPress: () => void; onLongPress: () => void }) {
+  const { t, colors } = useSettings(); const calm = useReducedMotion(); const way = rtl ? -1 : 1; const on = state === 'playing';
+  const turn = useSharedValue(0); const out = useSharedValue(OUT);
+  useEffect(() => {
+    out.value = withTiming(on ? OUT + 14 : OUT, { duration: 420, easing: Easing.out(Easing.cubic) });
+    if (on && !calm) turn.value = withRepeat(withTiming(turn.value + 360, { duration: 7000, easing: Easing.linear }), -1, false); else cancelAnimation(turn);
+    return () => cancelAnimation(turn);
+  }, [on, calm]); // eslint-disable-line react-hooks/exhaustive-deps
+  const place = useAnimatedStyle(() => {
+    const d = i - at.value; const far = Math.min(1, Math.abs(d));
+    return { opacity: 1 - 0.45 * far, zIndex: far < 0.5 ? 2 : 1, transform: [{ translateX: way * d * (d < 0 ? STEP + 40 : STEP) }, { scale: 1 - (1 - SMALL) * far }] as any };
+  });
+  const disc = useAnimatedStyle(() => ({ transform: [{ translateX: way * out.value }, { rotate: turn.value % 360 + 'deg' }] as any }));
+  const edge = rtl ? 'right' as const : 'left' as const;
   return (
-    <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
-    <View style={{ flexDirection: dir, alignItems: 'flex-start', gap: 12 }}>
-      {/* The whole picture, in its own shape; the words beside it all start on one line. */}
-      <View style={{ width: 88, height: 72, justifyContent: 'center', alignItems: rtl ? 'flex-end' : 'flex-start' }}><Press onPress={onHear} accessibilityLabel={track.title}>
-        <Cover uri={track.cover} ratio={track.coverRatio} size={88} maxHeight={72} natural radius={4} style={{ borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line }} />
-        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>{state === 'loading' ? <ActivityIndicator color="#fff" /> : <Icon name={state === 'playing' ? 'pause' : 'play'} size={26} color="#fff" />}</View>
-      </Press></View>
-      <Press onPress={page} scaleTo={0.99} style={{ flex: 1, height: 72, paddingTop: 2 }}>
-        <View style={{ gap: 0 }}>
-          <T weight="bold" size={16} numberOfLines={1} style={{ lineHeight: 21, textAlign: rtl ? 'right' : 'left' }}>{track.title}</T>
-          <T muted size={14} numberOfLines={1} style={{ lineHeight: 20, textAlign: rtl ? 'right' : 'left' }}>{n === 1 ? t('usedByOne') : t('usedByWaves', { n: short(n) })}</T>
-        </View>
-        <View style={{ flexDirection: dir, alignItems: 'center', gap: 6, height: 20, marginTop: 12 }}>
-          {seconds ? <T muted size={14}>{clock(seconds).padStart(5, '0')}</T> : null}
-          {pinned ? <Mark label={t('pinnedWord')} /> : null}
-          {fresh ? <Mark label={t('newWord')} /> : null}
-        </View>
+    <Animated.View style={[{ position: 'absolute', top: 18, [edge]: 22, width: FRONT, height: FRONT }, place]}>
+      <Animated.View style={[{ position: 'absolute', [edge]: 0, top: (FRONT - DISC) / 2, width: DISC, height: DISC, borderRadius: DISC / 2, backgroundColor: '#0c0c0d', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }, disc]}>
+        {RINGS.map((r) => <View key={r} style={{ position: 'absolute', width: r, height: r, borderRadius: r / 2, borderWidth: 1.4, borderColor: '#1d1d20' }} />)}
+        <Image source={{ uri: track.cover }} style={{ width: 80, height: 80, borderRadius: 40 }} contentFit="cover" />
+      </Animated.View>
+      <Press onPress={onPress} onLongPress={onLongPress} scaleTo={0.98} accessibilityLabel={track.title + ', ' + t(state && state !== 'paused' ? 'pause' : 'play')} style={{ borderRadius: 24, boxShadow: colors.dark ? `${way * 8}px 0px 22px rgba(0,0,0,0.6)` : `${way * 3}px 3px 16px rgba(0,0,0,0.22)` } as any}>
+        <Cover uri={track.cover} size={FRONT} radius={24} />
       </Press>
-      <View style={{ flexDirection: dir, marginTop: -2.5, ...(rtl ? { marginLeft: -10 } : { marginRight: -10 }) }}>
-        <Press onPress={wave} style={side} accessibilityLabel={t(missing ? 'featuredAdd' : 'seeItsWaves')}>
-          <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 1.8, borderColor: colors.text, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={10} /></View>
-          {missing ? <View style={{ position: 'absolute', right: 4, bottom: 4, width: 14, height: 14, borderRadius: 7, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={12} color={colors.brandText} /></View> : null}
-        </Press>
-        {data.mine ? <Press onPress={() => onPin(track.id, !pinned)} style={side} accessibilityLabel={t(pinned ? 'unpinTrdd' : 'pinTrdd')}>
-          <Image source={pinned ? require('../../assets/pin-on.png') : require('../../assets/pin-off.png')} tintColor={pinned ? colors.text : colors.muted} style={{ width: 27, height: 27 }} />
-        </Press> : null}
-        <Press onPress={() => menu.open(track)} style={side} accessibilityLabel={t('more')}><Icon name="list" size={24} flip /></Press>
-      </View>
-    </View>
-    {out ? <Animated.View style={[{ overflow: 'hidden', flexDirection: dir, gap: 8, paddingTop: 8 }, under]}>
-      <Press onPress={signed(() => menu.open(track, { picking: true }))} style={{ flex: 1, flexDirection: dir, gap: 7, height: 40, borderRadius: 20, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name="add-circle-outline" size={18} /><T weight="medium" size={15}>{t('addToPlaylist')}</T></Press>
-      <Press onPress={signed(() => startWave(router.push, { sound: String(track.id) }))} style={{ flex: 1, flexDirection: dir, gap: 7, height: 40, borderRadius: 20, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><Icon name="videocam" size={18} color={colors.brandText} /><T weight="bold" size={15} style={{ color: colors.brandText }}>{t('useSoundWord')}</T></Press>
-    </Animated.View> : null}
+    </Animated.View>
+  );
+}
+const RINGS = Array.from({ length: 16 }, (_, k) => DISC - 8 - k * 7);
+
+function Song({ track, data, state, onHear, onMore }: { track: Track; data: ArtistMusicData; state: string; onHear: () => void; onMore: () => void }) {
+  const { t, colors, rtl } = useSettings();
+  const dir = rtl ? 'row-reverse' as const : 'row' as const; const n = data.uses[track.id] || 0;
+  return (
+    <View style={{ flexDirection: dir, alignItems: 'center', gap: 13, minHeight: 76, paddingHorizontal: 14, paddingVertical: 6 }}>
+      <Press onPress={onHear} accessibilityLabel={track.title + ', ' + t(state && state !== 'paused' ? 'pause' : 'play')}>
+        <Cover uri={track.cover} size={58} radius={16} />
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.12)' }}>{state === 'loading' ? <ActivityIndicator color="#fff" /> : <Icon name={state === 'playing' ? 'w-pause' : 'w-play'} size={21} color="#fff" />}</View>
+      </Press>
+      <Press onPress={() => router.push({ pathname: '/sound', params: { id: String(track.id) } })} onLongPress={onMore} scaleTo={0.99} style={{ flex: 1, minWidth: 0, gap: 3 }}>
+        <T weight="semi" size={17} numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left' }}>{track.title}</T>
+        <T muted size={14} numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left' }}>{data.pinned.includes(track.id) ? <T weight="bold" size={14}>{t('pinnedWord')}{'  '}</T> : null}{isNew(track) ? <T weight="bold" size={14}>{t('newWord')}{'  '}</T> : null}{usedAndLong(n, data.seconds[track.id] || 0, t)}</T>
+      </Press>
+      <Press onPress={onMore} hitSlop={12} accessibilityLabel={t('more')}><Icon name="w-more" size={24} color={colors.muted} /></Press>
     </View>
   );
 }
 
-export function ArtistMusic({ id, name, rows }: { id: number; name: string; /** How many trdds are drawn; the page asks for more as you near its end. */ rows: number }) {
+export function ArtistMusic({ id, rows }: { id: number; /** How many trdds are drawn; the page asks for more as you near its end. */ rows: number }) {
   const { t, colors, rtl } = useSettings();
   const account = useAccount();
   const catalog = useCatalog();
   const path = musicPath(id);
   const hear = useHear();
   const [data, setData] = useState<ArtistMusicData | null>(peek<ArtistMusicData>(path, account.token) || null);
-  const [shut, setShut] = useState(false);
-  const [menu, setMenu] = useState(false);
+  const [open, setOpen] = useState(false);
+  const menu = useTrackMenu();
   const load = useCallback(() => { api<ArtistMusicData>(path, { token: account.token }).then(setData).catch(() => {}); }, [path, account.token]);
   // The trdds are in the phone already: no answer for a while (no network), and they show without the rest.
   const [late, setLate] = useState(false);
@@ -112,36 +105,72 @@ export function ArtistMusic({ id, name, rows }: { id: number; name: string; /** 
   };
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const pick = () => router.push({ pathname: '/fan-spotlight' as any, params: { id: String(id) } });
-  const head = (title: string, icon: any, onPress: () => void, label: string) => (
-    <View style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between', height: 44, paddingHorizontal: 16 }}>
-      <T weight="medium" size={16}>{title}</T><Press onPress={onPress} hitSlop={10} accessibilityLabel={label}><Icon name={icon} size={22} /></Press>
-    </View>
-  );
-  const adder = <Press onPress={pick} accessibilityLabel={t('fanSpotlight')} style={{ width: 72, height: 96, borderRadius: 4, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={26} color={colors.muted} /></Press>;
+  // Which one stands in front: kept by its own number, so a pin moving the others doesn't change it.
+  const shelf = songs.slice(0, SHELF); const [frontId, setFront] = useState(0); const front = Math.max(0, shelf.findIndex((x) => x.id === frontId)); const now = shelf[front];
+  const at = useSharedValue(front); const from = useSharedValue(0);
+  useEffect(() => { if (Math.round(at.value) !== front) at.value = front; }, [front]); // eslint-disable-line react-hooks/exhaustive-deps
+  const arrive = (i: number) => { const to = shelf[i]; if (!to || to.id === now?.id) return; setFront(to.id); const was = hear.stateOf(now.id); if (was && was !== 'paused') hear.toggle(to); };
+  const arriveRef = useRef(arrive); arriveRef.current = arrive; const last = shelf.length - 1;
+  const goTo = (i: number) => { at.value = withTiming(i, { duration: 320, easing: Easing.out(Easing.cubic) }); arrive(i); };
+  const swipe = useMemo(() => {
+    const land = (i: number) => arriveRef.current(i); const way = rtl ? 1 : -1;
+    return Gesture.Pan().activeOffsetX([-10, 10]).failOffsetY([-14, 14])
+      .onStart(() => { from.value = at.value; })
+      .onUpdate((e) => { const v = from.value + (way * e.translationX) / STEP; at.value = v < 0 ? v * 0.3 : v > last ? last + (v - last) * 0.3 : v; })
+      .onEnd((e) => { const to = Math.max(0, Math.min(last, Math.round(at.value + (way * e.velocityX) / 1400))); at.value = withTiming(to, { duration: 300, easing: Easing.out(Easing.cubic) }); runOnJS(land)(to); });
+  }, [rtl, last]); // eslint-disable-line react-hooks/exhaustive-deps
+  const signed = (go: () => void) => () => (account.token ? go() : router.push('/account'));
+  // No featured wave on its sound page yet: the artist adds one from here.
+  const missing = (x: Track) => d.mine && !(d.featured || []).includes(x.id);
+  const itsWaves = (x: Track) => (missing(x) ? router.push({ pathname: '/featured-wave' as any, params: { artist: String(x.artistId), track: String(x.id) } }) : router.push({ pathname: '/sound', params: { id: String(x.id) } }));
+  const more = (x: Track) => { const pinned = d.pinned.includes(x.id); menu.open(x, { first: [
+    { icon: 'videocam-outline', label: t('useSoundWord'), onPress: signed(() => startWave(router.push, { sound: String(x.id) })) },
+    { icon: 'w-clip', label: t(missing(x) ? 'featuredAdd' : 'seeItsWaves'), onPress: () => itsWaves(x) },
+    ...(d.mine ? [{ icon: pinned ? 'w-pin-on' : 'w-pin', label: t(pinned ? 'unpinTrdd' : 'pinTrdd'), onPress: () => { pin(x.id, !pinned); } }] : []),
+  ] }); };
+  const side = { textAlign: rtl ? 'right' as const : 'left' as const };
   // The first time: nothing half there.
   if (!data && !late) return <ActivityIndicator color={colors.muted} style={{ marginTop: 90 }} />;
+  if (!now) return catalog.loading ? <ActivityIndicator color={colors.muted} style={{ marginTop: 90 }} /> : <T muted style={{ textAlign: 'center', marginTop: 90 }}>{t('noTrddsYet')}</T>;
+  const state = hear.stateOf(now.id); const pinned = d.pinned.includes(now.id);
   return (
-    <View style={{ paddingTop: 3 }}>
-      {d.mine || d.fans.length ? <>
-        {head(t('fanSpotlight'), shut ? 'chevron-down' : 'chevron-up', () => setShut(!shut), t('fanSpotlight'))}
-        {shut ? null : <View style={{ flexDirection: dir, alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 10, flexWrap: 'wrap' }}>
-          {d.fans.map((w) => (
-            <Press key={w.id} onPress={() => router.push({ pathname: '/wave', params: { id: String(w.id), list: 'hand:' + handWaves(d.fans) } })} style={{ width: 72, height: 96, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.raised }}>
-              <Image source={{ uri: w.poster || (w.kind === 'photo' ? w.video : '') }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} />
-              <View style={{ position: 'absolute', left: 5, bottom: 4, flexDirection: 'row', alignItems: 'center', gap: 2 }}><Icon name="play-outline" size={11} color="#fff" /><T weight="bold" size={11} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{short(w.views)}</T></View>
-            </Press>
-          ))}
-          {d.mine ? adder : null}
-          {d.mine && !d.fans.length ? <T muted size={14.5} style={{ flex: 1, lineHeight: 24, marginHorizontal: 4, textAlign: rtl ? 'right' : 'left' }}>{t('fanSpotlightAdd')}</T> : null}
-        </View>}
-      </> : null}
-      {head(t('musicTab'), 'ellipsis-horizontal', () => setMenu(true), t('more'))}
-      {songs.length ? songs.slice(0, rows).map((x) => <Song key={x.id} track={x} data={d} state={hear.stateOf(x.id)} onHear={() => hear.toggle(x)} onPin={pin} />)
-        : catalog.loading ? <ActivityIndicator color={colors.muted} style={{ marginTop: 40 }} /> : <T muted style={{ textAlign: 'center', marginTop: 40 }}>{t('noTrddsYet')}</T>}
-      <MenuSheet open={menu} onClose={() => setMenu(false)} title={name} items={[
-        { icon: 'person-circle-outline', label: t('artistPageWord'), onPress: () => router.push({ pathname: '/artist', params: { id: String(id) } }) },
-        ...(d.mine ? [{ icon: 'cloud-upload-outline', label: t('uploadTrdd'), onPress: () => router.push({ pathname: '/studio-track', params: { id: 'new' } }) }, { icon: 'stats-chart-outline', label: t('studioTab'), onPress: () => router.push('/studio') }] : []),
-      ] as any} />
+    <View style={{ paddingTop: 14 }}>
+      <GestureDetector gesture={swipe} touchAction="pan-y">
+        <View collapsable={false} style={{ height: FRONT + 44, marginTop: -18, marginBottom: -26, paddingTop: 18, overflow: 'hidden' }}>
+          {shelf.map((x, i) => (Math.abs(i - front) > 2 ? null : <Sleeve key={x.id} track={x} i={i} at={at} state={hear.stateOf(x.id)} rtl={rtl} onPress={() => (i === front ? hear.toggle(x) : goTo(i))} onLongPress={() => more(x)} />))}
+        </View>
+      </GestureDetector>
+      <View style={{ flexDirection: dir, alignItems: 'center', gap: 19, paddingTop: 15, paddingHorizontal: 18 }}>
+        <Press onPress={() => router.push({ pathname: '/sound', params: { id: String(now.id) } })} scaleTo={0.99} style={{ flex: 1, minWidth: 0 }}>
+          <T weight="bold" size={31} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.62} style={{ lineHeight: 37, ...side, letterSpacing: tight(now.title, -1.4) }}>{now.title}</T>
+          <T muted size={14.5} numberOfLines={1} style={side}>{pinned ? <T weight="bold" size={14.5}>{t('pinnedWord')}{'  '}</T> : null}{isNew(now) ? <T weight="bold" size={14.5}>{t('newWord')}{'  '}</T> : null}{usedAndLong(d.uses[now.id] || 0, d.seconds[now.id] || 0, t)}</T>
+        </Press>
+        <Press onPress={() => itsWaves(now)} hitSlop={9} accessibilityLabel={t(missing(now) ? 'featuredAdd' : 'seeItsWaves')}><Icon name="w-clip" size={25} />
+          {missing(now) ? <View style={{ position: 'absolute', right: -4, bottom: -3, width: 14, height: 14, borderRadius: 7, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}><Icon name="w-plus-b" size={10} color={colors.solidText} /></View> : null}
+        </Press>
+        {d.mine ? <Press onPress={() => pin(now.id, !pinned)} hitSlop={9} accessibilityLabel={t(pinned ? 'unpinTrdd' : 'pinTrdd')}><Icon name={pinned ? 'w-pin-on' : 'w-pin'} size={25} /></Press>
+          : <Press onPress={() => more(now)} hitSlop={9} accessibilityLabel={t('more')}><Icon name="w-more" size={25} /></Press>}
+        <Press haptic onPress={() => hear.toggle(now)} scaleTo={0.93} accessibilityLabel={t(state && state !== 'paused' ? 'pause' : 'play')} style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}>{state === 'loading' ? <ActivityIndicator color={colors.solidText} /> : <Icon name={state === 'playing' ? 'w-pause' : 'w-play'} size={29} color={colors.solidText} />}</Press>
+      </View>
+      {d.mine || d.fans.length ? (
+        <View style={{ marginTop: 16, marginHorizontal: 14, marginBottom: 5, borderRadius: 21, backgroundColor: colors.raised, overflow: 'hidden' }}>
+          <Press onPress={() => (d.mine && !d.fans.length ? pick() : setOpen(!open))} scaleTo={0.985} accessibilityLabel={t('fanSpotlight')} accessibilityState={{ expanded: open }} style={{ height: 58, paddingHorizontal: 15, gap: 11, flexDirection: dir, alignItems: 'center' }}>
+            {d.fans.length ? <View style={{ flexDirection: dir }}>{[...new Map(d.fans.map((w) => [w.author.id, w.author])).values()].slice(0, 3).map((p, k) => <View key={p.id} style={{ borderRadius: 18, borderWidth: 2.5, borderColor: colors.raised, ...(k ? { [rtl ? 'marginRight' : 'marginLeft']: -11 } : {}) }}><Avatar name={p.name} uri={p.avatar || undefined} size={27} /></View>)}</View> : <Icon name="w-plus" size={22} />}
+            <T weight="semi" size={16.5} numberOfLines={1} style={{ flex: 1, ...side }}>{t('fanSpotlight')}</T>
+            <View style={{ transform: [{ rotate: open ? (rtl ? '-90deg' : '90deg') : '0deg' }] }}><Icon name="w-next" flip size={19} color={colors.muted} /></View>
+          </Press>
+          {open ? <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 8, paddingHorizontal: 14, paddingBottom: 14 }}>
+            {d.fans.map((w) => (
+              <Press key={w.id} onPress={() => router.push({ pathname: '/wave', params: { id: String(w.id), list: 'hand:' + handWaves(d.fans) } })} style={{ width: 72, height: 96, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.bg }}>
+                <Image source={{ uri: w.poster || (w.kind === 'photo' ? w.video : '') }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} />
+                <View style={{ position: 'absolute', left: 6, bottom: 5, flexDirection: 'row', alignItems: 'center', gap: 2 }}><Icon name="w-play-line" size={11} color="#fff" /><T weight="bold" size={11} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{short(w.views)}</T></View>
+              </Press>
+            ))}
+            {d.mine ? <Press onPress={pick} accessibilityLabel={t('fanSpotlight')} style={{ width: 72, height: 96, borderRadius: 14, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><Icon name="w-plus" size={26} color={colors.muted} /></Press> : null}
+          </View> : null}
+        </View>
+      ) : <View style={{ height: 14 }} />}
+      {songs.slice(1, rows).map((x) => <Song key={x.id} track={x} data={d} state={hear.stateOf(x.id)} onHear={() => hear.toggle(x)} onMore={() => more(x)} />)}
     </View>
   );
 }

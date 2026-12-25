@@ -22,7 +22,7 @@ export function Bubble({ note, hint, width = 104, tail = 'left', lines = 3 }: { 
   const back = ground(colors, '#33353b', '#ffffff');
   const dot = (size: number, side: number, bottom: number) => <View style={{ position: 'absolute', width: size, height: size, borderRadius: size / 2, backgroundColor: back, bottom, [tail]: side } as any} />;
   return (
-    <Animated.View entering={ZoomIn.duration(180)} style={{ maxWidth: width, shadowColor: '#000', shadowOpacity: colors.dark ? 0.3 : 0.14, shadowRadius: 7, shadowOffset: { width: 0, height: 2 } }}>
+    <Animated.View entering={ZoomIn.duration(180)} style={{ maxWidth: width, borderRadius: 15, shadowColor: '#000', shadowOpacity: colors.dark ? 0.3 : 0.14, shadowRadius: 7, shadowOffset: { width: 0, height: 2 } }}>
       <View style={{ minWidth: 48, borderRadius: 15, paddingHorizontal: 11, paddingVertical: 6.5, backgroundColor: back, alignItems: 'center', gap: 2 }}>
         {song ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Icon name="musical-notes" size={11} color={colors.brandInk} /><T weight="bold" size={11.5} numberOfLines={1} style={{ flexShrink: 1 }}>{song.title}</T></View> : null}
         {note?.body || !note ? <T size={12.5} weight={note ? 'medium' : 'regular'} muted={!note} numberOfLines={Math.max(1, song ? lines - 1 : lines)} style={{ textAlign: 'center', lineHeight: 16.5, writingDirection: 'auto' as any }}>{note ? note.body : hint}</T> : null}
@@ -33,7 +33,7 @@ export function Bubble({ note, hint, width = 104, tail = 'left', lines = 3 }: { 
 }
 
 /** Over the picture on a profile: yours (or the place to write one), or theirs. */
-export function ProfileNote({ account: id, name, mine, tail }: { account: number; name: string; mine: boolean; tail?: 'left' | 'right' }) {
+export function ProfileNote({ account: id, name, mine, tail, wide }: { /** On one line, as far as it goes. */ wide?: boolean; account: number; name: string; mine: boolean; tail?: 'left' | 'right' }) {
   const { t } = useSettings();
   const { token } = useAccount();
   const all = useNotes();
@@ -43,7 +43,7 @@ export function ProfileNote({ account: id, name, mine, tail }: { account: number
   if (!mine && !note) return null;
   return (
     <>
-      <Press onPress={() => (mine ? router.push('/wave-note' as any) : setOpen(true))} scaleTo={0.95} accessibilityLabel={note ? note.body || t('noteWord') : t('noteAdd')}><Bubble note={note} hint={t('noteHint')} tail={tail} /></Press>
+      <Press onPress={() => (mine ? router.push('/wave-note' as any) : setOpen(true))} scaleTo={0.95} accessibilityLabel={note ? note.body || t('noteWord') : t('noteAdd')}><Bubble note={note} hint={t('noteHint')} tail={tail} {...(wide ? { width: 180, lines: 1 } : {})} /></Press>
       {!mine && note ? <NoteSheet open={open} onClose={() => setOpen(false)} note={{ ...note, person: { id, name, username: '', avatar: '' } }} /> : null}
     </>
   );

@@ -11,6 +11,7 @@ export type Palette = {
   faint: string;
   line: string;
   glass: string;
+  /** A round button standing over a picture at the top of a page. */ veil: string;
   glassEdge: string;
   accent: string;
   accentText: string;
@@ -50,7 +51,7 @@ export const dark: Palette = {
   muted: '#8e9199',
   faint: '#5f626a',
   line: 'rgba(255,255,255,0.1)',
-  glass: 'rgba(40,42,48,0.55)',
+  glass: 'rgba(40,42,48,0.55)', veil: 'rgba(16,17,20,0.62)',
   glassEdge: 'rgba(255,255,255,0.16)',
   accent: '#ffffff',
   accentText: '#000000',
@@ -68,7 +69,7 @@ export const light: Palette = {
   muted: '#73767e',
   faint: '#a6a9b1',
   line: 'rgba(0,0,0,0.09)',
-  glass: 'rgba(255,255,255,0.6)',
+  glass: 'rgba(255,255,255,0.6)', veil: 'rgba(255,255,255,0.72)',
   glassEdge: 'rgba(255,255,255,0.9)',
   accent: '#000000',
   accentText: '#ffffff',

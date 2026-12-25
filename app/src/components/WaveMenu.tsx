@@ -11,7 +11,7 @@ import { useSettings } from '../lib/settings';
 import { Icon, Press, T } from './ui';
 import { ground } from '../lib/themes';
 
-export function WaveMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function WaveMenu({ open, onClose, songs }: { open: boolean; onClose: () => void; /** An artist with trdds of their own. */ songs?: boolean }) {
   const { t, colors, rtl } = useSettings();
   const { listener: me } = useAccount();
   const insets = useSafeAreaInsets();
@@ -48,6 +48,7 @@ export function WaveMenu({ open, onClose }: { open: boolean; onClose: () => void
           <Animated.View accessibilityViewIsModal style={[{ position: 'absolute', top: 0, bottom: 0, [rtl ? 'left' : 'right']: 0, width: wide, backgroundColor: ground(colors, '#1c1c1e', colors.surface, 'surface') }, slide]}>
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: insets.top + 4, paddingBottom: insets.bottom + 20 }}>
               {title(t('personalTools'))}
+              {row('notifications-outline', t('activity'), '/wave-activity')}
               {row('time-outline', t('activityCenter'), { pathname: '/wave-settings', params: { page: 'activity' } })}
               {row('archive-outline', t('storyArchive'), '/story-archive')}
               {row('cloud-download-outline', t('offlineWaves'), '/wave-offline')}
@@ -58,6 +59,11 @@ export function WaveMenu({ open, onClose }: { open: boolean; onClose: () => void
               {row('stats-chart-outline', t('wavesInsights'), '/wave-insights')}
               {row('albums-outline', t('managePosts'), { pathname: '/wave-settings', params: { page: 'manage' } })}
               {row('calendar-outline', t('scheduledWaves'), '/wave-scheduled')}
+              {songs && me.artist ? <>
+                {row('cloud-upload-outline', t('uploadTrdd'), { pathname: '/studio-track', params: { id: 'new' } })}
+                {row('options-outline', t('studioTab'), '/studio')}
+                {row('person-circle-outline', t('artistPageWord'), { pathname: '/artist', params: { id: String(me.artist.id) } })}
+              </> : null}
               {line}
               <View style={{ height: 6 }} />
               {row('settings-outline', t('privacyTitle'), '/wave-settings')}
