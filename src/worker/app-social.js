@@ -1,6 +1,6 @@
 // Like SoundCloud (/api/app/s/*): comments, reposts, messages, profile bio/city/spotlight,
 // a listener's insights and uploads (private songs too), and who they follow.
-import { followedAmong, followersAmong, followersOf } from './ties.js';
+import { followedAmong, followersOf } from './ties.js';
 import { songWords } from './song-edit.js';
 import { endsAt, handleChatMore, starsOf, stillHere, timerOf, votesOn } from './chat-more.js';
 import { isRestricted } from './restricts.js';
@@ -15,6 +15,7 @@ import { carriedMedia, hiddenOf, presenceOf } from './message-actions.js';
 import { profileLook } from './judge.js';
 import { groupUnread, handleGroups } from './groups.js';
 import { handleGlance } from './glance.js';
+import { handleRequests, noticeOf, notTaken, requestsAmong, rulesOf, unwanted } from './requests.js';
 
 const reply = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
@@ -264,7 +265,8 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   if (more) return more;
   const shared = await handleChatShared({ path, method, url, db, me, people, reply, fail, origin: new URL(request.url).origin });
   if (shared) return shared;
-  if (path === '/api/app/s/inbox' && method === 'GET') {
+  // Your chats, or (asked for them) the ones still waiting as requests.
+  let asks = 0; const threadsOf = async (waiting) => {
     const [inbox, sent, archived, marks] = await Promise.all([
       db.select('app_messages', 'select=id,from_id,to_id,body,track_id,read_at,created_at,story_note,media&to_id=eq.' + me + '&gone_at=is.null&order=created_at.desc&limit=300').catch(() => []),
       db.select('app_messages', 'select=id,from_id,to_id,body,track_id,read_at,created_at,story_note,media&from_id=eq.' + me + '&gone_at=is.null&order=created_at.desc&limit=300').catch(() => []),
@@ -274,13 +276,20 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     // Deleted for yourself only: the line before it shows.
     const mineOff = await hiddenOf(db, 'chat', me, [...(inbox || []), ...(sent || [])].map((m) => Number(m.id))).catch(() => new Set());
     const hidden = new Map((archived || []).map((a) => [Number(a.other_id), a.archived_at]));
-    const last = new Map();
+    const last = new Map(); const said = new Map();
     for (const m of [...(inbox || []), ...(sent || [])].filter((m) => !mineOff.has(Number(m.id))).sort((a, b) => b.created_at.localeCompare(a.created_at))) {
       const other = Number(m.from_id) === me ? Number(m.to_id) : Number(m.from_id);
       if (!last.has(other)) last.set(other, { ...m, unread: 0 });
       if (Number(m.to_id) === me && !m.read_at) last.get(other).unread += 1;
+      if (Number(m.to_id) === me) (said.get(other) || said.set(other, []).get(other)).push(m);
     }
     for (const [other, m] of [...last.entries()]) if (hidden.has(other) && m.created_at <= hidden.get(other)) last.delete(other);
+    // (If it can't be told, everything stays among the chats.)
+    const asking = await requestsAmong(db, me, [...last.keys()], new Set((sent || []).map((m) => Number(m.to_id)))).catch(() => new Set());
+    // Cleared away before: only what came since counts.
+    const kept = (o) => (said.get(o) || []).filter((m) => !hidden.has(o) || m.created_at > hidden.get(o)).map((m) => String(m.body || ''));
+    if (!waiting && asking.size) { const r = await rulesOf(db, me).catch(() => ({ hide: false })); asks = [...last.keys()].filter((o) => asking.has(o) && !(r.hide && kept(o).some((w) => unwanted(w, r.words)))).length; }
+    for (const other of [...last.keys()]) if (asking.has(other) !== waiting) last.delete(other);
     const mark = new Map((marks || []).map((x) => [Number(x.other_id), x]));
     const pinnedAt = (o) => mark.get(o)?.pinned_at || '';
     const order = [...last.entries()].sort((a, b) => pinnedAt(b[0]).localeCompare(pinnedAt(a[0])));
@@ -288,8 +297,12 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     for (const id of gone) { who.set(id, nobody(id, runs.get(id)?.username || who.get(id)?.username)); runs.delete(id); here.active.delete(id); }
     // Someone's 'active' shows once they've written to you.
     const wrote = new Set((inbox || []).map((m) => Number(m.from_id)));
-    return reply({ threads: order.map(([other, m]) => ({ ...(runs.has(other) ? { streak: runs.get(other) } : {}), pinned: Boolean(pinnedAt(other)), muted: Boolean(mark.get(other)?.muted), flagged: Boolean(mark.get(other)?.unread), ...(wrote.has(other) && here.active.has(other) ? { active: here.active.get(other) } : {}), ...(Number(m.from_id) === me && m.read_at && here.seen(other) ? { seen: true } : {}), media: m.media?.kind || null, person: who.get(other) || { id: other, name: '', username: '', avatar: '', verified: false }, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, story: m.story_note ? String(m.story_note).split(':')[0] : null, at: m.created_at, mine: Number(m.from_id) === me, unread: m.unread })) });
-  }
+    const list = order.map(([other, m]) => ({ ...(runs.has(other) ? { streak: runs.get(other) } : {}), pinned: Boolean(pinnedAt(other)), muted: Boolean(mark.get(other)?.muted), flagged: Boolean(mark.get(other)?.unread), ...(wrote.has(other) && here.active.has(other) ? { active: here.active.get(other) } : {}), ...(Number(m.from_id) === me && m.read_at && here.seen(other) ? { seen: true } : {}), media: m.media?.kind || null, person: who.get(other) || { id: other, name: '', username: '', avatar: '', verified: false }, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, story: m.story_note ? String(m.story_note).split(':')[0] : null, at: m.created_at, mine: Number(m.from_id) === me, unread: m.unread }));
+    return waiting ? list.map((thread) => ({ thread, said: kept(thread.person.id) })) : list;
+  };
+  if (path === '/api/app/s/inbox' && method === 'GET') return reply({ threads: await threadsOf(false), requests: asks });
+  const asked = await handleRequests({ path, method, request, db, me, reply, fail, body, threads: () => threadsOf(true), tell: () => tellLive(env, ctx, me, { t: 'message', from: me }) });
+  if (asked) return asked;
   if (path === '/api/app/s/unread' && method === 'GET') {
     // The number on the Inbox is what can be found in it: nothing from a chat that's muted, archived, blocked or gone.
     const [groups, gone, rows, marks, archived] = await Promise.all([groupUnread(db, me), blockersOf(db, me).catch(() => new Set()),
@@ -299,6 +312,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     ]);
     const off = gone;
     for (const m of marks || []) off.add(Number(m.other_id));
+    for (const x of await requestsAmong(db, me, rows.map((m) => m.from_id)).catch(() => [])) off.add(x);
     const away = new Map((archived || []).map((a) => [Number(a.other_id), Date.parse(a.archived_at)]));
     const here = rows.filter((m) => !off.has(Number(m.from_id)) && !(Date.parse(m.created_at) <= (away.get(Number(m.from_id)) || 0)));
     return reply({ unread: here.length + groups });
@@ -361,7 +375,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   const chatX = path.match(/^\/api\/app\/s\/messages\/(\d+)$/);
   if (chatX && method === 'GET') {
     const other = Number(chatX[1]);
-    const [every, who, blocks, confs, iFollow, marked, runs, here] = await Promise.all([
+    const [every, who, blocks, confs, iFollow, marked, runs, here, asking] = await Promise.all([
       db.select('app_messages', 'select=id,from_id,body,track_id,read_at,created_at,story_id,story_note,reply_to,media,gone_at,edited_at,expires_at&or=(and(from_id.eq.' + me + ',to_id.eq.' + other + '),and(from_id.eq.' + other + ',to_id.eq.' + me + '))&order=created_at.desc&limit=' + Math.max(200, Math.min(1000, Number(url.searchParams.get('n')) || 200))).then((r) => r || []).catch(() => []),
       people([other]),
       sure(() => db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))')).then((r) => r || []),
@@ -370,6 +384,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
       db.select('app_message_marks', 'select=pinned_at,muted,unread&listener_id=eq.' + me + '&other_id=eq.' + other + '&limit=1').then((r) => (r || [])[0]).catch(() => null),
       streaksOf(db, me, [other]),
       presenceOf(db, me, [other]).catch(() => ({ active: new Map() })),
+      requestsAmong(db, me, [other]).then((r) => r.has(other)).catch(() => false),
     ]);
     if (blocks.some((b) => Number(b.blocker_id) === other)) { who.set(other, nobody(other, runs.get(other)?.username || who.get(other)?.username)); runs.delete(other); here.active.delete(other); }
     // Everything about these messages, asked together.
@@ -392,7 +407,9 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const mark = confs.find((c) => Number(c.account_id) === me) || {};
     const theirs = confs.find((c) => Number(c.account_id) === other) || {};
     const readStatus = mark.read_status !== false && theirs.read_status !== false;
-    const nowRead = rows.some((m) => Number(m.from_id) === other && !m.read_at);
+    // A request can be read without them knowing.
+    const waits = asking && rows.length > 0;
+    const nowRead = !waits && rows.some((m) => Number(m.from_id) === other && !m.read_at);
     // Someone you limited isn't told you read it; someone who limited you doesn't show it either.
     if (nowRead) {
       await db.update('app_messages', 'to_id=eq.' + me + '&from_id=eq.' + other + '&read_at=is.null', { read_at: new Date().toISOString() }, { returning: false }).catch(() => {});
@@ -419,7 +436,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
         prompt: q?.type === 'question' ? q.prompt || '' : '',
       };
     };
-    return reply({ timer, streak: runs.get(other) || null, active: rows.some((m) => Number(m.from_id) === other) ? here.active.get(other) || null : null, seenAt: readStatus && !limited[1] && lastMine && lastMine.read_at && rows[0] === lastMine ? lastMine.read_at : null, safeMode: mark.safe_mode !== false, trusted: Boolean(iFollow), blocked: blocks.some((b) => Number(b.blocker_id) === me), blockedBy: blocks.some((b) => Number(b.blocker_id) === other), person: who.get(other) || null, messages: rows.reverse().map((m) => ({ id: Number(m.id), mine: Number(m.from_id) === me, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, ...(m.edited_at ? { edited: true } : {}), story: storyOf(m), at: m.created_at, ...(stars.has(Number(m.id)) ? { starred: true } : {}), media: votes(m, mediaOut(m.media, origin)), replyTo: answered(m), reactions: reacts.get(Number(m.id)) || [] })), pinned: Boolean(marked?.pinned_at), muted: Boolean(marked?.muted) });
+    return reply({ ...(waits ? { request: true } : {}), timer, streak: runs.get(other) || null, active: !waits && rows.some((m) => Number(m.from_id) === other) ? here.active.get(other) || null : null, seenAt: readStatus && !limited[1] && lastMine && lastMine.read_at && rows[0] === lastMine ? lastMine.read_at : null, safeMode: mark.safe_mode !== false, trusted: Boolean(iFollow), blocked: blocks.some((b) => Number(b.blocker_id) === me), blockedBy: blocks.some((b) => Number(b.blocker_id) === other), person: who.get(other) || null, messages: rows.reverse().map((m) => ({ id: Number(m.id), mine: Number(m.from_id) === me, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, ...(m.edited_at ? { edited: true } : {}), story: storyOf(m), at: m.created_at, ...(stars.has(Number(m.id)) ? { starred: true } : {}), media: votes(m, mediaOut(m.media, origin)), replyTo: answered(m), reactions: reacts.get(Number(m.id)) || [] })), pinned: Boolean(marked?.pinned_at), muted: Boolean(marked?.muted) });
   }
   if (chatX && method === 'POST') {
     const other = Number(chatX[1]);
@@ -436,13 +453,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const blocks = (await sure(() => db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))'))) || [];
     if (blocks.length) return fail('You can\'t send messages to this account.', 403);
     // Their "who can message you" setting (Waves privacy).
-    const rule = ((await sure(() => db.select('app_wave_settings', 'select=messages&account_id=eq.' + other + '&limit=1'))) || [])[0]?.messages || 'everyone';
-    if (rule === 'none') return fail('This account doesn\'t take messages.', 403);
-    if (rule === 'followers') {
-      const theyFollowMe = (await followersAmong(db, me, [other]).catch(() => new Set())).has(other);
-      const hasThread = ((await db.select('app_messages', 'select=id&from_id=eq.' + other + '&to_id=eq.' + me + '&limit=1').catch(() => [])) || []).length > 0;
-      if (!theyFollowMe && !hasThread) return fail('Only people they follow can message them.', 403);
-    }
+    const no = await sure(() => notTaken(db, me, other)); if (no) return fail(no, 403);
     const recent = (await db.select('app_messages', 'select=id&from_id=eq.' + me + '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - 60000).toISOString())).catch(() => [])) || [];
     if (recent.length >= 20) return fail('Slow down a little.', 429);
     // An answer to one message of this same chat.
@@ -457,7 +468,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     tellLive(env, ctx, other, { t: 'message', from: me });
     tellLive(env, ctx, me, { t: 'message', from: me, to: other });
     // A wave shared from its share sheet reads as such in the alert, not as a long link.
-    if (!quiet) await alert(other, viewer.name, /\/wave\?id=\d+\s*$/.test(message) ? '🎬 Sent you a wave' : message || mediaWord(media) || '🎵', '/chat?id=' + me);
+    if (!quiet) { const say = await noticeOf(db, other, me, message, /\/wave\?id=\d+\s*$/.test(message) ? '🎬 Sent you a wave' : message || mediaWord(media) || '🎵'); if (say) await alert(other, viewer.name, say.body, say.link); }
     return reply({ ok: true, id: Number((Array.isArray(saved) ? saved[0] : saved)?.id) || null });
   }
   return fail('Not found.', 404);

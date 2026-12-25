@@ -23,6 +23,7 @@ run('replies, photos and voice notes; only your own files and this chat’s mess
 
 run('reactions: people in the chat only, one each, changed or taken back', async (s) => {
   const a = await s.person(1); const b = await s.person(2); const c = await s.person(3);
+  s.db.seed('app_people_follows', [{ follower_id: 2, followee_id: 1 }]);
   const id = (await s.call('POST', '/api/app/s/messages/2', { token: a, body: { body: 'x' } })).data.id;
   const react = (token, emoji) => s.call('POST', `/api/app/s/message/${id}/react`, { token, body: { emoji } });
   assert.equal((await react(c, '❤️')).status, 404); assert.equal((await react(b, 'lol')).status, 400);
@@ -46,6 +47,7 @@ run('a message taken back is gone for both; only its writer can', async (s) => {
 
 run('pinned chats come first and a muted one stays quiet', async (s) => {
   const a = await s.person(1); const b = await s.person(2); const c = await s.person(3);
+  s.db.seed('app_people_follows', [{ follower_id: 1, followee_id: 2 }, { follower_id: 1, followee_id: 3 }]);
   await s.call('POST', '/api/app/s/messages/1', { token: b, body: { body: 'one' } }); await s.call('POST', '/api/app/s/messages/1', { token: c, body: { body: 'two' } });
   await s.call('POST', '/api/app/s/messages/2/pin', { token: a }); await s.call('POST', '/api/app/s/messages/2/mute', { token: a });
   const t = (await s.call('GET', '/api/app/s/inbox', { token: a })).data.threads;
@@ -90,6 +92,7 @@ run('a message changed, deleted for one side; forwarded media is only from a cha
 run('active: between people who write to each other, and only when both show it; marked unread until opened', async (s) => {
   const a = await s.person(1); const b = await s.person(2);
   await s.call('POST', '/api/app/s/messages/2', { token: a, body: { body: 'hi' } });
+  s.db.seed('app_people_follows', [{ follower_id: 2, followee_id: 1 }]);
   await s.call('POST', '/api/app/s/here', { token: a }); await s.call('POST', '/api/app/s/here', { token: b });
   const row = async (token) => (await s.call('GET', '/api/app/s/inbox', { token })).data.threads[0];
   assert.equal((await row(b)).active.now, true); assert.equal((await row(a)).active, undefined, 'they haven’t written back');

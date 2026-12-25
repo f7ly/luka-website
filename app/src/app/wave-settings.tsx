@@ -18,8 +18,8 @@ import { MenuSheet, toast } from '../components/WaveSheets';
 import { ProveSheet } from '../components/ProveSheet';
 import { SecurityPage } from '../components/SecurityPage';
 
-type S = { private: boolean; comments: string; mentions: string; messages: string; duets: string; story_replies?: string; downloads: boolean; show_liked: boolean; show_likes?: boolean; show_following: boolean; viewer_history: boolean; read_status: boolean; show_active?: boolean; safe_mode: boolean; two_step: boolean; filter_words: string[]; filter_spam: boolean; feed_words?: string[]; suggest_me?: boolean };
-type Page = 'private' | 'restricted' | 'blocked' | 'close' | 'story' | 'story-hide' | 'comments' | 'keywords' | 'mentions' | 'messages' | 'reuse' | 'downloads' | 'liked' | 'faces' | 'following' | 'viewers'
+type S = { private: boolean; comments: string; mentions: string; messages: string; group_adds?: string; hide_unwanted?: boolean; duets: string; story_replies?: string; downloads: boolean; show_liked: boolean; show_likes?: boolean; show_following: boolean; viewer_history: boolean; read_status: boolean; show_active?: boolean; safe_mode: boolean; two_step: boolean; filter_words: string[]; filter_spam: boolean; feed_words?: string[]; suggest_me?: boolean };
+type Page = 'private' | 'restricted' | 'blocked' | 'close' | 'story' | 'story-hide' | 'comments' | 'keywords' | 'mentions' | 'messages' | 'requests' | 'reuse' | 'downloads' | 'liked' | 'faces' | 'following' | 'viewers'
   | 'manage' | 'deleted' | 'manage-visibility' | 'manage-comments' | 'manage-reuse'
   | 'content' | 'feed-words' | 'suggest'
   | 'account' | 'info' | 'security' | 'devices' | 'activity' | 'watch' | 'comment-history' | 'security-log';
@@ -79,7 +79,7 @@ export default function WaveSettings() {
   const titles: Record<Page, string> = {
     story: t('storySettings'), 'story-hide': t('hideStoryFrom'),
     private: t('privateAccount'), blocked: t('blockedAccounts'), restricted: t('restrictedAccounts'), close: t('closeFriends'), comments: t('commentsTitle'),
-    keywords: t('filterKeywords'), mentions: t('mentionsTitle'), messages: t('directMessages'), reuse: t('reuseContent'),
+    keywords: t('filterKeywords'), mentions: t('mentionsTitle'), messages: t('directMessages'), requests: t('messageRequests'), reuse: t('reuseContent'),
     downloads: t('downloadsTitle'), liked: t('likedWavesTitle'), faces: t('likesShown'), following: t('followingList2'), viewers: t('viewers'),
     manage: t('managePosts'), deleted: t('recentlyDeleted'), 'manage-visibility': t('managePostVisibility'),
     'manage-comments': t('manageCommentsPermission'), 'manage-reuse': t('managePostReusePermission'),
@@ -136,7 +136,7 @@ export default function WaveSettings() {
   const label = (key: keyof S, options: [string, string][]) => options.find(([k]) => k === String(s?.[key]))?.[1] || '';
   const who: [string, string][] = [['everyone', t('everyone')], ['followers', t('followersOnly')], ['none', t('noOne')]];
   const commentWho: [string, string][] = [['everyone', t('everyone')], ['followers', t('followersOnly')], ['off', t('noOne')]];
-  const messageWho: [string, string][] = [['everyone', t('everyone')], ['followers', t('peopleYouFollowOnly')], ['none', t('noOne')]];
+  const messageWho: [string, string][] = [['everyone', t('everyone')], ['fans', t('yourFollowers')], ['followers', t('noOne')], ['none', t('noOne')]];
   const visOptions: [string, string][] = [['everyone', t('everyone')], ['followers', t('followersOnly')], ['friends', t('closeFriendsWord')], ['me', t('onlyMe')]];
   const when = (at: string) => { try { return new Date(at).toLocaleString(lang === 'ar' ? 'ar' : 'en', { dateStyle: 'medium', timeStyle: 'short' }); } catch { return at; } };
   const personRow = (p: Person, right?: React.ReactNode, onPress?: () => void) => (
@@ -178,10 +178,33 @@ export default function WaveSettings() {
         case 'mentions': return radios('mentions', t('whoCanMention'), who);
         case 'reuse': return <>{radios('duets', t('whoCanDuet'), who)}{group('', row('', t('managePostReusePermission'), () => open('manage-reuse')))}</>;
         case 'messages': return <>
-          {radios('messages', t('whoCanMessage'), messageWho)}
+          {group('', row('', t('messageRequests'), () => open('requests'), label('messages', messageWho)))}
           {group(t('messagePreferences'), <>{toggleRow(t('activityStatus'), t('peopleYouWriteToCan'), s.show_active !== false, (v) => save({ show_active: v }))}{toggleRow(t('readStatus'), t('peopleCanSeeWhenYou'), s.read_status !== false, (v) => save({ read_status: v }))}</>)}
           {group(t('safetyTools'), toggleRow(t('safeMode'), t('linksFromPeopleYouDont'), s.safe_mode !== false, (v) => save({ safe_mode: v })))}
         </>;
+        case 'requests': {
+          const words = (say: string, top = 10) => <T muted size={12} style={{ paddingHorizontal: 16, marginTop: top, lineHeight: 16 }}>{say}</T>;
+          const name = (say: string) => <T weight="bold" size={13.5} style={{ paddingHorizontal: 16, marginBottom: 4 }}>{say}</T>;
+          const line = <View style={{ height: 6, marginVertical: 18, backgroundColor: colors.surface }} />;
+          const pick = (on: boolean, say: string, press: () => void) => <Press key={say} onPress={press} accessibilityRole="radio" style={{ flexDirection: dir, alignItems: 'center', height: 47, paddingHorizontal: 16 }}><T size={15.5} style={{ flex: 1, textAlign: rtl ? 'right' : 'left' }}>{say}</T>{radio(on)}</Press>;
+          const from = s.messages === 'none' ? 'followers' : s.messages; const adds = s.group_adds || 'everyone';
+          return <View style={{ paddingTop: 16 }}>
+            <T muted size={13.5} style={{ paddingHorizontal: 16, lineHeight: 18 }}>{t('requestsAbout')}</T>
+            {line}
+            {name(t('whoCanRequest'))}
+            {messageWho.slice(0, 3).map(([k, say]) => pick(from === k, say, () => save({ messages: k })))}
+            {words(t('whoCanRequestNote'))}
+            {line}
+            {name(t('whoCanAddGroup'))}
+            {pick(adds === 'everyone', t('everyone'), () => save({ group_adds: 'everyone' }))}
+            {pick(adds === 'known', t('peopleKnown'), () => save({ group_adds: 'known' }))}
+            {words(t('whoCanAddNote'))}
+            {line}
+            {name(t('typesOfRequests'))}
+            <View style={{ flexDirection: dir, alignItems: 'center', height: 47, paddingHorizontal: 16 }}><T size={15.5} style={{ flex: 1, textAlign: rtl ? 'right' : 'left' }}>{t('hideUnwanted')}</T><Switch value={s.hide_unwanted !== false} onValueChange={(v) => save({ hide_unwanted: v })} /></View>
+            {words(t('hideUnwantedNote'), 4)}
+          </View>;
+        }
         case 'comments': return <>
           {radios('comments', t('allowCommentsFrom'), commentWho)}
           {group(t('commentFilters'), <>

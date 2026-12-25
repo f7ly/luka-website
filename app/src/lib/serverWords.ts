@@ -28,6 +28,8 @@ const AR: Record<string, string> = {
   'Nothing to change.': 'ما فيه شي يتغيّر.',
   'Only followers can comment on this wave.': 'التعليق على هالموجة للمتابعين بس.',
   'Only people they follow can message them.': 'ما يراسله إلا اللي يتابعهم.',
+  'Accept the request first.': 'اقبل الطلب أول.',
+  'Only their followers can message them.': 'ما يراسله إلا متابعينه.',
   'Only people they follow can reply.': 'ما يرد عليه إلا اللي يتابعهم.',
   'Only the artist can manage the team.': 'الفريق يديره الفنان بس.',
   'Only the group’s owner can do this.': 'هذا لصاحب القروب بس.',

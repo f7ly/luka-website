@@ -30,6 +30,7 @@ import { liveOn, onLive, subscribeLive } from '../lib/live';
 import { activeLine, chatNow, inboxNow, loadInbox, refreshUnread, setChat, setInbox, withWaiting, type Conversation, type Msg, type StoryRef } from '../lib/social';
 import { handStories, oneStory, storiesOf } from '../lib/stories';
 import { ChatBar } from '../components/ChatBar';
+import { RequestBar } from '../components/RequestBar';
 import { isMade, MomentView, type Made } from '../components/ChatMoment';
 import { onLanded, useGoing } from '../lib/chatMoment';
 import { EditingBar, messageItems, MessageMenu, PhotoBubble, PhotoView, VideoBubble, FilmView, Quote, Reactions, RecordingBar, SwipeToReply, VoiceBubble } from '../components/MessageParts';
@@ -74,7 +75,7 @@ export default function Chat() {
   const [looking, setLooking] = useState<string | null>(null); const [film, setFilm] = useState<string | null>(null); const [made, setMade] = useState<{ of: Made; once: boolean } | null>(null);
   const [lit, setLit] = useState(0);
   const box = useRef<any>(null); const spots = useRef(new Map<number, number>());
-  const bodyMenu = (m: Msg) => { if (m.id < 0) return; if (Platform.OS !== 'web') require('expo-haptics').impactAsync().catch(() => {}); setHolding(m); };
+  const bodyMenu = (m: Msg) => { if (m.id < 0 || convoRef.current.request) return; if (Platform.OS !== 'web') require('expo-haptics').impactAsync().catch(() => {}); setHolding(m); };
   const answer = (m: Msg) => { if (m.id < 0) return; stopEditing(); setAnswering(m); setTimeout(() => box.current?.focus(), 60); };
   const goTo = (id: number) => { const y = spots.current.get(id); if (y === undefined) return; scroll.current?.scrollTo({ y: Math.max(0, y - 140), animated: true }); setLit(id); setTimeout(() => setLit(0), 1400); };
   const react = (m: Msg, emoji: string) => {
@@ -366,7 +367,7 @@ export default function Chat() {
               </Press>
             ) : null}
           </View>
-        ) : (
+        ) : convo.request ? <RequestBar id={other} name={person?.name || ''} token={account.token} onTaken={() => { update({ ...convoRef.current, request: undefined }); setTimeout(load, 500); }} /> : (
           <>
             {attach ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 8 }}><View style={{ flex: 1 }}>{song(attach)}</View><Press onPress={() => setAttach(null)} hitSlop={8}><Icon name="close" size={20} /></Press></View> : null}
             {editing ? <EditingBar body={editing.body} onCancel={stopEditing} /> : null}

@@ -27,7 +27,7 @@ test('asked together, answered in order; a failed one, or a failed trip, is aske
 test('streaks come with the chats, and the evening reminder goes to whoever still has to write', async () => {
   const s = setup();
   try {
-    const me = await s.person(10); await s.person(11);
+    const me = await s.person(10); await s.person(11); s.db.seed('app_people_follows', [{ follower_id: 10, followee_id: 11 }]);
     s.db.seed('app_messages', [{ from_id: 11, to_id: 10, body: 'hi', gone_at: null }]);
     s.db.rpcs.set('app_streaks', () => [{ person: 11, days: 5, today: false, mine_today: false }]);
     s.db.rpcs.set('app_streaks_ending', () => [{ account: 10, person: 11, days: 5 }]);
