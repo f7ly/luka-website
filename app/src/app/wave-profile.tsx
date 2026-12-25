@@ -40,6 +40,7 @@ import { dropWavesBy, waveById, wavesBy } from '../lib/wavesDb';
 import { appear } from '../lib/motion';
 import { sayWhy } from '../lib/sayWhy';
 import { useSettings, Wearing } from '../lib/settings';
+import { monthYear } from '../lib/saudiDate';
 import { paletteOf, wornAs, type MyTheme } from '../lib/themes';
 import { Ground } from '../components/Backdrop';
 import { short, type Wave, type WaveAuthor } from '../lib/waves';
@@ -61,6 +62,7 @@ type Profile = {
   /** You asked to follow (private), and whether they follow you. */
   requested?: boolean; followsMe?: boolean;
   /** A friend's theme, when they let friends see it. */ theme?: MyTheme;
+  /** When the account was made. */ joinedAt?: string;
   /** Someone tagged them in a wave you may see. */ tagged?: boolean;
   /** Where each list goes on from (0: all of it is here). */ next?: Partial<Record<Tab, number>>;
   /** What you may do to this account, each naming what a tap does; the server says, and checks again. */
@@ -93,7 +95,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const params = useLocalSearchParams<{ kind?: string; id: string; tab?: string; /** The wave they came from. */ from?: string }>();
   const { kind, id } = me || who || params;
   const which = kind === 'artist' ? 'artist' : 'person';
-  const { t, colors, rtl } = useSettings();
+  const { t, colors, rtl, lang } = useSettings();
   const account = useAccount();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -382,6 +384,12 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
             <Icon name="link-outline" size={14} /><T weight="bold" size={13} numberOfLines={1}>{l.replace(/^https?:\/\//, '')}</T>
           </Press>
         ))}
+
+        {data?.joinedAt && a?.id ? (
+          <Press onPress={() => router.push({ pathname: '/account-about' as any, params: { id: String(a.id) } })} hitSlop={6} accessibilityLabel={t('aboutAccount')} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', flexDirection: dir, alignItems: 'center', gap: 5, paddingHorizontal: 16, marginTop: 8 }}>
+            <Icon name="calendar-outline" size={14} color={colors.muted} /><T muted size={13.5}>{t('joinedWhen', { when: monthYear(data.joinedAt, lang) })}</T><Icon name="chevron-forward" flip size={12} color={colors.muted} />
+          </Press>
+        ) : null}
 
         <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 16, marginTop: 16 }}>
           {data?.mine ? (
