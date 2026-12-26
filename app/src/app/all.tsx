@@ -2,9 +2,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
-import { BackArrow, BackTop, MixTile, Round, SIDE, SmallTitle } from '../components/MusicParts';
+import { BackArrow, BackTop, MixTile, Round, SIDE, SmallTitle, Tabs } from '../components/MusicParts';
 import { Page, useGrowing } from '../components/Page';
-import { Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { peek } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
@@ -26,15 +26,9 @@ export default function All() {
   const title = t(kind === 'mixes' ? 'yourMixes' : kind === 'stations' ? 'radio' : 'artistsChip');
   const each = (many: number, gap: number) => Math.floor((width - SIDE * 2 - gap * (many - 1)) / many);
   const across = Math.max(3, Math.floor(width / 160)); const two = Math.max(2, Math.floor(width / 260));
-  const tab = (on: boolean, name: string, press: () => void) => (
-    <Press onPress={press} hitSlop={8} accessibilityRole="tab" accessibilityState={{ selected: on }} style={{ alignItems: 'center' }}>
-      <T weight="semi" size={17} faint={!on} style={{ letterSpacing: undefined }}>{name}</T>
-      <T size={6} style={{ lineHeight: 9, opacity: on ? 1 : 0 }}>●</T>
-    </Press>
-  );
   return (
     <Page inTabs={false} onNearEnd={grow.more} wave={{ crest: 60, side: <BackArrow />, title: <SmallTitle>{title}</SmallTitle>, top: (
-      <BackTop title={title}>{kind === 'artists' && account.listener ? <View style={[row, { gap: 22, marginTop: 14 }]}>{tab(!mine, t('all'), () => setMine(false))}{tab(mine, t('following'), () => setMine(true))}</View> : null}</BackTop>
+      <BackTop title={title}>{kind === 'artists' && account.listener ? <Tabs style={{ marginTop: 14, marginHorizontal: -SIDE }} on={mine ? 'mine' : 'all'} onPick={(k) => setMine(k === 'mine')} items={[['all', t('all')], ['mine', t('following')]]} /> : null}</BackTop>
     ) }}>
       <View style={[row, { flexWrap: 'wrap', paddingHorizontal: SIDE, paddingTop: 21, columnGap: kind === 'mixes' ? 13 : 14, rowGap: 22, alignItems: 'flex-start' }]}>
         {kind === 'mixes' ? mixes.slice(0, grow.shown).map((m) => <MixTile key={m.artist_id} mix={m} size={each(two, 13)} />)

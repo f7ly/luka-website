@@ -1,23 +1,27 @@
-// Searching, like Spotify: the box at the top with Cancel, your recent searches while it is empty,
-// then word suggestions and results (artists first, then frequencies) as you type.
+// Searching: the box over the waves with Cancel, what you looked for last while it is empty (or what everyone is playing),
+// then the results as you type: the best of everything, or only songs, artists or playlists.
 import { goBack } from '../lib/goBack';
 import { warmPerson } from '../lib/social';
 import { keepMine, readMine } from '../lib/mine';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Keyboard, ScrollView, TextInput, View } from 'react-native';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { FlatList, Keyboard, Platform, ScrollView, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { appear } from '../lib/motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FieldBox, Names, PartTitle, SIDE, Tabs } from '../components/MusicParts';
 import { PlaylistArt } from '../components/PlaylistArt';
 import { useTrackMenu } from '../components/TrackMenu';
-import { Avatar, Cover, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { Avatar, Cover, Icon, Press, T, tight, useRow, VerifiedBadge } from '../components/ui';
+import { Wave } from '../components/Wave';
 import { useAccount } from '../lib/account';
-import { api } from '../lib/api';
+import { api, peek } from '../lib/api';
 import { useCatalog, type Artist, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { bare, entryOf, fit, normal, sound } from '../lib/searchIndex';
-import { useSettings } from '../lib/settings';
+import { useClockOver } from '../lib/clock';
+import { useSettings, Wearing } from '../lib/settings';
+import { ofMusic, opposite } from '../lib/themes';
 
 const RECENT_KEY = 'luka.recentSearches';
 type Recent = { type: 'artist' | 'track'; id: number };
@@ -25,7 +29,7 @@ type Recent = { type: 'artist' | 'track'; id: number };
 type Person = { id: number; name: string; username?: string; avatar: string; verified: boolean };
 
 export default function Find() {
-  const { t, colors, font, rtl } = useSettings();
+  const { t, colors: plainColors, font, rtl } = useSettings(); const colors = ofMusic(plainColors);
   const catalog = useCatalog();
   const account = useAccount();
   const player = usePlayer();
@@ -40,10 +44,10 @@ export default function Find() {
   // ?q= opens with a search already typed (links from search engines: app.lukahere.com/find?q=…).
   const { q: typed } = useLocalSearchParams<{ q?: string }>();
   const [query, setQuery] = useState(String(typed || '').slice(0, 80));
-  const [recent, setRecent] = useState<Recent[]>([]);
+  const [recent, setRecent] = useState<Recent[]>([]); const [looked, setLooked] = useState(false);
 
   useEffect(() => {
-    readMine<Recent>(RECENT_KEY).then(setRecent);
+    readMine<Recent>(RECENT_KEY).then((l) => { setRecent(l); setLooked(true); });
   }, [account.listener?.id]);
   const saveRecent = (next: Recent[]) => { setRecent(next); keepMine(RECENT_KEY, next); };
   const remember = (item: Recent) => saveRecent([item, ...recent.filter((x) => !(x.type === item.type && x.id === item.id))].slice(0, 20));
@@ -162,73 +166,39 @@ export default function Find() {
     }, 650);
   };
 
-  const artistRow = (a: Artist, onRemove?: () => void) => (
-    <Press key={'a' + a.id} onPress={() => openArtist(a)} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 16, paddingVertical: 7 }]}>
-      <Avatar name={a.name} uri={a.avatar || a.cover} size={52} />
-      <View style={{ flex: 1, gap: 2 }}>
-        <View style={[row, { gap: 5 }]}>
-          <T weight="medium" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{a.name}</T>
-          {a.verified || a.owner ? <VerifiedBadge page={a} tone={a.verified} size={13} owner={a.owner} /> : null}
-        </View>
-        <T muted size={13} numberOfLines={1}>{a.username ? '@' + a.username + ' · ' : ''}{t('artistLabel')}</T>
-      </View>
-      {onRemove ? <Press onPress={onRemove} hitSlop={10}><Icon name="close" size={20} color={colors.muted} /></Press> : null}
-    </Press>
+  const cross = (press: () => void) => <Press onPress={press} hitSlop={12} accessibilityLabel={t('delete')}><Icon name="w-t-close" size={19} /></Press>;
+  const line = (key: string, press: () => void, art: ReactNode, names: ReactNode, end?: ReactNode, more?: { onPressIn?: () => void; onLongPress?: () => void }) => (
+    <Press key={key} onPress={press} {...more} scaleTo={0.98} style={[row, { gap: 14, alignItems: 'center', paddingHorizontal: SIDE, paddingVertical: 7 }]}>{art}{names}{end}</Press>
   );
-
-  const trackRow = (track: Track, list: Track[], onRemove?: () => void) => {
-    const liked = account.isLiked(track.id);
-    const playing = player.current?.id === track.id;
-    return (
-      <Press key={'t' + track.id} onPress={() => playTrack(track, list)} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 16, paddingVertical: 7 }]}>
-        <Cover uri={track.cover} ratio={track.coverRatio} size={52} radius={4} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <T weight="medium" size={16} numberOfLines={1} style={playing ? { color: colors.text, fontWeight: '700' } : undefined}>{track.title}</T>
-          <T muted size={13} numberOfLines={1}>{t('frequencyLabel') + ' • ' + catalog.artistOf(track).name}</T>
-        </View>
-        {onRemove ? (
-          <Press onPress={onRemove} hitSlop={10}><Icon name="close" size={20} color={colors.muted} /></Press>
-        ) : (
-          <>
-            <Press onPress={() => menu.open(track)} hitSlop={8}><Icon name="ellipsis-horizontal" size={20} color={colors.muted} /></Press>
-            <Press haptic onPress={() => account.listener ? account.toggleLike(track.id) : router.push('/account')} hitSlop={8} scaleTo={0.8}>
-              <Icon name={liked ? 'checkmark-circle' : 'add-circle-outline'} size={24} color={liked ? colors.text : colors.muted} />
-            </Press>
-          </>
-        )}
-      </Press>
-    );
-  };
-
-  const personRow = (p: Person) => (
-    <Press key={'p' + p.id} onPressIn={() => warmPerson(p.id, account.token)} onPress={() => { Keyboard.dismiss(); if (p.id === account.listener?.id) router.push('/profile'); else router.push({ pathname: '/person', params: { id: String(p.id) } }); }} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 16, paddingVertical: 7 }]}>
-      <Avatar name={p.name} uri={p.avatar} size={52} />
-      <View style={{ flex: 1, gap: 2 }}>
-        <View style={[row, { gap: 5 }]}>
-          <T weight="medium" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>
-          {p.verified ? <VerifiedBadge of={p} tone={p.verified} size={13} /> : null}
-        </View>
-        <T muted size={13} numberOfLines={1}>{p.username ? '@' + p.username + ' · ' : ''}{t('listenerLabel')}</T>
-      </View>
-    </Press>
+  const named = (name: string, under: string, badge: ReactNode, size = 16.5) => (
+    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+      <View style={[row, { gap: 6, alignItems: 'center' }]}><T weight={size > 17 ? 'bold' : 'semi'} size={size} numberOfLines={1} style={{ flexShrink: 1, letterSpacing: tight(name, size * -0.03) }}>{name}</T>{badge}</View>
+      <T muted size={14} numberOfLines={1}>{under}</T>
+    </View>
   );
-  const listRow = (l: (typeof lists)[number]) => (
-    <Press key={'l' + l.id} onPress={() => { Keyboard.dismiss(); router.push({ pathname: '/list/[id]', params: { id: String(l.id) } }); }} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 16, paddingVertical: 7 }]}>
-      <PlaylistArt items={l.items} size={52} />
-      <View style={{ flex: 1, gap: 2 }}>
-        <T weight="medium" size={16} numberOfLines={1}>{l.name}</T>
-        <T muted size={13} numberOfLines={1}>{t('playlistBy', { name: l.owner.name })}</T>
-      </View>
-    </Press>
-  );
+  const artistRow = (a: Artist, onRemove?: () => void, best?: boolean) => line('a' + a.id, () => openArtist(a), <Avatar name={a.name} uri={a.avatar || a.cover} size={best ? 62 : onRemove ? 56 : 58} />,
+    named(a.name, t('artistLabel'), a.verified || a.owner ? <VerifiedBadge page={a} tone={a.verified} size={best ? 18 : 14} owner={a.owner} /> : null, best ? 19 : 16.5),
+    onRemove ? cross(onRemove) : best ? <Follow artist={a} /> : null);
+  const trackRow = (track: Track, from: Track[], onRemove?: () => void) => line('t' + track.id, () => playTrack(track, from), <Cover square uri={track.cover} ratio={track.coverRatio} size={onRemove ? 56 : 58} radius={14} />,
+    <Names title={track.title} under={catalog.artistOf(track).name} />,
+    onRemove ? cross(onRemove) : <Press onPress={() => menu.open(track)} hitSlop={12} accessibilityLabel={t('more')}><Icon name="w-t-dots" size={23} /></Press>, { onLongPress: onRemove ? undefined : () => menu.open(track) });
+  const personRow = (p: Person) => line('p' + p.id, () => { Keyboard.dismiss(); if (p.id === account.listener?.id) router.push('/profile'); else router.push({ pathname: '/person', params: { id: String(p.id) } }); }, <Avatar name={p.name} uri={p.avatar} size={58} />,
+    named(p.name, (p.username ? '@' + p.username + ' · ' : '') + t('listenerLabel'), p.verified ? <VerifiedBadge of={p} tone={p.verified} size={14} /> : null), undefined, { onPressIn: () => warmPerson(p.id, account.token) });
+  const listRow = (l: (typeof lists)[number]) => line('l' + l.id, () => { Keyboard.dismiss(); router.push({ pathname: '/list/[id]', params: { id: String(l.id) } }); }, <PlaylistArt items={l.items} size={58} />, <Names title={l.name} under={t('playlistBy', { name: l.owner.name })} />);
+  const wordRow = (word: string) => line('s' + word, () => { setChosen(word); setQuery(word); Keyboard.dismiss(); }, <View style={{ width: 58, alignItems: 'center' }}><Icon name="search-outline" size={22} color={colors.muted} /></View>,
+    <T weight="medium" size={16} numberOfLines={1} style={{ flex: 1 }}>{word}</T>,
+    <Press onPress={() => { setQuery(word + ' '); input.current?.focus(); }} hitSlop={10}><View style={{ transform: [{ rotate: rtl ? '45deg' : '-45deg' }] }}><Icon name="arrow-up-outline" size={20} color={colors.muted} /></View></Press>);
   // Artists, then the best songs; people and playlists arrive from the server a moment later, so they
   // come in under the first songs and never push the one you're about to tap.
-  type Row = { key: string; track?: Track; person?: Person; list?: (typeof lists)[number]; artist?: Artist };
-  const faces: Row[] = people.slice(0, 5).map((p) => ({ key: 'p' + p.id, person: p }));
+  type Row = { key: string; track?: Track; person?: Person; list?: (typeof lists)[number]; artist?: Artist; best?: boolean; word?: string };
+  const [tab, setTab] = useState<'top' | 'songs' | 'artists' | 'playlists'>('top');
+  const faces: Row[] = people.map((p) => ({ key: 'p' + p.id, person: p }));
   const songs: Row[] = tracks.map((x) => ({ key: 't' + x.id, track: x }));
-  const rows: Row[] = [
-    ...(personFirst ? faces : []), ...artists.map((a) => ({ key: 'a' + a.id, artist: a })), ...songs.slice(0, 8),
-    ...(personFirst ? [] : faces), ...lists.slice(0, 4).map((l) => ({ key: 'l' + l.id, list: l })), ...songs.slice(8),
+  const pages: Row[] = artistHits.map((a, i) => ({ key: 'a' + a.id, artist: a, best: !i }));
+  const playlists: Row[] = lists.map((l) => ({ key: 'l' + l.id, list: l }));
+  const rows: Row[] = tab === 'songs' ? songs : tab === 'playlists' ? playlists : tab === 'artists' ? [...(personFirst ? faces : []), ...pages.slice(0, 60), ...(personFirst ? [] : faces)] : [
+    ...(personFirst ? faces.slice(0, 5) : []), ...pages.slice(0, 1), ...songs.slice(0, 4), ...pages.slice(1, 4), ...suggestions.map((w) => ({ key: 's' + w, word: w })), ...songs.slice(4, 8),
+    ...(personFirst ? [] : faces.slice(0, 5)), ...playlists.slice(0, 4), ...songs.slice(8),
   ];
   // New words: the best answers are at the top again.
   useEffect(() => { list.current?.scrollToOffset({ offset: 0, animated: false }); }, [q]);
@@ -238,73 +208,87 @@ export default function Find() {
     .filter((x) => ('artist' in x ? x.artist : x.track));
   const remove = (r: Recent) => saveRecent(recent.filter((x) => !(x.type === r.type && x.id === r.id)));
 
+  // Nothing looked for before: what everyone is playing.
+  const [popular, setPopular] = useState<{ id: number }[]>(peek<{ tracks: { id: number }[] }>('/api/app/charts/top')?.tracks || []);
+  useEffect(() => { api<{ tracks: { id: number }[] }>('/api/app/charts/top').then((r) => setPopular(r.tracks || [])).catch(() => {}); }, []);
+  const everyone = popular.map((x) => catalog.byId(x.id)).filter((x): x is Track => Boolean(x)).slice(0, 20);
+  const music = ofMusic(plainColors); const other = opposite(plainColors);
+  useClockOver(other.dark);
+
   return (
-    <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + 6 }}>
-      <View style={[row, { gap: 10, paddingHorizontal: 12, paddingBottom: 8 }]}>
-        <View style={[row, { flex: 1, gap: 8, height: 40, borderRadius: 20, paddingHorizontal: 10, backgroundColor: colors.raised }]}>
-          <Icon name="search-outline" size={18} color={colors.muted} />
-          <TextInput
-            ref={input}
-            autoFocus
-            value={query}
-            onChangeText={setQuery}
-            placeholder={t('searchPrompt')}
-            placeholderTextColor={colors.muted}
-            style={{ flex: 1, ...font.medium, fontSize: 15, color: colors.text, textAlign: rtl ? 'right' : 'left' }}
-            returnKeyType="search"
-            onSubmitEditing={() => setChosen(query)}
-            autoCorrect={false}
-            autoCapitalize="none"
-          />
-          {query ? <Press onPress={() => { setQuery(''); input.current?.focus(); }} hitSlop={10}><Icon name="close-circle" size={18} color={colors.muted} /></Press> : null}
+    <Wearing colors={music}>
+    <View style={{ flex: 1, backgroundColor: music.page }}>
+      <Wearing colors={other}>
+        <View style={{ paddingTop: insets.top + 1, paddingHorizontal: 16, paddingBottom: 14, backgroundColor: other.bg }}>
+          <View style={[row, { gap: 11, alignItems: 'center' }]}>
+            <FieldBox style={{ flex: 1 }}>
+              <TextInput
+                ref={input}
+                autoFocus
+                value={query}
+                onChangeText={setQuery}
+                placeholder={t('searchPrompt')}
+                placeholderTextColor={other.muted}
+                selectionColor={other.text}
+                keyboardAppearance={colors.dark ? 'dark' : 'light'}
+                style={{ flex: 1, minWidth: 0, height: 50, ...font.medium, fontSize: 16, color: other.text, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any}
+                returnKeyType="search"
+                onSubmitEditing={() => setChosen(query)}
+                autoCorrect={false}
+                autoCapitalize="none"
+              />
+              {query ? <Press onPress={() => { setQuery(''); input.current?.focus(); }} hitSlop={10} accessibilityLabel={t('clear')}><Icon name="close-circle" size={19} color={other.muted} /></Press> : null}
+            </FieldBox>
+            <Press onPress={() => { Keyboard.dismiss(); goBack(); }} hitSlop={8}><T weight="semi" size={16.5}>{t('cancel')}</T></Press>
+          </View>
         </View>
-        <Press onPress={() => { Keyboard.dismiss(); goBack(); }} hitSlop={8}>
-          <T weight="medium" size={15}>{t('cancel')}</T>
-        </Press>
-      </View>
+        <Wave color={other.bg} crest={140} />
+      </Wearing>
 
       {!q ? (
-        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingTop: 25, paddingBottom: insets.bottom + 140 }}>
           {recentItems.length ? (
             <Animated.View entering={appear}>
-              <T weight="bold" size={18} style={{ paddingHorizontal: 16, marginTop: 10, marginBottom: 6 }}>{t('recentSearches')}</T>
+              <View style={[row, { justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: SIDE, marginBottom: 6 }]}>
+                <T weight="bold" size={22} style={{ letterSpacing: tight(t('recentWord'), -0.77) }}>{t('recentWord')}</T>
+                <Press onPress={() => saveRecent([])} hitSlop={12} accessibilityLabel={t('clearRecentSearches')}><T weight="semi" size={15} muted>{t('clear')}</T></Press>
+              </View>
               {recentItems.map((x) => ('artist' in x && x.artist
                 ? artistRow(x.artist, () => remove(x.r))
                 : 'track' in x && x.track ? trackRow(x.track, [x.track], () => remove(x.r)) : null))}
-              <Press onPress={() => saveRecent([])} scaleTo={0.95} style={{ alignSelf: 'center', marginTop: 16, paddingHorizontal: 18, paddingVertical: 8, borderRadius: 18, borderWidth: 1, borderColor: colors.faint }}>
-                <T weight="bold" size={13}>{t('clearRecentSearches')}</T>
-              </Press>
             </Animated.View>
-          ) : (
-            <View style={{ alignItems: 'center', paddingTop: 80, paddingHorizontal: 30, gap: 8 }}>
-              <T weight="bold" size={20} style={{ textAlign: 'center' }}>{t('searchEmptyTitle')}</T>
-              <T muted size={14} style={{ textAlign: 'center' }}>{t('searchEmptyHint')}</T>
-            </View>
-          )}
+          ) : looked && everyone.length ? (
+            <Animated.View entering={appear}>
+              <PartTitle title={t('trendingSongs')} />
+              <View style={{ height: 6 }} />
+              {everyone.map((x) => trackRow(x, everyone))}
+            </Animated.View>
+          ) : null}
         </ScrollView>
       ) : (
-        <FlatList showsVerticalScrollIndicator={false} ref={list} data={rows} keyExtractor={(r) => r.key} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" initialNumToRender={12} maxToRenderPerBatch={10} windowSize={7}
-          contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}
-          renderItem={({ item: r }) => (r.track ? trackRow(r.track, tracks) : r.person ? personRow(r.person) : r.list ? listRow(r.list) : r.artist ? artistRow(r.artist) : null)}
-          ListHeaderComponent={suggestions.length ? (
-            <View>
-            {suggestions.map((word) => (
-              <Press key={'s' + word} onPress={() => { setChosen(word); setQuery(word); Keyboard.dismiss(); }} scaleTo={0.98} style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 9 }]}>
-                <Icon name="search-outline" size={18} color={colors.muted} />
-                <T size={15} numberOfLines={1} style={{ flex: 1 }}>{word}</T>
-                <Press onPress={() => { setQuery(word + ' '); input.current?.focus(); }} hitSlop={10}><View style={{ transform: [{ rotate: rtl ? '45deg' : '-45deg' }] }}><Icon name="arrow-up-outline" size={18} color={colors.muted} /></View></Press>
-              </Press>
-            ))}
-              <View style={{ height: 8 }} />
-            </View>
-          ) : null}
-          ListEmptyComponent={(
-            <View style={{ alignItems: 'center', paddingTop: 60, paddingHorizontal: 30, gap: 8 }}>
-              <T weight="bold" size={18} style={{ textAlign: 'center' }}>{t('noResultsFor', { q: query })}</T>
-              <T muted size={14} style={{ textAlign: 'center' }}>{t('noResultsHint')}</T>
-            </View>
-          )} />
+        <>
+          <Tabs style={{ marginTop: 23, marginBottom: 9 }} on={tab} onPick={(k) => { setTab(k); list.current?.scrollToOffset({ offset: 0, animated: false }); }} items={[['top', t('topTab')], ['songs', t('songs')], ['artists', t('artistsChip')], ['playlists', t('playlists')]]} />
+          <FlatList showsVerticalScrollIndicator={false} ref={list} style={{ flex: 1 }} data={rows} keyExtractor={(r) => r.key} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" initialNumToRender={12} maxToRenderPerBatch={10} windowSize={7}
+            contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}
+            renderItem={({ item: r }) => (r.track ? trackRow(r.track, tracks) : r.person ? personRow(r.person) : r.list ? listRow(r.list) : r.artist ? artistRow(r.artist, undefined, r.best) : r.word ? wordRow(r.word) : null)}
+            ListEmptyComponent={(
+              <View style={{ alignItems: 'center', paddingTop: 40, paddingHorizontal: 30, gap: 8 }}>
+                <T weight="bold" size={18} style={{ textAlign: 'center' }}>{t('noResultsFor', { q: query })}</T>
+                <T muted size={14} style={{ textAlign: 'center' }}>{t('noResultsHint')}</T>
+              </View>
+            )} />
+        </>
       )}
     </View>
+    </Wearing>
+  );
+}
+
+function Follow({ artist }: { artist: Artist }) {
+  const { t, colors } = useSettings(); const account = useAccount(); const on = account.isFollowing(artist.id);
+  return (
+    <Press haptic onPress={() => (account.listener ? account.toggleFollow(artist.id) : router.push('/account'))} hitSlop={6} scaleTo={0.93} style={{ height: 36, borderRadius: 18, paddingHorizontal: 17, justifyContent: 'center', backgroundColor: on ? colors.raised : colors.solid }}>
+      <T weight="semi" size={14.5} style={{ color: on ? colors.text : colors.solidText }}>{t(on ? 'followingBtn' : 'followBtn')}</T>
+    </Press>
   );
 }

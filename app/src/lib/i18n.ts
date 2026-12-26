@@ -28,6 +28,8 @@ const words = {
   songs: ['Songs', 'الأغاني'],
   exclusives: ['Exclusives', 'الحصريييياات'],
   musicTitle: ['Music', 'الموسيقى'],
+  withPeople: ['With {names}', 'مع {names}'],
+  recentWord: ['Recent', 'آخر بحثك'],
   keepOn: ['Keep listening', 'كمّل سماعك'],
   yourArtists: ['Your artists', 'فنانينك'],
   topFifty: ['Top 50', 'أعلى ٥٠'],
