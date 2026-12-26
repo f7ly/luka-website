@@ -91,7 +91,7 @@ function PlayerScreenScreen() {
   const before = player.queue[player.index - 1]; const after = player.queue[player.index + 1];
   const canBack = Boolean(before); const canOn = Boolean(after);
   const turn = (on: boolean) => { if (on) player.next(); else player.jumpTo(player.index - 1); };
-  useEffect(() => { slideX.value = 0; }, [track?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { slideX.value = 0; }, [track?.id, player.index]); // eslint-disable-line react-hooks/exhaustive-deps
   const sideways = Gesture.Pan().activeOffsetX([-16, 16]).failOffsetY([-14, 14])
     .onUpdate((e) => { slideX.value = (e.translationX < 0 ? canOn : canBack) ? e.translationX : e.translationX * 0.2; })
     .onEnd((e) => {
