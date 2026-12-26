@@ -11,8 +11,9 @@ import { SideMenu } from '../../components/SideMenu';
 import { Card } from '../../components/Card';
 import { TrackRow } from '../../components/TrackRow';
 import { useTrackMenu } from '../../components/TrackMenu';
-import { Avatar, Cover, Icon, Press, T, useRow, VerifiedBadge } from '../../components/ui';
+import { Avatar, Icon, Press, RowPlace, T, useRow, VerifiedBadge, WholeCover } from '../../components/ui';
 import { MenuSheet, type MenuItem } from '../../components/WaveSheets';
+import { placeOf } from '../../lib/coverSize';
 import { useAccount } from '../../lib/account';
 import { api, peek } from '../../lib/api';
 import { toTrack, useCatalog, type Artist, type Track } from '../../lib/catalog';
@@ -69,7 +70,7 @@ export default function Library() {
   ];
   const count = (n: number) => t('songsCount', { n }); const later = pick(lists.later); const mine = uploads.map((x) => toTrack(x)) as Track[];
   const shelf = (kind: string) => () => router.push({ pathname: '/shelf', params: { kind } });
-  const place = (key: string, art: ReactNode, title: string, under: string, go: () => void, items: MenuItem[] | null) => <PlaceRow key={key} art={art} title={title} under={under || undefined} onPress={go} onMore={items?.length ? () => more(title, items) : undefined} />;
+  const place = (key: string, art: ReactNode, title: string, under: string, go: () => void, items: MenuItem[] | null) => <PlaceRow key={key} art={<RowPlace>{art}</RowPlace>} title={title} under={under || undefined} onPress={go} onMore={items?.length ? () => more(title, items) : undefined} />;
   const together = blends.filter((x) => x.state === 'on'); const asks = blends.filter((x) => x.state === 'asks').length;
   const comma = rtl ? '، ' : ', ';
 
@@ -88,13 +89,13 @@ export default function Library() {
       <View style={{ height: 18 }} />
       {tab === 'playlists' ? (
         <>
-          {place('liked', <IconTile full icon="w-t-heart-on" />, t('liked'), count(liked.length), need(() => router.push({ pathname: '/playlist/[id]', params: { id: 'liked' } })), listMenu(() => liked))}
-          {place('later', <IconTile icon="w-t-recent" />, t('listenLater'), count(later.length), need(shelf('later')), listMenu(() => later))}
-          {place('uploads', mine[0]?.cover ? <Cover square uri={mine[0].cover} ratio={mine[0].coverRatio} size={64} radius={16} /> : <IconTile icon="w-t-upload" />, t('yourUploads'), count(mine.length), need(() => router.push('/uploads')), [...(mine.length ? listMenu(() => mine) : []), { icon: 'cloud-upload-outline', label: t('uploadSong'), onPress: () => startUpload(account as any, t) }])}
-          {account.playlists.map((p) => place('p' + p.id, <PlaylistArt items={p.items} size={64} radius={16} />, p.name, count(p.items.length), () => router.push({ pathname: '/playlist/[id]', params: { id: String(p.id) } }), [...listMenu(() => pick(p.items)), ...playlistMenu(p)]))}
-          {place('blends', together[0] ? <Cover square uri={together[0].person.avatar || undefined} size={64} radius={16} /> : <IconTile icon="w-t-people" />, t('blendsTitle'), asks ? t('blendAsksShort') : together.length ? t('withPeople', { names: together.slice(0, 3).map((x) => x.person.name).join(comma) }) : '', () => router.push('/blends' as any), null)}
-          {place('insights', <IconTile icon="w-t-bars" />, t('yourInsights'), '', need(() => router.push('/insights')), null)}
-          {place('listening', <IconTile icon="headset-outline" />, t('yourListening'), '', () => router.push('/listening' as any), null)}
+          {place('liked', <IconTile full icon="w-t-heart-on" size={58} radius={14} />, t('liked'), count(liked.length), need(() => router.push({ pathname: '/playlist/[id]', params: { id: 'liked' } })), listMenu(() => liked))}
+          {place('later', <IconTile icon="w-t-recent" size={58} radius={14} />, t('listenLater'), count(later.length), need(shelf('later')), listMenu(() => later))}
+          {place('uploads', mine[0]?.cover ? <WholeCover track={mine[0]} room={placeOf(58)} radius={14} /> : <IconTile icon="w-t-upload" size={58} radius={14} />, t('yourUploads'), count(mine.length), need(() => router.push('/uploads')), [...(mine.length ? listMenu(() => mine) : []), { icon: 'cloud-upload-outline', label: t('uploadSong'), onPress: () => startUpload(account as any, t) }])}
+          {account.playlists.map((p) => place('p' + p.id, <PlaylistArt items={p.items} />, p.name, count(p.items.length), () => router.push({ pathname: '/playlist/[id]', params: { id: String(p.id) } }), [...listMenu(() => pick(p.items)), ...playlistMenu(p)]))}
+          {place('blends', together[0] ? <Avatar name={together[0].person.name} uri={together[0].person.avatar || undefined} size={58} /> : <IconTile icon="w-t-people" size={58} radius={14} />, t('blendsTitle'), asks ? t('blendAsksShort') : together.length ? t('withPeople', { names: together.slice(0, 3).map((x) => x.person.name).join(comma) }) : '', () => router.push('/blends' as any), null)}
+          {place('insights', <IconTile icon="w-t-bars" size={58} radius={14} />, t('yourInsights'), '', need(() => router.push('/insights')), null)}
+          {place('listening', <IconTile icon="headset-outline" size={58} radius={14} />, t('yourListening'), '', () => router.push('/listening' as any), null)}
           {!signedIn ? (
             <View style={{ paddingHorizontal: SIDE, marginTop: 14, gap: 12 }}>
               <T muted size={15}>{t('signInToSave')}</T><SignIn label={t('signIn')} />

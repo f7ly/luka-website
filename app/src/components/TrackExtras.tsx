@@ -4,13 +4,14 @@ import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Share, TextInput, View } from 'react-native';
+import { placeOf } from '../lib/coverSize';
 import { useAccount } from '../lib/account';
 import { useSongText } from '../lib/songWords';
 import { api } from '../lib/api';
 import { MOODS, moodEmoji } from '../lib/extras';
 import { usePlayer, useProgress } from '../lib/player';
 import { useSettings } from '../lib/settings';
-import { GlassText, Press, T } from './ui';
+import { GlassText, Press, T, WholeCover } from './ui';
 
 type Info = { lyrics: string; story: string; mood: string; earlyUntil: string | null; drops: number[] };
 
@@ -158,7 +159,7 @@ export function SongWords({ track, artist }: { track: { id: number; title: strin
         <View style={{ position: 'absolute', left: -2000, top: 0 }}>
           <View ref={cardRef} collapsable={false} style={{ width: 360, padding: 28, gap: 22, borderRadius: 24, backgroundColor: track.color || '#2a2b30' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <Image source={{ uri: track.cover }} style={{ width: 48, height: 48, borderRadius: 6 }} />
+              <WholeCover track={track} room={placeOf(48)} radius={12} />
               <View style={{ flex: 1 }}><T weight="bold" size={15} style={{ color: '#fff' }} numberOfLines={1}>{track.title}</T><T size={13} style={{ color: 'rgba(255,255,255,0.7)' }}>{artist}</T></View>
             </View>
             <T weight="bold" size={26} style={{ color: '#fff', lineHeight: 38, writingDirection: 'auto' as any }}>{sharing}</T>

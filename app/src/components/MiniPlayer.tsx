@@ -11,7 +11,7 @@ import { useSettings } from '../lib/settings';
 import { opposite } from '../lib/themes';
 import { PlayButton, Sign, Swap } from './Moving';
 import { useTrackMenu } from './TrackMenu';
-import { Cover, Icon, Press, T, tight, useRow } from './ui';
+import { Icon, Press, T, tight, useRow, WholeCover } from './ui';
 
 export function MiniPlayer() {
   const { current } = usePlayer();
@@ -44,7 +44,7 @@ function Bar({ track }: { track: Track }) {
         <View collapsable={false}>
           <Press onPress={() => router.push('/player')} onLongPress={() => menu.open(track, { first: [{ icon: 'close', label: t('closePlayer'), onPress: player.close }] })} scaleTo={0.98} style={[row, { height: 60, borderRadius: 30, overflow: 'hidden', backgroundColor: other.bg, paddingHorizontal: 8, gap: 12, alignItems: 'center' }]}>
             <Animated.View style={[row, { flex: 1, gap: 12, alignItems: 'center' }, words]}>
-              <Swap k={track.id} from={0}><Cover square uri={track.cover} ratio={track.coverRatio} size={44} radius={22} /></Swap>
+              <Swap k={track.id} from={0}><WholeCover track={track} room={{ width: 78, height: 44 }} radius={14} round /></Swap>
               <Swap k={track.id} style={{ flex: 1 }}>
                 <T weight="semi" size={15.5} numberOfLines={1} style={{ color: other.text, lineHeight: 20, letterSpacing: tight(track.title, -0.39) }}>{track.title}</T>
                 <T size={13} numberOfLines={1} style={{ color: other.muted, lineHeight: 17 }}>{artist.name}</T>

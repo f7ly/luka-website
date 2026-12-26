@@ -8,7 +8,7 @@ import { Page } from '../../components/Page';
 import { wavesOn } from '../../components/TabBar';
 import { useTrackMenu } from '../../components/TrackMenu';
 import { Icon, Press, T, tight, useRow, WholeCover } from '../../components/ui';
-import { shapeOf } from '../../lib/coverSize';
+import { cardWidth } from '../../lib/coverSize';
 import { RowScroll } from '../../components/WaveSheets';
 import { useAccount } from '../../lib/account';
 import { api, peek } from '../../lib/api';
@@ -56,7 +56,7 @@ export default function Search() {
       <PartTitle title={title} onAll={all} />
       <RowScroll contentContainerStyle={[row, { gap: 12, paddingHorizontal: SIDE, paddingTop: 12, alignItems: 'flex-start' }]}>
         {list.map(({ track, up }, i) => (
-          <Animated.View key={track.id} entering={arrive(i, 6)} style={{ width: Math.round(118 * shapeOf(track)) }}>
+          <Animated.View key={track.id} entering={arrive(i, 6)} style={{ width: cardWidth(track, 118) }}>
             <Press onPress={() => play(list.map((x) => x.track), track.id)} onLongPress={() => menu.open(track)} scaleTo={0.95}>
               <WholeCover track={track} room={{ width: 236, height: 118 }} radius={20} />
               <View style={[row, { alignItems: 'center', gap: 4, marginTop: 10 }]}>

@@ -2,13 +2,14 @@
 import { router } from 'expo-router';
 import { memo, type ReactNode } from 'react';
 import { Platform, TextInput, useWindowDimensions, View } from 'react-native';
-import { useCatalog, type Artist, type Track } from '../lib/catalog';
+import { useCatalog, type Track } from '../lib/catalog';
 import type { Mix } from '../lib/forYou';
+import { shapeOf, useCoverSize } from '../lib/coverSize';
 import { goBack } from '../lib/goBack';
 import { playFrom, warmTrack } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { shortName } from './MixCard';
-import { Avatar, Cover, Icon, Press, T, tight, useRow } from './ui';
+import { Avatar, Cover, Icon, Press, RowCover, T, tight, useRow, WholeCover } from './ui';
 import { RowScroll } from './WaveSheets';
 
 export const SIDE = 20;
@@ -114,11 +115,11 @@ export function Names({ title, under, size = 16.5 }: { title: string; under?: Re
 
 /** One song: its number if it has one, its picture, its names, and its menu. */
 export const SongRow = memo(function SongRow({ track, list, number, onMenu }: { track: Track; list: Track[]; number?: number; onMenu: (track: Track) => void }) {
-  const row = useRow(); const { t } = useSettings(); const { artistOf } = useCatalog(); const size = number ? 56 : 60;
+  const row = useRow(); const { t } = useSettings(); const { artistOf } = useCatalog();
   return (
     <Press onPressIn={() => warmTrack(track)} onPress={() => playFrom(list, track.id)} onLongPress={() => onMenu(track)} scaleTo={0.98} style={[row, { gap: 14, alignItems: 'center', paddingHorizontal: SIDE, paddingVertical: 6 }]}>
       {number ? <T weight="bold" size={40} style={{ width: 34, lineHeight: 48, letterSpacing: -2.8 }}>{number}</T> : null}
-      <Cover square uri={track.cover} ratio={track.coverRatio} size={size} radius={14} />
+      <RowCover track={track} />
       <Names title={track.title} under={artistOf(track).name} />
       <Press onPress={() => onMenu(track)} hitSlop={12} accessibilityLabel={t('more')}><Icon name="w-t-dots" size={23} /></Press>
     </Press>
@@ -138,21 +139,23 @@ export function Round({ name, uri, size = 88, onPress, mark }: { name: string; u
   );
 }
 
-/** A mix: four pictures out of it. */
-export function MixTile({ mix, size = 170 }: { mix: Mix; size?: number }) {
+/** A mix, as big as a wide song's card: four wide covers out of it, whole; without four, one, in its own shape. `size`: how wide, in a grid. */
+export function MixTile({ mix, size }: { mix: Mix; size?: number }) {
   const { t, colors } = useSettings(); const catalog = useCatalog();
-  const who = catalog.artists.find((a) => a.id === mix.artist_id); if (!who) return null;
-  const songs = mix.tracks.map((id) => catalog.byId(id)).filter((x): x is Track => Boolean(x?.cover));
-  const faces = [mix.artist_id, ...mix.close].map((id) => catalog.artists.find((a) => a.id === id)).filter((a): a is Artist => Boolean(a && (a.avatar || a.cover)));
-  // A song's cover, then a face, and so on; no picture twice.
-  const all: { uri: string; ratio?: number | null }[] = []; const add = (uri?: string, ratio?: number | null) => { if (uri && !all.some((x) => x.uri === uri)) all.push({ uri, ratio }); };
-  for (let i = 0; i < Math.max(songs.length, faces.length) && all.length < 4; i += 1) { add(songs[i]?.cover, songs[i]?.coverRatio); add(faces[i]?.avatar || faces[i]?.cover, 1); }
-  const four = all.length >= 4; const name = t('mixTitle', { name: shortName(who.name) }); const half = (size - 2) / 2;
+  const wide = size || 267; const high = Math.round((wide * 150) / 267);
+  const who = catalog.artists.find((a) => a.id === mix.artist_id);
+  const songs = mix.tracks.map((id) => catalog.byId(id)).filter((x): x is Track => Boolean(x?.cover)); const seen = new Set<string>();
+  const four = songs.filter((x) => { const s = shapeOf(x); if (s < 1.6 || s > 1.95 || seen.has(x.cover)) return false; seen.add(x.cover); return true; }).slice(0, 4);
+  const one = four[0] || songs[0] || { cover: who?.avatar || who?.cover, coverRatio: 1 }; const alone = useCoverSize(one, { width: wide, height: high });
+  if (!who) return null;
+  const name = t('mixTitle', { name: shortName(who.name) }); const all = four.length === 4; const half = { width: (wide - 2) / 2, height: (high - 2) / 2 };
   return (
-    <Press onPress={() => router.push({ pathname: '/radio', params: { mix: String(mix.artist_id) } })} scaleTo={0.96} style={{ width: size }}>
-      <View style={{ width: size, height: size, borderRadius: 22, overflow: 'hidden', flexDirection: 'row', flexWrap: 'wrap', gap: 2, backgroundColor: colors.bg }}>
-        {(four ? all.slice(0, 4) : all.slice(0, 1)).map((x) => <Cover square key={x.uri} uri={x.uri} ratio={x.ratio} size={four ? half : size} radius={0} />)}
-      </View>
+    <Press onPress={() => router.push({ pathname: '/radio', params: { mix: String(mix.artist_id) } })} scaleTo={0.96} style={{ width: size || all ? wide : Math.max(110, alone.width) }}>
+      {all ? (
+        <View style={{ width: wide, height: high, borderRadius: 22, overflow: 'hidden', flexDirection: 'row', flexWrap: 'wrap', gap: 2, backgroundColor: colors.bg }}>
+          {four.map((x) => <Cover square key={x.id} uri={x.cover} ratio={x.coverRatio} width={half.width} size={half.height} radius={0} />)}
+        </View>
+      ) : <View style={{ height: high, alignItems: 'center' }}><WholeCover track={one} room={{ width: wide, height: high }} radius={22} /></View>}
       <T weight="semi" size={16} numberOfLines={2} style={{ marginTop: 10, letterSpacing: tight(name, -0.4) }}>{name}</T>
     </Press>
   );

@@ -7,7 +7,7 @@ import { Alert, useWindowDimensions, View } from 'react-native';
 import { Page, useGrowing } from '../components/Page';
 import { useTrackMenu } from '../components/TrackMenu';
 import { TrackRow } from '../components/TrackRow';
-import { Cover, Icon, Press, useRow } from '../components/ui';
+import { Cover, Icon, Press, useRow, WholeCover } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { relatedArtists } from '../lib/radio';
 import { forYou } from '../lib/forYou';
@@ -107,7 +107,7 @@ function Station() {
         <View style={{ width: 128, height: 128, alignItems: 'center', justifyContent: 'center' }}>
           {nearArtists[0] ? <View style={{ position: 'absolute', left: 0 }}><Round64 a={nearArtists[0]} /></View> : null}
           {nearArtists[1] ? <View style={{ position: 'absolute', right: 0 }}><Round64 a={nearArtists[1]} /></View> : null}
-          <Front uri={seedTrack?.cover || artist?.avatar || artist?.cover} ratio={seedTrack ? seedTrack.coverRatio : 1} />
+          <Front track={seedTrack?.cover ? seedTrack : undefined} uri={artist?.avatar || artist?.cover} />
         </View>
       ),
       actions: <Press haptic onPress={save} disabled={saving} hitSlop={10} scaleTo={0.85} accessibilityLabel={t('addToPlaylist')}><Icon name={saving ? 'hourglass-outline' : 'add-circle-outline'} size={27} /></Press>,
@@ -118,4 +118,4 @@ function Station() {
   );
 }
 const Round64 = ({ a }: { a: Artist }) => <Cover square uri={a.avatar || a.cover} ratio={1} size={64} radius={32} />;
-function Front({ uri, ratio }: { uri?: string; ratio?: number | null }) { const { colors } = useSettings(); return <View style={{ borderRadius: 52, borderWidth: 4, borderColor: colors.bg }}><Cover square uri={uri} ratio={ratio} size={96} radius={48} /></View>; }
+function Front({ track, uri }: { track?: Track; uri?: string }) { const { colors } = useSettings(); return <View style={{ borderRadius: track ? 24 : 52, borderWidth: 4, borderColor: colors.bg, overflow: 'hidden', backgroundColor: colors.bg }}>{track ? <WholeCover track={track} room={{ width: 120, height: 96 }} radius={20} /> : <Cover square uri={uri} ratio={1} size={96} radius={48} />}</View>; }
