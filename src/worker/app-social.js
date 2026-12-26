@@ -22,7 +22,7 @@ const reply = (data, status = 200) => new Response(JSON.stringify(data), {
 });
 const fail = (message, status = 400) => reply({ error: message }, status);
 const text = (value, max) => String(value ?? '').trim().slice(0, max);
-async function body(request) { try { return await request.json(); } catch { return {}; } }
+async function body(request) { try { return (await request.json()) ?? {}; } catch { return {}; } }
 const dayOf = (offset = 0) => new Date(Date.now() - offset * 864e5).toISOString().slice(0, 10);
 const nums = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
 
@@ -58,13 +58,13 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   if (trackX && method === 'GET') {
     const tid = Number(trackX[1]);
     const [plays, likes, comments, reposts, mine] = await Promise.all([
-      db.select('app_track_listens', 'select=track_id&track_id=eq.' + tid + '&limit=200000').then((r) => (r || []).length).catch(() => 0),
-      db.select('app_likes', 'select=listener_id&item_id=eq.' + tid + '&limit=100000').then((r) => (r || []).length).catch(() => 0),
-      db.select('app_comments', 'select=id&track_id=eq.' + tid + '&limit=100000').then((r) => (r || []).length).catch(() => 0),
-      db.select('app_reposts', 'select=listener_id&track_id=eq.' + tid + '&limit=100000').then((r) => r || []).catch(() => []),
-      Promise.resolve(me),
+      db.count('app_track_listens', 'select=track_id&track_id=eq.' + tid).catch(() => 0),
+      db.count('app_likes', 'select=listener_id&item_id=eq.' + tid).catch(() => 0),
+      db.count('app_comments', 'select=id&track_id=eq.' + tid).catch(() => 0),
+      db.count('app_reposts', 'select=listener_id&track_id=eq.' + tid).catch(() => 0),
+      me ? db.select('app_reposts', 'select=listener_id&track_id=eq.' + tid + '&listener_id=eq.' + me + '&limit=1').catch(() => []) : [],
     ]);
-    return reply({ plays, likes, comments, reposts: reposts.length, reposted: reposts.some((r) => Number(r.listener_id) === mine) });
+    return reply({ plays, likes, comments, reposts, reposted: Boolean(mine?.length) });
   }
 
   // Comments on a song, newest first (with the second of the song they were written at).
@@ -119,7 +119,8 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const message = text(data.body, 500);
     if (!message) return fail('Write a comment.');
     const open = (await db.select('app_tracks', 'select=allow_comments&id=eq.' + tid + '&limit=1').catch(() => []))?.[0];
-    if (open && !Number(open.allow_comments)) return fail('Comments are off for this track.', 403);
+    if (!open) return fail('Not found.', 404);
+    if (!Number(open.allow_comments)) return fail('Comments are off for this track.', 403);
     const recent = (await db.select('app_comments', 'select=id&listener_id=eq.' + me + '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - 60000).toISOString())).catch(() => [])) || [];
     if (recent.length >= 6) return fail('Slow down a little.', 429);
     const at = Number.isFinite(Number(data.at)) ? Math.max(0, Math.floor(Number(data.at))) : null;
@@ -149,6 +150,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   const repostX = path.match(/^\/api\/app\/s\/reposts\/(\d+)$/);
   if (repostX && (method === 'POST' || method === 'DELETE')) {
     const tid = Number(repostX[1]);
+    if (method === 'POST' && !((await db.select('app_tracks', 'select=id&id=eq.' + tid + '&limit=1')) || []).length) return fail('Not found.', 404);
     if (method === 'POST') await db.upsert('app_reposts', [{ listener_id: me, track_id: tid }], { onConflict: 'listener_id,track_id', returning: false });
     else await db.remove('app_reposts', 'listener_id=eq.' + me + '&track_id=eq.' + tid, { returning: false });
     return reply({ ok: true });
@@ -266,10 +268,20 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   const shared = await handleChatShared({ path, method, url, db, me, people, reply, fail, origin: new URL(request.url).origin });
   if (shared) return shared;
   // Your chats, or (asked for them) the ones still waiting as requests.
+  // The newest lines on one side. One long chat can fill a page by itself: the people not in it yet are asked for again.
+  const linesOf = async (mine, other) => {
+    const out = [];
+    for (let turn = 0; turn < 6; turn++) {
+      const met = [...new Set(out.map((m) => Number(m[other])))].slice(0, 300);
+      const rows = (await db.select('app_messages', 'select=id,from_id,to_id,body,track_id,read_at,created_at,story_note,media&' + mine + '=eq.' + me + (met.length ? '&' + other + '=not.in.(' + met.join(',') + ')' : '') + '&gone_at=is.null&order=created_at.desc&limit=300').catch(() => [])) || [];
+      out.push(...rows); if (rows.length < 300) break;
+    }
+    return out;
+  };
   let asks = 0; const threadsOf = async (waiting) => {
     const [inbox, sent, archived, marks] = await Promise.all([
-      db.select('app_messages', 'select=id,from_id,to_id,body,track_id,read_at,created_at,story_note,media&to_id=eq.' + me + '&gone_at=is.null&order=created_at.desc&limit=300').catch(() => []),
-      db.select('app_messages', 'select=id,from_id,to_id,body,track_id,read_at,created_at,story_note,media&from_id=eq.' + me + '&gone_at=is.null&order=created_at.desc&limit=300').catch(() => []),
+      linesOf('to_id', 'from_id'),
+      linesOf('from_id', 'to_id'),
       db.select('app_message_archive', 'select=other_id,archived_at&listener_id=eq.' + me).catch(() => []),
       db.select('app_message_marks', 'select=other_id,pinned_at,muted,unread&listener_id=eq.' + me).catch(() => []),
     ]);

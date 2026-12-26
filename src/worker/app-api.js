@@ -221,7 +221,7 @@ const maskEmail = (email) => String(email).replace(/^(.)(.*)(.@.*)$/, (_, a, mid
 const validEmail = (value) => /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(value);
 
 async function body(request) {
-  try { return await request.json(); } catch { return {}; }
+  try { return (await request.json()) ?? {}; } catch { return {}; }
 }
 
 /** Answers /api/app/* requests, or returns null when the path is not one of them. */
@@ -407,7 +407,7 @@ async function appApi(request, env, url, ctx) {
     // Speed measured on phones, summed up (launch time, each kind of request, sessions).
     if (path === '/api/app/metrics' && method === 'POST') {
       if (await consumeRateLimit(request, 'app-metrics', 120, 10 * 60)) return reply({ ok: true });
-      const data = await request.json().catch(() => ({}));
+      const data = (await request.json().catch(() => null)) ?? {};
       const version = String(data.version || '').slice(0, 40);
       const list = (Array.isArray(data.items) ? data.items : []).slice(0, 60).filter((m) => ['launch', 'api', 'session', 'screen'].includes(m?.kind) && m.name);
       const n = (v, max) => Math.max(0, Math.min(max, Math.round(Number(v) || 0)));
@@ -420,7 +420,7 @@ async function appApi(request, env, url, ctx) {
     // Errors the app caught on a phone (up to ten at a time).
     if (path === '/api/app/errors' && method === 'POST') {
       if (await consumeRateLimit(request, 'app-errors', 60, 10 * 60)) return reply({ ok: true });
-      const data = await request.json().catch(() => ({}));
+      const data = (await request.json().catch(() => null)) ?? {};
       const list = Array.isArray(data.errors) ? data.errors.slice(0, 10) : [];
       const who = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
       const device = String(request.headers.get('x-luka-device') || '').slice(0, 80) || null;
@@ -2831,7 +2831,7 @@ export async function handleAppAdmin(request, env, url, role) {
       const rollout = await readRollout(db);
       if (request.method === 'PATCH') {
         if (!manager) return json({ error: 'Only managers can do this.' }, 403);
-        let data = {}; try { data = await request.json(); } catch { /* empty */ }
+        let data = {}; try { data = (await request.json()) ?? {}; } catch { /* empty */ }
         if ([10, 25, 50, 100].includes(Number(data.start))) rollout.start = Number(data.start);
         if (current && [10, 25, 50, 100].includes(Number(data.percent))) rollout.runtimes = { ...(rollout.runtimes || {}), [runtime]: { id: current.id, percent: Number(data.percent), since: rollout.runtimes?.[runtime]?.since || new Date().toISOString() } };
         if (data.rollback === true && current && previous) rollout.rollback = { ...(rollout.rollback || {}), [runtime]: { of: current.id, id: crypto.randomUUID(), at: new Date().toISOString() } };
@@ -2887,7 +2887,7 @@ export async function handleAppAdmin(request, env, url, role) {
     if (adminWaveX && request.method === 'PATCH') {
       if (!manager) return json({ error: 'Only managers can do this.' }, 403);
       const id = Number(adminWaveX[1]);
-      let data = {}; try { data = await request.json(); } catch { /* empty */ }
+      let data = {}; try { data = (await request.json()) ?? {}; } catch { /* empty */ }
       const was = ((await db.select('app_waves', 'select=account_id,status,poster_path&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
       // An appeal that stays as it was.
       if (data.appeal === false) { if (was && await closeAppeal(db, id, 'refused')) later(ctx, systemNote(db, was.account_id, 'appealNo', { waveId: id }, { link: '/wave-appeal?id=' + id, cover: was.poster_path || null })); return json({ ok: true }); }

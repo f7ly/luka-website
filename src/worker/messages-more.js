@@ -83,6 +83,8 @@ export async function handleMessagesMore({ path, method, request, env, ctx, db, 
     const other = Number(m.from_id) === me ? Number(m.to_id) : Number(m.from_id);
     const ring = () => { tellLive(env, ctx, other, { t: 'message', from: me }); tellLive(env, ctx, me, { t: 'message', from: me, to: other }); };
     const acts = { '/hide': 'hide', '': method === 'PATCH' ? 'edit' : '' }[oneX[2] || ''];
+    // Nothing new reaches them once there's a block, in old messages either.
+    if (acts === 'edit' && ((await sure(() => db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))'))) || []).length) return fail('You can\'t send messages to this account.', 403);
     if (acts) return actOn({ kind: 'chat', act: acts, m, me, data: method === 'PATCH' ? await body(request) : {}, db, reply, fail, text: (v, n) => String(v ?? '').trim().slice(0, n), ring });
     if (oneX[2]) {
       if (method === 'DELETE') { await db.remove('app_message_reactions', 'message_id=eq.' + id + '&account_id=eq.' + me, { returning: false }); ring(); return reply({ ok: true }); }
@@ -101,7 +103,7 @@ export async function handleMessagesMore({ path, method, request, env, ctx, db, 
     // Taking your own message back: gone for both, words and file.
     if (method === 'DELETE') {
       if (Number(m.from_id) !== me) return fail('Not yours.', 403);
-      await db.update('app_messages', 'id=eq.' + id, { body: '', track_id: null, media: null, gone_at: new Date().toISOString() }, { returning: false });
+      await db.update('app_messages', 'id=eq.' + id, { body: '', track_id: null, media: null, first_body: null, gone_at: new Date().toISOString() }, { returning: false });
       for (const f of filesOf(m.media)) if (String(f).startsWith('dm/' + me + '/')) ctx.waitUntil(fetch(base + '/object/luka-media/' + f, { method: 'DELETE', headers: auth }).catch(() => {}));
       ring();
       return reply({ ok: true });

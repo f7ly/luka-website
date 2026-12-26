@@ -77,7 +77,7 @@ const reply = (data, status = 200) => new Response(JSON.stringify(data), {
 });
 const fail = (message, status = 400) => reply({ error: message }, status);
 const text = (value, max) => String(value ?? '').trim().slice(0, max);
-async function body(request) { try { return await request.json(); } catch { return {}; } }
+async function body(request) { try { return (await request.json()) ?? {}; } catch { return {}; } }
 const nums = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
 const num = (v, lo, hi, d = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 
@@ -1675,7 +1675,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   }
   // The order they stand in on your profile.
   if (path === '/api/app/w/highlights/order' && method === 'PUT') {
-    const ids = [...new Set(((await body(request)).ids || []).map(Number).filter(Boolean))].slice(0, 100);
+    const ids = [...new Set([(await body(request)).ids || []].flat().map(Number).filter(Boolean))].slice(0, 100);
     const own = new Set(nums(await db.select('app_story_highlights', 'select=id&account_id=eq.' + me + '&limit=200').catch(() => []), 'id'));
     await Promise.all(ids.filter((x) => own.has(x)).map((x, n) => db.update('app_story_highlights', 'id=eq.' + x + '&account_id=eq.' + me, { position: n }, { returning: false })));
     return reply({ ok: true });

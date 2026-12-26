@@ -15,7 +15,7 @@ const reply = (data, status = 200) => new Response(JSON.stringify(data), {
 });
 const fail = (message, status = 400) => reply({ error: message }, status);
 const text = (value, max) => String(value ?? '').trim().slice(0, max);
-async function body(request) { try { return await request.json(); } catch { return {}; } }
+async function body(request) { try { return (await request.json()) ?? {}; } catch { return {}; } }
 const dayOf = (offset = 0) => new Date(Date.now() - offset * 864e5).toISOString().slice(0, 10);
 const ids = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
 
