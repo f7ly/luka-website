@@ -38,7 +38,9 @@ import { onAlertOpened, startAlerts } from '../lib/notifications';
 import { askDeviceAccessOnce } from '../lib/permissions';
 import { Handover } from '../components/Handover';
 import { goWaves, setWavesTab, useWavesPlace } from '../lib/wavesNav';
-import { backInPlace, noteRoute, openOnNewest, screenBeforeUpdate, reopenFor, setUpdateBack, watchForUpdates } from '../lib/app-updates';
+import { backInPlace, noteRoute, openingDone, screenBeforeUpdate, reopenFor, setUpdateBack, watchForUpdates } from '../lib/app-updates';
+import { endOpeningSound } from '../lib/openingSound';
+import { skipOpening } from '../lib/openingSkip';
 import { PlayerProvider, usePlayer } from '../lib/player';
 import { JamProvider } from '../lib/jam';
 import { useCarPlay } from '../lib/carplay';
@@ -122,12 +124,15 @@ const making = (animation: 'slide_from_right' | 'slide_from_bottom') => ({ route
   return { presentation: over ? 'fullScreenModal' : 'card', animation, animationDuration: 300, gestureEnabled: false, contentStyle: { backgroundColor: '#000' } } as const;
 };
 const BLACK = /^\/(wave|story|story-create|wave-post|wave-create|wave-stitch|wave-text|wave-layout|wave-more|wrapped|welcome|signed)$/;
-function Bar() {
+function Bar({ clear }: { clear: boolean }) {
   const { colors } = useSettings(); const at = usePathname(); const place = useWavesPlace();
+  // (Under the opening it's the opening's own.)
+  if (!clear) return null;
   return <StatusBar style={colors.dark || BLACK.test(at) || (at === '/waves' && place === 'feed') ? 'light' : 'dark'} />;
 }
 
-function Shell() {
+/** `clear`: the opening is over. Questions and messages of the phone wait for it. */
+function Shell({ clear }: { clear: boolean }) {
   const { colors, ready } = useSettings();
   const pathname = usePathname();
   const params = useGlobalSearchParams();
@@ -161,9 +166,14 @@ function Shell() {
   useEffect(() => { setUpdateBack(colors.bg); SystemUI.setBackgroundColorAsync(colors.bg).catch(() => {}); }, [colors.bg]);
   useEffect(() => watchForUpdates(), []);
   // New frequencies and LuKa's messages, shown by the app itself.
-  useEffect(() => startAlerts(), []);
+  useEffect(() => (clear ? startAlerts() : undefined), [clear]);
   // After the notifications question is answered, the other device permissions, once.
-  useEffect(() => { const id = setTimeout(() => { askDeviceAccessOnce().catch(() => {}); }, 4000); return () => clearTimeout(id); }, []);
+  useEffect(() => { if (!clear) return undefined; const id = setTimeout(() => { askDeviceAccessOnce().catch(() => {}); }, 4000); return () => clearTimeout(id); }, [clear]);
+  // A page that stands over everything (a link to a story, a song from an alert) doesn't wait under the opening; and its
+  // sound ends with the first thing done after it.
+  useEffect(() => { if (!clear && STANDING.has(String(segments[0]))) skipOpening(); }, [clear, segments]);
+  const after = useRef(false);
+  useEffect(() => { if (after.current) endOpeningSound(); else if (clear) after.current = true; }, [clear, pathname, player.playing]);
   useEffect(() => onAlertOpened((id) => {
     const track = catalog.byId(id);
     if (track) { player.playList(catalog.tracks, id); router.push('/player'); }
@@ -190,7 +200,7 @@ if (back?.waves) {
   if (!ready || !accountReady) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   return (
     <>
-      <Bar />
+      <Bar clear={clear} />
       {/* The navigation's own colors match the app, so no light edge shows while swiping back. */}
       <ThemeProvider value={{ ...(colors.dark ? DarkTheme : DefaultTheme), colors: { ...(colors.dark ? DarkTheme : DefaultTheme).colors, background: colors.bg, card: colors.bg } }}>
       <Stack id={undefined} screenLayout={ground} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'slide_from_right', animationDuration: 260 }}>
@@ -265,13 +275,14 @@ if (back?.waves) {
       </Stack>
       </ThemeProvider>
       {/* Asked once per account: month and year of birth (never shown). */}
-      <BirthdayGate />
+      {clear ? <BirthdayGate /> : null}
     </>
   );
 }
 
 export default function RootLayout() {
-  const [opened, setOpened] = useState(false);
+  // Under the opening from its first moment, and on its own once it's over.
+  const [opened, setOpened] = useState(false); const [clear, setClear] = useState(false);
   const [ready, failed] = useFonts({ ...ICON_FONTS, ...WEB_FONTS });
   // For words on waves and stories; nothing waits for them.
   useFonts({ TikTokSans_600SemiBold, SpaceGrotesk_700Bold, Cairo_700Bold });
@@ -288,7 +299,7 @@ export default function RootLayout() {
                 <JamProvider>
                   <WideFrame>
                   <TrackMenuProvider>
-                    {opened ? <PageHold><Shell /></PageHold> : <View style={{ flex: 1 }} />}
+                    {opened ? <PageHold><Shell clear={clear} /></PageHold> : <View style={{ flex: 1 }} />}
                     <AccountSlide />
                     <ShareSheetHost />
                     <ToastHost />
@@ -300,9 +311,9 @@ export default function RootLayout() {
                     <ThemeSync />
                     <SwitchOverlay />
                     <AppLock />
-                    <WhatsNew />
+                    {clear ? <WhatsNew /> : null}
                     <ThemeFade />
-                    <Intro onLeave={() => { openingOver(); openOnNewest(() => setOpened(true)); }} />
+                    <Intro onStart={() => setOpened(true)} onLeave={() => { openingOver(); setOpened(true); }} onGone={() => { setClear(true); openingDone(); }} />
                   </TrackMenuProvider>
                   </WideFrame>
                 </JamProvider>

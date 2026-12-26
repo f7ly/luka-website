@@ -64,14 +64,14 @@ function Line({ index, size, disc, color, ...rest }: Moving & { index: number; s
 }
 
 /** `back`: the page's own colour, seen through the cuts. `seconds`: how long it takes to settle. `sway`: rocks gently after (off while its page isn't the one in front). */
-export function MovingLogo({ size, back, seconds = TOTAL, sway = false, onReady }: { size: number; back: string; seconds?: number; sway?: boolean; onReady?: () => void }) {
+export function MovingLogo({ size, back, seconds = TOTAL, sway = false, drive, onReady }: { /** Someone else's clock: the logo's own seconds, and how it leans. */ drive?: { t: SharedValue<number>; lean: SharedValue<number> }; size: number; back: string; seconds?: number; sway?: boolean; onReady?: () => void }) {
   const { colors } = useSettings();
   const color = colors.dark ? '#ffffff' : '#000000';
   const still = useStill();
   const unit = size / BOX.size;
   const edge = (DISC.middle - DISC.radius - BOX.from) * unit;
-  const t = useSharedValue(0);
-  const lean = useSharedValue(0);
+  const ownT = useSharedValue(0); const ownLean = useSharedValue(0);
+  const t = drive?.t || ownT; const lean = drive?.lean || ownLean;
   const drawn = useRef(0);
   // Nothing shows until every piece is drawn; if one can't be, the still logo stands in.
   const [state, setState] = useState<'wait' | 'go' | 'still'>('wait');
@@ -82,18 +82,18 @@ export function MovingLogo({ size, back, seconds = TOTAL, sway = false, onReady 
   useEffect(() => {
     if (state !== 'go') return;
     onReady?.();
-    t.value = withTiming(TOTAL, { duration: seconds * 1000, easing: Easing.linear });
+    if (!drive) ownT.value = withTiming(TOTAL, { duration: seconds * 1000, easing: Easing.linear });
   }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const rocks = sway && !still && state === 'go';
+  const rocks = sway && !drive && !still && state === 'go';
   const settled = useRef(0);
   useEffect(() => {
     if (!rocks) return undefined;
     if (!settled.current) settled.current = Date.now() + seconds * 1000;
     const ease = Easing.inOut(Easing.sin);
-    lean.value = withDelay(Math.max(0, settled.current - Date.now()), withSequence(withTiming(1, { duration: 2600, easing: ease }), withRepeat(withTiming(-1, { duration: 4400, easing: ease }), -1, true)));
-    return () => cancelAnimation(lean);
-  }, [rocks, seconds, lean]);
+    ownLean.value = withDelay(Math.max(0, settled.current - Date.now()), withSequence(withTiming(1, { duration: 2600, easing: ease }), withRepeat(withTiming(-1, { duration: 4400, easing: ease }), -1, true)));
+    return () => cancelAnimation(ownLean);
+  }, [rocks, seconds, ownLean]);
 
   const moon = useAnimatedStyle(() => ({ transform: [{ translateX: edge }, { translateY: edge + moonAt(t.value) * unit }] as const }));
   if (still || state === 'still') return <Logo size={size} onReady={onReady} />;
