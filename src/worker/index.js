@@ -163,7 +163,7 @@ const tooManyRequests = () => json({ error: 'محاولات كثيرة. انتظ
 async function studioGuard(request, env) {
   const db = createSupabase(env); const who = await whoIsAsking(request);
   const count = tries(db, 'studio', who.ip, who.ip);
-  return { spent: () => (who.ip ? count.spent() : false), wrong: async () => { if (who.ip) await count.wrong(); await noteSecurity(db, 'wrong-password', { who }); } };
+  return { spent: () => (who.ip ? count.spent() : false), right: () => count.right(), wrong: () => noteSecurity(db, 'wrong-password', { who }) };
 }
 const LOGIN_FAILURE_LIMIT = 10;
 const LOGIN_WINDOW_SECONDS = 15 * 60;
@@ -916,6 +916,7 @@ export default {
           await recordRateLimit(request, 'login', LOGIN_WINDOW_SECONDS); await guard.wrong();
           return json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة' }, 401);
         }
+        await guard.right();
         try {
           const token = await createSessionToken(env);
           return sessionResponse({ ok:true }, url, token);
@@ -945,6 +946,7 @@ export default {
           await recordRateLimit(request, 'login', LOGIN_WINDOW_SECONDS); await guard.wrong();
           return json({error:'البريد أو كلمة المرور غير صحيحة، أو لم يتم قبول الدعوة بعد.'},401);
         }
+        await guard.right();
         const supabase=createSupabase(env);
         const members=await supabase.select('studio_members','select=id,email,full_name,role,status&auth_user_id=eq.'+encodeURIComponent(authData.user.id)+'&limit=1');
         const member=members?.[0];

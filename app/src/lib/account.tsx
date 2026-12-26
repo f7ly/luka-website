@@ -64,7 +64,7 @@ type Account = {
   setPhoto: (uri: string, gif?: boolean) => Promise<void>;
   /** An artist's Waves profile only: name, @username, picture (a path already sent up; `shown` from the phone meanwhile), bio. */
   setInWaves: (change: { name?: string; username?: string; avatar?: string; bio?: string }, shown?: string) => Promise<void>;
-  changePassword: (current: string, next: string) => Promise<void>;
+  changePassword: (current: string, next: string, /** With no password yet: that it's really them. */ proof?: { password?: string; code?: string }) => Promise<void>;
   signOut: () => Promise<void>;
   /** Needs the password, or a code from the email. */
   deleteAccount: (proof: { password?: string; code?: string }) => Promise<void>;
@@ -400,8 +400,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           throw problem;
         }
       },
-      changePassword: async (current, next) => {
-        await call('/api/app/me/password', { method: 'POST', body: { current, password: next } });
+      changePassword: async (current, next, proof) => {
+        await call('/api/app/me/password', { method: 'POST', body: { current, ...(proof?.code ? { code: proof.code } : {}), password: next } });
       },
       signOut: async () => {
         forgetFollows();

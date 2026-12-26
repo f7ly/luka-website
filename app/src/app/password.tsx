@@ -1,11 +1,13 @@
-// Change password: current one (skipped by people who only used a code or Apple), the new one twice.
+// Change password: the current one, then the new one twice. With no password yet, a code from the email says it's them.
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MainButton, PageHead } from '../components/kit';
+import { ProveSheet, SECURITY, type Security } from '../components/ProveSheet';
 import { T } from '../components/ui';
 import { useAccount } from '../lib/account';
+import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 
 export default function Password() {
@@ -19,6 +21,11 @@ export default function Password() {
   const [again, setAgain] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState(false);
+  const [has, setHas] = useState(() => peek<Security>(SECURITY, account.token)?.hasPassword !== false);
+  useEffect(() => { if (!fresh) api<Security>(SECURITY, { token: account.token }).then((s) => setHas(s.hasPassword)).catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const leave = () => (router.canGoBack() ? router.back() : router.replace({ pathname: '/wave-settings', params: { page: 'security' } }));
+  const done = () => { Alert.alert(t('passwordChanged')); leave(); };
 
   const save = async () => {
     setError('');
@@ -27,10 +34,9 @@ export default function Password() {
     setBusy(true);
     try {
       await account.changePassword(current, next);
-      Alert.alert(t('passwordChanged'));
-      router.back();
+      done();
     } catch (problem: any) {
-      setError(problem?.message || t('somethingWrong'));
+      if (problem?.said === 'Confirm it’s you first.') setAsk(true); else setError(problem?.message || t('somethingWrong'));
     } finally {
       setBusy(false);
     }
@@ -47,14 +53,15 @@ export default function Password() {
   );
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <PageHead title={t('changePassword')} onBack={() => router.back()} />
+      <PageHead title={t(has ? 'changePassword' : 'setPassword')} onBack={leave} />
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 16, paddingHorizontal: 14, paddingBottom: insets.bottom + 40, gap: 18 }}>
-        {fresh ? null : field(t('currentPassword'), current, setCurrent, t('currentPasswordHint'))}
+        {fresh || !has ? null : field(t('currentPassword'), current, setCurrent, t('currentPasswordHint'))}
         {field(t('newPassword'), next, setNext)}
         {field(t('confirmPassword'), again, setAgain)}
         {error ? <T size={15} style={{ color: colors.danger, ...side }}>{error}</T> : null}
         <MainButton label={t('save')} busy={busy} onPress={save} style={{ marginTop: 6 }} />
       </ScrollView>
+      <ProveSheet open={ask} onClose={() => setAsk(false)} onProof={async (proof) => { await account.changePassword(current, next, proof); setAsk(false); done(); }} title={t('proveTitle')} action={t('save')} />
     </View>
   );
 }
