@@ -1,5 +1,6 @@
 // Full-screen player: the cover in a circle, the song and whose it is, where it is, and what to do with it. Everything without a
 // button of its own is behind the dots; below come the words, what plays next, the comments and more to hear.
+import { placeOf } from '../lib/coverSize';
 import { goBack } from '../lib/goBack';
 import { useClockOver } from '../lib/clock';
 import { arrive, leave, reflow } from '../lib/motion';
@@ -21,7 +22,7 @@ import { SongWords } from '../components/TrackExtras';
 import { Comments } from '../components/Comments';
 import { AirPlayButton } from '../../modules/luka-device';
 import { TrackMenuProvider, shareTrack, useTrackMenu } from '../components/TrackMenu';
-import { Avatar, Cover, Glass, Icon, Press, T, useRow, VerifiedBadge, WholeCover } from '../components/ui';
+import { Avatar, Glass, Icon, Press, RowCover, T, useRow, VerifiedBadge, WholeCover } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useCatalog, type Artist, type Track } from '../lib/catalog';
 import { clock, usePlayer, useProgress } from '../lib/player';
@@ -216,7 +217,7 @@ function PlayerScreenScreen() {
             {upNext.length ? upNext.slice(0, queueShown).map((item, i) => (
               <Animated.View key={item.id + '-' + upNext.slice(0, i).filter((x) => x.id === item.id).length} entering={i < 12 ? arrive(i, 12) : undefined} exiting={leave} layout={reflow}>
               <Press onPress={() => player.jumpTo(player.index + 1 + i)} onLongPress={() => menu.open(item)} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 14, paddingVertical: 6, alignItems: 'center' }]}>
-                <Cover uri={item.cover} ratio={item.coverRatio} square size={48} radius={13} />
+                <RowCover track={item} high={48} radius={12} />
                 <Names title={item.title} under={catalog.artistOf(item).name} size={15.5} />
                 {i ? <Press onPress={() => player.moveToNext(player.index + 1 + i)} hitSlop={8} accessibilityLabel={t('playNext')}><Icon name="arrow-up" size={19} color={quiet} /></Press> : null}
                 <Press onPress={() => player.removeFromQueue(player.index + 1 + i)} hitSlop={8} accessibilityLabel={t('remove')}><Icon name="close" size={20} color={quiet} /></Press>
@@ -324,7 +325,7 @@ function ArtistSheet({ artist, track, onClose }: { artist: Artist; track: Track;
               </Press>
             </Press>
             <View style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 8 }]}>
-              <Cover uri={track.cover} ratio={track.coverRatio} size={64} radius={8} />
+              <WholeCover track={track} room={placeOf(58)} radius={14} />
               <View style={{ flex: 1, gap: 3 }}>
                 <T weight="medium" size={18} numberOfLines={1}>{track.title}</T>
                 <T muted size={14}>{t('frequencyLabel')}</T>

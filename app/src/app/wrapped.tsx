@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, Share, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { goBack } from '../lib/goBack';
-import { Avatar, Cover, GlassIcon, GlassText, T } from '../components/ui';
+import { Avatar, GlassIcon, GlassText, RowCover, T } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
@@ -61,7 +61,7 @@ export default function Wrapped() {
                   {songs.map((s, i) => (
                     <View key={s!.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                       <T weight="bold" size={16} style={{ color: '#fff', width: 22 }}>{i + 1}</T>
-                      <Cover uri={s!.cover} size={44} radius={6} />
+                      <RowCover track={s!} high={44} radius={12} />
                       <T size={15} style={{ color: '#fff', flex: 1 }} numberOfLines={1}>{s!.title}</T>
                     </View>
                   ))}

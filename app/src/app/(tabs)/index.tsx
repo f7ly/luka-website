@@ -23,7 +23,7 @@ import { useCatalog, type SectionId, type Track } from '../../lib/catalog';
 import { forYou, type Mix } from '../../lib/forYou';
 import { useFresh } from '../../lib/fresh';
 import { part } from '../../lib/motion';
-import { shapeOf, useCoverSize } from '../../lib/coverSize';
+import { cardWidth, useCoverSize } from '../../lib/coverSize';
 import { usePlayer, warmTrack } from '../../lib/player';
 import { useSettings } from '../../lib/settings';
 import { songName } from '../../lib/songName';
@@ -112,7 +112,7 @@ export default function Home() {
       case 'exclusives': return flags.homeExclusives && catalog.videos.length ? (
         <Shelf key={id} title={t('exclusives')} onShowAll={() => router.push('/exclusives')}>
           {catalog.videos.slice(0, 20).map((item) => (
-            <Press key={item.id} onPress={() => router.push({ pathname: '/exclusives', params: { id: String(item.id) } })} scaleTo={0.95} style={{ width: Math.round(150 * shapeOf(item)) }}>
+            <Press key={item.id} onPress={() => router.push({ pathname: '/exclusives', params: { id: String(item.id) } })} scaleTo={0.95} style={{ width: cardWidth(item) }}>
               <WholeCover track={item} room={{ width: 300, height: 150 }} radius={22} />
               <T weight="semi" size={16} numberOfLines={1} style={{ marginTop: 10, letterSpacing: tight(item.title, -0.4) }}>{item.title}</T>
             </Press>

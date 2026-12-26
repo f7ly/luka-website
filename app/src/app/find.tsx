@@ -1,5 +1,6 @@
 // Searching: the box over the waves with Cancel, what you looked for last while it is empty (or what everyone is playing),
 // then the results as you type: the best of everything, or only songs, artists or playlists.
+import { placeOf } from '../lib/coverSize';
 import { goBack } from '../lib/goBack';
 import { warmPerson } from '../lib/social';
 import { keepMine, readMine } from '../lib/mine';
@@ -12,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FieldBox, Names, PartTitle, SIDE, Tabs } from '../components/MusicParts';
 import { PlaylistArt } from '../components/PlaylistArt';
 import { useTrackMenu } from '../components/TrackMenu';
-import { Avatar, Cover, Icon, Press, T, tight, useRow, VerifiedBadge } from '../components/ui';
+import { Avatar, Icon, Press, RowCover, RowPlace, T, tight, useRow, VerifiedBadge } from '../components/ui';
 import { Wave } from '../components/Wave';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
@@ -176,16 +177,16 @@ export default function Find() {
       <T muted size={14} numberOfLines={1}>{under}</T>
     </View>
   );
-  const artistRow = (a: Artist, onRemove?: () => void, best?: boolean) => line('a' + a.id, () => openArtist(a), <Avatar name={a.name} uri={a.avatar || a.cover} size={best ? 62 : onRemove ? 56 : 58} />,
+  const artistRow = (a: Artist, onRemove?: () => void, best?: boolean) => line('a' + a.id, () => openArtist(a), <RowPlace><Avatar name={a.name} uri={a.avatar || a.cover} size={58} /></RowPlace>,
     named(a.name, t('artistLabel'), a.verified || a.owner ? <VerifiedBadge page={a} tone={a.verified} size={best ? 18 : 14} owner={a.owner} /> : null, best ? 19 : 16.5),
     onRemove ? cross(onRemove) : best ? <Follow artist={a} /> : null);
-  const trackRow = (track: Track, from: Track[], onRemove?: () => void) => line('t' + track.id, () => playTrack(track, from), <Cover square uri={track.cover} ratio={track.coverRatio} size={onRemove ? 56 : 58} radius={14} />,
+  const trackRow = (track: Track, from: Track[], onRemove?: () => void) => line('t' + track.id, () => playTrack(track, from), <RowCover track={track} />,
     <Names title={track.title} under={catalog.artistOf(track).name} />,
     onRemove ? cross(onRemove) : <Press onPress={() => menu.open(track)} hitSlop={12} accessibilityLabel={t('more')}><Icon name="w-t-dots" size={23} /></Press>, { onLongPress: onRemove ? undefined : () => menu.open(track) });
-  const personRow = (p: Person) => line('p' + p.id, () => { Keyboard.dismiss(); if (p.id === account.listener?.id) router.push('/profile'); else router.push({ pathname: '/person', params: { id: String(p.id) } }); }, <Avatar name={p.name} uri={p.avatar} size={58} />,
+  const personRow = (p: Person) => line('p' + p.id, () => { Keyboard.dismiss(); if (p.id === account.listener?.id) router.push('/profile'); else router.push({ pathname: '/person', params: { id: String(p.id) } }); }, <RowPlace><Avatar name={p.name} uri={p.avatar} size={58} /></RowPlace>,
     named(p.name, (p.username ? '@' + p.username + ' · ' : '') + t('listenerLabel'), p.verified ? <VerifiedBadge of={p} tone={p.verified} size={14} /> : null), undefined, { onPressIn: () => warmPerson(p.id, account.token) });
-  const listRow = (l: (typeof lists)[number]) => line('l' + l.id, () => { Keyboard.dismiss(); router.push({ pathname: '/list/[id]', params: { id: String(l.id) } }); }, <PlaylistArt items={l.items} size={58} />, <Names title={l.name} under={t('playlistBy', { name: l.owner.name })} />);
-  const wordRow = (word: string) => line('s' + word, () => { setChosen(word); setQuery(word); Keyboard.dismiss(); }, <View style={{ width: 58, alignItems: 'center' }}><Icon name="search-outline" size={22} color={colors.muted} /></View>,
+  const listRow = (l: (typeof lists)[number]) => line('l' + l.id, () => { Keyboard.dismiss(); router.push({ pathname: '/list/[id]', params: { id: String(l.id) } }); }, <PlaylistArt items={l.items} />, <Names title={l.name} under={t('playlistBy', { name: l.owner.name })} />);
+  const wordRow = (word: string) => line('s' + word, () => { setChosen(word); setQuery(word); Keyboard.dismiss(); }, <View style={{ width: placeOf(58).width, alignItems: 'center' }}><Icon name="search-outline" size={22} color={colors.muted} /></View>,
     <T weight="medium" size={16} numberOfLines={1} style={{ flex: 1 }}>{word}</T>,
     <Press onPress={() => { setQuery(word + ' '); input.current?.focus(); }} hitSlop={10}><View style={{ transform: [{ rotate: rtl ? '45deg' : '-45deg' }] }}><Icon name="arrow-up-outline" size={20} color={colors.muted} /></View></Press>);
   // Artists, then the best songs; people and playlists arrive from the server a moment later, so they

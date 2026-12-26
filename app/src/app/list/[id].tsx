@@ -5,7 +5,6 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { listTop } from '../../components/ListHeader';
 import { Page, useGrowing } from '../../components/Page';
-import { PlaylistArt } from '../../components/PlaylistArt';
 import { TrackRow } from '../../components/TrackRow';
 import { useTrackMenu } from '../../components/TrackMenu';
 import { Avatar, Press, T, useRow, VerifiedBadge } from '../../components/ui';
@@ -38,7 +37,7 @@ export default function PublicPlaylist() {
 
   return (
     <Page inTabs={false} onNearEnd={grow.more} wave={listTop({
-      title: list?.name || '', list: songs, art: list?.items.length ? <PlaylistArt items={list.items} size={128} radius={28} /> : null,
+      title: list?.name || '', list: songs, cover: songs[0]?.cover, ratio: songs[0]?.coverRatio,
       subtitle: list ? (
         <View style={{ gap: 6 }}>
           <Press onPress={openOwner} scaleTo={0.97} style={[row, { gap: 7, alignItems: 'center', alignSelf: rtl ? 'flex-end' : 'flex-start' }]}>

@@ -1,4 +1,5 @@
 // The artist page: big picture with the name, play button, popular songs, bio and accounts.
+import { cardWidth } from '../lib/coverSize';
 import { goBack } from '../lib/goBack';
 import { PlayButton } from '../components/Moving';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -17,7 +18,7 @@ import { shareArtist } from '../components/ShareSheet';
 import { TrackRow } from '../components/TrackRow';
 import { ArtistBottom, ArtistTop, useArtistExtras } from '../components/ArtistExtras';
 import { Shelf } from '../components/Shelf';
-import { Cover, Glass, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { Glass, GlassIcon, Icon, Press, T, useRow, VerifiedBadge, WholeCover } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useCatalog } from '../lib/catalog';
 import { usePlayer, warmTrack } from '../lib/player';
@@ -180,8 +181,8 @@ export default function Artist() {
       {releases.length ? (
         <Shelf title={t('releases')}>
           {releases.slice(0, 30).map((item) => (
-            <Press key={item.id} onPress={() => player.playList(releases, item.id)} scaleTo={0.95} style={{ width: 150, gap: 6 }}>
-              <Cover uri={item.cover} ratio={item.coverRatio} size={150} radius={4} />
+            <Press key={item.id} onPress={() => player.playList(releases, item.id)} scaleTo={0.95} style={{ width: cardWidth(item), gap: 6 }}>
+              <WholeCover track={item} room={{ width: 300, height: 150 }} radius={22} />
               <T weight="bold" size={14} numberOfLines={1}>{item.title}</T>
               <T muted size={13} numberOfLines={1}>{[item.createdAt ? new Date(item.createdAt).getFullYear() : '', t('single')].filter(Boolean).join(' • ')}</T>
             </Press>

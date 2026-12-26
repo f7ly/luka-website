@@ -8,7 +8,7 @@ import { listTop } from '../components/ListHeader';
 import { Field, Names, SIDE } from '../components/MusicParts';
 import { Page } from '../components/Page';
 import { useTrackMenu } from '../components/TrackMenu';
-import { Cover, Icon, Press, useRow } from '../components/ui';
+import { Icon, Press, RowCover, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { toTrack, type Track } from '../lib/catalog';
@@ -47,7 +47,7 @@ export default function Uploads() {
       {(rows?.length || 0) > 5 ? <Field value={q} onChange={setQ} placeholder={t('searchTracks', { n: rows?.length || 0 })} style={{ marginHorizontal: SIDE, marginBottom: 8 }} /> : null}
       {!rows ? <ActivityIndicator color={colors.muted} /> : !list.length ? <Empty icon="cloud-upload-outline" title={t('nothingYet')} /> : list.map((x) => (
         <Press key={x.id} onPress={() => player.playList(list, x.id)} onLongPress={() => menu.open(x)} scaleTo={0.98} style={[row, { alignItems: 'center', gap: 14, paddingVertical: 6, paddingHorizontal: SIDE }]}>
-          <Cover square uri={x.cover} ratio={x.coverRatio} size={58} radius={14} />
+          <RowCover track={x} />
           <Names title={x.title} under={x.isPrivate ? t('privateTrack') : undefined} />
           <Press onPress={() => lock(x)} hitSlop={8} accessibilityLabel={t('privateTrack')}><Icon name={x.isPrivate ? 'lock-closed' : 'lock-open-outline'} size={21} color={x.isPrivate ? colors.text : colors.muted} /></Press>
           <Press onPress={() => router.push({ pathname: '/edit-track', params: { id: String(x.id) } })} hitSlop={8} accessibilityLabel={t('edit')}><Icon name="create-outline" size={21} color={colors.muted} /></Press>

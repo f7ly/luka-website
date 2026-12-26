@@ -5,7 +5,7 @@ import Animated from 'react-native-reanimated';
 import { listTop } from '../components/ListHeader';
 import { Names, SIDE } from '../components/MusicParts';
 import { Page } from '../components/Page';
-import { Cover, Icon, Press, T, useRow } from '../components/ui';
+import { Icon, Press, RowCover, T, useRow } from '../components/ui';
 import { useTrackMenu } from '../components/TrackMenu';
 import { arrive, reflow } from '../lib/motion';
 import { api, peek } from '../lib/api';
@@ -54,7 +54,7 @@ export default function Top() {
               <T weight="bold" size={i < 9 ? 36 : 26} style={{ lineHeight: i < 9 ? 40 : 32, letterSpacing: -2 }}>{i + 1}</T>
               <Move was={was} now={i + 1} />
             </View>
-            <Cover square uri={track.cover} ratio={track.coverRatio} size={56} radius={14} />
+            <RowCover track={track} />
             <Names title={track.title} under={'\u2068' + catalog.artistOf(track).name + '\u2069' + (days && days > 6 && best ? ' · ' + t('chartBest', { n: best }) : '')} />
             {listeners > 0 ? <T muted size={13}>{listeners}</T> : null}
             <Press onPress={() => menu.open(track)} hitSlop={12} accessibilityLabel={t('more')}><Icon name="w-t-dots" size={23} /></Press>

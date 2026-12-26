@@ -5,13 +5,14 @@ import { router } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { placeOf } from '../lib/coverSize';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { useFresh } from '../lib/fresh';
-import { Avatar, Press, T, VerifiedBadge } from './ui';
+import { Avatar, Press, T, VerifiedBadge, WholeCover } from './ui';
 
 export const REACTIONS = ['🔥', '❤️', '💔', '😮‍💨', '🎧'];
 
@@ -147,7 +148,7 @@ export function PostCard({ post, onDelete, width }: { post: Post; onDelete?: () 
       ) : null}
       {track ? (
         <Press onPress={() => player.playList([track], track.id)} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 10, padding: 8, borderRadius: 10, backgroundColor: colors.bg }}>
-          <Image source={{ uri: track.cover }} style={{ width: 40, height: 40, borderRadius: 6 }} contentFit="cover" />
+          <WholeCover track={track} room={placeOf(44)} radius={11} />
           <T weight="medium" size={14} numberOfLines={1} style={{ flex: 1 }}>{track.title}</T>
           <T size={16}>▶︎</T>
         </Press>

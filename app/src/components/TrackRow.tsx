@@ -7,7 +7,7 @@ import { useOnline } from '../lib/online';
 import { playFrom, useSongState, warmTrack } from '../lib/player';
 import { downloadMark, onPhone, subscribeDownloads } from '../lib/songCache';
 import { useSettings } from '../lib/settings';
-import { Cover, Icon, Press, T, tight, useRow } from './ui';
+import { Icon, Press, RowCover, T, tight, useRow } from './ui';
 
 function Bar({ delay, active }: { delay: number; active: boolean }) {
   const { colors } = useSettings();
@@ -60,7 +60,7 @@ export const TrackRow = memo(function TrackRow({ track, list, number, onMenu }: 
           {isCurrent ? <PlayingBars active={state === 'playing'} /> : <T weight="semi" size={16}>{number}</T>}
         </View>
       )}
-      <Cover square uri={track.cover} ratio={track.coverRatio} size={58} radius={14} />
+      <RowCover track={track} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <T weight={isCurrent ? 'bold' : 'semi'} size={16.5} numberOfLines={1} style={{ letterSpacing: tight(track.title, -0.41) }}>{track.title}</T>
         <View style={[row, { gap: 6, alignItems: 'center' }]}>

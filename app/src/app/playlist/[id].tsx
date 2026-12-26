@@ -8,7 +8,7 @@ import { listTop } from '../../components/ListHeader';
 import { Page, useGrowing } from '../../components/Page';
 import { useTrackMenu } from '../../components/TrackMenu';
 import { TrackRow } from '../../components/TrackRow';
-import { Cover, Icon, Press, T, useRow } from '../../components/ui';
+import { Icon, Press, RowCover, T, useRow } from '../../components/ui';
 import { useAccount } from '../../lib/account';
 import { useCatalog, type Track } from '../../lib/catalog';
 import { useFresh } from '../../lib/fresh';
@@ -88,7 +88,7 @@ export default function PlaylistScreen() {
           <T muted size={14} style={{ paddingHorizontal: SIDE, marginTop: 2, marginBottom: 6 }}>{t('basedOnTitle')}</T>
           {suggestions.map((item) => (
             <View key={item.id} style={[row, { gap: 14, alignItems: 'center', paddingHorizontal: SIDE, paddingVertical: 6 }]}>
-              <Cover square uri={item.cover} ratio={item.coverRatio} size={58} radius={14} />
+              <RowCover track={item} />
               <Names title={item.title} under={catalog.artistOf(item).name} />
               <Press onPress={() => account.addToPlaylist(playlist.id, item.id)} hitSlop={10} scaleTo={0.8}>
                 <Icon name="add-circle-outline" size={28} color={colors.text} />

@@ -4,12 +4,13 @@ import { Alert, useWindowDimensions, View } from 'react-native';
 import { useCatalog, type Track } from '../lib/catalog';
 import { smartMix } from '../lib/extras';
 import { downloadProblem, downloadSongs, downloadsSupported, downloadsVersion, isDownloaded, removeDownloads, subscribeDownloads } from '../lib/songCache';
+import { useCoverSize } from '../lib/coverSize';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { PlayButton } from './Moving';
 import { BackArrow, Big, SIDE, SmallTitle } from './MusicParts';
 import type { WaveTop } from './Page';
-import { Cover, Icon, Press, T, useRow } from './ui';
+import { Icon, Press, T, useRow, WholeCover } from './ui';
 
 type Top = { title: string; subtitle?: ReactNode; cover?: string; ratio?: number | null; list: Track[]; art?: ReactNode; actions?: ReactNode; end?: ReactNode };
 
@@ -19,13 +20,16 @@ export function listTop(p: Top): WaveTop {
 }
 
 function ListTop({ title, subtitle, cover, ratio, list, art, actions, end }: Top) {
-  const row = useRow(); const { width } = useWindowDimensions(); const picture = art === undefined ? (cover ? <Cover square uri={cover} ratio={ratio} size={128} radius={28} /> : null) : art;
+  const row = useRow(); const { width } = useWindowDimensions(); const inner = width - SIDE * 2;
+  // A wide picture is wider and lower, so the name keeps its room.
+  const place = { width: Math.min(188, inner * 0.52), height: 128 }; const own = useCoverSize({ cover, coverRatio: ratio }, place).width;
+  const picture = art === undefined ? (cover ? <WholeCover track={{ cover, coverRatio: ratio }} room={place} radius={24} /> : null) : art;
   return (
     <View style={{ paddingHorizontal: SIDE, paddingBottom: 6 }}>
       <View style={[row, { height: 38, alignItems: 'center', justifyContent: 'space-between' }]}><BackArrow />{end}</View>
-      <View style={[row, { marginTop: 12, gap: 16, alignItems: 'center' }]}>
+      <View style={[row, { marginTop: 12, gap: 16, minHeight: 128, alignItems: 'center' }]}>
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-          <Big room={picture ? width - SIDE * 2 - 144 : undefined}>{title}</Big>
+          <Big room={picture ? inner - 16 - (art === undefined ? own : 128) : undefined}>{title}</Big>
           {typeof subtitle === 'string' ? <T muted size={15}>{subtitle}</T> : subtitle}
         </View>
         {picture}

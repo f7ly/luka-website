@@ -1,5 +1,5 @@
 // Shared building blocks with the website's look: glass panels, springy buttons, covers, text.
-import { sawPicture, useCoverSize } from '../lib/coverSize';
+import { isSquare, placeOf, sawPicture, useCoverSize } from '../lib/coverSize';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
@@ -160,13 +160,21 @@ export const smallCover = (uri: string | undefined) => uri?.replace(/(i\.ytimg\.
 
 /** A song's picture, whole, as big as it can be in the room it's given (see lib/coverSize.ts). `round`: a square one is a circle. */
 export function WholeCover({ track, room, radius, round }: { track: { cover?: string; coverRatio?: number | null }; room: { width: number; height: number }; radius: number; round?: boolean }) {
-  const { shape, width, height } = useCoverSize(track, room);
-  return <Cover square uri={track.cover} ratio={track.coverRatio} width={width} size={height} radius={round && shape === 1 ? height / 2 : radius} />;
+  const { shape, width, height } = useCoverSize(track, room); const circle = round && isSquare(shape) ? Math.min(room.width, room.height) : 0;
+  return <Cover square uri={track.cover} ratio={track.coverRatio} width={circle || width} size={circle || height} radius={circle ? circle / 2 : radius} />;
+}
+/** A song's cover in a list, whole, in the middle of a place every row has the same. */
+export function RowCover({ track, high = 58, radius = 14 }: { track: { cover?: string; coverRatio?: number | null }; high?: number; radius?: number }) {
+  return <RowPlace high={high}><WholeCover track={track} room={placeOf(high)} radius={radius} /></RowPlace>;
+}
+/** That place, for what stands in the same list and isn't a song (a face, an icon). */
+export function RowPlace({ high = 58, children }: { high?: number; children: ReactNode }) {
+  return <View style={{ ...placeOf(high), alignItems: 'center', justifyContent: 'center' }}>{children}</View>;
 }
 export function Cover({ uri: original, size, radius = 6, style, natural = false, maxHeight, ratio, square, width: across }: { /** With `square`: how wide the frame is, when it isn't one. */ width?: number; /** Fills the square whatever its shape. */ square?: boolean; uri?: string; size: number; radius?: number; style?: StyleProp<ViewStyle>; natural?: boolean; maxHeight?: number; ratio?: number | null }) {
   const { colors, font, flags } = useSettings();
   const small = smallCover(original);
-  const uri = size <= 130 ? small : lighter(original, flags.dataSaver);
+  const uri = Math.max(size, across || 0) <= 134 ? small : lighter(original, flags.dataSaver);
   const [loaded, setLoaded] = useState<number | null>(null);
   useEffect(() => { setLoaded(null); }, [uri]);
   // YouTube pictures without a known shape are almost always 16:9 videos.
@@ -179,7 +187,7 @@ export function Cover({ uri: original, size, radius = 6, style, natural = false,
   );
   if (!uri) {
     return (
-      <View style={[{ width: size, height: size, borderRadius: radius, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }, style]}>
+      <View style={[{ width: across || size, height: size, borderRadius: radius, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }, style]}>
         <Text style={{ ...font.bold, color: colors.faint, fontSize: Math.min(13, Math.max(6, size / 7)) }} numberOfLines={1}>LuKaWaves</Text>
       </View>
     );

@@ -60,7 +60,7 @@ export default function Playlists() {
           </Press>
         </View>
       ) : null}
-      {list.map((p) => <PlaceRow key={p.id} art={<PlaylistArt items={p.items} size={64} radius={16} />} title={p.name} under={t('songsCount', { n: p.items.length })} onPress={() => router.push({ pathname: '/playlist/[id]', params: { id: String(p.id) } })} onMore={() => { setAbout(p.id); setOpen(true); }} />)}
+      {list.map((p) => <PlaceRow key={p.id} art={<PlaylistArt items={p.items} />} title={p.name} under={t('songsCount', { n: p.items.length })} onPress={() => router.push({ pathname: '/playlist/[id]', params: { id: String(p.id) } })} onMore={() => { setAbout(p.id); setOpen(true); }} />)}
       <MenuSheet open={open} onClose={() => setOpen(false)} title={chosen?.name} items={chosen ? entries(chosen) : []} />
     </Page>
   );

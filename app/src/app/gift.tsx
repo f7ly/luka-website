@@ -4,8 +4,9 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { placeOf } from '../lib/coverSize';
 import { goBack } from '../lib/goBack';
-import { Avatar, Cover, GlassIcon, Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { Avatar, GlassIcon, Press, T, useRow, VerifiedBadge, WholeCover } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
@@ -61,7 +62,7 @@ export default function Gift() {
         </View>
         {track ? (
           <View style={[row, { gap: 12, padding: 12, borderRadius: 14, backgroundColor: colors.raised }]}>
-            <Cover uri={track.cover} ratio={track.coverRatio} size={52} radius={6} />
+            <WholeCover track={track} room={placeOf(52)} radius={13} />
             <View style={{ flex: 1 }}>
               <T weight="bold" size={15} numberOfLines={1}>{track.title}</T>
               <T muted size={13} numberOfLines={1}>{catalog.artistOf(track).name}</T>

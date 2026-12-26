@@ -1,4 +1,5 @@
 // Long list of things to do with a song: like it, add it to a playlist, share it.
+import { placeOf } from '../lib/coverSize';
 import { goBack } from '../lib/goBack';
 import { remindSong } from '../lib/notifications';
 import { router } from 'expo-router';
@@ -12,7 +13,7 @@ import { toggleRepost } from '../lib/social';
 import { toggleSpotlight } from './ProfileExtras';
 import { downloadProblem, downloadSongs, downloadsSupported, isDownloaded, removeDownloads } from '../lib/songCache';
 import { useSettings } from '../lib/settings';
-import { Cover, Icon, Press, T, useRow } from './ui';
+import { Icon, Press, T, useRow, WholeCover } from './ui';
 import { DragSheet } from './DragSheet';
 import { useFullMenu, useIsOfficial } from './FullMenu';
 
@@ -81,7 +82,7 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
       <DragSheet visible={visible} onClose={close} onGone={() => { setTrack(null); setPicking(false); }} header={shown ? (
         <>
           <View style={[row, { gap: 14, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16 }]}>
-            <Cover uri={shown.cover} ratio={shown.coverRatio} size={52} />
+            <WholeCover track={shown} room={placeOf(52)} radius={13} />
             <View style={{ flex: 1 }}>
               <T weight="bold" size={16} numberOfLines={1}>{shown.title}</T>
               <T muted size={13} numberOfLines={1}>{catalog.artistOf(shown).name}</T>
