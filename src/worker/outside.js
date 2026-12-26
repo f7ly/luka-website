@@ -2,6 +2,7 @@
 // says yes in the browser; they come back here with a code, which only this server can turn into who they are; then the
 // browser hands the app a one-time pass. Both the ticket and the pass are needed, so a link sent to somebody else never
 // opens their account for the one who sent it. People are known by their number there, never by a name or an email.
+import { seal, unseal } from './phone-secret.js';
 const APP = 'https://app.lukahere.com';
 /** The one address each sends people back to: it's the one written on their side. */
 export const backOf = (way) => APP + '/api/app/' + way + '/back';
@@ -36,17 +37,19 @@ const WAYS = {
   },
 };
 const NAMES = Object.keys(WAYS);
-export const nameOfWay = (way) => WAYS[way]?.name || '';
+/** Its code comes on WhatsApp (phone.js); from there on it's one of these. */
+const PHONE = 'phone';
+export const nameOfWay = (way) => (way === PHONE ? 'Phone number' : WAYS[way]?.name || '');
 const keysOf = (env, way) => WAYS[way].keys.map((k) => String(env[k] || '').trim());
 /** The ones whose keys are here: only these are shown. */
 export const openWays = (env) => NAMES.filter((way) => keysOf(env, way).every(Boolean));
 
-const NO_MAIL = /@(google|telegram|discord)\.lukahere$/;
+const NO_MAIL = /@(google|telegram|discord|phone)\.lukahere$/;
 /** An account can be opened without an email until one is added: what's kept in its place isn't an address. */
 export const noMail = (email) => NO_MAIL.test(String(email || ''));
 export const shownMail = (email) => (noMail(email) ? '' : email);
 /** A session opened by one of these. */
-export const byWay = (made) => NAMES.includes(made);
+export const byWay = (made) => made === PHONE || NAMES.includes(made);
 const placeMail = async (way, sub) => [...new Uint8Array(await digest(way + ':' + sub))].slice(0, 16).map((b) => b.toString(16).padStart(2, '0')).join('') + '@' + way + '.lukahere';
 
 const KINDS = {
@@ -111,6 +114,14 @@ export async function beginTry({ db, env, way, web, lang, listener = null }) {
   return { url: to.toString(), ticket };
 }
 
+/** The number is theirs: a try that has already passed, for the rest of it. */
+export async function beginPhone({ db, env, phone, listener, lang }) {
+  const ticket = random();
+  await db.remove('app_sign_in_tries', 'expires_at=lt.' + q(soon(0)), { returning: false }).catch(() => {});
+  await db.insert('app_sign_in_tries', { way: PHONE, state_hash: await hash(random()), ticket_hash: await hash(ticket), nonce: '', verifier: '', used: true, passed: true, sub: await seal(env, phone), email_ok: false, listener_id: listener, web: false, lang: lang === 'ar' ? 'ar' : 'en', expires_at: soon(30) }, { returning: false });
+  return ticket;
+}
+
 /** Which of them an account is connected to. */
 export const waysOf = async (db, me) => ((await db.select('app_sign_ins', 'select=way&listener_id=eq.' + Number(me) + '&limit=5')) || []).map((r) => r.way);
 
@@ -131,7 +142,7 @@ export async function changeWay({ db, env, me, listener, way, off, hasPassword, 
 }
 
 /** Answers null when it isn't one of these. `help`: what app-api.js keeps for itself. */
-export async function handleOutside({ path, method, url, db, env, body, reply, fail, help }) {
+export async function handleOutside({ path, method, url, db, env, body, reply, fail, help, from = '' }) {
   const start = path.match(/^\/api\/app\/ways\/(google|telegram|discord)$/);
   if (start && method === 'POST') {
     if (!openWays(env).includes(start[1])) return fail('That isn’t available right now.', 503);
@@ -155,27 +166,29 @@ export async function handleOutside({ path, method, url, db, env, body, reply, f
     return leave('pass=' + pass);
   }
 
-  const next = path.match(/^\/api\/app\/ways\/(finish|confirm|complete)$/)?.[1];
+  // `from`: straight from the number's code (phone.js).
+  const next = from ? 'finish' : path.match(/^\/api\/app\/ways\/(finish|email|confirm|complete)$/)?.[1];
   if (!next || method !== 'POST') return null;
-  if (await help.tooMany(40)) return fail('Too many tries. Wait 15 minutes and try again.', 429);
-  const data = await body(); const late = () => fail('That took too long. Start again.', 410);
+  if (!from && await help.tooMany(40)) return fail('Too many tries. Wait 15 minutes and try again.', 429);
+  const data = from ? { ticket: from } : await body(); const late = () => fail('That took too long. Start again.', 410);
   if (!data.ticket) return late();
   const mine = 'ticket_hash=eq.' + q(await hash(String(data.ticket).slice(0, 80)));
   const live = '&expires_at=gt.' + q(soon(0));
   const drop = () => db.remove('app_sign_in_tries', mine, { returning: false }).catch(() => {});
   let row;
-  if (next === 'finish') {
+  if (next === 'finish' && !from) {
     if (!data.pass) return late();
     // The pass works once; what's left to do goes on with the ticket.
     row = ((await db.update('app_sign_in_tries', mine + '&pass_hash=eq.' + q(await hash(String(data.pass).slice(0, 80))) + live, { pass_hash: null, passed: true, expires_at: soon(30) })) || [])[0];
   } else row = ((await db.select('app_sign_in_tries', 'select=*&' + mine + '&passed=is.true' + live + '&limit=1')) || [])[0];
   if (!row?.sub) return late();
-  const way = row.way; const said = WAYS[way].name;
+  const way = row.way; const said = nameOfWay(way); const byPhone = way === PHONE;
+  if (byPhone) { row.sub = await unseal(env, row.sub); if (!row.sub) return late(); }
   const person = async (by) => ((await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified,locked&' + by + '&limit=1')) || [])[0];
   const kept = async () => ((await db.select('app_sign_ins', 'select=listener_id&way=eq.' + way + '&sub=eq.' + q(row.sub) + '&limit=1')) || [])[0];
   /** One of these to an account and one account to each: the database says no to the second. */
   const connect = (id) => db.insert('app_sign_ins', { way, sub: row.sub, listener_id: id }, { returning: false }).then(() => true, async () => Number((await kept())?.listener_id) === Number(id));
-  const owned = `This ${said} account is connected to another account here.`;
+  const owned = byPhone ? 'This number is on another account here.' : `This ${said} account is connected to another account here.`;
 
   // From Settings: only for the account that asked, still open in this app.
   if (row.listener_id) {
@@ -183,12 +196,24 @@ export async function handleOutside({ path, method, url, db, env, body, reply, f
     await drop();
     const me = await help.signedIn();
     if (!me || Number(me.id) !== Number(row.listener_id)) return fail('Open the account you were connecting, then try again.', 403);
-    if (await kept()) return fail(owned, 409);
-    if (!(await connect(me.id))) return fail(owned, 409);
-    await help.connected(me.id, way, me.email, false);
+    const had = await kept();
+    if (had && !(byPhone && Number(had.listener_id) === Number(me.id))) return fail(owned, 409);
+    // A new number takes the old one's place.
+    const swapped = byPhone && !had ? await db.update('app_sign_ins', 'listener_id=eq.' + Number(me.id) + '&way=eq.' + PHONE, { sub: row.sub }).catch(() => null) : [];
+    if (!swapped || (!had && !swapped.length && !(await connect(me.id)))) return fail(owned, 409);
+    if (!had) await help.connected(me.id, way, me.email, false);
     return reply({ connected: way });
   }
 
+  // A new account by phone can have an email too, once its code comes back. It isn't said here whether it's somebody's.
+  if (next === 'email') {
+    const email = String(data.email || '').trim().toLowerCase().slice(0, 254);
+    if (!byPhone) return late();
+    if (!help.validEmail(email) || noMail(email)) return fail('Enter a valid email.');
+    const no = await help.sendCode(email); if (no) return no;
+    await db.update('app_sign_in_tries', mine, { email, email_ok: false }, { returning: false });
+    return reply({ needEmail: true, way, ...(await help.sentTo(email)) });
+  }
   if (next === 'confirm') {
     if (!row.email || row.email_ok) return late();
     const no = await help.wrongCode(row.email, data.code); if (no) return no;
@@ -197,12 +222,17 @@ export async function handleOutside({ path, method, url, db, env, body, reply, f
 
   const link = await kept();
   if (link) { const listener = await person('id=eq.' + Number(link.listener_id)); if (listener) { await drop(); return help.enter(listener, way); } }
+  if (byPhone) {
+    // Accounts are never put together by themselves: someone who has one signs in to it and adds the number there.
+    if (row.email && row.email_ok && await person('email=eq.' + q(row.email))) { await db.update('app_sign_in_tries', mine, { email: null, email_ok: false }, { returning: false }); return fail('This email already has an account. Sign in to it, then add your number from Settings.', 409); }
+    if (!row.email_ok || data.mail === false) { row.email = null; row.email_ok = false; }
+  }
   // An email nobody vouches for is asked about first, whether it's anybody's here or not.
   if (row.email && !row.email_ok) {
     if (next === 'complete') return late();
     return (await help.sendCode(row.email)) || reply({ needEmail: true, way, ...(await help.sentTo(row.email)) });
   }
-  const same = await person('email=eq.' + q(row.email || await placeMail(way, row.sub)));
+  const same = byPhone ? null : await person('email=eq.' + q(row.email || await placeMail(way, row.sub)));
   if (same) {
     if (same.locked) { await drop(); return help.enter(same, way); }
     // With 2-step on, an email alone never opens it: the password first, then it's connected from Settings.
@@ -215,7 +245,7 @@ export async function handleOutside({ path, method, url, db, env, body, reply, f
 
   // Somebody new: the name and picture are filled in, the username and birthday are theirs to give.
   const shut = await help.closed(); if (shut) return shut;
-  if (next !== 'complete') return reply({ needMore: true, way, name: row.name || '', picture: row.picture || '', username: await help.freeUsername(row.username || row.name || (row.email || '').split('@')[0]) });
+  if (next !== 'complete') return reply({ needMore: true, way, name: row.name || '', picture: row.picture || '', username: byPhone ? '' : await help.freeUsername(row.username || row.name || (row.email || '').split('@')[0]), ...(from ? { ticket: from } : {}) });
   const name = help.text(data.name, 60); const handle = help.cleanHandle(data.username);
   if (!name) return fail('Write a name.');
   if (!help.goodHandle(handle)) return fail('Usernames are 1 to 10 letters or numbers (dots and _ allowed inside).');
@@ -225,13 +255,15 @@ export async function handleOutside({ path, method, url, db, env, body, reply, f
   // Taken once, so the same tap twice makes one account.
   if (!(await db.update('app_sign_in_tries', mine + '&passed=is.true', { passed: false }))?.length) return late();
   let made;
-  try { made = (await db.insert('app_listeners', { email: row.email || await placeMail(way, row.sub), name, username: handle, password_hash: way + '$', born: born.born, ...(born.young ? { locked: 'age' } : {}), ...help.country }))?.[0]; }
-  catch (e) { await db.update('app_sign_in_tries', mine, { passed: true }, { returning: false }); if (await help.usernameTaken(handle)) return fail('That username is taken.', 409); throw e; }
-  await connect(made.id); await drop();
+  try { made = (await db.insert('app_listeners', { email: row.email || await placeMail(way, byPhone ? random() : row.sub), name, username: handle, password_hash: way + '$', born: born.born, ...(born.young ? { locked: 'age' } : {}), ...help.country }))?.[0]; }
+  catch (e) { await db.update('app_sign_in_tries', mine, { passed: true }, { returning: false }); if (await help.usernameTaken(handle)) return fail('That username is taken.', 409); if (row.email && await person('email=eq.' + q(row.email))) return fail('This email already has an account.', 409); throw e; }
+  // The same number finished somewhere else in this moment: that one stays, and this one never was.
+  if (!(await connect(made.id)) && byPhone) { await db.remove('app_listeners', 'id=eq.' + Number(made.id), { returning: false }); await drop(); return late(); }
+  await drop();
   // Under 13 (the same rule as everywhere): kept shut, so coming again with another age doesn't open it.
   if (born.young) return reply({ locked: true });
   await help.welcome(made.id, born);
-  if (data.picture === true && row.picture) { const at = await fetchPicture(row.picture, WAYS[way].pictures).then((p) => p && help.keepPicture(made.id, p)).catch(() => ''); if (at) made.avatar_url = at; }
+  if (data.picture === true && row.picture && !byPhone) { const at = await fetchPicture(row.picture, WAYS[way].pictures).then((p) => p && help.keepPicture(made.id, p)).catch(() => ''); if (at) made.avatar_url = at; }
   return help.enter({ ...made, born: born.born }, way);
 }
 
