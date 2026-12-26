@@ -21,7 +21,7 @@ export function MiniPlayer() {
 function Bar({ track }: { track: Track }) {
   const player = usePlayer();
   const { artistOf } = useCatalog();
-  const { t, colors } = useSettings(); const other = opposite(colors); const menu = useTrackMenu();
+  const { t, colors, rtl } = useSettings(); const other = opposite(colors); const menu = useTrackMenu();
   const row = useRow();
   const artist = artistOf(track);
   const x = useSharedValue(0);
@@ -36,6 +36,8 @@ function Bar({ track }: { track: Track }) {
       x.value = withTiming(left ? -180 : 180, { duration: 130 }, () => { runOnJS(go)(left); x.value = left ? 120 : -120; x.value = withSpring(0, settle); });
     });
   const words = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, Math.abs(x.value) / 150), transform: [{ translateX: x.value }] }));
+  // Always at the pill's far end.
+  const close = <Press haptic song onPress={player.close} hitSlop={8} accessibilityLabel={t('closePlayer')}><Icon name="w-t-close" size={21} color={other.muted} /></Press>;
   return (
     <Animated.View entering={SlideInDown.duration(320).easing(Easing.out(Easing.cubic))} exiting={FadeOutDown.duration(200)} style={{ paddingHorizontal: 22, marginBottom: 8 }}>
       <GestureDetector gesture={swipe}>
@@ -49,8 +51,10 @@ function Bar({ track }: { track: Track }) {
               </Swap>
             </Animated.View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8, direction: 'ltr' } as any}>
+              {rtl ? close : null}
               <PlayButton playing={player.playing} size={26} color={other.text} onPress={player.toggle} hitSlop={8} />
               <Press haptic song onPress={player.next} hitSlop={8} accessibilityLabel={t('next')}><Sign name="next" size={26} color={other.text} /></Press>
+              {rtl ? null : close}
             </View>
           </Press>
         </View>
