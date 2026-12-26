@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Asked, BigField, OnButton, SignHead } from '../components/BigField';
+import { Asked, BigField, LegalLinks, OnButton, SignHead } from '../components/BigField';
 import { BirthPick } from '../components/BirthPick';
 import { CodeBoxes } from '../components/CodeBoxes';
 import { PhotoCropper, type Picked } from '../components/PhotoCropper';
@@ -93,6 +93,7 @@ export default function Join() {
         </Animated.View>
         <View style={{ flex: 1, minHeight: 20 }} />
         {step === 'code' ? null : <View style={{ alignItems: rtl ? 'flex-start' : 'flex-end', paddingHorizontal: 22, paddingBottom: Platform.OS === 'web' ? insets.bottom + 24 : 18 }}><OnButton label={t('continue')} busy={busy} off={!good} onPress={next} /></View>}
+        {step === 'code' ? null : <LegalLinks />}
       </ScrollView>
     </KeyboardAvoidingView>
   );

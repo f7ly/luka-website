@@ -1,3 +1,4 @@
+import { legalPage } from './legal-pages.js';
 import { badge } from './badge.js';
 import { watchMilestones } from './milestones.js';
 import { chatClock } from './chat-more.js';
@@ -791,6 +792,9 @@ export default {
         if (appPerson && ['GET', 'HEAD'].includes(request.method)) return await personSharePage(env, url, appPerson[1]);
         const appInvite = !(signedIn && path.startsWith('/g/')) && path.match(/^\/(j|p|g)\/([A-Za-z0-9]{4,20})\/?$/);
         if (appInvite && ['GET', 'HEAD'].includes(request.method)) return await invitePage(env, url, appInvite[1], appInvite[2]);
+        // The terms and the privacy policy: for everyone, signed in or not.
+        const legal = ['GET', 'HEAD'].includes(request.method) && path.match(/^\/(terms|privacy)\/?$/);
+        if (legal) return legalPage(request, url, legal[1]);
         if (path.startsWith('/app-updates/') && env.ASSETS) return env.ASSETS.fetch(request);
         if ((path === '/assets/IMG_4316.png' || path.startsWith('/assets/brand/')) && env.ASSETS) return env.ASSETS.fetch(request);
         if (path === '/robots.txt') return appRobots(url);
