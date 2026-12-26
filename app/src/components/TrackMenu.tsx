@@ -17,7 +17,7 @@ import { DragSheet } from './DragSheet';
 import { useFullMenu, useIsOfficial } from './FullMenu';
 
 type Menu = { open: (track: Track, options?: { playlistId?: number; /** Straight to choosing a playlist. */ picking?: boolean; /** Above the rest, from the page it's opened on. */ first?: First[] }) => void };
-type First = { icon: any; label: string; onPress: () => void };
+type First = { icon: any; label: string; onPress: () => void; /** Laid over the whole row: a button of the system's own. */ over?: ReactNode };
 const MenuContext = createContext<Menu>({ open: () => {} });
 
 import { shareTrack } from './ShareSheet';
@@ -93,7 +93,7 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
         {track ? (
               !picking ? (
                 <>
-                  {first.map((x) => action(x.icon, x.label, () => { close(); setTimeout(x.onPress, 300); }))}
+                  {first.map((x) => (x.over ? <View key={x.label}>{action(x.icon, x.label, x.onPress)}{x.over}</View> : action(x.icon, x.label, () => { close(); setTimeout(x.onPress, 300); })))}
                   {/* Then share, liking and playlists, and the artist. */}
                   {action('share-outline', t('share'), () => { close(); setTimeout(() => shareTrack(track), 350); })}
                   {track.kind !== 'video' && account.listener && action('add-circle-outline', t('addToStory'), () => { const id = String(track.id); close(); if (inPlayer) goBack(); setTimeout(() => router.push({ pathname: '/story-create', params: { song: id } }), inPlayer ? 300 : 50); })}

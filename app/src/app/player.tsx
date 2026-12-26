@@ -1,57 +1,33 @@
-// Full-screen player: big cover, like, seek bar, shuffle / previous / play / next / repeat,
-// sleep timer, share, what plays next, and the artist card underneath.
+// Full-screen player: the cover in a circle, the song and whose it is, where it is, and what to do with it. Everything without a
+// button of its own is behind the dots; below come the words, what plays next, the comments and more to hear.
 import { goBack } from '../lib/goBack';
 import { arrive, leave, reflow } from '../lib/motion';
-import { RowScroll } from '../components/WaveSheets';
+import { Card } from '../components/Card';
+import { Big, Names } from '../components/MusicParts';
+import { Shelf } from '../components/Shelf';
 import { PlayIcon } from '../components/Moving';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, FadeIn, FadeInDown } from 'react-native-reanimated';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { ActionSheetIOS, ActivityIndicator, Alert, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
+import { ActionSheetIOS, Alert, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Slider } from '../components/Slider';
-import { ShareSheetHost, shade } from '../components/ShareSheet';
+import { ShareSheetHost } from '../components/ShareSheet';
 import { CanvasView, Reactions } from '../components/Social';
 import { SongWords } from '../components/TrackExtras';
 import { Comments } from '../components/Comments';
 import { AirPlayButton } from '../../modules/luka-device';
-import { downloadSongs, downloadsSupported, downloadsVersion, isDownloaded, removeDownloads, subscribeDownloads } from '../lib/songCache';
 import { TrackMenuProvider, shareTrack, useTrackMenu } from '../components/TrackMenu';
-import { Avatar, Cover, Glass, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { Avatar, Cover, Glass, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useCatalog, type Artist, type Track } from '../lib/catalog';
 import { clock, usePlayer, useProgress } from '../lib/player';
 import { useJam } from '../lib/jam';
-import { Still, useSettings } from '../lib/settings';
-import { spring } from '../lib/theme';
-
-/** A rounded box with a title and tall cards you swipe sideways, like Spotify's "Explore" under the player. */
-function Explore({ title, items, onPick, showArtist = false }: { title: string; items: Track[]; onPick: (item: Track) => void; showArtist?: boolean }) {
-  const { colors, rtl } = useSettings();
-  const catalog = useCatalog();
-  return (
-    <Animated.View entering={FadeInDown.duration(380)} style={{ marginTop: 26, borderRadius: 16, backgroundColor: colors.raised, paddingVertical: 18 }}>
-      <T weight="bold" size={17} style={{ paddingHorizontal: 16, marginBottom: 14 }}>{title}</T>
-      <RowScroll contentContainerStyle={{ paddingHorizontal: 16, gap: 12, flexGrow: 1, flexDirection: rtl ? 'row-reverse' : 'row' }}>
-        {items.map((item) => (
-          <Press key={item.id} onPress={() => onPick(item)} scaleTo={0.95} style={{ width: 132, height: 196, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.bg }}>
-            <View style={{ position: 'absolute', top: 0, bottom: 0, left: '50%', marginLeft: -98, width: 196 }}>
-              <Cover uri={item.cover} ratio={item.coverRatio} size={196} radius={0} />
-            </View>
-            <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.75)']} locations={[0.45, 1]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
-            <View style={{ position: 'absolute', left: 10, right: 10, bottom: 10 }}>
-              <T weight="bold" size={14} numberOfLines={2} style={{ color: '#fff' }}>{item.title}</T>
-              {showArtist ? <T size={12} numberOfLines={1} style={{ color: 'rgba(255,255,255,0.75)' }}>{catalog.artistOf(item).name}</T> : null}
-            </View>
-          </Press>
-        ))}
-      </RowScroll>
-    </Animated.View>
-  );
-}
+import { useSettings, Wearing } from '../lib/settings';
+import { LIKED, spring } from '../lib/theme';
+import { ofMusic, still } from '../lib/themes';
 
 // The bar and the clocks: the only part of the player that redraws as the song plays.
 function Progress({ seek }: { seek: (s: number) => void }) {
@@ -60,9 +36,9 @@ function Progress({ seek }: { seek: (s: number) => void }) {
     <>
       {/* Shows where the song is; it can't be dragged to skip ahead or back. */}
       <Slider value={position} max={duration} onSeek={seek} locked />
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', direction: 'ltr' }}>
-        <T muted size={12} style={{ textAlign: 'left', writingDirection: 'ltr' }}>{clock(position)}</T>
-        <T muted size={12} style={{ textAlign: 'right', writingDirection: 'ltr' }}>-{clock(Math.max(0, duration - position))}</T>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', direction: 'ltr', marginTop: -1 }}>
+        <T muted size={13} style={{ textAlign: 'left', writingDirection: 'ltr' }}>{clock(position)}</T>
+        <T muted size={13} style={{ textAlign: 'right', writingDirection: 'ltr' }}>{clock(duration)}</T>
       </View>
     </>
   );
@@ -82,6 +58,7 @@ function PlayerScreenScreen() {
   // A part at a time: a queue of thousands never holds the page up.
   const [queueShown, setQueueShown] = useState(25);
   const [artistSheet, setArtistSheet] = useState(false);
+  const scroller = useRef<any>(null); const places = useRef({ comments: 0, queue: 0 });
   const track = player.current;
   const who = catalog.artistOf(track);
   // Under the player, like Spotify: more from this artist, then a mix from everyone else.
@@ -93,19 +70,8 @@ function PlayerScreenScreen() {
   // A new mix each time the artist changes, not on every render.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalog.tracks, who.id]);
-  // The cover settles back a little when paused and grows when playing, like music apps.
-  // The cover stays still, like Spotify.
-  const rest = 1;
-  const coverScale = useSharedValue(player.playing ? 1 : rest);
-  const coverStyle = useAnimatedStyle(() => ({ transform: [{ scale: coverScale.value }] }));
-  // Like Spotify: the background takes the cover's colour and eases into the next one.
-  const baseTint = colors.dark ? '#1c1d21' : '#e9e9ec';
-  // Plain black player (Settings): no colour from the cover.
+  // Settings: a plain player, no moving picture in place of the cover.
   const plain = Boolean(flags.blackPlayer);
-  const tintOf = (c?: string) => (plain ? colors.bg : c ? (colors.dark ? shade(c, 0.38) : shade(c, 0.5, '#ffffff')) : baseTint);
-  const tint = useSharedValue(tintOf(track?.color));
-  useEffect(() => { tint.value = withTiming(tintOf(track?.color), { duration: 900, easing: Easing.inOut(Easing.cubic) }); }, [track?.color, colors.dark, plain]); // eslint-disable-line react-hooks/exhaustive-deps
-  const tintStyle = useAnimatedStyle(() => ({ backgroundColor: tint.value }));
   // Pull the top of the player down to close it, like Spotify.
   const drag = useSharedValue(0);
   const close = () => goBack();
@@ -143,8 +109,10 @@ function PlayerScreenScreen() {
     );
   }
 
-  const side = 24;
-  const cover = Math.min(width - side * 2, 420);
+  const side = 20;
+  // A whole first screen on every phone: the circle gives way on the small ones.
+  const cover = Math.max(170, Math.min(width * 0.84, height - insets.top - insets.bottom - 429, 460));
+  const moving = Boolean(track.canvas) && !plain && !flags.dataSaver;
   const liked = account.isLiked(track.id);
   const sleepLabel = player.sleepAtEnd ? t('endOfTrack') : player.sleepAt ? t('sleepSet', { n: Math.max(1, Math.round((player.sleepAt - Date.now()) / 60000)) }) : '';
 
@@ -164,120 +132,95 @@ function PlayerScreenScreen() {
   };
 
   const upNext = player.queue.slice(player.index + 1);
-  const dim = colors.dark ? 'rgba(255,255,255,0.55)' : 'rgba(17,17,17,0.5)';
+  const scrollTo = (y: number) => scroller.current?.scrollTo({ y: Math.max(0, y - insets.top - 10), animated: true });
+  const face = (x: Track) => <Cover square uri={x.cover} ratio={x.coverRatio} size={cover} radius={cover / 2} />;
+  const quiet = colors.muted;
+  // What has no button of its own here.
+  const more = () => menu.open(track, { first: [
+    { icon: 'timer-outline', label: t('sleepTimer') + (sleepLabel ? ' · ' + sleepLabel : ''), onPress: chooseSleep },
+    { icon: jam.jam ? 'people' : 'people-outline', label: t('jam'), onPress: () => router.push('/jam') },
+    ...(AirPlayButton ? [{ icon: 'tv-outline', label: t('airplay'), onPress: () => {}, over: <AirPlayButton tint="#00000000" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} /> }] : []),
+    { icon: 'close', label: t('closePlayer'), onPress: () => { goBack(); player.close(); } },
+  ] });
 
   return (
     <Animated.View style={[{ flex: 1, backgroundColor: colors.bg, overflow: 'hidden' }, dragStyle]}>
-      <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, height: '75%' }, tintStyle]} />
-      {!plain && !track.color && track.cover && !track.canvas ? <Image source={{ uri: track.cover }} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '70%', opacity: 0.6 }} blurRadius={60} contentFit="cover" /> : null}
-      {/* The artist's Canvas fills the screen behind the controls (like Spotify), instead of the cover. */}
-      {track.canvas && !plain && !flags.dataSaver ? (
-        <View key={'canvas' + track.id} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: height * 0.82 }}>
-          <CanvasView uri={track.canvas} />
-          <LinearGradient colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)', colors.bg]} locations={[0, 0.35, 1]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
-        </View>
-      ) : (
-        <LinearGradient colors={['rgba(0,0,0,0)', colors.bg]} locations={[0.35, 0.75]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
-      )}
-
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 6, paddingBottom: insets.bottom + 30, paddingHorizontal: side }} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scroller} contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom + 30, paddingHorizontal: side }} showsVerticalScrollIndicator={false}>
         <GestureDetector gesture={Gesture.Race(sideways, pull)}>
         <View>
-        <View style={[row, { justifyContent: 'space-between', height: 44 }]}>
-          <GlassIcon icon="chevron-down" size={40} iconSize={24} onPress={() => goBack()} label={t('cancel')} />
+        <View style={[row, { justifyContent: 'space-between', alignItems: 'center', height: 30, marginHorizontal: -2 }]}>
+          <Press onPress={() => goBack()} hitSlop={14} scaleTo={0.85} accessibilityLabel={t('cancel')}><Icon name="w-t-down" size={28} /></Press>
           {jam.jam ? (
             <Press onPress={() => router.push('/jam')} scaleTo={0.96} style={{ flex: 1, alignItems: 'center' }}>
-              <View style={[row, { gap: 6, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.14)' }]}>
+              <View style={[row, { gap: 6, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 14, backgroundColor: colors.raised, maxWidth: '84%' }]}>
                 <Icon name="people" size={14} />
                 <T weight="bold" size={12} numberOfLines={1}>{jam.jam.mine ? t('jamHosting') : t('jamWith', { name: jam.jam.host.name || '@' + jam.jam.host.username })}</T>
               </View>
             </Press>
-          ) : <T weight="bold" size={14} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{who.name}</T>}
-          <Press onPress={() => menu.open(track)} hitSlop={12}><Icon name="ellipsis-horizontal" size={24} /></Press>
+          ) : null}
+          <Press onPress={more} hitSlop={14} scaleTo={0.85} accessibilityLabel={t('more')}><Icon name="w-t-dots" size={28} /></Press>
         </View>
 
-        {/* The card takes the picture's own shape (square, or 16:9 for YouTube-size pictures), centred in a
-            fixed space so the controls never move between songs. */}
-        <View style={{ alignItems: 'center', justifyContent: 'center', height: cover, marginTop: 34, marginBottom: 40 }}>
+        <View style={{ alignItems: 'center', justifyContent: 'center', height: cover, marginTop: 26, marginBottom: 32 }}>
           {/* The covers on either side, waiting just off the screen. */}
-          {([[before, -width], [after, width]] as [Track | undefined, number][]).map(([x, at]) => (x && !track.canvas ? <Animated.View key={'side' + at} pointerEvents="none" style={[{ position: 'absolute', left: at, right: -at, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }, slideStyle]}><Cover uri={x.cover} ratio={x.coverRatio} size={cover} maxHeight={cover} natural radius={10} /></Animated.View> : null))}
-          <Animated.View style={slideStyle}>
-          <Animated.View style={[{ shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 28, shadowOffset: { width: 0, height: 18 } }, coverStyle]}>
-            {track.canvas ? null : (
-              <Animated.View key={track.id}>
-                <Cover uri={track.cover} ratio={track.coverRatio} size={cover} maxHeight={cover} natural radius={10} />
-              </Animated.View>
-            )}
-          </Animated.View>
+          {([[before, -width], [after, width]] as [Track | undefined, number][]).map(([x, at]) => (x ? <Animated.View key={'side' + at} pointerEvents="none" style={[{ position: 'absolute', left: at, right: -at, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }, slideStyle]}>{face(x)}</Animated.View> : null))}
+          <Animated.View key={track.id} style={slideStyle}>
+            {/* The artist's moving picture plays in the circle, in place of the cover. */}
+            {moving ? <View style={{ width: cover, height: cover, borderRadius: cover / 2, overflow: 'hidden' }}><CanvasView uri={track.canvas!} /></View> : face(track)}
           </Animated.View>
         </View>
         </View>
         </GestureDetector>
 
-        <View style={[row, { gap: 12 }]}>
-          <View style={{ flex: 1 }}>
-            <T weight="bold" size={22} numberOfLines={1}>{track.title}</T>
-            {/* The artist's name opens the artist card (Follow, add the song). */}
-            <Press onPress={() => setArtistSheet(true)} hitSlop={8} scaleTo={0.97}>
-              <T muted size={15} numberOfLines={1}>{who.name}</T>
-            </Press>
-          </View>
-          <Press haptic onPress={() => { heart.value = withSequence(withSpring(1.35, spring), withSpring(1, spring)); account.toggleLike(track.id); }} hitSlop={12} scaleTo={0.8} accessibilityLabel={t('like')}>
-            <Animated.View style={heartStyle}><Icon name={liked ? 'heart' : 'heart-outline'} size={28} /></Animated.View>
+        <View style={{ minHeight: 94, alignItems: 'center' }}>
+          <Big center most={40} tall={92}>{track.title}</Big>
+          {/* The artist's name opens the artist card (Follow, add the song). */}
+          <Press onPress={() => setArtistSheet(true)} hitSlop={8} scaleTo={0.97} style={{ marginTop: 3 }}>
+            <T muted size={17} numberOfLines={1} style={{ textAlign: 'center' }}>{who.name}</T>
           </Press>
         </View>
 
+        <Progress seek={player.seek} />
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 27, direction: 'ltr' }}>
+          <Press haptic onPress={() => player.setShuffle(!player.shuffle)} hitSlop={10} accessibilityLabel={t('shuffle')} accessibilityState={{ selected: player.shuffle }}>
+            <Icon name="w-t-shuffle" size={26} />{player.shuffle ? <OnDot /> : null}
+          </Press>
+          <Press haptic onPress={player.previous} hitSlop={10} accessibilityLabel={t('previous')}><View style={{ transform: [{ scaleX: -1 }] }}><Icon name="w-t-next" size={36} /></View></Press>
+          <Press haptic="strong" onPress={player.toggle} scaleTo={0.9} accessibilityLabel={player.playing ? t('pause') : t('play')}
+            style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}>
+            <PlayIcon playing={Boolean(player.playing)} size={34} color={colors.solidText} />
+          </Press>
+          <Press haptic onPress={player.next} hitSlop={10} accessibilityLabel={t('next')}><Icon name="w-t-next" size={36} /></Press>
+          <Press haptic onPress={player.cycleRepeat} hitSlop={10} accessibilityLabel={t('repeat')} accessibilityState={{ selected: player.repeat !== 'none' }}>
+            <Icon name="w-t-repeat" size={26} />
+            {player.repeat === 'single' ? <T weight="bold" size={10} style={{ position: 'absolute', right: -6, top: -5, textAlign: 'center' }}>1</T> : null}
+            {player.repeat !== 'none' ? <OnDot /> : null}
+          </Press>
+        </View>
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 46, paddingHorizontal: 6, direction: 'ltr' }}>
+          <Press onPress={() => scrollTo(places.current.comments)} hitSlop={12} accessibilityLabel={t('comments')}><Icon name="w-t-comment" size={25} /></Press>
+          <Press haptic onPress={() => { heart.value = withSequence(withSpring(1.35, spring), withSpring(1, spring)); account.toggleLike(track.id); }} hitSlop={12} scaleTo={0.8} accessibilityLabel={t('like')} accessibilityState={{ selected: liked }}>
+            <Animated.View style={heartStyle}><Icon name={liked ? 'w-t-heart-on' : 'w-t-heart'} size={26} color={liked ? LIKED : undefined} /></Animated.View>
+          </Press>
+          <Press haptic onPress={() => shareTrack(track)} hitSlop={12} accessibilityLabel={t('share')}><Icon name="w-t-share" size={25} /></Press>
+          <Press onPress={() => { const on = !showQueue; setShowQueue(on); if (on) setTimeout(() => scrollTo(places.current.queue), 60); }} hitSlop={12} accessibilityLabel={t('upNext')} accessibilityState={{ selected: showQueue }}><Icon name="w-t-lines" size={25} />{showQueue ? <OnDot /> : null}</Press>
+        </View>
+
+        <View style={{ height: 34 }} onLayout={(e) => { places.current.queue = e.nativeEvent.layout.y + 20; }} />
         <Reactions trackId={track.id} />
 
-        <View style={{ marginTop: 16 }}>
-          <Progress seek={player.seek} />
-        </View>
-
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, direction: 'ltr' }}>
-          <Press haptic onPress={() => player.setShuffle(!player.shuffle)} hitSlop={10} accessibilityLabel={t('shuffle')}>
-            <Icon name="shuffle" size={26} color={player.shuffle ? colors.text : dim} />
-            {player.shuffle && <View style={{ alignSelf: 'center', width: 4, height: 4, borderRadius: 2, backgroundColor: colors.solid, marginTop: 3 }} />}
-          </Press>
-          <Press haptic onPress={player.previous} hitSlop={10} accessibilityLabel={t('previous')}><Icon name="play-skip-back" size={34} /></Press>
-          <Press haptic="strong" onPress={player.toggle} scaleTo={0.9} accessibilityLabel={player.playing ? t('pause') : t('play')}
-            style={{ width: 70, height: 70, borderRadius: 35, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
-            <PlayIcon playing={Boolean(player.playing)} size={32} color={colors.accentText} />
-          </Press>
-          <Press haptic onPress={player.next} hitSlop={10} accessibilityLabel={t('next')}><Icon name="play-skip-forward" size={34} /></Press>
-          <Press haptic onPress={player.cycleRepeat} hitSlop={10} accessibilityLabel={t('repeat')}>
-            <View>
-              <Icon name="repeat" size={26} color={player.repeat === 'none' ? dim : colors.text} />
-              {player.repeat === 'single' && <T weight="bold" size={9} style={{ position: 'absolute', right: -4, top: -4, textAlign: 'center' }}>1</T>}
-            </View>
-            {player.repeat !== 'none' && <View style={{ alignSelf: 'center', width: 4, height: 4, borderRadius: 2, backgroundColor: colors.solid, marginTop: 3 }} />}
-          </Press>
-        </View>
-
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 22, direction: 'ltr' }}>
-          <Press haptic onPress={chooseSleep} hitSlop={10} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} accessibilityLabel={t('sleepTimer')}>
-            <Icon name="timer-outline" size={22} color={sleepLabel ? colors.text : dim} />
-            {sleepLabel ? <T size={12}>{sleepLabel}</T> : null}
-          </Press>
-          <View style={{ flexDirection: 'row', gap: 26 }}>
-            <Press haptic onPress={() => router.push('/jam')} hitSlop={10} accessibilityLabel={t('jam')}><Icon name={jam.jam ? 'people' : 'people-outline'} size={23} color={jam.jam ? colors.text : dim} /></Press>
-            {AirPlayButton ? <AirPlayButton tint={colors.text} style={{ width: 24, height: 24 }} /> : null}
-            {/* Download this song for listening with no internet. */}
-            {downloadsSupported && track.audioUrl ? <DownloadButton url={track.audioUrl} /> : null}
-            <Press haptic onPress={() => shareTrack(track)} hitSlop={10} accessibilityLabel={t('share')}><Icon name="share-outline" size={22} /></Press>
-            <Press onPress={() => setShowQueue((on) => !on)} hitSlop={10} accessibilityLabel={t('upNext')}><Icon name="list" size={24} color={showQueue ? colors.text : dim} /></Press>
-          </View>
-        </View>
-
         {showQueue && (
-          <View style={{ marginTop: 26, borderRadius: 16, backgroundColor: colors.raised, paddingVertical: 8 }}>
+          <View style={{ marginTop: 26, borderRadius: 22, backgroundColor: colors.raised, paddingVertical: 10 }}>
             <T weight="bold" size={16} style={{ paddingHorizontal: 14, paddingVertical: 8 }}>{t('upNext')}</T>
             {upNext.length ? upNext.slice(0, queueShown).map((item, i) => (
               <Animated.View key={item.id + '-' + upNext.slice(0, i).filter((x) => x.id === item.id).length} entering={i < 12 ? arrive(i, 12) : undefined} exiting={leave} layout={reflow}>
               <Press onPress={() => player.jumpTo(player.index + 1 + i)} onLongPress={() => menu.open(item)} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 14, paddingVertical: 6, alignItems: 'center' }]}>
-                <Cover uri={item.cover} ratio={item.coverRatio} size={42} radius={4} />
-                <View style={{ flex: 1 }}><T weight="medium" size={15} numberOfLines={1}>{item.title}</T><T muted size={12} numberOfLines={1}>{catalog.artistOf(item).name}</T></View>
-                {i ? <Press onPress={() => player.moveToNext(player.index + 1 + i)} hitSlop={8} accessibilityLabel={t('playNext')}><Icon name="arrow-up" size={19} color={dim} /></Press> : null}
-                <Press onPress={() => player.removeFromQueue(player.index + 1 + i)} hitSlop={8} accessibilityLabel={t('remove')}><Icon name="close" size={20} color={dim} /></Press>
+                <Cover uri={item.cover} ratio={item.coverRatio} square size={48} radius={13} />
+                <Names title={item.title} under={catalog.artistOf(item).name} size={15.5} />
+                {i ? <Press onPress={() => player.moveToNext(player.index + 1 + i)} hitSlop={8} accessibilityLabel={t('playNext')}><Icon name="arrow-up" size={19} color={quiet} /></Press> : null}
+                <Press onPress={() => player.removeFromQueue(player.index + 1 + i)} hitSlop={8} accessibilityLabel={t('remove')}><Icon name="close" size={20} color={quiet} /></Press>
               </Press>
               </Animated.View>
             )) : <T muted size={14} style={{ paddingHorizontal: 14, paddingBottom: 8 }}>{t('nothingYet')}</T>}
@@ -286,16 +229,14 @@ function PlayerScreenScreen() {
         )}
 
         <SongWords track={track} artist={who.name} />
-        <Comments trackId={track.id} />
+        <View onLayout={(e) => { places.current.comments = e.nativeEvent.layout.y; }}><Comments trackId={track.id} /></View>
 
-        {fromArtist.length ? (
-          <Explore title={t('moreFromMe')} items={fromArtist} onPick={(item) => player.playList(fromArtist, item.id)} />
-        ) : null}
-        {fromOthers.length ? (
-          <Explore title={t('fromOthers')} items={fromOthers} onPick={(item) => player.playList(fromOthers, item.id)} showArtist />
-        ) : null}
+        <View style={{ height: 26 }} />
+        {([[t('moreFromMe'), fromArtist], [t('fromOthers'), fromOthers]] as const).map(([title, list]) => (list.length ? (
+          <View key={title} style={{ marginHorizontal: -side }}><Shelf title={title}>{list.map((x) => <Card key={x.id} track={x} onPress={() => player.playList([...list], x.id)} />)}</Shelf></View>
+        ) : null))}
 
-        <Press onPress={() => { goBack(); router.push({ pathname: '/artist', params: { id: String(who.id) } }); }} scaleTo={0.98} style={{ marginTop: 26, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.raised }}>
+        <Press onPress={() => { goBack(); router.push({ pathname: '/artist', params: { id: String(who.id) } }); }} scaleTo={0.98} style={{ marginTop: 10, borderRadius: 22, overflow: 'hidden', backgroundColor: colors.raised }}>
           {who.avatar || who.cover ? (
             <Image source={{ uri: who.avatar || who.cover }} style={{ width: '100%', height: 240 }} contentFit="cover" contentPosition="top" />
           ) : null}
@@ -401,24 +342,19 @@ function ArtistSheet({ artist, track, onClose }: { artist: Artist; track: Track;
   );
 }
 
+/** The app's own black or white, whatever theme it wears; the buttons are the theme's. */
+function Plain() { return <Wearing colors={ofMusic(still(useSettings().colors))}><PlayerScreenScreen /></Wearing>; }
+
 // The player is shown above the app on iPhone, so its song menu and share sheet live inside it
 // (the app's own ones can't appear on top of it).
 export default function PlayerScreen() {
   return (
     <TrackMenuProvider inPlayer>
-      <Still><PlayerScreenScreen /></Still>
+      <Plain />
       <ShareSheetHost />
     </TrackMenuProvider>
   );
 }
 
-function DownloadButton({ url }: { url: string }) {
-  useSyncExternalStore(subscribeDownloads, downloadsVersion, downloadsVersion);
-  const [busy, setBusy] = useState(false);
-  const on = isDownloaded(url);
-  return (
-    <Press haptic onPress={async () => { if (on) { removeDownloads([url]); return; } setBusy(true); await downloadSongs([url]); setBusy(false); }} hitSlop={10}>
-      {busy ? <ActivityIndicator size="small" /> : <Icon name={on ? 'arrow-down-circle' : 'arrow-down-circle-outline'} size={23} />}
-    </Press>
-  );
-}
+/** It's on. */
+function OnDot() { const { colors } = useSettings(); return <View style={{ position: 'absolute', bottom: -9, alignSelf: 'center', width: 5, height: 5, borderRadius: 3, backgroundColor: colors.solidInk }} />; }

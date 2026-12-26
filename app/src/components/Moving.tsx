@@ -15,8 +15,8 @@ export function PlayIcon({ playing, size, color }: { playing: boolean; size: num
   const play = useAnimatedStyle(() => ({ opacity: interpolate(p.value, [0.25, 0.65], [1, 0], 'clamp'), transform: [{ scale: interpolate(p.value, [0, 1], [1, 0.5]) }, { rotate: `${p.value * 45}deg` }] as const }));
   return (
     <View style={{ width: size, height: size }}>
-      <Animated.View style={[{ position: 'absolute' }, pause]}><Icon name="pause" size={size} color={color} /></Animated.View>
-      <Animated.View style={[{ position: 'absolute' }, play]}><Icon name="play" size={size} color={color} /></Animated.View>
+      <Animated.View style={[{ position: 'absolute' }, pause]}><Icon name="w-t-pause" size={size} color={color} /></Animated.View>
+      <Animated.View style={[{ position: 'absolute' }, play]}><Icon name="w-t-play" size={size} color={color} /></Animated.View>
     </View>
   );
 }

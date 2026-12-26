@@ -38,3 +38,11 @@ test('the library, the search and the lists keep everything that was in them', (
   const menu = read('lib/playlistMenu.tsx');
   for (const x of ['renamePlaylist', 'setCollab', 'deletePlaylist', 'collabLeave']) assert.ok(menu.includes(x), x);
 });
+
+test('the player keeps everything it could do: what has no button of its own is behind the dots', () => {
+  const read = (p) => readFileSync(new URL('../app/src/' + p, import.meta.url), 'utf8');
+  const player = read('app/player.tsx'); const mini = read('components/MiniPlayer.tsx'); const menu = read('components/TrackMenu.tsx');
+  for (const x of ['chooseSleep', "'/jam'", 'AirPlayButton', 'player.close()', 'setShuffle', 'cycleRepeat', 'toggleLike', 'shareTrack', 'removeFromQueue', 'moveToNext', '<Reactions', '<SongWords', '<Comments', '<ArtistSheet', 'CanvasView', 'blackPlayer', 'moreFromMe', 'fromOthers']) assert.ok(player.includes(x), x);
+  assert.match(menu, /downloadSongs\(/); assert.doesNotMatch(player, /<Wave\b|<Band\b/);
+  for (const x of ['opposite(', 'player.toggle', 'player.next', 'player.previous', 'player.close', "'/player'"]) assert.ok(mini.includes(x), x);
+});
