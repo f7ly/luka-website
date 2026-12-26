@@ -40,6 +40,8 @@ const SAID = {
   signInTries: '🔐 Someone keeps trying to sign in to your account.',
   passwordNew: '🔐 Your password was changed.',
   emailNew: '🔐 Your account’s email was changed.',
+  wayOn: '🔐 A new way to sign in was connected to your account.',
+  wayOff: '🔐 A way to sign in was disconnected from your account.',
   twoStepOff: '🔐 2-step verification was turned off.',
   songReady: '🎵 Your song’s sound file is ready.',
   songFailed: 'Your song’s sound file couldn’t be used. Open it to see why.',

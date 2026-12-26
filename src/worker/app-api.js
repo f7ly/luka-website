@@ -10,7 +10,7 @@ import { ringCatalog } from './live-notes.js';
 import { byName, plain } from './find-names.js';
 import { countryOf, keepCountry } from './account-about.js';
 import { NO_VPN, overVpn } from './vpn.js';
-import { handleTelegram, noMail, shownMail } from './telegram.js';
+import { handleOutside, nameOfWay, noMail, openWays, shownMail } from './outside.js';
 import { badge, markAs } from './badge.js';
 import { HANDLE_STYLE, handleLine, handleSpecialAccess, labelsOf, OFFICIAL_MARK } from './labels.js';
 import { catalogChanges } from './catalog-delta.js';
@@ -148,6 +148,16 @@ async function firstOn(db, began, people) {
   const one = it || [...people].sort((a, b) => a.id - b.id)[0];
   return one ? { id: Number(one.id), since: one.created_at || '' } : null;
 }
+/** A month and year of birth, or null when they aren't ones. */
+function bornOf(data) {
+  const year = Number(data.year); const month = Number(data.month); const now = new Date();
+  if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12 || year < now.getUTCFullYear() - 110 || year > now.getUTCFullYear()) return null;
+  // Whole years, counting the birthday month as not yet reached (never older than they are).
+  const age = now.getUTCFullYear() - year - (now.getUTCMonth() + 1 <= month ? 1 : 0);
+  return { born: `${year}-${String(month).padStart(2, '0')}-01`, young: age < 13, teen: age < 18 };
+}
+/** 13 to 17 start private, with messages only from people they follow and no downloads. */
+const bornSettings = (db, me, birth) => (birth.teen ? db.upsert('app_wave_settings', [{ account_id: me, private: true, messages: 'followers', downloads: false }], { onConflict: 'account_id', returning: false }).catch(() => {}) : null);
 const publicListener = (listener) => ({ id: listener.id, email: shownMail(listener.email), name: listener.name, username: listener.username || '', avatar: listener.avatar_url || '', verified: badge(listener), ...(listener.born !== undefined ? { born: Boolean(listener.born) } : {}), ...(listener.theme !== undefined ? { theme: listener.theme || null } : {}) });
 
 // @usernames like Snapchat/Instagram: 1 to 10 letters or numbers, dot and _ allowed inside; one name for one listener or artist.
@@ -383,7 +393,7 @@ async function appApi(request, env, url, ctx) {
     // App switches and tests (see app-config.js); phones ask on launch and now and then.
     if (path === '/api/app/config' && method === 'GET') {
       const config = await readConfig(db);
-      return new Response(JSON.stringify(config), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60' } });
+      return new Response(JSON.stringify({ ...config, ways: openWays(env) }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60' } });
     }
     // Live: the signed-in phone's WebSocket, passed to its account's room.
     if (path === '/api/app/live') {
@@ -997,7 +1007,7 @@ async function appApi(request, env, url, ctx) {
       const typed = text((await body(request)).email, 254);
       const email = await emailFor(db, typed);
       if (!validEmail(email)) return fail(typed.includes('@') && !typed.startsWith('@') ? 'Enter a valid email.' : 'No account has that username.');
-      if (noMail(email)) return fail('This account has no email. Continue with Telegram.');
+      if (noMail(email)) return fail(`This account has no email. Continue with ${nameOfWay(email.split('@')[1].split('.')[0])}.`);
       const who = await whoIsAsking(request);
       if (!(await maySendCode(db, email, who.ip))) return fail('Too many codes. Wait 15 minutes and try again.', 429);
       const sent = await sendEmailCode(env, db, email);
@@ -1083,14 +1093,35 @@ async function appApi(request, env, url, ctx) {
       return reply({ token: await startSession(db, listener.id, request, 'apple'), listener: publicListener(listener) });
     }
 
-    // Sign in with Telegram (see telegram.js).
-    if (path.startsWith('/api/app/telegram/')) {
-      const done = await handleTelegram({ path, method, request, url, db, env, body, reply, fail, help: {
-        tooMany: (n, seconds) => consumeRateLimit(request, 'app-telegram' + path.slice(path.lastIndexOf('/')), n, seconds), freeUsername: (name) => freeUsername(db, name), country: countryOf(request),
+    // Google, Telegram and Discord (see outside.js).
+    if (/^\/api\/app\/(ways\/|(google|telegram|discord)\/back$)/.test(path)) {
+      const done = await handleOutside({ path, method, url, db, env, body: () => body(request), reply, fail, help: {
+        tooMany: (n) => consumeRateLimit(request, 'app-way' + path.slice(path.lastIndexOf('/')), n), freeUsername: (name) => freeUsername(db, name), country: countryOf(request), text, validEmail, cleanHandle, goodHandle: (h) => USERNAME.test(h), bornOf, usernameTaken: (h) => usernameTaken(db, h),
         closed: async () => (!(await switchOn(db, 'signups')) ? fail('New accounts are paused for a little while. Try again later.', 503) : overVpn(request) ? fail(NO_VPN, 403) : null),
-        welcome: async (id) => { await noteSecurity(db, 'signup', { account: id, who: await whoIsAsking(request) }); later(ctx, systemNote(db, id, 'welcome')); },
-        enter: async (listener) => {
-          // 2-step verification: Telegram stands for the password; the code still comes to the email.
+        signedIn: () => listenerFrom(request, db), twoStep: twoStepOn,
+        sentTo: async (email) => ({ sentTo: maskEmail(email), digits: await codeDigits(db) }),
+        sendCode: async (email) => (!(await maySendCode(db, email, (await whoIsAsking(request)).ip)) ? fail('Too many codes. Wait 15 minutes and try again.', 429) : !(await sendEmailCode(env, db, email)).ok ? fail('We could not send the code. Try again in a minute.', 502) : null),
+        wrongCode: async (email, typed) => {
+          const code = text(typed, 20).replace(/\D/g, ''); const who = await whoIsAsking(request); const guard = tries(db, 'c', email, who.ip);
+          if (await guard.spent()) return fail('Too many tries. Wait 15 minutes and try again.', 429);
+          if (code.length >= 6 && (await supabaseAuth(env, '/verify', { type: 'email', email, token: code })).ok) return null;
+          await guard.wrong(); await noteSecurity(db, 'wrong-code', { who }); return fail('That code is wrong or has expired.', 401);
+        },
+        connected: async (id, way, email, mail) => {
+          await noteSecurity(db, 'way-on', { account: id, who: await whoIsAsking(request) }); later(ctx, systemNote(db, id, 'wayOn', { way: nameOfWay(way) }, { link: '/wave-settings?page=security' }));
+          if (mail) later(ctx, sendLinkedMail(env, db, email, nameOfWay(way)));
+        },
+        welcome: async (id, born) => {
+          await bornSettings(db, id, born); await noteSecurity(db, 'signup', { account: id, who: await whoIsAsking(request) }); later(ctx, systemNote(db, id, 'welcome'));
+        },
+        keepPicture: async (id, { bytes, type }) => {
+          if (await profileLook(env, db, id, { image: bytes, type })) return '';
+          const key = `listeners/${id}-${crypto.randomUUID()}.${type.slice(6).replace('jpeg', 'jpg')}`;
+          await createSupabaseStorage(env).upload(key, bytes, { contentType: type });
+          await db.update('app_listeners', 'id=eq.' + id, { avatar_url: '/media/' + key }, { returning: false }); return '/media/' + key;
+        },
+        enter: async (listener, way) => {
+          // 2-step verification: they stand for the password; the code still comes to the account's email.
           if (await twoStepOn(listener.id)) {
             if (!(await maySendCode(db, listener.email, (await whoIsAsking(request)).ip))) return fail('Too many codes. Wait 15 minutes and try again.', 429);
             const ticket = toBase64(crypto.getRandomValues(new Uint8Array(24))).replace(/[^a-zA-Z0-9]/g, '');
@@ -1099,7 +1130,7 @@ async function appApi(request, env, url, ctx) {
             return reply({ needCode: true, ticket, login: listener.email, sentTo: maskEmail(listener.email), digits: await codeDigits(db) });
           }
           const runs = (await db.select('app_artists', 'select=id&account_id=eq.' + Number(listener.id) + '&limit=1').catch(() => []))?.[0];
-          return reply({ token: await startSession(db, listener.id, request, 'telegram'), listener: publicListener(listener), asArtist: Boolean(runs) });
+          return reply({ token: await startSession(db, listener.id, request, way), listener: publicListener(listener), asArtist: Boolean(runs) });
         },
       } });
       if (done) return done;
@@ -1510,20 +1541,16 @@ async function appApi(request, env, url, ctx) {
     if (path === '/api/app/me/born' && method === 'PATCH') {
       if (listener.born) return fail('Your birthday is already set. Contact support to change it.', 409);
       const data = await body(request);
-      const year = Number(data.year); const month = Number(data.month);
-      const now = new Date();
-      if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12 || year < now.getUTCFullYear() - 110 || year > now.getUTCFullYear()) return fail('Pick your birthday.');
-      // Whole years, counting the birthday month as not yet reached (never older than they are).
-      const age = now.getUTCFullYear() - year - (now.getUTCMonth() + 1 <= month ? 1 : 0);
-      const born = `${year}-${String(month).padStart(2, '0')}-01`;
-      if (age < 13) {
+      const birth = bornOf(data); if (!birth) return fail('Pick your birthday.');
+      const { born } = birth;
+      if (birth.young) {
         await db.update('app_listeners', 'id=eq.' + me, { born, locked: 'age' }, { returning: false });
         await db.remove('app_sessions', 'listener_id=eq.' + me, { returning: false }).catch(() => {});
         return reply({ locked: true });
       }
       await db.update('app_listeners', 'id=eq.' + me, { born }, { returning: false });
-      if (age < 18) await db.upsert('app_wave_settings', [{ account_id: me, private: true, messages: 'followers', downloads: false }], { onConflict: 'account_id', returning: false }).catch(() => {});
-      return reply({ ok: true, teen: age < 18 });
+      await bornSettings(db, me, birth);
+      return reply({ ok: true, teen: birth.teen });
     }
     if (path === '/api/app/me' && method === 'GET') {
       // The account's own artist page, or one whose team it joined (that opens LuKa Studio too).
@@ -2264,6 +2291,14 @@ export async function sendEmailCode(env, db, email) {
     if (made.ok) break;
   }
   return supabaseAuth(env, '/otp', { email, create_user: false });
+}
+/** "Google was connected to your account", by email. The sender's own “reset password” letter carries it (nothing here resets
+ *  a password that way), so it only goes once that letter's words are the right ones: the setting link_mail says so. */
+async function sendLinkedMail(env, db, email, name) {
+  if (((await db.select('settings', 'select=value&key=eq.link_mail&limit=1').catch(() => [])) || [])[0]?.value !== 'on') return;
+  const row = await db.rpc('app_auth_person', { p_email: email }); const known = Array.isArray(row) ? row[0] : row; const about = { email_confirm: true, user_metadata: { linked: name } };
+  const ready = known?.id ? await supabaseAuth(env, '/admin/users/' + known.id, about, 'PUT') : await supabaseAuth(env, '/admin/users', { email, ...about });
+  const sent = ready.ok && await supabaseAuth(env, '/recover', { email }); if (!sent?.ok) console.error('linked mail', ready.status, sent?.status);
 }
 async function supabaseAuth(env, route, payload, method = 'POST') {
   const base = String(env.SUPABASE_URL || '').replace(/\/+$/, '');

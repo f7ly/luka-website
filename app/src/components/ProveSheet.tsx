@@ -4,13 +4,14 @@ import { Platform, TextInput, View } from 'react-native';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
+import type { Way } from '../lib/ways';
 import { Panel } from './Panel';
 import { MainButton } from './kit';
 import { CodeBoxes } from './CodeBoxes';
 import { Press, T } from './ui';
 
 export type Proof = { password?: string; code?: string };
-export type Security = { email: string; hasPassword: boolean; twoStep: boolean; backupLeft: number; devices: number; log: { id: number; kind: string; place: string; at: string }[] };
+export type Security = { email: string; hasPassword: boolean; twoStep: boolean; backupLeft: number; devices: number; ways?: Way[]; log: { id: number; kind: string; place: string; at: string }[] };
 export const SECURITY = '/api/app/me/security';
 
 export function ProveSheet({ open, title, note, action, danger, codeOnly, onClose, onProof }: { open: boolean; title: string; note?: string; /** The button's words. */ action: string; danger?: boolean; /** Only the email's code will do. */ codeOnly?: boolean; onClose: () => void; /** Throws when it's refused: said here, and tried again. */ onProof: (proof: Proof) => Promise<void> }) {
@@ -24,7 +25,7 @@ export function ProveSheet({ open, title, note, action, danger, codeOnly, onClos
   const [error, setError] = useState('');
   const [wrong, setWrong] = useState(0);
   const now = useRef(false);
-  // Opened with Telegram, no email yet: nothing to type, the server knows how they came in.
+  // Opened with Google, Telegram or Discord, no email yet: nothing to type, the server knows how they came in.
   const [bare, setBare] = useState(false); const noMail = Boolean(account.listener) && !account.listener?.email;
   const send = async () => {
     setError(''); setCode(''); setBusy(true);

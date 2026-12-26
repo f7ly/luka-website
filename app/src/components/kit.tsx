@@ -1,4 +1,5 @@
 // The parts every page is made of: the filters, the row of a menu, the wide line between two groups, the main button, the search.
+import { Image } from 'expo-image';
 import { type ReactNode } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActivityIndicator, Platform, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
@@ -34,11 +35,11 @@ export function Count({ n, on, size = 22 }: { n: number; on?: boolean; size?: nu
 }
 
 /** A row of a menu: the icon, the words, what it's set to, and an arrow (or a switch). */
-export function MenuRow({ icon, label, value, hint, end, on, onSwitch, onPress, danger, disabled, tall = 58, pad = 20, arrow = true }: { icon?: IconName; label: string; value?: string; hint?: string; /** In place of what it's set to. */ end?: ReactNode; on?: boolean; onSwitch?: (on: boolean) => void; onPress?: () => void; danger?: boolean; disabled?: boolean; tall?: number; pad?: number; arrow?: boolean }) {
+export function MenuRow({ icon, image, label, value, hint, end, on, onSwitch, onPress, danger, disabled, tall = 58, pad = 20, arrow = true }: { icon?: IconName; /** A logo, in its own colours. */ image?: number; label: string; value?: string; hint?: string; /** In place of what it's set to. */ end?: ReactNode; on?: boolean; onSwitch?: (on: boolean) => void; onPress?: () => void; danger?: boolean; disabled?: boolean; tall?: number; pad?: number; arrow?: boolean }) {
   const { colors, rtl } = useSettings(); const ink = danger ? colors.red : colors.text; const side = { textAlign: rtl ? 'right' as const : 'left' as const };
   return (
     <Press onPress={onSwitch ? () => onSwitch(!on) : onPress} disabled={disabled || !(onSwitch || onPress)} scaleTo={0.985} accessibilityRole={onSwitch ? 'switch' : 'button'} accessibilityState={onSwitch ? { checked: Boolean(on), disabled } : { disabled }} accessibilityLabel={value ? `${label}, ${value}` : label} style={{ minHeight: tall, paddingHorizontal: pad, paddingVertical: 8, gap: 18, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', opacity: disabled ? 0.45 : 1 }}>
-      {icon ? <Icon name={icon} size={27} color={ink} /> : null}
+      {image ? <Image source={image} style={{ width: 27, height: 27 }} contentFit="contain" /> : icon ? <Icon name={icon} size={27} color={ink} /> : null}
       <View style={{ flex: 1, minWidth: 0, gap: 1 }}><T weight="medium" size={17.5} numberOfLines={2} style={{ color: ink, letterSpacing: Platform.OS === 'web' && !rtl ? -0.35 : undefined, ...side }}>{label}</T>{hint ? <T muted size={13.5} style={side}>{hint}</T> : null}</View>
       {end ?? (value ? <T muted size={15} numberOfLines={1} style={{ flexShrink: 1, maxWidth: '48%', textAlign: rtl ? 'left' : 'right' }}>{value}</T> : null)}
       {onSwitch ? <View pointerEvents="none"><Switch value={Boolean(on)} /></View> : onPress && arrow && !danger ? <Icon name="w-next-b" flip size={17} color={colors.muted} /> : null}
@@ -50,11 +51,11 @@ export function MenuRow({ icon, label, value, hint, end, on, onSwitch, onPress, 
 export function Band() { const { colors } = useSettings(); return <View style={{ height: 7, marginVertical: 7, backgroundColor: colors.band }} />; }
 
 /** The main button of a page. `quiet`: the second one beside it. */
-export function MainButton({ label, icon, onPress, busy, disabled, quiet, end, style }: { label: string; icon?: IconName; /** A small one after the word. */ end?: IconName; onPress: () => void; busy?: boolean; disabled?: boolean; quiet?: boolean; style?: StyleProp<ViewStyle> }) {
+export function MainButton({ label, icon, image, onPress, busy, disabled, quiet, end, style }: { label: string; icon?: IconName; /** A logo, in its own colours. */ image?: number; /** A small one after the word. */ end?: IconName; onPress: () => void; busy?: boolean; disabled?: boolean; quiet?: boolean; style?: StyleProp<ViewStyle> }) {
   const { colors, rtl } = useSettings(); const ink = quiet ? colors.text : colors.solidText;
   return (
     <Press haptic onPress={onPress} disabled={disabled || busy} scaleTo={0.97} accessibilityLabel={label} style={[{ height: 58, borderRadius: 29, paddingHorizontal: 22, gap: 9, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: quiet ? colors.raised : colors.solid, opacity: disabled ? 0.4 : 1 }, style]}>
-      {busy ? <ActivityIndicator color={ink} /> : <>{icon ? <Icon name={icon} size={23} color={ink} /> : null}<T weight="bold" size={16.5} numberOfLines={1} style={{ color: ink, flexShrink: 1 }}>{label}</T>{end ? <Icon name={end} size={15} color={ink} /> : null}</>}
+      {busy ? <ActivityIndicator color={ink} /> : <>{image ? <Image source={image} style={{ width: 23, height: 23 }} contentFit="contain" /> : icon ? <Icon name={icon} size={23} color={ink} /> : null}<T weight="bold" size={16.5} numberOfLines={1} style={{ color: ink, flexShrink: 1 }}>{label}</T>{end ? <Icon name={end} size={15} color={ink} /> : null}</>}
     </Press>
   );
 }
