@@ -2,7 +2,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
-import { keepWords } from '../../components/TrackExtras';
+import { keepWords } from '../../lib/songWords';
 import { api } from '../../lib/api';
 import { goHome, openFromLink } from '../../lib/goBack';
 import { toTrack, useCatalog } from '../../lib/catalog';

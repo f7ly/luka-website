@@ -1,6 +1,6 @@
 // The artist page: big picture with the name, play button, popular songs, bio and accounts.
 import { goBack } from '../lib/goBack';
-import { PlayIcon } from '../components/Moving';
+import { PlayButton } from '../components/Moving';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useEffect, useState } from 'react';
 import { api } from '../lib/api';
@@ -155,16 +155,14 @@ export default function Artist() {
         {artist.personId && !artist.listenerPage && artist.personId !== Number(account.listener?.id) ? (
           <GlassIcon icon="paper-plane-outline" size={36} iconSize={17} onPress={() => (account.listener ? router.push({ pathname: '/chat', params: { id: String(artist.personId) } }) : router.push('/account'))} label={t('message')} />
         ) : null}
-        <Press onPress={() => (full ? setDots(true) : shareArtist(artist))} hitSlop={10} scaleTo={0.85} accessibilityLabel={t('more')}><Icon name="ellipsis-horizontal" size={24} color={colors.muted} /></Press>
+        <Press onPress={() => (full ? setDots(true) : shareArtist(artist))} hitSlop={10} song accessibilityLabel={t('more')}><Icon name="ellipsis-horizontal" size={24} color={colors.muted} /></Press>
         <View style={{ flex: 1 }} />
         {songs.length ? (
           <>
-            <Press haptic onPress={startRadio} hitSlop={10} scaleTo={0.85} accessibilityLabel={t('radio')}><Icon name="radio-outline" size={26} color={colors.muted} /></Press>
-            <Press haptic onPress={shuffleAll} hitSlop={10} scaleTo={0.85}><Icon name="shuffle" size={26} color={colors.muted} /></Press>
-            <Press onPress={() => (playingHere ? player.toggle() : player.playList(songs))} scaleTo={0.9}
-              style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
-              <PlayIcon playing={Boolean(playingHere && player.playing)} size={26} color={colors.accentText} />
-            </Press>
+            <Press haptic song onPress={startRadio} hitSlop={10} accessibilityLabel={t('radio')}><Icon name="radio-outline" size={26} color={colors.muted} /></Press>
+            <Press haptic song onPress={shuffleAll} hitSlop={10}><Icon name="shuffle" size={26} color={colors.muted} /></Press>
+            <PlayButton playing={Boolean(playingHere && player.playing)} size={26} color={colors.accentText} onPress={() => (playingHere ? player.toggle() : player.playList(songs))}
+              style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }} />
           </>
         ) : null}
       </View>

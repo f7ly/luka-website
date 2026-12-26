@@ -6,7 +6,7 @@ import { arrive, leave, reflow } from '../lib/motion';
 import { Card } from '../components/Card';
 import { Big, Names } from '../components/MusicParts';
 import { Shelf } from '../components/Shelf';
-import { PlayIcon } from '../components/Moving';
+import { PlayButton, Sign, Turn } from '../components/Moving';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -100,8 +100,6 @@ function PlayerScreenScreen() {
     });
   const slideStyle = useAnimatedStyle(() => ({ transform: [{ translateX: slideX.value }] }));
   const dragStyle = useAnimatedStyle(() => ({ transform: [{ translateY: drag.value }] }));
-  const heart = useSharedValue(1);
-  const heartStyle = useAnimatedStyle(() => ({ transform: [{ scale: heart.value }] }));
 
   if (!track) {
     return (
@@ -152,7 +150,7 @@ function PlayerScreenScreen() {
         <GestureDetector gesture={Gesture.Race(sideways, pull)}>
         <View>
         <View style={[row, { justifyContent: 'space-between', alignItems: 'center', height: 30, marginHorizontal: -2 }]}>
-          <Press onPress={() => goBack()} hitSlop={14} scaleTo={0.85} accessibilityLabel={t('cancel')}><Icon name="w-t-down" size={28} /></Press>
+          <Press song onPress={() => goBack()} hitSlop={14} accessibilityLabel={t('cancel')}><Icon name="w-t-down" size={28} /></Press>
           {jam.jam ? (
             <Press onPress={() => router.push('/jam')} scaleTo={0.96} style={{ flex: 1, alignItems: 'center' }}>
               <View style={[row, { gap: 6, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 14, backgroundColor: colors.raised, maxWidth: '84%' }]}>
@@ -161,7 +159,7 @@ function PlayerScreenScreen() {
               </View>
             </Press>
           ) : null}
-          <Press onPress={more} hitSlop={14} scaleTo={0.85} accessibilityLabel={t('more')}><Icon name="w-t-dots" size={28} /></Press>
+          <Press song onPress={more} hitSlop={14} accessibilityLabel={t('more')}><Icon name="w-t-dots" size={28} /></Press>
         </View>
 
         <View style={{ alignItems: 'center', justifyContent: 'center', height: cover, marginTop: 26, marginBottom: 32 }}>
@@ -186,16 +184,14 @@ function PlayerScreenScreen() {
         <Progress seek={player.seek} />
 
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 27, direction: 'ltr' }}>
-          <Press haptic onPress={() => player.setShuffle(!player.shuffle)} hitSlop={10} accessibilityLabel={t('shuffle')} accessibilityState={{ selected: player.shuffle }}>
+          <Press haptic song onPress={() => player.setShuffle(!player.shuffle)} hitSlop={10} accessibilityLabel={t('shuffle')} accessibilityState={{ selected: player.shuffle }}>
             <Icon name="w-t-shuffle" size={26} />{player.shuffle ? <OnDot /> : null}
           </Press>
-          <Press haptic onPress={player.previous} hitSlop={10} accessibilityLabel={t('previous')}><View style={{ transform: [{ scaleX: -1 }] }}><Icon name="w-t-next" size={36} /></View></Press>
-          <Press haptic="strong" onPress={player.toggle} scaleTo={0.9} accessibilityLabel={player.playing ? t('pause') : t('play')}
-            style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}>
-            <PlayIcon playing={Boolean(player.playing)} size={34} color={colors.solidText} />
-          </Press>
-          <Press haptic onPress={player.next} hitSlop={10} accessibilityLabel={t('next')}><Icon name="w-t-next" size={36} /></Press>
-          <Press haptic onPress={player.cycleRepeat} hitSlop={10} accessibilityLabel={t('repeat')} accessibilityState={{ selected: player.repeat !== 'none' }}>
+          <Press haptic song onPress={player.previous} hitSlop={10} accessibilityLabel={t('previous')}><Sign name="previous" size={36} /></Press>
+          <PlayButton haptic="strong" playing={Boolean(player.playing)} size={34} color={colors.solidText} onPress={player.toggle}
+            style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }} />
+          <Press haptic song onPress={player.next} hitSlop={10} accessibilityLabel={t('next')}><Sign name="next" size={36} /></Press>
+          <Press haptic song onPress={player.cycleRepeat} hitSlop={10} accessibilityLabel={t('repeat')} accessibilityState={{ selected: player.repeat !== 'none' }}>
             <Icon name="w-t-repeat" size={26} />
             {player.repeat === 'single' ? <T weight="bold" size={10} style={{ position: 'absolute', right: -6, top: -5, textAlign: 'center' }}>1</T> : null}
             {player.repeat !== 'none' ? <OnDot /> : null}
@@ -203,12 +199,12 @@ function PlayerScreenScreen() {
         </View>
 
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 46, paddingHorizontal: 6, direction: 'ltr' }}>
-          <Press onPress={() => scrollTo(places.current.comments)} hitSlop={12} accessibilityLabel={t('comments')}><Icon name="w-t-comment" size={25} /></Press>
-          <Press haptic onPress={() => { heart.value = withSequence(withSpring(1.35, spring), withSpring(1, spring)); account.toggleLike(track.id); }} hitSlop={12} scaleTo={0.8} accessibilityLabel={t('like')} accessibilityState={{ selected: liked }}>
-            <Animated.View style={heartStyle}><Icon name={liked ? 'w-t-heart-on' : 'w-t-heart'} size={26} color={liked ? LIKED : undefined} /></Animated.View>
+          <Press song onPress={() => scrollTo(places.current.comments)} hitSlop={12} accessibilityLabel={t('comments')}><Icon name="w-t-comment" size={25} /></Press>
+          <Press haptic song onPress={() => account.toggleLike(track.id)} hitSlop={12} accessibilityLabel={t('like')} accessibilityState={{ selected: liked }}>
+            <Turn now={liked} off={<Icon name="w-t-heart" size={26} />} on={<Icon name="w-t-heart-on" size={26} color={LIKED} />} />
           </Press>
-          <Press haptic onPress={() => shareTrack(track)} hitSlop={12} accessibilityLabel={t('share')}><Icon name="w-t-share" size={25} /></Press>
-          <Press onPress={() => { const on = !showQueue; setShowQueue(on); if (on) setTimeout(() => scrollTo(places.current.queue), 60); }} hitSlop={12} accessibilityLabel={t('upNext')} accessibilityState={{ selected: showQueue }}><Icon name="w-t-lines" size={25} />{showQueue ? <OnDot /> : null}</Press>
+          <Press haptic song onPress={() => shareTrack(track)} hitSlop={12} accessibilityLabel={t('share')}><Icon name="w-t-share" size={25} /></Press>
+          <Press song onPress={() => { const on = !showQueue; setShowQueue(on); if (on) setTimeout(() => scrollTo(places.current.queue), 60); }} hitSlop={12} accessibilityLabel={t('upNext')} accessibilityState={{ selected: showQueue }}><Icon name="w-t-lines" size={25} />{showQueue ? <OnDot /> : null}</Press>
         </View>
 
         <View style={{ height: 34 }} onLayout={(e) => { places.current.queue = e.nativeEvent.layout.y + 20; }} />
