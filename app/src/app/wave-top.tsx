@@ -45,7 +45,7 @@ export default function WaveTop() {
               <View style={{ width: 66, height: 88, borderRadius: 6, overflow: 'hidden', backgroundColor: colors.raised }}>{w.poster || w.kind === 'photo' ? <Image source={{ uri: w.poster || w.video }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}</View>
               <View style={{ flex: 1, gap: 4 }}>
                 <T weight="bold" size={14} numberOfLines={2} style={{ textAlign: rtl ? 'right' : 'left' }}>{w.title || w.caption || w.author.name}</T>
-                <T muted size={12} numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left' }}>{w.author.name}</T>
+                <T muted size={12} numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left' }}>{w.title || w.caption ? w.author.name : w.author.username ? '@' + w.author.username : ''}</T>
                 <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}>{([['play-outline', w.views], ['heart-outline', w.likes]] as [any, number][]).map(([icon, n]) => <View key={icon} style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}><Icon name={icon} size={13} color={colors.muted} /><T muted size={12}>{short(n)}</T></View>)}</View>
               </View>
             </Press>
@@ -54,7 +54,7 @@ export default function WaveTop() {
           <Animated.View key={(p.artistId ? 'a' + p.artistId : 'p' + p.id)} entering={arrive(i)}>
             <Press onPress={() => router.push({ pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } })} style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 8 }}>
               {place(i)}<Avatar name={p.name} uri={p.avatar || undefined} size={50} />
-              <View style={{ flex: 1, gap: 2 }}><View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge of={p} tone={p.verified} size={13} owner={p.owner} /> : null}</View><T muted size={12} style={{ textAlign: rtl ? 'right' : 'left' }}>{p.waves} {t('wavesWord')}</T></View>
+              <View style={{ flex: 1, gap: 2 }}><View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge of={p} tone={p.verified} size={13} owner={p.owner} /> : null}</View><T muted size={12} style={{ textAlign: rtl ? 'right' : 'left' }}>{t('nWavesWord', { n: p.waves })}</T></View>
               {p.id !== Number(account.listener?.id) ? <FollowButton person={p as any} /> : null}
             </Press>
           </Animated.View>

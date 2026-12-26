@@ -39,7 +39,7 @@ function Inside({ onClose, picked, onPick }: { onClose: () => void; picked: City
         <T weight="bold" size={17}>{t('changeRegion')}</T>
         <Press onPress={onClose} hitSlop={10} accessibilityLabel={t('closeWord')} style={{ position: 'absolute', [rtl ? 'left' : 'right']: 14, width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={24} /></Press>
       </View>
-      <View style={{ marginHorizontal: 16, height: 42, borderRadius: 12, backgroundColor: colors.raised, flexDirection: dir, alignItems: 'center', gap: 8, paddingHorizontal: 12 }}>
+      <View style={{ marginHorizontal: 16, height: 42, borderRadius: 21, backgroundColor: colors.raised, flexDirection: dir, alignItems: 'center', gap: 8, paddingHorizontal: 12 }}>
         <Icon name="search" size={18} color={colors.muted} />
         <TextInput value={q} onChangeText={setQ} placeholder={t('findCity')} placeholderTextColor={colors.faint} autoCorrect={false} returnKeyType="search" accessibilityLabel={t('findCity')} style={{ flex: 1, height: 42, color: colors.text, fontSize: 16, textAlign: rtl ? 'right' : 'left' }} />
         {q ? <Press onPress={() => setQ('')} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="close-circle" size={18} color={colors.muted} /></Press> : null}
@@ -57,7 +57,7 @@ function Inside({ onClose, picked, onPick }: { onClose: () => void; picked: City
               {title(t('knownCities'))}
               <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, [rtl ? 'paddingLeft' : 'paddingRight']: 28 } as any}>
                 {KNOWN_CITIES.map((n) => cityNamed(n)!).map((c) => (
-                  <Press key={c[0]} onPress={() => take(c)} scaleTo={0.96} style={{ width: '31%', height: 42, borderRadius: 10, backgroundColor: picked?.en === c[0] ? colors.solid : colors.raised, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
+                  <Press key={c[0]} onPress={() => take(c)} scaleTo={0.96} style={{ width: '31%', height: 42, borderRadius: 21, backgroundColor: picked?.en === c[0] ? colors.solid : colors.raised, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
                     <T weight="medium" size={14.5} numberOfLines={1} adjustsFontSizeToFit style={{ color: picked?.en === c[0] ? colors.solidText : colors.text }}>{c[0] === 'Medina' && l === 'ar' ? 'المدينة' : c[l === 'ar' ? 1 : 0]}</T>
                   </Press>
                 ))}

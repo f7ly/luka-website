@@ -52,9 +52,9 @@ export default function WaveTag() {
           </View>
           <View style={{ flex: 1, gap: 4 }}>
             <T weight="bold" size={22} numberOfLines={1}>#{name}</T>
-            <T muted size={13}>{short(data?.count || 0)} {t('wavesWord')}{follow?.followers ? ' · ' + t('tagFollowers', { n: short(follow.followers) }) : ''}</T>
+            <T muted size={13}>{t('nWavesWord', { n: short(data?.count || 0) })}{follow?.followers ? ' · ' + t('tagFollowers', { n: short(follow.followers) }) : ''}</T>
           </View>
-          <Press onPress={flip} haptic style={{ paddingHorizontal: 18, height: 38, borderRadius: 8, backgroundColor: follow?.following ? colors.raised : colors.brand, justifyContent: 'center' }}>
+          <Press onPress={flip} haptic style={{ paddingHorizontal: 18, height: 38, borderRadius: 19, backgroundColor: follow?.following ? colors.raised : colors.brand, justifyContent: 'center' }}>
             <T weight="bold" size={14} style={{ color: follow?.following ? colors.text : colors.brandText }}>{follow?.following ? t('followingBtn') : t('followTag')}</T>
           </Press>
         </View>

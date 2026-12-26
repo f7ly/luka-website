@@ -79,7 +79,7 @@ export function ChallengeBanner({ tag, onSound }: { tag: string; /** The sound t
         </View>
       ) : null}
       {canMake ? (
-        <Press onPress={() => setMaking(true)} style={{ marginHorizontal: 16, marginBottom: 14, height: 44, borderRadius: 10, backgroundColor: colors.raised, flexDirection: dir, gap: 8, alignItems: 'center', justifyContent: 'center' }}><Icon name="trophy-outline" size={18} /><T weight="bold" size={14}>{t('startChallenge')}</T></Press>
+        <Press onPress={() => setMaking(true)} style={{ marginHorizontal: 16, marginBottom: 14, height: 44, borderRadius: 22, backgroundColor: colors.raised, flexDirection: dir, gap: 8, alignItems: 'center', justifyContent: 'center' }}><Icon name="trophy-outline" size={18} /><T weight="bold" size={14}>{t('startChallenge')}</T></Press>
       ) : null}
       <ChallengeMaker tag={tag} open={making} onClose={() => setMaking(false)} onMade={load} />
       <MenuSheet open={sure} onClose={() => setSure(false)} title={c?.title} items={[{ icon: 'stop-circle-outline', label: t('endChallenge'), hint: t('endChallengeHint'), danger: true, onPress: () => { if (c) api(`/api/app/w/challenges/${c.id}/end`, { method: 'POST', token: account.token }).then(load).catch(() => toast(t('somethingWrong'))); } }]} />
@@ -112,8 +112,8 @@ function ChallengeMaker({ tag, open, onClose, onMade }: { tag: string; open: boo
           {field(about, setAbout, t('challengeAbout'), 300, true)}
           {field(prize, setPrize, t('challengePrize'), 80)}
           <Press onPress={() => setPicking(true)} style={{ flexDirection: dir, alignItems: 'center', gap: 10, minHeight: 46 }}><Icon name="musical-notes-outline" size={20} /><T size={15} numberOfLines={1} style={{ flex: 1, textAlign: rtl ? 'right' : 'left' }}>{song ? song.title : t('challengeSound')}</T>{song ? <Press onPress={() => setTrack(null)} hitSlop={8}><Icon name="close" size={18} color={colors.muted} /></Press> : <Icon name="chevron-forward" size={16} flip color={colors.faint} />}</Press>
-          <View style={{ flexDirection: dir, gap: 8 }}>{[3, 7, 14, 30].map((d) => <Press key={d} onPress={() => setDays(d)} style={{ flex: 1, height: 42, borderRadius: 10, backgroundColor: days === d ? colors.solid : colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: days === d ? colors.solidText : colors.text }}>{t('daysWordN', { n: d })}</T></Press>)}</View>
-          <Press onPress={save} disabled={!title.trim() || busy} style={{ height: 48, borderRadius: 10, backgroundColor: title.trim() ? colors.brand : colors.raised, alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color={colors.brandText} /> : <T weight="bold" style={{ color: title.trim() ? colors.brandText : colors.muted }}>{t('startChallenge')}</T>}</Press>
+          <View style={{ flexDirection: dir, gap: 8 }}>{[3, 7, 14, 30].map((d) => <Press key={d} onPress={() => setDays(d)} style={{ flex: 1, height: 42, borderRadius: 21, backgroundColor: days === d ? colors.solid : colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: days === d ? colors.solidText : colors.text }}>{t('daysWordN', { n: d })}</T></Press>)}</View>
+          <Press onPress={save} disabled={!title.trim() || busy} style={{ height: 48, borderRadius: 24, backgroundColor: title.trim() ? colors.brand : colors.raised, alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color={colors.brandText} /> : <T weight="bold" style={{ color: title.trim() ? colors.brandText : colors.muted }}>{t('startChallenge')}</T>}</Press>
         </ScrollView>
       </Sheet>
       <SoundPicker open={picking} onClose={() => setPicking(false)} selected={track || undefined} onPick={(x) => { setTrack(x.id); setPicking(false); }} />

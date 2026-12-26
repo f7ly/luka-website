@@ -2,9 +2,10 @@
 // account: the ticket in LuKa Studio shows their picture, name and badge.
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { MainButton, PageHead } from '../components/kit';
+import { Avatar, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { api } from '../lib/api';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
@@ -47,28 +48,24 @@ export default function Support() {
   const me = account.listener;
   if (!me) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + 8, paddingHorizontal: 22 }}>
-        <View style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', marginBottom: 26 }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
+      <View style={{ flex: 1, backgroundColor: colors.page }}>
+        <PageHead title={t('helpCenter')} onBack={() => router.back()} />
+        <View style={{ paddingHorizontal: 22, paddingTop: 22 }}>
         <T weight="bold" size={28}>{t('supportOpen')}</T>
         <T muted size={15} style={{ marginTop: 10 }}>{t('supportSignIn')}</T>
-        <Press onPress={() => router.push('/account')} scaleTo={0.97} style={{ marginTop: 26, height: 52, borderRadius: 4, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}>
-          <T weight="bold" size={15} style={{ color: colors.solidText }}>{t('signIn')}</T>
-        </Press>
+        <MainButton label={t('signIn')} onPress={() => router.push('/account')} style={{ marginTop: 26 }} />
+        </View>
       </View>
     );
   }
 
-  const input = { ...font.regular, fontSize: 16, color: colors.text, textAlign: (rtl ? 'right' : 'left') as 'right' | 'left', borderBottomWidth: 1, borderBottomColor: colors.faint, paddingVertical: 14 };
+  const input = { ...font.regular, fontSize: 16, color: colors.text, textAlign: (rtl ? 'right' : 'left') as 'right' | 'left', borderRadius: 26, backgroundColor: colors.raised, paddingHorizontal: 18, paddingTop: 15, paddingBottom: 15, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any;
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.page }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 22, paddingBottom: insets.bottom + 40 }}>
-        <View style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', marginBottom: 26 }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
+      <PageHead title={t('helpCenter')} onBack={() => router.back()} />
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 18, paddingHorizontal: 20, paddingBottom: insets.bottom + 40 }}>
 
-        <T weight="bold" size={36} style={{ lineHeight: 50 }}>
-          {t('supportTitleA')} <T size={36} style={{ color: colors.muted, lineHeight: 50 }}>{t('supportTitleB')}</T>
-        </T>
-        <View style={{ height: 1, backgroundColor: colors.faint, marginTop: 14, marginBottom: 34 }} />
 
         {sent ? (
           <View style={{ gap: 10 }}>
@@ -76,20 +73,16 @@ export default function Support() {
             <T weight="bold" size={24}>{t('supportSent')}</T>
             <T muted size={15}>{t('supportSentHint')}</T>
             {sent > 0 ? (
-              <Press onPress={() => router.replace(`/ticket/${sent}`)} scaleTo={0.97} style={{ marginTop: 26, height: 52, borderRadius: 4, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}>
-                <T weight="bold" size={15} style={{ color: colors.solidText }}>{t('openConversation')}</T>
-              </Press>
+              <MainButton label={t('openConversation')} onPress={() => router.replace(`/ticket/${sent}`)} style={{ marginTop: 26 }} />
             ) : null}
-            <Press onPress={() => router.back()} scaleTo={0.97} style={{ marginTop: sent > 0 ? 10 : 26, height: 52, borderRadius: 4, borderWidth: 1, borderColor: colors.faint, alignItems: 'center', justifyContent: 'center' }}>
-              <T weight="bold" size={15}>{t('done')}</T>
-            </Press>
+            <MainButton quiet label={t('done')} onPress={() => router.back()} style={{ marginTop: sent > 0 ? 10 : 26 }} />
           </View>
         ) : (
           <>
             <T weight="bold" size={28}>{t('supportOpen')}</T>
             <T muted size={14} style={{ marginTop: 8, marginBottom: 18 }}>{t('supportHint')}</T>
             {/* Who is writing: the signed-in listener, as LuKa Studio will see them. */}
-            <View style={[row, { alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.faint }]}>
+            <View style={[row, { alignItems: 'center', gap: 12, paddingVertical: 12 }]}>
               <Avatar name={me.name} uri={me.avatar} size={44} />
               <View style={{ flex: 1, gap: 2 }}>
                 <View style={[row, { alignItems: 'center', gap: 6 }]}>
@@ -102,18 +95,14 @@ export default function Support() {
             <TextInput value={message} onChangeText={setMessage} placeholder={t('supportMessage')} placeholderTextColor={colors.muted} multiline maxLength={5000}
               style={[input, { minHeight: 140, textAlignVertical: 'top', marginTop: 8 }]} />
             {error ? <T size={14} style={{ color: colors.danger, marginTop: 14 }}>{error}</T> : null}
-            <Press onPress={send} disabled={busy} scaleTo={0.97}
-              style={[row, { marginTop: 34, height: 54, borderRadius: 4, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 }]}>
-              <T weight="bold" size={15} style={{ color: colors.solidText }}>{t('send')}</T>
-              {busy ? <ActivityIndicator color={colors.solidText} /> : <Icon name="arrow-forward" size={20} color={colors.solidText} />}
-            </Press>
+            <MainButton label={t('send')} busy={busy} onPress={send} style={{ marginTop: 18 }} />
 
             {mine.length ? (
               <View style={{ marginTop: 44 }}>
                 <T weight="bold" size={22} style={{ marginBottom: 6 }}>{t('myTickets')}</T>
                 {mine.map((tk) => (
                   <Press key={tk.id} onPress={() => router.push(`/ticket/${tk.id}`)} scaleTo={0.98}
-                    style={[row, { alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.faint }]}>
+                    style={[row, { alignItems: 'center', gap: 12, paddingVertical: 14 }]}>
                     <View style={{ flex: 1, gap: 3 }}>
                       <View style={[row, { alignItems: 'center', gap: 8 }]}>
                         <T weight="bold" size={15}>{t('ticketNumber', { n: tk.id })}</T>

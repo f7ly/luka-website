@@ -7,8 +7,9 @@ import Animated from 'react-native-reanimated';
 import { Badges } from '../components/Badges';
 import { Bars } from '../components/Bars';
 import { Count } from '../components/Count';
+import { PageHead } from '../components/kit';
 import { Page } from '../components/Page';
-import { Avatar, Cover, GlassIcon, Icon, Press, T, useRow } from '../components/ui';
+import { Avatar, Cover, Icon, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useCatalog } from '../lib/catalog';
 import { listensSince, useListens } from '../lib/listens';
@@ -38,11 +39,8 @@ export default function Listening() {
   const name = (at: number) => (days > 31 ? new Date(at).toLocaleDateString(lang === 'ar' ? 'ar-SA-u-nu-latn-ca-gregory' : 'en-US', { month: 'short' }) : dayName(at));
   const card = { marginHorizontal: 16, padding: 16, borderRadius: 18, backgroundColor: colors.raised, gap: 10 } as const;
   return (
-    <Page inTabs={false}>
-      <View style={[row, { paddingHorizontal: 12, gap: 10 }]}>
-        <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
-        <T weight="bold" size={22} style={{ flex: 1 }}>{t('yourListening')}</T>
-      </View>
+    <Page inTabs={false} top={false}>
+      <PageHead title={t('yourListening')} onBack={() => router.back()} />
       <View style={[row, { gap: 8, paddingHorizontal: 16, marginTop: 16, marginBottom: 14 }]}>
         {([[7, t('weekWord')], [30, t('monthWord')], [365, t('yearWord')]] as [number, string][]).map(([n, label]) => (
           <Press key={n} haptic onPress={() => setDays(n)} style={{ paddingHorizontal: 18, height: 36, borderRadius: 18, justifyContent: 'center', backgroundColor: days === n ? colors.accent : colors.raised }}>

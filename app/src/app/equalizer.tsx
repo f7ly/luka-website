@@ -3,7 +3,8 @@ import { router } from 'expo-router';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hasEqualizer } from '../../modules/luka-device';
-import { GlassIcon, Icon, Press, T } from '../components/ui';
+import { PageHead } from '../components/kit';
+import { Icon, Press, T } from '../components/ui';
 import { EQ_BANDS, EQ_PRESETS, setEqGains, useEqGains } from '../lib/equalizer';
 import { useSettings } from '../lib/settings';
 
@@ -15,11 +16,8 @@ export default function Equalizer() {
   const H = 180;
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 30, paddingHorizontal: 18, gap: 20 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <GlassIcon icon="chevron-back" flip onPress={() => router.back()} />
-          <T weight="bold" size={22}>{t('equalizer')}</T>
-        </View>
+      <PageHead title={t('equalizer')} onBack={() => router.back()} />
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 14, paddingBottom: insets.bottom + 30, paddingHorizontal: 18, gap: 20 }}>
         {!hasEqualizer() ? <T muted size={14}>{t('eqNeedsUpdate')}</T> : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {Object.keys(EQ_PRESETS).map((k) => (

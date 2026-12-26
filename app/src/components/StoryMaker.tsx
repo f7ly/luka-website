@@ -160,7 +160,7 @@ export function StickerSheet({ visible, onClose, onPick, onEmoji, onMusic, plain
   const offered = plain ? chips.filter((c) => ['place', 'mention', 'music', 'hashtag'].includes(c.kind)) : chips;
   const header = (
     <View style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6, gap: 10 }}>
-      <View style={{ height: 38, borderRadius: 10, backgroundColor: colors.dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10 }}>
+      <View style={{ height: 38, borderRadius: 19, backgroundColor: colors.dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10 }}>
         <Icon name="search" size={17} color={colors.muted} />
         <TextInput value={q} onChangeText={setQ} placeholder={t('searchEmoji')} placeholderTextColor={colors.muted} autoCorrect={false} autoCapitalize="none"
           style={{ flex: 1, color: colors.text, ...font.regular, fontSize: 15, textAlign: rtl ? 'right' : 'left' }} />

@@ -68,7 +68,7 @@ export function PollMaker({ start, onDone, onRemove }: { start: PollDraft | null
   const [question, setQuestion] = useState(start?.question || '');
   const [options, setOptions] = useState<string[]>(start?.options || ['', '']);
   const ready = options.filter((o) => o.trim()).length >= 2;
-  const field = { height: 46, borderRadius: 10, backgroundColor: colors.raised, paddingHorizontal: 14, color: colors.text, ...font.medium, fontSize: 15, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any;
+  const field = { height: 46, borderRadius: 23, backgroundColor: colors.raised, paddingHorizontal: 14, color: colors.text, ...font.medium, fontSize: 15, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any;
   return (
     <View style={{ gap: 10 }}>
       <TextInput value={question} onChangeText={setQuestion} maxLength={80} placeholder={t('pollQuestion')} placeholderTextColor={colors.faint} style={{ ...field, ...font.bold }} />
@@ -80,7 +80,7 @@ export function PollMaker({ start, onDone, onRemove }: { start: PollDraft | null
       ))}
       {options.length < 4 ? <Press onPress={() => setOptions((l) => [...l, ''])} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6, paddingVertical: 6 }}><Icon name="add" size={20} /><T weight="bold" size={14}>{t('addOption')}</T></Press> : null}
       <Press disabled={!ready} onPress={() => onDone({ question: question.trim(), options: options.map((o) => o.trim()).filter(Boolean), x: start?.x ?? 0.5, y: start?.y ?? 0.5 })}
-        style={{ height: 48, borderRadius: 10, backgroundColor: ready ? colors.brand : colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" style={{ color: ready ? colors.brandText : colors.muted }}>{t('done')}</T></Press>
+        style={{ height: 48, borderRadius: 24, backgroundColor: ready ? colors.brand : colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" style={{ color: ready ? colors.brandText : colors.muted }}>{t('done')}</T></Press>
       {start && onRemove ? <Press onPress={onRemove} style={{ alignItems: 'center', paddingVertical: 8 }}><T weight="bold" size={14} style={{ color: colors.red }}>{t('removePoll')}</T></Press> : null}
     </View>
   );

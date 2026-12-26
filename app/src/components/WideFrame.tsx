@@ -10,6 +10,7 @@ import { useUnread } from '../lib/social';
 import { startWave } from '../lib/waveDraft';
 import { useBadge } from '../lib/waves';
 import { goWaves, useWavesPlace } from '../lib/wavesNav';
+import { Logo } from './Logo';
 import { Avatar, Icon, Press, T } from './ui';
 
 function Rail({ width }: { width: number }) {
@@ -33,7 +34,7 @@ function Rail({ width }: { width: number }) {
   return (
     <View style={{ width, height: '100%', paddingHorizontal: wide ? 14 : 12, paddingVertical: 22, [rtl ? 'borderLeftWidth' : 'borderRightWidth']: 1, borderColor: colors.line }}>
       <Press onPress={() => open('/')} scaleTo={0.98} accessibilityLabel="LuKaWaves" style={{ height: 40, justifyContent: 'center', alignItems: wide ? (rtl ? 'flex-end' : 'flex-start') : 'center', paddingHorizontal: wide ? 14 : 0, marginBottom: 18 }}>
-        <T weight="bold" size={wide ? 22 : 17}>{wide ? 'LuKaWaves' : 'LuKa'}</T>
+        {wide ? <T weight="bold" size={22}>LuKaWaves</T> : <Logo size={34} />}
       </Press>
       <View style={{ gap: 4 }}>
         {row('home', t('home'), at === '/', () => open('/'))}

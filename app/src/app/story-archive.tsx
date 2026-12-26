@@ -6,6 +6,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PageHead } from '../components/kit';
 import { Avatar, Icon, Press, T } from '../components/ui';
 import { compact } from '../lib/social';
 import { useAccount } from '../lib/account';
@@ -59,18 +60,14 @@ export default function StoryArchive() {
     </View>
   ) : null;
   return (
-    <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top }}>
-      <View style={{ height: 50, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 14, gap: 10 }}>
-        <Press onPress={() => router.back()} hitSlop={10} accessibilityLabel={t('back')}><Icon name={rtl ? 'chevron-forward' : 'chevron-back'} size={26} /></Press>
-        <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{selecting ? t('newHighlight') : t('storyArchive')}</T>
-        {selecting ? (
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
+      <PageHead title={selecting ? t('newHighlight') : t('storyArchive')} onBack={() => router.back()} end={selecting ? (
           <Press onPress={done} disabled={!chosen.length} hitSlop={10}>
             <T weight="bold" size={16} style={{ color: chosen.length ? colors.text : colors.faint }}>{t('nextWord')}</T>
           </Press>
         ) : (
           <Press onPress={() => setSelecting(true)} hitSlop={10}><T weight="bold" size={15}>{t('selectWord')}</T></Press>
-        )}
-      </View>
+        )} />
       {!list ? <ActivityIndicator style={{ marginTop: 40 }} /> : !list.length ? (
         <View style={{ alignItems: 'center', padding: 40, gap: 10 }}>
           <Icon name="time-outline" size={40} />

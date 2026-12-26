@@ -174,7 +174,7 @@ export function Cover({ uri: original, size, radius = 6, style, natural = false,
   if (!uri) {
     return (
       <View style={[{ width: size, height: size, borderRadius: radius, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }, style]}>
-        <Text style={{ ...font.bold, color: colors.faint, fontSize: 13 }}>LuKa</Text>
+        <Text style={{ ...font.bold, color: colors.faint, fontSize: Math.min(13, Math.max(6, size / 7)) }} numberOfLines={1}>LuKaWaves</Text>
       </View>
     );
   }

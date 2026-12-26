@@ -240,7 +240,7 @@ export default function Find() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + 6 }}>
       <View style={[row, { gap: 10, paddingHorizontal: 12, paddingBottom: 8 }]}>
-        <View style={[row, { flex: 1, gap: 8, height: 40, borderRadius: 8, paddingHorizontal: 10, backgroundColor: colors.raised }]}>
+        <View style={[row, { flex: 1, gap: 8, height: 40, borderRadius: 20, paddingHorizontal: 10, backgroundColor: colors.raised }]}>
           <Icon name="search-outline" size={18} color={colors.muted} />
           <TextInput
             ref={input}

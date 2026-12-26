@@ -850,7 +850,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ position: 'absolute', left: 0, right: 0, bottom: 56 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }}>
             {items.map((p, i) => (
               <Press key={i} onPress={() => { setAt(i); setWriting(null); }} scaleTo={0.92} accessibilityLabel={String(i + 1)}
-                style={{ width: 38, height: 58, borderRadius: 7, overflow: 'hidden', borderWidth: i === at ? 2 : 0, borderColor: '#fff', backgroundColor: '#333', opacity: i === at ? 1 : 0.75 }}>
+                style={{ width: 38, height: 58, borderRadius: 29, overflow: 'hidden', borderWidth: i === at ? 2 : 0, borderColor: '#fff', backgroundColor: '#333', opacity: i === at ? 1 : 0.75 }}>
                 {p.kind === 'photo' ? <Image source={{ uri: p.uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
                   : drafts[i].thumb ? <Image source={drafts[i].thumb} style={{ width: '100%', height: '100%' }} contentFit="cover" />
                     : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={14} color="#fff" /></View>}
@@ -989,7 +989,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
               <T weight="bold" size={15} style={{ flex: 1 }}>{t('messageWord')}</T>
               <Icon name={rtl ? 'chevron-back' : 'chevron-forward'} size={18} color={colors.muted} />
             </Press>
-            <Press onPress={() => share(audience)} disabled={!audience} scaleTo={0.97} style={{ marginTop: 14, height: 50, borderRadius: 12, backgroundColor: colors.solid, opacity: audience ? 1 : 0.4, alignItems: 'center', justifyContent: 'center' }}>
+            <Press onPress={() => share(audience)} disabled={!audience} scaleTo={0.97} style={{ marginTop: 14, height: 50, borderRadius: 25, backgroundColor: colors.solid, opacity: audience ? 1 : 0.4, alignItems: 'center', justifyContent: 'center' }}>
               <T weight="bold" size={16} style={{ color: colors.solidText }}>{items.length > 1 ? t('shareCount', { n: items.length }) : t('shareWord')}</T>
             </Press>
           </View>

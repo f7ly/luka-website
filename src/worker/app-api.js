@@ -2389,7 +2389,7 @@ export async function invitePage(env, url, kind, code) {
     const jam = (await db.select('app_jams', 'select=host_id,ended&code=eq.' + clean.toUpperCase() + '&limit=1').catch(() => []))?.[0];
     if (jam && !Number(jam.ended)) {
       const host = (await db.select('app_listeners', 'select=name&id=eq.' + Number(jam.host_id) + '&limit=1').catch(() => []))?.[0];
-      title = 'Jam مع ' + (host?.name || 'LuKa'); line = 'اسمعوا نفس الأغنية بنفس اللحظة.'; ok = true;
+      title = 'Jam مع ' + (host?.name || 'LuKaWaves'); line = 'اسمعوا نفس الأغنية بنفس اللحظة.'; ok = true;
     } else line = 'هالجام خلص.';
   } else if (kind === 'g') {
     const g = (await db.select('app_groups', 'select=name&invite_code=eq.' + clean + '&limit=1').catch(() => []))?.[0];

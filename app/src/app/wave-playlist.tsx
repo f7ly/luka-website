@@ -57,10 +57,10 @@ export default function WavePlaylistPage() {
           <T weight="bold" size={26} style={{ textAlign: rtl ? 'right' : 'left' }}>{data?.playlist.name || name || ''}</T>
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 8 }}>
             {by ? <Press onPress={() => router.push({ pathname: '/wave-profile', params: by.artistId ? { kind: 'artist', id: String(by.artistId) } : { kind: 'person', id: String(by.id) } })} style={{ flexDirection: dir, alignItems: 'center', gap: 8, flexShrink: 1 }}><Avatar name={by.name} uri={by.avatar || undefined} size={26} /><T weight="bold" size={14} numberOfLines={1} style={{ flexShrink: 1 }}>{by.name}</T></Press> : null}
-            {data ? <T muted size={13}>{waves.length} {t('wavesWord')}</T> : null}
+            {data ? <T muted size={13}>{t('nWavesWord', { n: waves.length })}</T> : null}
           </View>
           {waves.length ? (
-            <Press onPress={() => open(next || waves[0])} style={{ height: 46, borderRadius: 8, backgroundColor: colors.brand, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
+            <Press onPress={() => open(next || waves[0])} style={{ height: 46, borderRadius: 23, backgroundColor: colors.brand, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
               <Icon name="play" size={17} color={colors.brandText} /><T weight="bold" size={15} style={{ color: colors.brandText }}>{next && next.id !== waves[0].id ? t('carryOnFrom', { n: waves.indexOf(next) + 1 }) : t('playAllWaves')}</T>
             </Press>
           ) : null}

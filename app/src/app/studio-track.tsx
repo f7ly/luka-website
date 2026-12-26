@@ -170,7 +170,7 @@ export default function StudioTrack() {
         <View style={{ gap: 8 }}>
           <T weight="bold" size={15}>{t('studioTitle')}</T>
           <TextInput value={title} onChangeText={setTitle} maxLength={200}
-            style={{ height: 50, borderRadius: 14, paddingHorizontal: 14, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 16, writingDirection: 'auto' as any, textAlign: rtl ? 'right' : 'left' }} />
+            style={{ height: 50, borderRadius: 25, paddingHorizontal: 14, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 16, writingDirection: 'auto' as any, textAlign: rtl ? 'right' : 'left' }} />
         </View>
 
         <View style={{ flexDirection: dir, gap: 6, padding: 3, borderRadius: 20, backgroundColor: colors.raised }}>

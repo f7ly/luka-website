@@ -2,6 +2,7 @@
 // likes (a heart pops where you tapped). On the right: who posted it (with a + to follow), like,
 // comments, save, share, and the trdd's spinning disc (opens the sound). Bottom left: the name, the
 // caption and the sound. The trdd plays from its own file in step with the video, never burnt in.
+import { apart } from '../lib/words';
 import { ClipFrame, useCuts } from './ClipPlayer';
 import { placeAt, totalSeconds } from '../lib/waveClips';
 import { StitchIntro } from './StitchIntro';
@@ -554,7 +555,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
         {heardSong ? (
           <Press onPress={() => onSong(wave)} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 7, marginTop: 8 }}>
             <Icon name="w-song" size={18} color="#fff" />
-            <T weight="medium" size={14.5} style={{ color: '#fff', flexShrink: 1 }} numberOfLines={1}>{heardSong.id < 0 ? t('originalSoundBy', { name: heardSong.title }) : track ? heardSong.title + ' · ' + catalog.artistOf(heardSong).name : t('containsSong', { name: heardSong.title })}</T>
+            <T weight="medium" size={14.5} style={{ color: '#fff', flexShrink: 1 }} numberOfLines={1}>{heardSong.id < 0 ? t('originalSoundBy', { name: heardSong.title }) : track ? apart(heardSong.title) + ' · ' + apart(catalog.artistOf(heardSong).name) : t('containsSong', { name: heardSong.title })}</T>
           </Press>
         ) : null}
       </View>

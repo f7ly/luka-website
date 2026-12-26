@@ -52,14 +52,14 @@ export default function WaveOffline() {
           ) : offlineReady ? (
             <>
               <View style={{ flexDirection: dir, gap: 8 }}>
-                {CHOICES.map((n) => <Press key={n} onPress={() => setCount(n)} style={{ flex: 1, height: 54, borderRadius: 10, backgroundColor: count === n ? colors.solid : colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={17} style={{ color: count === n ? colors.solidText : colors.text }}>{n}</T></Press>)}
+                {CHOICES.map((n) => <Press key={n} onPress={() => setCount(n)} style={{ flex: 1, height: 54, borderRadius: 27, backgroundColor: count === n ? colors.solid : colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={17} style={{ color: count === n ? colors.solidText : colors.text }}>{n}</T></Press>)}
               </View>
-              <Press onPress={get} style={{ height: 48, borderRadius: 10, backgroundColor: colors.brand, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' }}><Icon name="download-outline" size={19} color={colors.brandText} /><T weight="bold" style={{ color: colors.brandText }}>{t('offlineGet')}</T></Press>
+              <Press onPress={get} style={{ height: 48, borderRadius: 24, backgroundColor: colors.brand, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' }}><Icon name="download-outline" size={19} color={colors.brandText} /><T weight="bold" style={{ color: colors.brandText }}>{t('offlineGet')}</T></Press>
             </>
           ) : null}
           {list.length ? (
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}>
-              <T muted size={13} style={{ flex: 1, textAlign: rtl ? 'right' : 'left' }}>{list.length} {t('wavesWord')} · {mb < 1 ? '<1' : Math.round(mb)} MB</T>
+              <T muted size={13} style={{ flex: 1, textAlign: rtl ? 'right' : 'left' }}>{t('nWavesWord', { n: list.length })} · {mb < 1 ? '<1' : Math.round(mb)} MB</T>
               <Press onPress={() => router.push({ pathname: '/wave', params: { id: String(waves[0].id), list: 'hand:' + handWaves(waves) } })} style={{ flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 18, height: 38, borderRadius: 19, backgroundColor: colors.raised }}><Icon name="play" size={14} /><T weight="bold" size={14}>{t('watchWord')}</T></Press>
             </View>
           ) : null}
