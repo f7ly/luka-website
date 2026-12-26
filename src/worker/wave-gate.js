@@ -7,6 +7,7 @@ import { ringWave } from './live-changes.js';
 import { noteStrike } from './judge.js';
 import { bellsFor } from './bells.js';
 import { systemNote } from './system-notes.js';
+import { whoSees } from './wave-seen-by.js';
 
 const LATE = 15 * 60e3; // a check that can't be made doesn't hold a wave longer than this
 const passed = (r) => r === 'ok';
@@ -56,11 +57,11 @@ export async function settleWaiting(db, env = null) {
 }
 
 /** Once it's out: people tagged or mentioned in it, and whoever's comment it answers, are told. */
-async function tellPeople(db, w) {
+export async function tellPeople(db, w) {
   const me = Number(w.account_id); const link = '/wave?id=' + Number(w.id);
   // In the words under it, or the ones on the picture.
   const names = mentionsOf([w.caption, ...(Array.isArray(w.overlays) ? w.overlays : []).map((o) => o?.text)].filter(Boolean).join(' '));
-  const [maker, blocks, named, answered] = await Promise.all([
+  const [maker, blocks, named, answered, asked] = await Promise.all([
     db.select('app_listeners', 'select=name&id=eq.' + me + '&limit=1').then((r) => r?.[0]?.name || 'Someone'),
     db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(blocker_id.eq.' + me + ',blocked_id.eq.' + me + ')').then((r) => new Set((r || []).map((b) => Number(Number(b.blocker_id) === me ? b.blocked_id : b.blocker_id)))),
     // Only you can see it: nobody is told. An artist is called by their page's name: whoever runs it is told.
@@ -69,16 +70,20 @@ async function tellPeople(db, w) {
       db.select('app_artists', 'select=account_id&listener_page=eq.0&account_id=not.is.null&or=(' + names.flatMap((n) => ['username.ilike.' + likeName(n), 'wave_username.ilike.' + likeName(n)]).join(',') + ')').then((r) => (r || []).map((a) => Number(a.account_id))),
     ]).then((all) => [...new Set(all.flat())]) : [],
     w.reply_comment_id ? db.select('app_wave_comments', 'select=account_id&id=eq.' + Number(w.reply_comment_id) + '&limit=1').then((r) => Number(r?.[0]?.account_id) || 0) : 0,
+    db.select('app_wave_partners', 'select=account_id&wave_id=eq.' + Number(w.id) + '&joined=eq.false').then((r) => (r || []).map((x) => Number(x.account_id))).catch(() => []),
   ]);
   const mentioned = named.filter((x) => x !== me && !blocks.has(x));
   const [rules, fans] = mentioned.length ? await Promise.all([
     db.select('app_wave_settings', 'select=account_id,mentions&account_id=in.(' + mentioned.join(',') + ')').then((r) => new Map((r || []).map((x) => [Number(x.account_id), x.mentions]))),
     followersAmong(db, me, mentioned),
   ]) : [new Map(), new Set()];
+  // Nobody hears of a wave they can't open.
+  const sees = await whoSees(db, w, [...mentioned, ...(w.people || []), ...asked, answered]);
   const list = [
-    ...(w.visibility === 'me' ? [] : (w.people || []).map(Number).filter((x) => x && x !== me && !blocks.has(x)).map((x) => ({ title: 'You were tagged', body: maker + ' tagged you in a wave', listener_id: x }))),
-    ...mentioned.filter((x) => rules.get(x) !== 'none' && (rules.get(x) !== 'followers' || fans.has(x))).map((x) => ({ title: 'You were mentioned', body: maker + ' mentioned you in a wave', listener_id: x })),
-    ...(answered && answered !== me && !blocks.has(answered) ? [{ title: 'New reply to your comment', body: maker + ' answered your comment with a wave', listener_id: answered }] : []),
+    ...asked.filter((x) => x !== me && !blocks.has(x) && sees.has(x)).map((x) => ({ title: 'You were tagged', body: maker + ' wants to share a wave with you', listener_id: x })),
+    ...(w.visibility === 'me' ? [] : (w.people || []).map(Number).filter((x) => x && !blocks.has(x) && sees.has(x)).map((x) => ({ title: 'You were tagged', body: maker + ' tagged you in a wave', listener_id: x }))),
+    ...mentioned.filter((x) => sees.has(x)).filter((x) => rules.get(x) !== 'none' && (rules.get(x) !== 'followers' || fans.has(x))).map((x) => ({ title: 'You were mentioned', body: maker + ' mentioned you in a wave', listener_id: x })),
+    ...(answered && !blocks.has(answered) && sees.has(answered) ? [{ title: 'New reply to your comment', body: maker + ' answered your comment with a wave', listener_id: answered }] : []),
   ].map((a) => ({ ...a, body: a.body.slice(0, 140), link }));
   if (list.length) await db.insert('app_alerts', list, { returning: false });
   // Whoever turned their bell on.

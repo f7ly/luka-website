@@ -197,7 +197,7 @@ export async function gateOf(id: number, token: string | null) {
   const began = Date.now();
   while (Date.now() - began < 15 * 60e3) {
     await new Promise((ok) => setTimeout(ok, Date.now() - began < 60e3 ? 2000 : 6000));
-    try { const s = (await api<{ state: string }>(`/api/app/w/waves/${id}/checks?at=${Math.floor(Date.now() / 1000)}`, { token })).state; if (s !== 'checking') return s === 'review' ? 'blocked' : s; } catch { /* asked again */ }
+    try { const s = (await api<{ state: string }>(`/api/app/w/waves/${id}/checks?at=${Math.floor(Date.now() / 1000)}`, { token })).state; if (s !== 'checking') return s; } catch { /* asked again */ }
   }
   return 'later';
 }
@@ -272,7 +272,7 @@ async function run(input: Input) {
       tellUp();
       const end = await gateOf(r.wave.id, input.token);
       if (go.why === 'cancelled') return;
-      if (end === 'blocked') { patchWave(r.wave.id, { state: 'blocked' }); if (mine()) set(owner, { id, cover: input.cover, progress: 1, state: 'blocked', wave: { ...r.wave, state: 'blocked' }, list: input.list }); return; }
+      if (end === 'blocked' || end === 'review') { patchWave(r.wave.id, { state: end }); if (mine()) set(owner, { id, cover: input.cover, progress: 1, state: 'blocked', wave: { ...r.wave, state: end }, list: input.list }); return; }
       if (end !== 'live') { if (job()?.id === id) set(owner, null); return; }
       r.wave = { ...r.wave, state: undefined };
       patchWave(r.wave.id, { state: undefined });

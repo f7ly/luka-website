@@ -1,3 +1,4 @@
+import { filteredBy } from './comment-filter.js';
 import { cityOf, cityPicked, fromCity } from './wave-reposts.js';
 import { followersAmong } from './ties.js';
 import { badge } from './badge.js';
@@ -298,9 +299,10 @@ export async function handleWavesMore(h) {
     if (!me) return signedOut();
     const mine = (await db.select('app_waves', 'select=id,kind,poster_path,video_path,caption,title&account_id=eq.' + me + '&status=neq.removed&comments=gt.0&order=created_at.desc&limit=200').catch(() => [])) || [];
     if (!mine.length) return reply({ comments: [] });
-    const [all, blocked] = await Promise.all([db.select('app_wave_comments', 'select=id,wave_id,account_id,body,parent_id,likes,created_at,media_kind&hidden=not.is.true&wave_id=in.(' + nums(mine, 'id').join(',') + ')&order=created_at.desc&limit=600').then((r) => r || []).catch(() => []), blockedWith()]);
+    const [all, blocked, conf] = await Promise.all([db.select('app_wave_comments', 'select=id,wave_id,account_id,body,parent_id,likes,created_at,media_kind&hidden=not.is.true&wave_id=in.(' + nums(mine, 'id').join(',') + ')&order=created_at.desc&limit=600').then((r) => r || []).catch(() => []), blockedWith(), settingsOf([me])]);
+    const unwanted = filteredBy(conf(me));
     const answered = new Set(all.filter((c) => Number(c.account_id) === me && c.parent_id).map((c) => Number(c.parent_id)));
-    const rows = all.filter((c) => Number(c.account_id) !== me && !blocked.has(Number(c.account_id))).slice(0, 200);
+    const rows = all.filter((c) => Number(c.account_id) !== me && !blocked.has(Number(c.account_id)) && !unwanted(c.body)).slice(0, 200);
     const ids = nums(rows, 'id');
     const [face, likes] = await Promise.all([faces(nums(rows, 'account_id')), ids.length ? db.select('app_wave_comment_likes', 'select=comment_id&account_id=eq.' + me + '&comment_id=in.(' + ids.join(',') + ')').then((r) => new Set(nums(r, 'comment_id'))).catch(() => new Set()) : new Set()]);
     const W = new Map(mine.map((w) => [Number(w.id), w]));

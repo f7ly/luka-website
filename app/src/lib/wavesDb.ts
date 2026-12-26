@@ -112,13 +112,17 @@ export function searchWavesLocal(token: string | null | undefined, term: string,
   if (!d || !words.length) return [];
   try { return read(d.getAllSync<{ data: string }>(`SELECT data FROM waves WHERE acc = ? ${words.map(() => 'AND words LIKE ?').join(' ')} ORDER BY made DESC LIMIT ?`, accOf(token), ...words.map((x) => '%' + x + '%'), limit)); } catch { return []; }
 }
+// The lists on screen lose it as well.
+let told: (gone: (w: Wave) => boolean) => void = () => {};
+export const whenDropped = (f: typeof told) => { told = f; };
 /** Deleted, hidden or no longer there: gone from the phone too. */
 export function dropWave(id: number) {
+  told((w) => w.id === id);
   for (const k of [...waiting.keys()]) if (waiting.get(k)?.w.id === id) waiting.delete(k);
   quietly((d) => { if (db()) { d.runSync('DELETE FROM waves WHERE id = ?', id); d.runSync('DELETE FROM wave_lists WHERE wave_id = ?', id); } });
 }
 /** Everything kept from one person (you blocked them). */
-export function dropWavesBy(kind: 'person' | 'artist', id: number) { quietly((d) => { if (db()) d.runSync('DELETE FROM waves WHERE who = ?', kind + ':' + id); }); }
+export function dropWavesBy(kind: 'person' | 'artist', id: number) { for (const [k, v] of [...waiting]) if (whoOf(v.w) === kind + ':' + id) waiting.delete(k); told((w) => whoOf(w) === kind + ':' + id); quietly((d) => { if (db()) d.runSync('DELETE FROM waves WHERE who = ?', kind + ':' + id); }); }
 /** An account taken off this phone: its waves go with it. */
 export function forgetWaves(token: string) {
   const acc = accOf(token);

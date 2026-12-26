@@ -4,7 +4,7 @@ import { api } from './api';
 import type { Edits } from '../components/WaveLook';
 import type { Overlay } from './waveDraft';
 import Storage, { readNow } from './storage';
-import { keepList, keepWaves, keptList, noteWaveSeen } from './wavesDb';
+import { keepList, keepWaves, keptList, noteWaveSeen, whenDropped } from './wavesDb';
 
 export type WaveAuthor = { labels?: string[]; id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; following: boolean; /** A story of theirs is up. */ story?: 'new' | 'seen'; /** The picture behind their profile's top. */ behind?: string };
 export type Wave = {
@@ -97,7 +97,7 @@ export const currentCity = () => city;
 export function pickRegion(next: City | null) {
   if (picked?.en === next?.en) return;
   picked = next; Storage.setItem('luka.waves.region', JSON.stringify(next)).catch(() => {});
-  feedKept.city = []; feedAt.city = 0; for (const k of [...freshTabs]) if (k.endsWith('city')) freshTabs.delete(k);
+  feedKept.city = []; feedAt.city = 0; delete readTo.city; for (const k of [...freshTabs]) if (k.endsWith('city')) freshTabs.delete(k);
   keepList(lastToken, 'city', []); cityWatchers.forEach((w) => w()); feedWatchers.forEach((f) => f('city'));
 }
 export type SoundWaves = { waves: Wave[]; count: number; /** The trdd's length. */ seconds?: number; /** The trdd is yours. */ mine?: boolean; /** The wave its artist put first (0: none). */ featured?: number };
@@ -120,9 +120,11 @@ export function setMark(w: Wave, what: Mark, on: boolean, token: string | null, 
   const was: Partial<Wave> = { [flag]: had, [field]: n, ...(what === 'repost' ? { myNote: w.myNote || '' } : {}) };
   patchWave(w.id, { [flag]: on, [field]: Math.max(on ? 1 : 0, n + Number(on) - Number(had)), ...(what === 'repost' ? { myNote: on ? note ?? (w.myNote || '') : '' } : {}) });
   if (on !== had) noteTaste(known.get(w.id), (on ? 1 : -1) * (what === 'like' ? 1.5 : 2));
+  // (Another account meanwhile: this was never about its marks.)
+  const whose = lastToken; const put = (p: Partial<Wave>) => { if (lastToken === whose) patchWave(w.id, p); };
   const mine: Promise<void> = (turns.get(key) || Promise.resolve()).catch(() => {})
     .then(() => api<Numbers>(`/api/app/w/waves/${w.id}/${what}`, { method: on ? 'POST' : 'DELETE', token, ...(note !== undefined ? { body: { note } } : {}) }))
-    .then((r) => { if (turns.get(key) === mine && typeof r?.[field] === 'number') patchWave(w.id, { [field]: Math.max(r[field]!, on ? 1 : 0) }); }, (e) => { if (turns.get(key) === mine) patchWave(w.id, was); throw e; })
+    .then((r) => { if (turns.get(key) === mine && typeof r?.[field] === 'number') put({ [field]: Math.max(r[field]!, on ? 1 : 0) }); }, (e) => { if (turns.get(key) === mine) put(was); throw e; })
     .finally(() => { if (turns.get(key) === mine) turns.delete(key); });
   turns.set(key, mine);
   return mine;
@@ -187,6 +189,15 @@ export const feedKept: Record<FeedTab, Wave[]> = { foryou: [], following: [], fr
 export const feedAt: Record<FeedTab, number> = { foryou: 0, following: 0, friends: 0, community: 0, city: 0 };
 // Tabs already brought up to date since the app opened.
 const freshTabs = new Set<string>();
+// How far back each tab has been read from the server: the next page starts there, whatever order the list is in.
+const readTo: Partial<Record<FeedTab, string>> = {};
+const noteRead = (tab: FeedTab, waves: Wave[]) => { const last = waves[waves.length - 1]?.at; if (last) readTo[tab] = last; };
+export const pageAfter = (tab: FeedTab) => readTo[tab] || feedKept[tab][feedKept[tab].length - 1]?.at;
+/** The next page at the end of a tab: how many of it weren't there yet. */
+export function addPage(tab: FeedTab, waves: Wave[]) {
+  noteRead(tab, waves); const seen = new Set(feedKept[tab].map((w) => w.id)); const more = waves.filter((w) => !seen.has(w.id));
+  feedKept[tab] = [...feedKept[tab], ...more]; return more.length;
+}
 export const tabIsFresh = (tab: FeedTab, token: string | null) => freshTabs.has((token || '') + tab);
 const feedWatchers = new Set<(tab: FeedTab) => void>();
 /** Told when a tab's list changes behind the screen. */
@@ -195,16 +206,29 @@ export const onFeedKept = (f: (tab: FeedTab) => void) => { feedWatchers.add(f); 
 const mayShow = (tab: FeedTab, list: Wave[]) => list.filter((w) => { if (tab === 'friends') return !w.mine; const v = withChanges(w).visibility; return !v || v === 'everyone' || (tab === 'following' && !w.mine); });
 /** The three tabs as they were left, straight from the phone (nothing is fetched). */
 let filledFor: string | null | undefined;
+// Deleted, hidden, or by someone you blocked: out of every tab, and the one on screen stays where it is.
+whenDropped((gone) => {
+  for (const tab of Object.keys(feedKept) as FeedTab[]) {
+    const list = feedKept[tab]; const rest = list.filter((w) => !gone(w)); if (rest.length === list.length) continue;
+    const before = list.slice(0, feedAt[tab] || 0).filter(gone).length;
+    feedKept[tab] = rest; feedAt[tab] = Math.max(0, Math.min(rest.length - 1, (feedAt[tab] || 0) - before)); feedWatchers.forEach((f) => f(tab));
+  }
+});
 export function fillFeeds(token: string | null) {
   if (filledFor === token) return;
   // Another account: its own lists, not the last one's.
-  if (filledFor !== undefined) for (const tab of ['foryou', 'following', 'friends', 'community', 'city'] as FeedTab[]) { feedKept[tab] = []; feedAt[tab] = 0; }
+  if (filledFor !== undefined) {
+    for (const tab of ['foryou', 'following', 'friends', 'community', 'city'] as FeedTab[]) { feedKept[tab] = []; feedAt[tab] = 0; delete readTo[tab]; }
+    // Nor what the last one liked, saved or watched.
+    changes.clear(); known.clear(); stash.clear(); handed = null; taste.people.clear(); taste.sounds.clear(); taste.tags.clear(); feedVersion = ''; version++;
+  }
   filledFor = token; lastToken = token;
   for (const tab of ['foryou', 'following', 'friends', 'community', 'city'] as FeedTab[]) if (!feedKept[tab].length) { const old = mayShow(tab, keptList(token, tab)); if (old.length) { feedKept[tab] = old; remember(old); } }
 }
 /** Puts the server's list in a tab. While you're watching, the wave on screen stays where it is and the
  *  new ones come after it (no jump); otherwise the new list simply takes over. */
 export function takeFeed(tab: FeedTab, waves: Wave[], token: string | null, quiet: boolean) {
+  noteRead(tab, waves);
   const had = mayShow(tab, feedKept[tab]); waves = mayShow(tab, waves);
   if (had.length !== feedKept[tab].length) feedAt[tab] = Math.min(feedAt[tab] || 0, Math.max(0, had.length - 1));
   if (quiet && had.length) {
