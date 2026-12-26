@@ -21,7 +21,7 @@ import { SongWords } from '../components/TrackExtras';
 import { Comments } from '../components/Comments';
 import { AirPlayButton } from '../../modules/luka-device';
 import { TrackMenuProvider, shareTrack, useTrackMenu } from '../components/TrackMenu';
-import { Avatar, Cover, Glass, Icon, Press, shapeOf, T, useRow, VerifiedBadge } from '../components/ui';
+import { Avatar, Cover, Glass, Icon, Press, T, useRow, VerifiedBadge, WholeCover } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useCatalog, type Artist, type Track } from '../lib/catalog';
 import { clock, usePlayer, useProgress } from '../lib/player';
@@ -136,11 +136,7 @@ function PlayerScreenScreen() {
   const upNext = player.queue.slice(player.index + 1);
   const scrollTo = (y: number) => scroller.current?.scrollTo({ y: Math.max(0, y - insets.top - 10), animated: true });
   // A square cover is a circle; a wide one shows whole, in its own shape.
-  const face = (x: Track) => {
-    const shape = shapeOf(x); if (shape === 1) return <Cover square uri={x.cover} ratio={x.coverRatio} size={cover} radius={cover / 2} />;
-    const wide = Math.min(width - side * 2, cover * shape, 560);
-    return <Cover square uri={x.cover} ratio={x.coverRatio} size={Math.round(wide / shape)} width={wide} radius={28} />;
-  };
+  const face = (x: Track) => <WholeCover track={x} room={{ width: Math.min(width - side * 2, 560), height: cover }} radius={28} round />;
   const quiet = colors.muted;
   // What has no button of its own here.
   const more = () => menu.open(track, { first: [

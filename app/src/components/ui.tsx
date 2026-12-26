@@ -1,4 +1,5 @@
 // Shared building blocks with the website's look: glass panels, springy buttons, covers, text.
+import { sawPicture, useCoverSize } from '../lib/coverSize';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
@@ -157,8 +158,11 @@ export function lighter(uri: string | undefined, on: boolean) {
 /** The small copy of a YouTube cover (a tenth of the size), for rows and tiles: lists fill in at once. */
 export const smallCover = (uri: string | undefined) => uri?.replace(/(i\.ytimg\.com\/vi\/[\w-]+\/)(?:maxres|sd|hq)default\.jpg/, '$1mqdefault.jpg');
 
-/** How much wider than high a song's picture is shown whole: 1 for square and upright ones, a video's 16:9 at most. */
-export const shapeOf = (x: { cover?: string; coverRatio?: number | null }) => { const r = x.coverRatio || (fromYouTube(x.cover) ? 16 / 9 : 1); return r > 1.12 ? Math.min(r, 16 / 9) : 1; };
+/** A song's picture, whole, as big as it can be in the room it's given (see lib/coverSize.ts). `round`: a square one is a circle. */
+export function WholeCover({ track, room, radius, round }: { track: { cover?: string; coverRatio?: number | null }; room: { width: number; height: number }; radius: number; round?: boolean }) {
+  const { shape, width, height } = useCoverSize(track, room);
+  return <Cover square uri={track.cover} ratio={track.coverRatio} width={width} size={height} radius={round && shape === 1 ? height / 2 : radius} />;
+}
 export function Cover({ uri: original, size, radius = 6, style, natural = false, maxHeight, ratio, square, width: across }: { /** With `square`: how wide the frame is, when it isn't one. */ width?: number; /** Fills the square whatever its shape. */ square?: boolean; uri?: string; size: number; radius?: number; style?: StyleProp<ViewStyle>; natural?: boolean; maxHeight?: number; ratio?: number | null }) {
   const { colors, font, flags } = useSettings();
   const small = smallCover(original);
@@ -171,7 +175,7 @@ export function Cover({ uri: original, size, radius = 6, style, natural = false,
     <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={natural ? 0 : 160} cachePolicy="memory-disk" recyclingKey={uri} priority={natural ? 'high' : 'normal'}
       // The big one shows the small one (already on the phone from the list) until it arrives.
       placeholder={small && small !== uri ? { uri: small } : undefined} placeholderContentFit="cover"
-      onLoad={(e: any) => { const w = e?.source?.width; const h = e?.source?.height; if (w && h && !fromYouTube(uri)) setLoaded(w / h); }} />
+      onLoad={(e: any) => { const w = e?.source?.width; const h = e?.source?.height; if (w && h && !fromYouTube(uri)) { setLoaded(w / h); sawPicture(original, w, h); } }} />
   );
   if (!uri) {
     return (
