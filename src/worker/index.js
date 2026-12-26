@@ -15,7 +15,7 @@ import { soundsWaiting } from './content-id.js';
 import { fillVectors } from './vectors.js';
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { closeFiles } from './close-files.js';
-import { closeOld, closeSongs, fileLink, isClosed, mayOpen, openFaces, savedLink, useFileKey } from './closed-files.js';
+import { closeOld, closeSongs, dropLeft, fileLink, isClosed, mayOpen, openFaces, savedLink, useFileKey } from './closed-files.js';
 import { readLengths } from './artist-music.js';
 import { cleanStories, cleanWaves, publishScheduled, rankWaves } from './app-waves.js';
 import { tellLive } from './live-notes.js';
@@ -1993,6 +1993,7 @@ export default {
     // Files that came or changed, looked at from the inside: a round of its own, since one run may only make so many calls.
     // Every fourth of those rounds instead: files that aren't for everyone go into the closed room, and songs follow whether they're private.
     if (controller.cron === WATCH && new Date(controller.scheduledTime || Date.now()).getUTCMinutes() % 20 === 2) { ctx.waitUntil((async () => { const db = createSupabase(env), store = createSupabaseStorage(env); const faces = await openFaces(db, store); const songs = await closeSongs(db, store); if (faces || songs) await bumpCatalog(env); await closeOld(db, store); })().catch((e) => console.error('closed files: ' + (e?.message || e)))); return; }
+    if (controller.cron === WATCH && new Date(controller.scheduledTime || Date.now()).getUTCMinutes() % 20 === 12) { ctx.waitUntil(dropLeft(createSupabase(env), createSupabaseStorage(env)).catch((e) => console.error('files left: ' + (e?.message || e)))); return; }
     if (controller.cron === WATCH) { ctx.waitUntil(watchFiles(createSupabase(env), env).catch((e) => console.error('watch files: ' + (e?.message || e)))); return; }
     // Every 5 minutes: scheduled waves whose time has come go live. Nothing else runs that often.
     if (controller.cron === '*/5 * * * *') {

@@ -13,7 +13,7 @@ import { countryOf, keepCountry } from './account-about.js';
 import { NO_VPN, overVpn } from './vpn.js';
 import { handleOutside, nameOfWay, noMail, openWays, shownMail } from './outside.js';
 import { badge, markAs } from './badge.js';
-import { HANDLE_STYLE, handleLine, handleSpecialAccess, labelsOf, OFFICIAL_MARK } from './labels.js';
+import { HANDLE_STYLE, handleLine, handleSpecialAccess, isOfficial, labelsOf, OFFICIAL_MARK } from './labels.js';
 import { catalogChanges } from './catalog-delta.js';
 import { codeDigits, learnDigits, maySendCode, noteSecurity, tries, warnOfTries, leaked, weakPassword, whoIsAsking } from './account-guard.js';
 import { profileLook } from './judge.js';
@@ -105,7 +105,8 @@ async function startSession(db, listenerId, request = null, by = null) {
 async function wipeFiles(env, id, avatar) {
   const storage = createSupabaseStorage(env);
   for (let round = 0; round < 20; round++) {
-    const files = (await storage.list('waves/' + Number(id) + '/', { limit: 100 }).catch(() => [])) || [];
+    // (Both rooms: what was sent before the closed one is moved there little by little.)
+    const files = (await Promise.all(['luka-private', 'luka-media'].map((room) => storage.list('waves/' + Number(id) + '/', { limit: 100, room }).catch(() => [])))).flatMap((l) => l || []);
     const keys = files.map((f) => 'waves/' + Number(id) + '/' + f.name).filter((k) => !k.endsWith('/'));
     if (!keys.length) break;
     await storage.removeMany(keys).catch(() => {});
@@ -2941,7 +2942,13 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
     }
     if (listenerMatch && request.method === 'DELETE') {
       if (!manager) return json({ error: 'Only the owner or an admin can do this.' }, 403);
-      await db.remove('app_listeners', 'id=eq.' + Number(listenerMatch[1]), { returning: false });
+      // The same as when they delete it themselves: everything of theirs, their files, and the phones signed in to it.
+      const id = Number(listenerMatch[1]);
+      const who = (await db.select('app_listeners', 'select=id,avatar_url,owner_account&id=eq.' + id + '&limit=1'))?.[0];
+      if (!who) return json({ error: 'Not found.' }, 404);
+      if (who.owner_account || isOfficial(id)) return json({ error: 'This account can’t be deleted.' }, 403);
+      await db.rpc('app_delete_account', { p_id: id });
+      later(ctx, Promise.all([shutLive(env, id), wipeFiles(env, id, String(who.avatar_url || ''))]));
       return json({ ok: true });
     }
     // Artists.
