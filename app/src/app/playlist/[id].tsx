@@ -39,7 +39,7 @@ export default function PlaylistScreen() {
     if (sort === 'artist') l.sort((a, b) => catalog.artistOf(a).name.localeCompare(catalog.artistOf(b).name, 'ar') || a.title.localeCompare(b.title, 'ar'));
     if (sort === 'new') l.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
     return l;
-  }, [ids.length, playlist?.id, liked, sort, q, catalog.tracks, list.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ids.join(), playlist?.id, liked, sort, q, catalog.tracks]); // eslint-disable-line react-hooks/exhaustive-deps
   const sorts = [['own', 'sortOwn'], ['title', 'sortTitle'], ['artist', 'sortArtist'], ['new', 'sortLatest']] as const;
   const grow = useGrowing(view.length);
   // Like Spotify: songs to add under the playlist, from the same artists first, with a Refresh button.
@@ -54,7 +54,7 @@ export default function PlaylistScreen() {
     const rest = mix(pool.filter((x) => !artists.has(x.artistId)));
     return [...near, ...rest].slice(0, 6);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playlist?.id, round, catalog.tracks, ids.length]);
+  }, [playlist?.id, round, catalog.tracks, ids.join()]);
 
   const entries = usePlaylistMenu(); const [managing, setManaging] = useState(false);
 

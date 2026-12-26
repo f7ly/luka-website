@@ -4,7 +4,7 @@ import AsyncStorage, { readNow } from './storage';
 import { bringListens, forgetListens, heardSongs, noteListen, playedWith } from './listens';
 import { alikeNow, relatedNow } from './radio';
 import { upNext } from './taste';
-import { backInOrder, keptSpot, placeAgain, nextRun as runUpTo } from './queue';
+import { backInOrder, keptSpot, placeAgain, putIn, nextRun as runUpTo } from './queue';
 import { holdUpdatesWhile, onBeforeRestart } from './app-updates';
 
 const PLAY_ON = 'luka.update.playOn';
@@ -115,10 +115,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const positionRef = useRef(0);
   // How far the song got before it changed (for the artist's "where listeners stop" chart).
   const heardRef = useRef({ id: 0, position: 0, duration: 0 });
+  // The one before it, as it was left: the next one's own place is written over it at once.
+  // The song that has been counted as played (one only shown, paused, isn't).
+  const counted = useRef(0);
+  const leftRef = useRef(heardRef.current); const toldRef = useRef(heardRef.current);
+  const heardOf = (id: number) => [heardRef.current, leftRef.current].find((h) => h.id === id);
   const setProgress = useCallback((position: number, duration?: number) => {
     positionRef.current = position;
     const playingId = queueRef.current?.[indexRef.current]?.id || 0;
-    if (playingId) heardRef.current = { id: playingId, position, duration: duration || heardRef.current.duration };
+    if (playingId) {
+      const same = heardRef.current.id === playingId; if (!same) leftRef.current = heardRef.current;
+      heardRef.current = { id: playingId, position, duration: duration || (same ? heardRef.current.duration : 0) };
+    }
     lastPosition = position;
     setProgressRaw((prev) => {
       const d = duration ?? prev.duration;
@@ -162,18 +170,25 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => { hidePlaying(); }, []);
 
   useEffect(() => {
-    const heard = heardRef.current;
-    if (heard.id && heard.id !== current?.id && heard.duration > 20 && !prefs.current.privateSession) {
+    const heard = heardRef.current.id !== current?.id ? heardRef.current : leftRef.current;
+    if (heard.id && heard.id !== current?.id && heard !== toldRef.current && counted.current === heard.id && heard.duration > 20 && !prefs.current.privateSession) {
       const part = heard.position / heard.duration;
       api('/api/app/x/drop', { method: 'POST', body: { track_id: heard.id, bucket: part >= 0.95 ? 10 : Math.floor(part * 10) } }).catch(() => {});
-      heardRef.current = { id: 0, position: 0, duration: 0 };
     }
-    if (!current?.id || prefs.current.privateSession) return;
+    toldRef.current = heard;
+  }, [current?.id]);
+
+  // Counted once it's really playing: the song that comes back paused when the app opens isn't a listen.
+  useEffect(() => {
+    if (counted.current !== current?.id) counted.current = 0;
+    if (!current?.id || !status.playing || counted.current) return;
+    counted.current = current.id;
+    if (prefs.current.privateSession) return;
     // Siri Suggestions, Shortcuts and Spotlight offer it again ("play … on LuKaWaves").
     donate(current.title, 'LuKaWaves', `https://app.lukahere.com/track/${current.id}`);
     // With the account's key, so its taste (its mixes) follows it to any phone.
     api('/api/app/plays', { method: 'POST', body: { track_id: current.id }, token: tokenRef.current }).catch(() => {});
-  }, [current?.id]);
+  }, [current?.id, status.playing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // How long each song was really on (pauses don't count), for your listening kept on the phone.
   const onAir = useRef<{ track: Track; since: number; seconds: number; length: number } | null>(null);
@@ -183,7 +198,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (was) {
       if (was.since) was.seconds += (now - was.since) / 1000;
       was.since = 0;
-      was.length = Math.max(was.length, heardRef.current.id === was.track.id ? heardRef.current.duration : 0);
+      was.length = Math.max(was.length, heardOf(was.track.id)?.duration || 0);
       if (was.track.id !== current?.id) {
         if (!prefs.current.privateSession) noteListen(owner.current || 0, was.track.id, was.track.artistId || 0, was.length ? Math.min(was.seconds, was.length + 5) : was.seconds, was.length);
         onAir.current = null;
@@ -381,7 +396,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (!more.length) { setStatus((s) => ({ ...s, playing: false })); return; }
       const at = queueRef.current.length;
       queueRef.current = [...queueRef.current, ...more];
-      setQueue(queueRef.current);
+      setQueue(queueRef.current); setBase((b) => [...b, ...more]);
       startAt(at);
     }
     else setStatus((s) => ({ ...s, playing: false }));
@@ -418,6 +433,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const list = queueRef.current;
     const track = list[i];
     if (!track) return;
+    // A place kept for another song (it never loaded) isn't for a later time.
+    if (wantSeek && wantSeek.id !== track.id) wantSeek = null;
     indexRef.current = i;
     setIndex(i);
     remember(track.id);
@@ -529,8 +546,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (!queueRef.current.length) { playList([track], track.id); return; }
     const at = playNext ? indexRef.current + 1 : queueRef.current.length;
     const list = [...queueRef.current.slice(0, at), track, ...queueRef.current.slice(at)];
+    const now = queueRef.current[indexRef.current];
     queueRef.current = list;
     setQueue(list);
+    setBase((b) => putIn(b, track, playNext ? now : undefined));
     const run = runRef.current;
     const playlist = playlistRef.current;
     if (modeRef.current === 'file' && playlist && run && at <= run.end + 1 && at > run.start && track.audioUrl) {
@@ -547,6 +566,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (!track || at <= indexRef.current) return null;
     if (fadeRef.current && fadeRef.current.nextIndex >= at) cancelFade();
     queueRef.current = queueRef.current.filter((_, i) => i !== at);
+    if (!queueRef.current.includes(track)) setBase((b) => b.filter((x) => x !== track));
     const run = runRef.current;
     if (run && at >= run.start && at <= run.end) {
       try { playlistRef.current?.remove(at - run.start); } catch { /* it's skipped when reached */ }
@@ -560,7 +580,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const next = useCallback(() => {
     cancelFade();
     const run = runRef.current;
-    if (modeRef.current === 'file' && playlistRef.current && run && indexRef.current < run.end) playlistRef.current.next();
+    if (modeRef.current === 'file' && playlistRef.current && run && indexRef.current < run.end) { quietUntil.current = 0; playlistRef.current.next(); }
     else advance();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -570,7 +590,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     // Like music apps: a few seconds in, "previous" starts the song again.
     if (positionRef.current > 3 || indexRef.current === 0) { seek(0); return; }
     const run = runRef.current;
-    if (modeRef.current === 'file' && playlistRef.current && run && indexRef.current > run.start) playlistRef.current.previous();
+    if (modeRef.current === 'file' && playlistRef.current && run && indexRef.current > run.start) { quietUntil.current = 0; playlistRef.current.previous(); }
     else startAt(indexRef.current - 1);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seek]);
@@ -697,6 +717,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       ids: queueRef.current.map((x) => x.id), index: indexRef.current, at: positionRef.current, history: mine.current.history, recents: mine.current.recents,
     })).catch(() => {});
     // Silence and empty the player before the other account's comes in.
+    cancelFade();
     startingUntil.current = 0;
     playlistRef.current?.pause();
     playlistRef.current?.clear();
@@ -748,7 +769,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const at = queueRef.current.length;
       const list = [...queueRef.current, ...more];
       const run = runRef.current; const playlist = playlistRef.current;
-      queueRef.current = list; setQueue(list);
+      queueRef.current = list; setQueue(list); setBase((b) => [...b, ...more]);
       if (playlist && run && run.end === at - 1) {
         try { more.forEach((x) => playlist.add({ uri: localSong(x.audioUrl) || x.audioUrl })); run.end = list.length - 1; loadedRef.current = list; } catch { /* they start one by one when reached */ }
       }

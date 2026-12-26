@@ -6,6 +6,12 @@ export function keptSpot<T>(list: T[], index: number, most = 300): { list: T[]; 
 }
 /** Shuffle off: the list as it was. A song that came from outside it (added, or picked to follow) goes before it. */
 export const backInOrder = <T>(base: T[], now: T): T[] => (base.includes(now) ? base : [now, ...base]);
+/** The list's own order with a song added: after `now` (last without it); one already in it stays where it is. */
+export const putIn = <T>(base: T[], x: T, now?: T): T[] => {
+  if (base.includes(x)) return base;
+  const at = now === undefined ? -1 : base.indexOf(now);
+  return at < 0 ? [...base, x] : [...base.slice(0, at + 1), x, ...base.slice(at + 1)];
+};
 /** The next songs to hand to the phone's player: from `from`, never past `most` in all, and only while they're files. */
 export function nextRun<T>(list: T[], start: number, from: number, file: (x: T) => boolean, most = 40): number {
   let end = from - 1;
@@ -14,6 +20,8 @@ export function nextRun<T>(list: T[], start: number, from: number, file: (x: T) 
 }
 /** Where the song that was on is now, when some of the list has gone since: itself, or what came after it. -1: nothing's left. */
 export function placeAgain(was: number[], index: number, now: number[]): number {
+  // Nothing's gone: the very same place (a song can be in the list twice).
+  if (was.length === now.length && index >= 0 && index < now.length && now[index] === was[index]) return index;
   const here = new Map(now.map((id, i) => [id, i]));
   for (let i = Math.max(0, index); i < was.length; i++) { const at = here.get(was[i]); if (at !== undefined) return at; }
   return now.length - 1;

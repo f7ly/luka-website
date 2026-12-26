@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { backInOrder, keptSpot, nextRun, placeAgain } from '../app/src/lib/queue.ts';
+import { backInOrder, keptSpot, nextRun, placeAgain, putIn } from '../app/src/lib/queue.ts';
 
 test('a long list is kept around the song that is on, so the same song comes back', () => {
   const list = Array.from({ length: 1000 }, (_, i) => i);
@@ -25,4 +25,13 @@ test('some of the list was taken down: the song that was on comes back, not the 
   assert.equal(placeAgain([1, 2, 3, 4], 1, [1, 3, 4]), 1);
   assert.equal(placeAgain([1, 2], 1, [1]), 0);
   assert.equal(placeAgain([], 0, []), -1);
+});
+test('the same song twice in the list: it comes back in its own place', () => {
+  assert.equal(placeAgain([1, 1, 2], 0, [1, 1, 2]), 0);
+  assert.equal(placeAgain([1, 1, 2], 1, [1, 1, 2]), 1);
+});
+test('a song added to the queue is still there when shuffle turns on or off', () => {
+  assert.deepEqual(putIn([1, 2, 3], 9, 2), [1, 2, 9, 3]);
+  assert.deepEqual(putIn([1, 2, 3], 9), [1, 2, 3, 9]);
+  assert.deepEqual(putIn([1, 2, 3], 3, 1), [1, 2, 3]);
 });
