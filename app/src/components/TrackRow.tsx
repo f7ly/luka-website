@@ -2,12 +2,12 @@
 import { memo, useEffect, useSyncExternalStore } from 'react';
 import { View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, cancelAnimation } from 'react-native-reanimated';
-import { playsInApp, sourceName, type Track } from '../lib/catalog';
+import { playsInApp, sourceName, useCatalog, type Track } from '../lib/catalog';
 import { useOnline } from '../lib/online';
 import { playFrom, useSongState, warmTrack } from '../lib/player';
 import { downloadMark, onPhone, subscribeDownloads } from '../lib/songCache';
 import { useSettings } from '../lib/settings';
-import { Cover, Icon, Press, T, useRow } from './ui';
+import { Cover, Icon, Press, T, tight, useRow } from './ui';
 
 function Bar({ delay, active }: { delay: number; active: boolean }) {
   const { colors } = useSettings();
@@ -46,7 +46,7 @@ export const TrackRow = memo(function TrackRow({ track, list, number, onMenu }: 
   const { t, colors } = useSettings();
   const state = useSongState(track.id);
   const row = useRow();
-  const online = useOnline();
+  const online = useOnline(); const { artistOf } = useCatalog();
   useSyncExternalStore(subscribeDownloads, () => onPhone(track.audioUrl), () => true);
   const isCurrent = state !== '';
   const external = !playsInApp(track);
@@ -54,24 +54,25 @@ export const TrackRow = memo(function TrackRow({ track, list, number, onMenu }: 
   const away = !online && !external && !onPhone(track.audioUrl);
   return (
     <View style={away ? { opacity: 0.4 } : undefined}>
-    <Press onPressIn={() => warmTrack(track)} onPress={() => playFrom(list, track.id)} scaleTo={0.97} style={[row, { gap: 12, paddingVertical: 7, paddingHorizontal: 16 }]}>
+    <Press onPressIn={() => warmTrack(track)} onPress={() => playFrom(list, track.id)} onLongPress={onMenu ? () => onMenu(track) : undefined} scaleTo={0.98} style={[row, { gap: 14, alignItems: 'center', paddingVertical: 6, paddingHorizontal: 20 }]}>
       {number !== undefined && (
         <View style={{ width: 22, alignItems: 'center' }}>
-          {isCurrent ? <PlayingBars active={state === 'playing'} /> : <T muted size={15}>{number}</T>}
+          {isCurrent ? <PlayingBars active={state === 'playing'} /> : <T weight="semi" size={16}>{number}</T>}
         </View>
       )}
-      <Cover uri={track.cover} ratio={track.coverRatio} size={50} radius={5} />
-      <View style={{ flex: 1, gap: 2 }}>
-        <T weight={isCurrent ? 'bold' : 'medium'} size={16} numberOfLines={1}>{track.title}</T>
-        <View style={[row, { gap: 5, alignItems: 'center' }]}>
+      <Cover square uri={track.cover} ratio={track.coverRatio} size={58} radius={14} />
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <T weight={isCurrent ? 'bold' : 'semi'} size={16.5} numberOfLines={1} style={{ letterSpacing: tight(track.title, -0.41) }}>{track.title}</T>
+        <View style={[row, { gap: 6, alignItems: 'center' }]}>
+          {isCurrent && number === undefined ? <PlayingBars active={state === 'playing'} /> : null}
           {track.hidden ? <Icon name="eye-off-outline" size={14} color={colors.muted} /> : null}
           {!external && track.audioUrl ? <DownloadMark url={track.audioUrl} /> : null}
-          <T muted size={13} numberOfLines={1} style={{ flexShrink: 1 }}>{external ? t('opensIn', { app: sourceName[track.source] }) : t(track.kind === 'frequency' ? 'frequencies' : 'songs')}</T>
+          <T muted size={14} numberOfLines={1} style={{ flexShrink: 1 }}>{external ? t('opensIn', { app: sourceName[track.source] }) : artistOf(track).name}</T>
         </View>
       </View>
       {onMenu && (
-        <Press onPress={() => onMenu(track)} hitSlop={12} style={{ padding: 4 }}>
-          <Icon name="ellipsis-horizontal" size={20} color={colors.muted} />
+        <Press onPress={() => onMenu(track)} hitSlop={12} accessibilityLabel={t('more')}>
+          <Icon name="w-t-dots" size={23} />
         </Press>
       )}
     </Press>

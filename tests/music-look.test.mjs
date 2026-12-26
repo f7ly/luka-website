@@ -24,3 +24,17 @@ test('the first page keeps every part it had', () => {
   for (const x of ['useDaySong', 'OfflineRow', 'config.notice', "on('recent')", "on('artist')", 'charts/top', 'mixes', 'HomeRows', 'PostCard', 'Moods', "case 'today'", "case 'frequency'", "case 'audio'", "case 'exclusives'", 'SideMenu', 'warmTrack']) assert.ok(home.includes(x), x);
   for (const x of ['StoryTray', 'startUpload']) assert.ok(!home.includes(x), x);
 });
+
+test('the library, the search and the lists keep everything that was in them', () => {
+  const library = read('app/(tabs)/library.tsx');
+  for (const x of ["id: 'liked'", "shelf('later')", "'/uploads'", "'/blends'", "'/insights'", "'/listening'", "'/following'", "shelf('history')", 'recentlyPlayed', "'/new-playlist'", 'startUpload', "import: '1'", 'SideMenu', 'isDownloaded', 'fromRelease']) assert.ok(library.includes(x), x);
+  assert.ok(read('app/wave-profile.tsx').includes("key: 'saved'"), 'saved waves are on their own profile');
+  const search = read('app/(tabs)/search.tsx');
+  for (const x of ["'/top'", "kind: 'frequency'", "kind: 'release'", "'/radio'", "'/wave-search'", "'/exclusives'", 'MOODS', "kind: 'artists'", 'climbing']) assert.ok(search.includes(x), x);
+  const find = read('app/find.tsx');
+  for (const x of ['trendingSongs', 'clearRecentSearches', 'suggestions', 'playlists/search', 'people?q=', 'toggleFollow']) assert.ok(find.includes(x), x);
+  const top = read('components/ListHeader.tsx');
+  for (const x of ['smartMix', 'downloadSongs', 'removeDownloads', 'shuffle: true']) assert.ok(top.includes(x), x);
+  const menu = read('lib/playlistMenu.tsx');
+  for (const x of ['renamePlaylist', 'setCollab', 'deletePlaylist', 'collabLeave']) assert.ok(menu.includes(x), x);
+});

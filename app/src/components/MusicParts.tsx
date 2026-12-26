@@ -1,14 +1,15 @@
 // The pieces the music's pages are made of: their names, their rows, their squares and circles.
 import { router } from 'expo-router';
 import { memo, type ReactNode } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { Platform, TextInput, useWindowDimensions, View } from 'react-native';
 import { useCatalog, type Artist, type Track } from '../lib/catalog';
 import type { Mix } from '../lib/forYou';
 import { goBack } from '../lib/goBack';
 import { playFrom, warmTrack } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { shortName } from './MixCard';
-import { Cover, Icon, Press, T, tight, useRow } from './ui';
+import { Avatar, Cover, Icon, Press, T, tight, useRow } from './ui';
+import { RowScroll } from './WaveSheets';
 
 export const SIDE = 20;
 const ARABIC = /[\u0600-\u06ff]/;
@@ -18,7 +19,7 @@ export function Big({ children, room, most = 44 }: { children: string; /** How w
   const { width } = useWindowDimensions(); const { bigger } = useSettings(); const wide = (room ?? width - SIDE * 2) / bigger; const arabic = ARABIC.test(children);
   const each = arabic ? 0.52 : 0.57; const longest = Math.max(...children.split(/\s+/).map((w) => w.length));
   const fits = (n: number, lines: number) => n <= most && longest * each * n <= wide && Math.ceil((children.length * each * n) / wide) <= lines;
-  const size = [44, 40, 36, 32].find((n) => fits(n, 2)) ?? [32, 28, 24].find((n) => fits(n, 3)) ?? 24;
+  const size = [46, 44, 42, 40, 36, 32].find((n) => fits(n, 2)) ?? [32, 28, 24].find((n) => fits(n, 3)) ?? 24;
   return <T weight="bold" size={size} style={{ lineHeight: Math.round(size * (arabic ? 1.42 : 1.05)), letterSpacing: tight(children, size * -0.055) }}>{children}</T>;
 }
 
@@ -39,6 +40,58 @@ export function BackArrow() {
 }
 /** The page's name in the small bar. */
 export const SmallTitle = ({ children }: { children: string }) => <T weight="bold" size={18} numberOfLines={1} style={{ textAlign: 'center', letterSpacing: tight(children, -0.54) }}>{children}</T>;
+
+/** The parts of a page side by side: the one in use is whole with a dot under it. They slide when they don't fit. */
+export function Tabs<K extends string>({ items, on, onPick, style }: { items: [K, string][]; on: NoInfer<K>; onPick: (key: NoInfer<K>) => void; style?: object }) {
+  const row = useRow();
+  return (
+    <RowScroll keyboardShouldPersistTaps="handled" style={style} contentContainerStyle={[row, { gap: 22, paddingHorizontal: SIDE, flexGrow: 1 }]}>
+      {items.map(([key, name]) => (
+        <Press key={key} onPress={() => onPick(key)} hitSlop={8} accessibilityRole="tab" accessibilityState={{ selected: on === key }} style={{ alignItems: 'center', height: 32, opacity: on === key ? 1 : 0.55 }}>
+          <T weight="semi" size={17} style={{ letterSpacing: tight(name, -0.34) }}>{name}</T>
+          {on === key ? <Dot /> : null}
+        </Press>
+      ))}
+    </RowScroll>
+  );
+}
+function Dot() { const { colors } = useSettings(); return <View style={{ position: 'absolute', bottom: 0, width: 5, height: 5, borderRadius: 3, backgroundColor: colors.text }} />; }
+
+/** A place in a list: its picture (or a square with an icon), its name, what is in it, and its menu. */
+export function PlaceRow({ art, title, under, onPress, onMore, end }: { art: ReactNode; title: string; under?: ReactNode; onPress: () => void; onMore?: () => void; end?: ReactNode }) {
+  const row = useRow(); const { t } = useSettings();
+  return (
+    <Press onPress={onPress} onLongPress={onMore} scaleTo={0.98} style={[row, { gap: 15, alignItems: 'center', paddingHorizontal: SIDE, paddingVertical: 7 }]}>
+      {art}<Names title={title} under={under} size={17} />{end}
+      {onMore ? <Press onPress={onMore} hitSlop={12} accessibilityLabel={t('more')}><Icon name="w-t-dots" size={23} /></Press> : null}
+    </Press>
+  );
+}
+/** A square with an icon in place of a picture; `full`: in the page's opposite colour. */
+export function IconTile({ icon, full, size = 64, radius = 16 }: { icon: string; full?: boolean; size?: number; radius?: number }) {
+  const { colors } = useSettings();
+  return <View style={{ width: size, height: size, borderRadius: radius, backgroundColor: full ? colors.solid : colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon as any} size={Math.round(size * 0.46)} color={full ? colors.solidText : colors.text} /></View>;
+}
+export function FaceTile({ name, uri, size = 64 }: { name: string; uri?: string; size?: number }) { return <Avatar name={name} uri={uri} size={size} />; }
+
+/** A search box to type in. */
+export function Field({ value, onChange, placeholder, style }: { value: string; onChange: (words: string) => void; placeholder: string; style?: object }) {
+  const { colors, font, rtl, t } = useSettings();
+  return (
+    <FieldBox style={style}>
+      <TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={colors.muted} selectionColor={colors.text} autoCorrect={false} returnKeyType="search"
+        style={{ flex: 1, minWidth: 0, height: 50, ...font.medium, fontSize: 16, color: colors.text, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+      {value ? <Press onPress={() => onChange('')} hitSlop={10} accessibilityLabel={t('clear')}><Icon name="close-circle" size={19} color={colors.muted} /></Press> : null}
+    </FieldBox>
+  );
+}
+/** The search box. */
+export function FieldBox({ children, onPress, style }: { children: ReactNode; onPress?: () => void; style?: object }) {
+  const row = useRow(); const { colors, t } = useSettings();
+  const all = [row, { height: 50, borderRadius: 25, paddingHorizontal: 17, gap: 11, alignItems: 'center' as const, backgroundColor: colors.raised }, style];
+  const inside = <><Icon name="search-outline" size={22} color={colors.muted} />{children}</>;
+  return onPress ? <Press onPress={onPress} scaleTo={0.98} accessibilityLabel={t('search')} style={all}>{inside}</Press> : <View style={all}>{inside}</View>;
+}
 
 /** What a part of the page is called; with more to see, the arrow. */
 export function PartTitle({ title, onAll }: { title: string; onAll?: () => void }) {

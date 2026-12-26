@@ -1,24 +1,45 @@
-// Top of a list page: cover, title, count, and the big play / shuffle buttons.
-import { goBack } from '../lib/goBack';
-import { PlayIcon } from './Moving';
-import { LinearGradient } from 'expo-linear-gradient';
+// Top of a list page: its name and how many are in it beside its picture, then play, shuffle and download, all above the waves.
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Alert, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Alert, useWindowDimensions, View } from 'react-native';
 import { useCatalog, type Track } from '../lib/catalog';
 import { smartMix } from '../lib/extras';
 import { downloadProblem, downloadSongs, downloadsSupported, downloadsVersion, isDownloaded, removeDownloads, subscribeDownloads } from '../lib/songCache';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
-import { Cover, GlassIcon, Icon, Press, T, useRow } from './ui';
-import { ground } from '../lib/themes';
+import { PlayIcon } from './Moving';
+import { BackArrow, Big, SIDE, SmallTitle } from './MusicParts';
+import type { WaveTop } from './Page';
+import { Cover, Icon, Press, T, useRow } from './ui';
 
-export function ListHeader({ title, subtitle, cover, list, art, actions }: { title: string; subtitle?: string; cover?: string; list: Track[]; art?: ReactNode; actions?: ReactNode }) {
-  const { colors, t, rtl } = useSettings();
-  const player = usePlayer();
-  const catalog = useCatalog();
+type Top = { title: string; subtitle?: ReactNode; cover?: string; ratio?: number | null; list: Track[]; art?: ReactNode; actions?: ReactNode; end?: ReactNode };
+
+/** What a list's page puts above its waves: `<Page wave={listTop({...})}>`. */
+export function listTop(p: Top): WaveTop {
+  return { crest: 140, side: <BackArrow />, title: <SmallTitle>{p.title}</SmallTitle>, end: p.end, top: <ListTop {...p} /> };
+}
+
+function ListTop({ title, subtitle, cover, ratio, list, art, actions, end }: Top) {
+  const row = useRow(); const { width } = useWindowDimensions(); const picture = art === undefined ? (cover ? <Cover square uri={cover} ratio={ratio} size={128} radius={28} /> : null) : art;
+  return (
+    <View style={{ paddingHorizontal: SIDE, paddingBottom: 6 }}>
+      <View style={[row, { height: 38, alignItems: 'center', justifyContent: 'space-between' }]}><BackArrow />{end}</View>
+      <View style={[row, { marginTop: 12, gap: 16, alignItems: 'center' }]}>
+        <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+          <Big room={picture ? width - SIDE * 2 - 144 : undefined}>{title}</Big>
+          {typeof subtitle === 'string' ? <T muted size={15}>{subtitle}</T> : subtitle}
+        </View>
+        {picture}
+      </View>
+      <ListButtons list={list} actions={actions} />
+    </View>
+  );
+}
+
+/** Play, shuffle, download and the smart shuffle of a list; `actions` are its own. */
+export function ListButtons({ list, actions, inset }: { list: Track[]; actions?: ReactNode; /** In a page's own rows. */ inset?: boolean }) {
+  const { colors, t } = useSettings(); const player = usePlayer(); const catalog = useCatalog(); const row = useRow();
   useSyncExternalStore(subscribeDownloads, downloadsVersion, downloadsVersion);
-  const [saving, setSaving] = useState<string>('');
+  const [saving, setSaving] = useState('');
   const urls = list.map((x) => x.audioUrl).filter(Boolean);
   const allSaved = urls.length > 0 && urls.every(isDownloaded);
   const toggleDownload = async () => {
@@ -29,42 +50,29 @@ export function ListHeader({ title, subtitle, cover, list, art, actions }: { tit
     setSaving('');
     if (downloadProblem() === 'space') Alert.alert(t('noSpaceTitle'), t('noSpaceBody'));
   };
-  const insets = useSafeAreaInsets();
-  const row = useRow();
   const playingHere = player.current && list.some((item) => item.id === player.current?.id);
+  if (!list.length && !actions) return null;
   return (
-    <LinearGradient colors={[ground(colors, '#2a2c31', '#dcdde1'), colors.bg]} style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10 }}>
-      <View style={{ alignSelf: rtl ? 'flex-end' : 'flex-start' }}><GlassIcon icon="chevron-back" flip onPress={() => goBack()} /></View>
-      <View style={{ alignItems: 'center', marginVertical: 18 }}>
-        {art ?? <Cover uri={cover} size={220} radius={8} />}
-      </View>
-      <T weight="bold" size={26} numberOfLines={2}>{title}</T>
-      {subtitle ? <T muted size={14} style={{ marginTop: 4 }}>{subtitle}</T> : null}
-      <View style={[row, { justifyContent: 'space-between', marginTop: 12 }]}>
-        <View style={[row, { gap: 20 }]}>
-          {actions}
-          {list.length > 1 && (
-            <Press onPress={() => player.playList(list, undefined, { shuffle: true })} hitSlop={10}><Icon name="shuffle" size={26} color={player.shuffle ? colors.text : colors.muted} /></Press>
-          )}
-          {/* Download: the whole list plays with no network. */}
-          {downloadsSupported && list.length > 0 && (
-            <Press onPress={toggleDownload} hitSlop={10} accessibilityLabel={t('download')} style={[row, { gap: 4, alignItems: 'center' }]}>
-              <Icon name={allSaved ? 'arrow-down-circle' : 'arrow-down-circle-outline'} size={26} color={allSaved ? colors.text : colors.muted} />
-              {saving ? <T muted size={11}>{saving}</T> : null}
-            </Press>
-          )}
-          {/* Smart shuffle: the list mixed with a song you might like after every third. */}
-          {list.length > 1 && (
-            <Press onPress={() => player.playList(smartMix(list, catalog.tracks), undefined, { shuffle: false })} hitSlop={10} accessibilityLabel={t('smartShuffle')}><Icon name="sparkles-outline" size={24} color={colors.muted} /></Press>
-          )}
-        </View>
-        {list.length > 0 && (
-          <Press onPress={() => (playingHere ? player.toggle() : player.playList(list))} scaleTo={0.9}
-            style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
-            <PlayIcon playing={Boolean(playingHere && player.playing)} size={26} color={colors.accentText} />
+    <View style={[row, { alignItems: 'center', justifyContent: 'space-between', marginTop: inset ? 0 : 14, minHeight: 52, paddingHorizontal: inset ? SIDE : 0, marginBottom: inset ? 8 : 0 }]}>
+      <View style={[row, { gap: 22, alignItems: 'center' }]}>
+        {list.length > 1 ? <Press onPress={() => player.playList(list, undefined, { shuffle: true })} hitSlop={10} accessibilityLabel={t('shuffle')}><Icon name="w-t-shuffle" size={26} /></Press> : null}
+        {/* Download: the whole list plays with no network. */}
+        {downloadsSupported && list.length > 0 ? (
+          <Press onPress={toggleDownload} hitSlop={10} accessibilityLabel={t('download')} style={[row, { gap: 4, alignItems: 'center' }]}>
+            <Icon name={allSaved ? 'arrow-down-circle' : 'arrow-down-circle-outline'} size={26} />
+            {saving ? <T muted size={11}>{saving}</T> : null}
           </Press>
-        )}
+        ) : null}
+        {/* Smart shuffle: the list mixed with a song you might like after every third. */}
+        {list.length > 1 ? <Press onPress={() => player.playList(smartMix(list, catalog.tracks), undefined, { shuffle: false })} hitSlop={10} accessibilityLabel={t('smartShuffle')}><Icon name="w-t-spark" size={25} /></Press> : null}
+        {actions}
       </View>
-    </LinearGradient>
+      {list.length ? (
+        <Press haptic onPress={() => (playingHere ? player.toggle() : player.playList(list))} scaleTo={0.9} accessibilityLabel={t('play')}
+          style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}>
+          <PlayIcon playing={Boolean(playingHere && player.playing)} size={24} color={colors.solidText} />
+        </Press>
+      ) : null}
+    </View>
   );
 }

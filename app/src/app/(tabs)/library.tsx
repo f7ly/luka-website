@@ -1,114 +1,148 @@
-// Library (like SoundCloud): a list of places (likes, playlists, albums, following, stations,
-// insights, uploads, downloads, listen later), then Recently played, Listening history and Import.
-import { RowScroll } from '../../components/WaveSheets';
-import { wavesOn } from '../../components/TabBar';
-import { router } from 'expo-router';
-import { useMemo, useSyncExternalStore } from 'react';
-import { ScrollView, View } from 'react-native';
-import { Page } from '../../components/Page';
+// Library: your lists, albums, artists, stations and downloads, each behind its own word. What you heard stays under your lists.
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { View } from 'react-native';
+import { ListButtons } from '../../components/ListHeader';
+import { Big, FaceTile, IconTile, PartTitle, PlaceRow, Round, SIDE, SmallTitle, Tabs } from '../../components/MusicParts';
+import { Page, useGrowing } from '../../components/Page';
+import { PlaylistArt } from '../../components/PlaylistArt';
+import { Shelf } from '../../components/Shelf';
+import { SideMenu } from '../../components/SideMenu';
+import { Card } from '../../components/Card';
 import { TrackRow } from '../../components/TrackRow';
 import { useTrackMenu } from '../../components/TrackMenu';
-import { Avatar, Cover, Icon, Press, T, useRow } from '../../components/ui';
+import { Avatar, Cover, Icon, Press, T, useRow, VerifiedBadge } from '../../components/ui';
+import { MenuSheet, type MenuItem } from '../../components/WaveSheets';
 import { useAccount } from '../../lib/account';
-import { useCatalog, type Track } from '../../lib/catalog';
+import { api, peek } from '../../lib/api';
+import { toTrack, useCatalog, type Artist, type Track } from '../../lib/catalog';
 import { useLists } from '../../lib/extras';
 import { usePlayer } from '../../lib/player';
+import { usePlaylistMenu } from '../../lib/playlistMenu';
 import { useSettings } from '../../lib/settings';
 import { downloadsVersion, isDownloaded, subscribeDownloads } from '../../lib/songCache';
+import { useStations } from '../../lib/stations';
+import { startUpload } from '../../lib/upload';
+
+type Tab = 'playlists' | 'albums' | 'artists' | 'stations' | 'downloads';
+type Mixed = { person: { id: number; name: string; avatar: string }; state: 'on' | 'asked' | 'asks' };
+
+/** Asked for each time the library is seen; what was known shows at once. */
+function useKept<X>(path: string, empty: X): X {
+  const { token } = useAccount(); const [data, setData] = useState<X>(() => (token ? peek<X>(path, token) : null) || empty);
+  useFocusEffect(useCallback(() => {
+    if (!token) { setData(empty); return; }
+    setData((d) => peek<X>(path, token) || d);
+    let live = true; api<X>(path, { token }).then((r) => { if (live) setData(r); }).catch(() => {});
+    return () => { live = false; };
+  }, [path, token])); // eslint-disable-line react-hooks/exhaustive-deps
+  return data;
+}
+const NO_SONGS: { tracks: any[] } = { tracks: [] }; const NO_MIXES: { blends: Mixed[] } = { blends: [] };
 
 export default function Library() {
-  const { t, colors } = useSettings();
-  const account = useAccount();
-  const catalog = useCatalog();
-  const player = usePlayer();
-  const menu = useTrackMenu();
-  const row = useRow();
-  const lists = useLists();
+  const { t, rtl } = useSettings();
+  const account = useAccount(); const catalog = useCatalog(); const player = usePlayer(); const menu = useTrackMenu(); const lists = useLists(); const row = useRow();
   useSyncExternalStore(subscribeDownloads, downloadsVersion, downloadsVersion);
-  const signedIn = Boolean(account.listener);
-  const need = (go: () => void) => () => (signedIn ? go() : router.push('/account'));
+  const signedIn = Boolean(account.listener); const need = (go: () => void) => () => (signedIn ? go() : router.push('/account'));
+  const [tab, setTab] = useState<Tab>('playlists'); const [side, setSide] = useState(false); const [adding, setAdding] = useState(false);
+  // The menu of one row.
+  const [about, setAbout] = useState<{ title: string; items: MenuItem[] } | null>(null); const [open, setOpen] = useState(false);
+  const more = (title: string, items: MenuItem[]) => { setAbout({ title, items }); setOpen(true); };
+  const playlistMenu = usePlaylistMenu(); const { all: stations } = useStations();
+  const uploads = useKept('/api/app/s/uploads', NO_SONGS).tracks; const blends = useKept('/api/app/x/blends', NO_MIXES).blends || [];
   const marks = downloadsVersion();
-  const downloads = useMemo(() => catalog.tracks.filter((x) => isDownloaded(x.audioUrl)).length, [catalog.tracks, marks]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const places: [string, string, () => void][] = [
-    [t('liked'), String(account.likes.length || ''), need(() => router.push({ pathname: '/playlist/[id]', params: { id: 'liked' } }))],
-    [t('playlists'), String(account.playlists.length || ''), need(() => router.push('/playlists'))],
-    [t('albums'), '', () => router.push({ pathname: '/shelf', params: { kind: 'albums' } })],
-    [t('followingTitle'), '', need(() => router.push('/following'))],
-    [t('stations'), '', () => router.push('/radio')],
-    [t('yourInsights'), '', need(() => router.push('/insights'))],
-    [t('yourListening'), '', () => router.push('/listening' as any)],
-    [t('blendsTitle'), '', () => router.push('/blends' as any)],
-    [t('yourUploads'), '', need(() => router.push('/uploads'))],
-    [t('downloads'), String(downloads || ''), () => router.push({ pathname: '/shelf', params: { kind: 'downloads' } })],
-    [t('listenLater'), String(lists.later.length || ''), need(() => router.push({ pathname: '/shelf', params: { kind: 'later' } }))],
-    ...(wavesOn ? [[t('savedWaves'), '', need(() => router.push({ pathname: '/wave', params: { list: 'saved' } }))] as any] : []),
-  ];
-  const recent = player.recents.slice(0, 12).map((r) => (r.type === 'track' ? { kind: 'track' as const, x: catalog.byId(r.id) } : { kind: 'artist' as const, x: catalog.artists.find((a) => a.id === r.id) })).filter((r) => r.x);
+  const pick = (ids: number[]) => ids.map((x) => catalog.byId(x)).filter((x): x is Track => Boolean(x));
+  const liked = useMemo(() => pick(account.likes), [account.likes, catalog.tracks]); // eslint-disable-line react-hooks/exhaustive-deps
+  const downloads = useMemo(() => (tab === 'downloads' ? catalog.tracks.filter((x) => isDownloaded(x.audioUrl)) : []), [tab, catalog.tracks, marks]); // eslint-disable-line react-hooks/exhaustive-deps
+  const songs = tab === 'albums' ? liked.filter((x) => x.fromRelease) : tab === 'downloads' ? downloads : [];
+  const followed = useMemo(() => catalog.artists.filter((a) => account.follows.includes(a.id)), [catalog.artists, account.follows]);
+  const people = tab === 'artists' ? followed : tab === 'stations' ? stations : [];
+  const grow = useGrowing(Math.max(songs.length, people.length));
+  const recent = player.recents.slice(0, 12).map((r) => (r.type === 'track' ? { track: catalog.byId(r.id) } : { artist: catalog.artists.find((a) => a.id === r.id) }) as { track?: Track; artist?: Artist }).filter((r) => r.track || r.artist);
   const history = player.history.map((id) => catalog.byId(id)).filter((x): x is Track => Boolean(x)).slice(0, 4);
 
+  const listMenu = (songsOf: () => Track[]): MenuItem[] => [
+    { icon: 'play', label: t('play'), onPress: () => { const l = songsOf(); if (l.length) player.playList(l, undefined, { shuffle: false }); } },
+    { icon: 'shuffle', label: t('shuffle'), onPress: () => { const l = songsOf(); if (l.length) player.playList(l, undefined, { shuffle: true }); } },
+  ];
+  const count = (n: number) => t('songsCount', { n }); const later = pick(lists.later); const mine = uploads.map((x) => toTrack(x)) as Track[];
+  const shelf = (kind: string) => () => router.push({ pathname: '/shelf', params: { kind } });
+  const place = (key: string, art: ReactNode, title: string, under: string, go: () => void, items: MenuItem[] | null) => <PlaceRow key={key} art={art} title={title} under={under || undefined} onPress={go} onMore={items?.length ? () => more(title, items) : undefined} />;
+  const together = blends.filter((x) => x.state === 'on'); const asks = blends.filter((x) => x.state === 'asks').length;
+  const comma = rtl ? '، ' : ', ';
+
+  const me = account.listener ? (account.asArtist && account.listener.artist ? { name: account.listener.artist.name, uri: account.listener.artist.avatar || undefined } : { name: account.listener.name, uri: account.listener.avatar || undefined }) : { name: '?', uri: undefined };
+  const face = (size: number) => <Press onPress={need(() => setSide(true))} hitSlop={8} scaleTo={0.88} accessibilityLabel={me.name} style={{ width: size, height: size }}><Avatar name={me.name} uri={me.uri} size={size} /></Press>;
+  const add = (size: number) => <Press onPress={need(() => setAdding(true))} hitSlop={12} scaleTo={0.85} accessibilityLabel={t('create')}><Icon name="add" size={size} /></Press>;
+
   return (
-    <Page>
-      {/* Header: your picture, Library, settings. */}
-      <View style={[row, { justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, marginBottom: 12 }]}>
-        <Press onPress={need(() => router.push('/profile'))} hitSlop={8}>
-          {account.asArtist && account.listener?.artist
-            ? <Avatar name={account.listener.artist.name} uri={account.listener.artist.avatar || undefined} size={36} />
-            : <Avatar name={account.listener?.name || '?'} uri={account.listener?.avatar} size={36} />}
-        </Press>
-        <T weight="bold" size={20}>{t('yourLibrary')}</T>
-        <Press onPress={() => router.push('/settings')} hitSlop={8}><Icon name="settings-outline" size={26} /></Press>
+    <Page onNearEnd={grow.more} wave={{ crest: 200, side: face(34), title: <SmallTitle>{t('library')}</SmallTitle>, end: add(28), top: (
+      <View style={{ paddingBottom: 11 }}>
+        <View style={[row, { paddingHorizontal: SIDE, height: 38, alignItems: 'center', justifyContent: 'space-between' }]}>{face(38)}{add(34)}</View>
+        <View style={{ paddingHorizontal: SIDE, marginTop: 20, marginBottom: 19 }}><Big most={46}>{t('library')}</Big></View>
+        <Tabs on={tab} onPick={(k) => setTab(k)} items={[['playlists', t('playlists')], ['albums', t('albums')], ['artists', t('artistsChip')], ['stations', t('stations')], ['downloads', t('downloads')]]} />
       </View>
-
-      {places.map(([label, note, go]) => (
-        <Press key={label} onPress={go} scaleTo={0.99} style={[row, { alignItems: 'center', paddingHorizontal: 16, height: 56 }]}>
-          <T size={18} style={{ flex: 1 }}>{label}</T>
-          {note ? <T muted size={14} style={{ marginHorizontal: 8 }}>{note}</T> : null}
-          <Icon name="chevron-forward" size={22} flip />
-        </Press>
-      ))}
-
-      {recent.length ? (
-        <View style={{ marginTop: 22 }}>
-          <View style={[row, { justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, marginBottom: 10 }]}>
-            <T weight="bold" size={22}>{t('recentlyPlayed')}</T>
-          </View>
-          <RowScroll contentContainerStyle={[row, { gap: 12, paddingHorizontal: 16 }]}>
-            {recent.map((r) => r.kind === 'track' ? (
-              <Press key={'t' + r.x!.id} onPress={() => { const x = r.x as Track; player.playList([x], x.id); }} scaleTo={0.96} style={{ width: 150, gap: 6 }}>
-                <Cover uri={(r.x as Track).cover} size={150} radius={4} />
-                <T weight="bold" size={14} numberOfLines={1}>{(r.x as Track).title}</T>
-                <T muted size={12} numberOfLines={1}>{catalog.artistOf(r.x as Track).name}</T>
-              </Press>
-            ) : (
-              <Press key={'a' + r.x!.id} onPress={() => router.push({ pathname: '/artist', params: { id: String(r.x!.id) } })} scaleTo={0.96} style={{ width: 150, gap: 6, alignItems: 'center' }}>
-                <Avatar name={(r.x as any).name} uri={(r.x as any).avatar || undefined} size={150} />
-                <T weight="bold" size={14} numberOfLines={1}>{(r.x as any).name}</T>
-              </Press>
-            ))}
-          </RowScroll>
-        </View>
+    ) }}>
+      <View style={{ height: 18 }} />
+      {tab === 'playlists' ? (
+        <>
+          {place('liked', <IconTile full icon="w-t-heart-on" />, t('liked'), count(liked.length), need(() => router.push({ pathname: '/playlist/[id]', params: { id: 'liked' } })), listMenu(() => liked))}
+          {place('later', <IconTile icon="w-t-recent" />, t('listenLater'), count(later.length), need(shelf('later')), listMenu(() => later))}
+          {place('uploads', mine[0]?.cover ? <Cover square uri={mine[0].cover} ratio={mine[0].coverRatio} size={64} radius={16} /> : <IconTile icon="w-t-upload" />, t('yourUploads'), count(mine.length), need(() => router.push('/uploads')), [...(mine.length ? listMenu(() => mine) : []), { icon: 'cloud-upload-outline', label: t('uploadSong'), onPress: () => startUpload(account as any, t) }])}
+          {account.playlists.map((p) => place('p' + p.id, <PlaylistArt items={p.items} size={64} radius={16} />, p.name, count(p.items.length), () => router.push({ pathname: '/playlist/[id]', params: { id: String(p.id) } }), [...listMenu(() => pick(p.items)), ...playlistMenu(p)]))}
+          {place('blends', together[0] ? <Cover square uri={together[0].person.avatar || undefined} size={64} radius={16} /> : <IconTile icon="w-t-people" />, t('blendsTitle'), asks ? t('blendAsksShort') : together.length ? t('withPeople', { names: together.slice(0, 3).map((x) => x.person.name).join(comma) }) : '', () => router.push('/blends' as any), null)}
+          {place('insights', <IconTile icon="w-t-bars" />, t('yourInsights'), '', need(() => router.push('/insights')), null)}
+          {place('listening', <IconTile icon="headset-outline" />, t('yourListening'), '', () => router.push('/listening' as any), null)}
+          {!signedIn ? (
+            <View style={{ paddingHorizontal: SIDE, marginTop: 14, gap: 12 }}>
+              <T muted size={15}>{t('signInToSave')}</T><SignIn label={t('signIn')} />
+            </View>
+          ) : null}
+          {recent.length ? (
+            <View style={{ marginTop: 22 }}>
+              <Shelf title={t('recentlyPlayed')} gap={13}>
+                {recent.map((r) => (r.track ? <Card key={'t' + r.track.id} track={r.track} onPress={() => player.playList([r.track!], r.track!.id)} />
+                  : <Round key={'a' + r.artist!.id} size={150} name={r.artist!.name} uri={r.artist!.avatar || r.artist!.cover} onPress={() => router.push({ pathname: '/artist', params: { id: String(r.artist!.id) } })} />))}
+              </Shelf>
+            </View>
+          ) : null}
+          {history.length ? (
+            <View style={{ marginTop: recent.length ? 0 : 22 }}>
+              <PartTitle title={t('history')} onAll={need(shelf('history'))} />
+              <View style={{ height: 6 }} />
+              {history.map((x) => <TrackRow key={x.id} track={x} list={history} onMenu={menu.open} />)}
+            </View>
+          ) : null}
+        </>
       ) : null}
 
-      {history.length ? (
-        <View style={{ marginTop: 22 }}>
-          <View style={[row, { justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, marginBottom: 6 }]}>
-            <T weight="bold" size={22}>{t('history')}</T>
-            <Press onPress={need(() => router.push({ pathname: '/shelf', params: { kind: 'history' } }))} hitSlop={8}><T weight="bold" size={14}>{t('seeAllShort')}</T></Press>
-          </View>
-          {history.map((x) => <TrackRow key={x.id} track={x} list={history} onMenu={menu.open} />)}
-        </View>
+      {tab === 'albums' || tab === 'downloads' ? (
+        songs.length ? <><ListButtons inset list={songs} />{songs.slice(0, grow.shown).map((x) => <TrackRow key={x.id} track={x} list={songs} onMenu={menu.open} />)}</> : <Nothing />
       ) : null}
+      {tab === 'artists' ? (
+        <>
+          {signedIn ? <View style={{ marginTop: 4, marginBottom: 6 }}><PartTitle title={t('followingTitle')} onAll={() => router.push('/following')} /></View> : null}
+          {followed.slice(0, grow.shown).map((a) => <PlaceRow key={a.id} art={<FaceTile name={a.name} uri={a.avatar || a.cover} />} title={a.name} under={t('artistLabel')} end={a.verified || a.owner ? <VerifiedBadge page={a} tone={a.verified} size={15} owner={a.owner} /> : null} onPress={() => router.push({ pathname: '/artist', params: { id: String(a.id) } })} />)}
+          {!followed.length ? <Nothing words={t('noFollowsYet')} /> : null}
+        </>
+      ) : null}
+      {tab === 'stations' ? stations.slice(0, grow.shown).map((a) => <PlaceRow key={a.id} art={<FaceTile name={a.name} uri={a.avatar || a.cover} />} title={t('radioTitle', { name: a.name.split('|')[0].trim() })} under={a.name} onPress={() => router.push({ pathname: '/radio', params: { artist: String(a.id) } })} />) : null}
 
-
-      {!signedIn && (
-        <View style={{ margin: 16, padding: 18, borderRadius: 18, backgroundColor: colors.raised, gap: 12 }}>
-          <T size={15}>{t('signInToSave')}</T>
-          <Press onPress={() => router.push('/account')} style={{ alignSelf: 'flex-start', paddingHorizontal: 22, paddingVertical: 11, borderRadius: 24, backgroundColor: colors.accent }}>
-            <T weight="bold" size={15} style={{ color: colors.accentText }}>{t('signIn')}</T>
-          </Press>
-        </View>
-      )}
+      <SideMenu open={side} onClose={() => setSide(false)} />
+      <MenuSheet open={adding} onClose={() => setAdding(false)} items={[
+        { icon: 'add', label: t('newPlaylist'), onPress: () => router.push('/new-playlist') },
+        { icon: 'cloud-upload-outline', label: t('uploadSong'), onPress: () => startUpload(account as any, t) },
+        { icon: 'download-outline', label: t('import'), onPress: () => router.push({ pathname: '/playlists', params: { import: '1' } }) },
+      ]} />
+      <MenuSheet open={open} onClose={() => setOpen(false)} title={about?.title} items={about?.items || []} />
     </Page>
   );
+}
+
+function Nothing({ words }: { words?: string }) { const { t } = useSettings(); return <T muted size={15} style={{ textAlign: 'center', padding: 40 }}>{words || t('nothingYet')}</T>; }
+function SignIn({ label }: { label: string }) {
+  const { colors, rtl } = useSettings();
+  return <Press onPress={() => router.push('/account')} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', paddingHorizontal: 22, height: 44, borderRadius: 22, justifyContent: 'center', backgroundColor: colors.solid }}><T weight="bold" size={15} style={{ color: colors.solidText }}>{label}</T></Press>;
 }
