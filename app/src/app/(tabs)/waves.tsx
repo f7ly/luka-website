@@ -4,7 +4,7 @@
 import { useResting, WaveRest } from '../../components/WaveRest';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
-import { fitFor } from '../../components/WaveLook';
+import { fitFor, WholePhoto } from '../../components/WaveLook';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -293,7 +293,7 @@ export default function WavesTab() {
         const to = coming?.slot === there ? coming.tab : !side ? tab : ORDER.includes(tab) ? ORDER[ORDER.indexOf(tab) + side] : undefined;
         if (inColumns(to)) return null;
         const w = to && lists[to][feedAt[to] || 0]; const uri = w && (w.poster || (w.kind === 'photo' ? w.video : ''));
-        return uri ? <Side key={there} at={there} slide={slide} width={width} last={isLast ? slot : undefined} behind><Image source={{ uri }} style={{ width, height }} contentFit={fitFor(w.width, w.height, width, height)} /></Side> : null;
+        return uri ? <Side key={there} at={there} slide={slide} width={width} last={isLast ? slot : undefined} behind>{w.kind === 'photo' ? <WholePhoto uri={uri} width={width} height={height - bottomInset} ratio={w.width && w.height ? w.height / w.width : undefined} /> : <Image source={{ uri }} style={{ width, height }} contentFit={fitFor(w.width, w.height, width, height)} />}</Side> : null;
       })}
       </View>
       </GestureDetector>

@@ -418,8 +418,8 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
   const heard = useSoundOn();
   const viewing = useViewing();
   const clear = viewing.clear;
-  // The picture is the whole screen, behind the tabs and the bar; a wide one shows whole, without zooming in.
-  const area = height; const stage = area; const under = 0;
+  // A video is the whole screen, behind the tabs and the bar. Photos keep their own shape, whole, and stand on the bar.
+  const under = wave.kind === 'photo' ? bottomInset : 0; const area = height - under; const stage = area;
   const fit = wave.kind === 'photo' ? 'contain' : fitFor(wave.width, wave.height, width, area);
   // While the line is held there's only the picture and the line.
   const seeking = Boolean(useBare()) && active;
@@ -441,7 +441,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
       ) : near ? (
         <WaveVideo bare wave={wave} track={track} active={here && !opening} paused={paused || !awake || !active} fit={fit} barBottom={bottomInset} under={under} fast={fast} onEnded={onEnded} onWords={timed ? setWordsOn : undefined} saidBottom={clear ? bottom + 60 : bottom + 9 + words + 22} />
       ) : wave.kind === 'photo' && wave.poster ? (
-        <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fitFor(wave.width, wave.height, width, area)} />
+        <WholePhoto uri={wave.poster} width={width} height={area} ratio={wave.width && wave.height ? wave.height / wave.width : undefined} />
       ) : null}
       {wave.kind !== 'photo' ? <TuneLayers tune={wave.edits?.tune} area={pictureArea(width, area, wave, fit === 'cover')} /> : null}
       <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, width, height: stage }}><FilterTint filter={wave.edits?.filter} /></View>
