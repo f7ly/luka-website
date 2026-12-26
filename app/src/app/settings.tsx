@@ -89,7 +89,7 @@ export default function SettingsScreen() {
         <>
           {item({ icon: 'w-mail', label: t('emailLabel'), hint: me.email })}
           {item({ icon: 'w-person', label: t('editProfile'), onPress: () => router.push('/edit-profile') })}
-          {item({ icon: 'w-swap', label: t('switchAccount'), onPress: () => router.push('/who') })}
+          {item({ icon: 'w-swap', label: t('switchAccount'), onPress: () => router.push({ pathname: '/who', params: { from: 'music' } }) })}
           {item({ icon: 'w-shield', label: t('securityDevices'), hint: t('securityDevicesHint'), onPress: () => router.push({ pathname: '/wave-settings', params: { page: 'security' } }) })}
           {item({ icon: 'w-download', label: t('downloadYourData'), hint: t('downloadYourDataHint'), onPress: async () => {
             try { const r = await api('/api/app/w/export', { token: account.token }); await Share.share({ message: JSON.stringify(r, null, 2), title: t('lukaData') }); }
@@ -218,7 +218,7 @@ export default function SettingsScreen() {
     { title: t('account'), rows: [
       { key: 'account', icon: 'w-person', label: t('account'), find: both('account') + ' email ' + both('downloadYourData') + both('deleteAccount'), value: me?.email, go: openPart('account'), account: true },
       { key: 'security', icon: 'w-shield', label: t('securityDevices'), find: both('securityDevices') + both('changePassword') + both('changeEmail') + both('backupCodes') + both('appLock') + both('securityLog') + ' two-step 2fa face id passcode', go: wave('security'), account: true },
-      { key: 'switch', icon: 'w-swap', label: t('switchAccount'), find: both('switchAccount'), go: () => router.push('/who'), account: true },
+      { key: 'switch', icon: 'w-swap', label: t('switchAccount'), find: both('switchAccount'), go: () => router.push({ pathname: '/who', params: { from: 'music' } }), account: true },
     ] },
     { title: t('privacySafety'), rows: [
       { key: 'listening', icon: 'w-eye-off', label: t('listeningPrivacy'), find: both('listeningPrivacy') + both('privateSession') + both('clearHistory') + both('playlistsOnProfile'), value: settings.privateSession ? t('privateSession') : undefined, go: openPart('privacy'), account: true },

@@ -1,5 +1,4 @@
 // Spotify's side menu from the avatar on Home: your account card, other accounts, then shortcuts.
-import { goHome } from '../lib/goBack';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Modal, Pressable, useWindowDimensions, View } from 'react-native';
@@ -84,8 +83,8 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
                 return (
                   <Press key={x.listener.id} onPress={() => go(async () => {
                     // Signed out on this phone (or the session ended): log in to it instead of doing nothing.
-                    if (await account.switchTo(x.token, Boolean(x.listener.artist))) goHome();
-                    else router.push('/account');
+                    // The page underneath stays: the music, now that account's.
+                    if (!(await account.switchTo(x.token, Boolean(x.listener.artist)))) router.push('/account');
                   })} scaleTo={0.92} style={{ alignItems: 'center', gap: 6, width: 58 }}>
                     {/* An artist account shows as the artist. */}
                     <Avatar name={name} uri={x.listener.artist ? x.listener.artist.avatar || undefined : x.listener.avatar} size={40} />
