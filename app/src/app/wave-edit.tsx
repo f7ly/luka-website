@@ -19,6 +19,7 @@ import { Icon, Press, T } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useSettings } from '../lib/settings';
+import { keepPosted } from '../lib/justPosted';
 import { oneWave, patchWave, stashedWave, type Wave } from '../lib/waves';
 
 type Vis = 'everyone' | 'followers' | 'friends' | 'me';
@@ -66,7 +67,9 @@ export default function WaveEdit() {
         body.poster = slots.poster.path;
       }
       await api(`/api/app/w/waves/${wave.id}`, { method: 'PATCH', body, token: account.token });
-      patchWave(wave.id, { alt: body.alt, title: body.title, caption: body.caption, location: body.location, visibility, allowComments: comments, allowDownload: downloads, allowReuse: reuse, ai, people: tagged as any, ...(dropPoll ? { poll: null } : {}), ...(cover ? { poster: cover } : {}) });
+      // The cover's own address from here on (the picture on the phone stands in for it), and the words' new hashtags.
+      const now = (await oneWave(wave.id, account.token).catch(() => null))?.wave; if (cover) keepPosted(now?.poster, cover);
+      patchWave(wave.id, { alt: body.alt, title: body.title, caption: body.caption, location: body.location, visibility, allowComments: comments, allowDownload: downloads, allowReuse: reuse, ai, people: tagged as any, ...(dropPoll ? { poll: null } : {}), ...(now ? { tags: now.tags, poster: now.poster, state: now.state } : {}) });
       router.back();
     } catch (problem: any) { setSaving(false); toast(problem?.message || t('somethingWrong')); }
   };

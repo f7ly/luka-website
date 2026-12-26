@@ -34,7 +34,7 @@ export function PostedCard({ top, bannerTop }: { top: number; bannerTop: number 
   // Up, and being checked behind the scenes: nothing on the corner, it's already playing.
   if (!job || job.state === 'checking') return null;
   if (job.state === 'done' && job.wave && !job.scheduled) return <Banner key={job.id} wave={job.wave} top={bannerTop} />;
-  const said = job.state === 'failed' ? [t('wavePostFailed'), t('tryAgain')] : job.state === 'blocked' ? [t('waveBlocked'), t('tapToView')] : job.scheduled ? [t('scheduledFor', { when: whenLabel(job.scheduled, lang) }), t('tapToView')] : null;
+  const said = job.state === 'failed' ? [t('wavePostFailed'), t('tryAgain')] : job.state === 'blocked' ? [t(job.wave?.state === 'review' ? 'sys_waveHeld' : 'waveBlocked'), t('tapToView')] : job.scheduled ? [t('scheduledFor', { when: whenLabel(job.scheduled, lang) }), t('tapToView')] : null;
   const stop = () => {
     const cancel = uploadToCancel(); if (!cancel) return;
     ask(t('cancelUploadQ'), t('cancelUploadHint'), t('cancelUpload'), t('keepUploading')).then((yes) => { if (yes) cancel(); });

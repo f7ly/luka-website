@@ -1,5 +1,6 @@
 // A wave taken down for the rules, and its maker says that was wrong: once per wave, looked at by a person in LuKa Studio.
 // Taken down is the machine's 'blocked', or a person's 'removed' (one you deleted yourself has a removed_at).
+import { tellPeople } from './wave-gate.js';
 import { clearStrike, logLook, noteStrike } from './judge.js';
 import { systemNote } from './system-notes.js';
 
@@ -30,6 +31,8 @@ export async function waveMoved(db, id, was, status) {
     await systemNote(db, was.account_id, live ? 'staffBack' : 'staffDown', { waveId: id }, { link: (live ? '/wave?id=' : '/wave-appeal?id=') + id, cover: was.poster_path || null });
   }
   if (live) await closeAppeal(db, id, 'accepted');
+  // Never out until now: whoever is in it hears of it, as when one passes by itself.
+  if (live && ['review', 'blocked'].includes(was?.status)) { const link = '/wave?id=' + Number(id); const before = (await db.select('app_alerts', 'select=id&link=eq.' + encodeURIComponent(link) + '&title=in.("You were tagged","You were mentioned","New wave","New reply to your comment")&limit=1').catch(() => [])) || []; const w = ((await db.select('app_waves', 'select=id,account_id,caption,overlays,visibility,people,reply_comment_id&id=eq.' + Number(id) + '&limit=1').catch(() => [])) || [])[0]; if (w && !before.length) await tellPeople(db, w).catch(() => {}); }
 }
 /** Whoever reported it hears how it ended. */
 export async function waveReportsDone(db, id, removed) {

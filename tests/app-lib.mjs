@@ -20,7 +20,7 @@ const LIBS = {
   api: 'const S = globalThis.__phone; export const API_BASE = "https://x"; export const peek = () => null; export const api = (path, o = {}) => S().api(path, o);',
   errors: 'export const reportError = () => {};',
   waves: 'const S = globalThis.__phone; export const patchWave = (id, p) => { S().waves.set(id, { ...(S().waves.get(id) || {}), ...p }); };',
-  wavesDb: 'const S = globalThis.__phone; export const forgetWaves = () => {}; export const keepWaves = () => {}; export const dropWave = (id) => { S().dropped.push(id); };',
+  wavesDb: 'const S = globalThis.__phone; export const forgetWaves = () => {}; export const keepWaves = () => {}; export const keepList = () => {}; export const keptList = () => []; export const noteWaveSeen = () => {}; let told = () => {}; export const whenDropped = (f) => { told = f; }; export const dropWave = (id) => { S().dropped.push(id); told((w) => w.id === id); }; export const dropWavesBy = (kind, id) => told((w) => (kind === \'artist\' ? w.author.artistId === id : !w.author.artistId && w.author.id === id));',
   mediaCache: 'const S = globalThis.__phone; export const adoptMedia = async () => {}; export const keepAhead = async (l) => { (S().ahead ||= []).push(...l.map((x) => x.url)); }; export const forgetFile = (u) => { (S().forgot ||= []).push(u); };',
   db: 'const S = globalThis.__phone; export const sqliteReady = true; export const database = () => S().db; export const quietly = (f) => { if (!S().db) return false; try { f(S().db); return true; } catch { return false; } };',
   secure: 'export const getItemAsync = async () => null; export const setItemAsync = async () => {};',
@@ -98,6 +98,6 @@ export async function openApp(on = newPhone()) {
   globalThis.require = (n) => (n.startsWith('expo-file-system') ? FS : got.get(n) || {});
   const draft = await lib('waveDraft'); got.set('./waveDraft', draft);
   const who = existsSync(new URL('who.ts', LIB)) ? await lib('who') : { setWho() {} };
-  return { phone, lib, as: (id) => who.setWho(id) };
+  return { phone, lib, faked: (name) => import('fake:lib/' + name + run), as: (id) => who.setWho(id) };
 }
 export const until = async (ok, what = 'it') => { for (let i = 0; i < 400; i++) { if (await ok()) return; await new Promise((r) => setTimeout(r, 5)); } throw new Error('never: ' + what); };

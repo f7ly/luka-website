@@ -22,7 +22,7 @@ import { usePlayer } from '../../lib/player';
 import { OverPicture } from '../../lib/onPicture';
 import { SIDE_FROM, SIDE_LOST, setSideways, useBare, useLastPhoto, useSeeking } from '../../lib/seeking';
 import { useSettings } from '../../lib/settings';
-import { feed, feedAt, feedKept, fillFeeds, loadBadge, onFeedKept, tabIsFresh, takeFeed, pickRegion, useCity, useRegion, useViewing, type FeedTab, type Wave } from '../../lib/waves';
+import { addPage, feed, feedAt, feedKept, fillFeeds, loadBadge, onFeedKept, pageAfter, tabIsFresh, takeFeed, pickRegion, useCity, useRegion, useViewing, type FeedTab, type Wave } from '../../lib/waves';
 import { SuggestedPeople } from '../../components/SuggestedPeople';
 import { useFresh } from '../../lib/fresh';
 import { onLive } from '../../lib/live';
@@ -111,12 +111,12 @@ export default function WavesTab() {
     busy.current = true; setLoading(true);
     try {
       const have = kept[which];
-      const r = await feed(which, account.token, which !== 'foryou' ? { before: more ? have[have.length - 1]?.at : undefined } : quiet ? {} : { skip: have.map((w) => w.id) });
+      let r = await feed(which, account.token, which !== 'foryou' ? { before: more ? pageAfter(which) : undefined } : quiet ? {} : { skip: have.map((w) => w.id) });
       if (mine !== turn.current) return;
       setNeedSignIn(Boolean(r.signIn));
       if (more) {
-        const seen = new Set(have.map((w) => w.id));
-        kept[which] = [...have, ...r.waves.filter((w) => !seen.has(w.id))];
+        // (A page that's all here already: on to the one after it.)
+        for (let i = 0; !addPage(which, r.waves) && r.waves.length && which !== 'foryou' && i < 5; i++) { r = await feed(which, account.token, { before: pageAfter(which) }); if (mine !== turn.current) return; }
       } else if (r.waves.length || !have.length || which !== 'foryou') {
         // A grid that's been scrolled keeps every wave where it is; the new ones come after them.
         const stay = quiet && inColumns(which) && !columnsAtTop(which) && have.length; if (stay) feedAt[which] = have.length - 1;

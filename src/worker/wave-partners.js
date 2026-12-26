@@ -3,12 +3,11 @@
 export const MOST_PARTNERS = 3;
 const idsIn = (rows, k) => (rows || []).map((r) => Number(r[k])).filter(Boolean);
 
-/** Invites, once the wave is saved. `may` has already dropped blocked people and those who don't take mentions. */
-export async function invitePartners(db, wave, me, name, may) {
+/** Invites, once the wave is saved (they're told when it's out: wave-gate.js). `may` has already dropped blocked people and those who don't take mentions. */
+export async function invitePartners(db, wave, may) {
   const list = may.slice(0, MOST_PARTNERS);
   if (!list.length) return;
   await db.insert('app_wave_partners', list.map((x) => ({ wave_id: wave, account_id: x, joined: false })), { returning: false });
-  for (const to of list) await db.insert('app_alerts', { title: 'You were tagged', body: ((name || 'Someone') + ' wants to share a wave with you').slice(0, 140), listener_id: to, link: '/wave?id=' + wave }, { returning: false }).catch(() => {});
 }
 /** For waves going out: who shares each, and whether you're asked to. */
 export async function partnersOf(db, waves, me, { faces, blockedWith }) {
@@ -39,6 +38,7 @@ export async function handlePartners({ path, method, db, me, viewer, reply, fail
   if (!row) return fail('This invite is gone.', 404);
   if (method === 'POST') {
     if (who !== me) return fail('Not yours.', 403);
+    if (w.status !== 'live') return fail('This invite is gone.', 404);
     if (!row.joined) {
       await db.update('app_wave_partners', 'wave_id=eq.' + id + '&account_id=eq.' + me, { joined: true }, { returning: false });
       ctx.waitUntil(db.insert('app_alerts', { title: viewer?.name || 'LuKaWaves', body: 'Shares your wave now 🤝', listener_id: Number(w.account_id), link: '/wave?id=' + id }, { returning: false }).catch(() => {}));

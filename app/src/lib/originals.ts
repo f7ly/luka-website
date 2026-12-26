@@ -7,7 +7,7 @@ const known = new Map<number, { o: Original; track: Track }>();
 export function originalTrack(o?: Original | null): Track | undefined {
   if (!o) return undefined;
   const had = known.get(o.waveId);
-  if (had && had.o.url === o.url && had.o.by === o.by && had.o.cover === o.cover) return had.track;
+  if (had && had.o.url === o.url && had.o.by === o.by && had.o.cover === o.cover) { had.o = o; return had.track; }
   const track = { id: -o.waveId, kind: 'frequency', title: o.by, description: '', audioUrl: o.url, externalUrl: '', cover: o.cover, source: 'upload', order: 0, createdAt: '', artistId: null, youtubeId: '' } as unknown as Track;
   known.set(o.waveId, { o, track });
   return track;

@@ -272,7 +272,7 @@ function Comments({ wave: opened, onClose, part = 0.7, calm, focus }: CommentsPr
   };
   const post = async (body: string, media: any) => {
     if (!wave) return;
-    const parent = replyTo ? (replyTo.parentId || replyTo.id) : null;
+    const under = replyTo; const parent = replyTo ? (replyTo.parentId || replyTo.id) : null;
     const text = body && replyTo && replyTo.parentId ? `@${replyTo.person.username || replyTo.person.name} ${body}` : body;
     setReplyTo(null);
     const put = (c: C) => { added.current.add(c.id); if (parent) { setList((l) => (l || []).map((x) => (x.id === parent ? { ...x, replies: [...(x.replies || []), c] } : x))); setOpen((o) => ({ ...o, [parent]: true })); } else setList((l) => [{ ...c, replies: [] }, ...(l || [])]); };
@@ -282,13 +282,15 @@ function Comments({ wave: opened, onClose, part = 0.7, calm, focus }: CommentsPr
     const mine = account.listener; const temp = -Date.now();
     const early = !media && Boolean(mine);
     if (early && mine) put({ id: temp, body: text, at: new Date().toISOString(), mine: true, creator: Boolean(wave.mine), likes: 0, liked: false, creatorLiked: false, parentId: parent, person: { id: Number(mine.id), name: mine.name, username: mine.username || '', avatar: mine.avatar || '', verified: Boolean((mine as any).verified) } });
-    patchWave(wave.id, { comments: (wave.comments || 0) + 1 });
+    patchWave(wave.id, { comments: (withChanges(wave).comments || 0) + 1 });
     try {
       const r = await api<{ comment: C }>(path, { method: 'POST', body: { body: text, parentId: parent, media }, token: account.token });
       if (early) swap(temp, r.comment); else put(r.comment);
     } catch (problem) {
       if (early) swap(temp, null);
-      patchWave(wave.id, { comments: wave.comments || 0 });
+      patchWave(wave.id, { comments: Math.max(0, (withChanges(wave).comments || 0) - 1) });
+      // Not sent: it's still the answer to the same person.
+      setReplyTo((now) => now || under);
       throw problem;
     }
   };

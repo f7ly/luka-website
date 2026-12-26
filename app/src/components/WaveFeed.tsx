@@ -380,7 +380,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
   // Still being checked (nothing says so; only sending it to people waits): asked until it's through.
   useEffect(() => {
     if (!active || wave.state !== 'checking') return;
-    const id = setInterval(() => { api<{ state: string }>(`/api/app/w/waves/${wave.id}/checks?at=${Math.floor(Date.now() / 1000)}`, { token: account.token }).then((r) => { if (r.state !== 'checking') patchWave(wave.id, { state: r.state === 'live' ? undefined : 'blocked' }); }).catch(() => {}); }, 4000);
+    const id = setInterval(() => { api<{ state: string }>(`/api/app/w/waves/${wave.id}/checks?at=${Math.floor(Date.now() / 1000)}`, { token: account.token }).then((r) => { if (r.state !== 'checking') patchWave(wave.id, { state: r.state === 'live' ? undefined : r.state === 'review' ? 'review' : 'blocked' }); }).catch(() => {}); }, 4000);
     return () => clearInterval(id);
   }, [active, wave.state, wave.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Held near a side: plays at 2x until you let go (anywhere else a hold opens the menu), like TikTok.
