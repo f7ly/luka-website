@@ -15,7 +15,13 @@ test('close enough is left alone, a skip is followed, and the end is never passe
   assert.equal(moveTo(300, 200, 262, true), 261.9); assert.equal(moveTo(5, 0, 0, true), null);
 });
 test('a little off is caught up without a jump', () => {
-  assert.equal(paceFor(60, 60.02), 1); assert.equal(paceFor(60, 59.8), 1.08); assert.equal(paceFor(60, 60.2), 0.92);
+  assert.equal(paceFor(60, 59.8, 1), 1.05); assert.equal(paceFor(60, 60.2, 1), 0.95);
+  // Left at its own pace while it's close; once catching up, until it's really there.
+  assert.equal(paceFor(60, 59.9, 1), 1); assert.equal(paceFor(60, 59.9, 1.05), 1.05); assert.equal(paceFor(60, 59.98, 1.05), 1);
+});
+test('the cover is not drawn under the video, only when it cannot be played', () => {
+  const view = readFileSync(new URL('../app/src/components/SongVideo.tsx', import.meta.url), 'utf8');
+  assert.equal(view.split('<WholeCover').length, 2); assert.ok(view.includes('if (broken) return <WholeCover'));
 });
 test('the dashboard changes the video only when it was asked to', () => {
   const worker = readFileSync(new URL('../src/worker/app-api.js', import.meta.url), 'utf8');
