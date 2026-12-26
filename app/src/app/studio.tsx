@@ -1,6 +1,6 @@
 // LuKa Studio for artists, laid out like YouTube Studio: a header with "+" and the account picture,
 // and four tabs at the bottom — Dashboard, Content, Analytics and Customize.
-import { goBack, goHome } from '../lib/goBack';
+import { goBack, goMusic } from '../lib/goBack';
 import { Logo } from '../components/Logo';
 import { RowScroll } from '../components/WaveSheets';
 import * as ImageManipulator from 'expo-image-manipulator';
@@ -168,7 +168,7 @@ export default function StudioPage() {
   ]);
 
   const switchAccount = () => Alert.alert(account.listener?.artist?.name || '', undefined, [
-    { text: t('switchToListener', { name: account.listener?.name || '' }), onPress: () => { account.setAsArtist(false); goHome(); } },
+    { text: t('switchToListener', { name: account.listener?.name || '' }), onPress: () => { account.setAsArtist(false); goMusic(); } },
     { text: t('studioViewPage'), onPress: () => data && router.push({ pathname: '/artist', params: { id: String(data.artist.id) } }) },
     { text: t('cancel'), style: 'cancel' },
   ]);
