@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../../lib/goBack';
 import { PlaylistArt } from '../../components/PlaylistArt';
 import { GlassIcon, Press, T } from '../../components/ui';
 import { useAccount } from '../../lib/account';
@@ -26,7 +27,7 @@ export default function Join() {
   };
   return (
     <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
-      <GlassIcon icon="close" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('cancel')} />
+      <GlassIcon icon="close" onPress={() => goBack()} label={t('cancel')} />
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, paddingBottom: 80 }}>
         {invite === undefined ? <ActivityIndicator color={colors.muted} /> : invite === null ? <T muted size={16}>{t('inviteExpired')}</T> : (
           <>

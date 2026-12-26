@@ -1,6 +1,7 @@
 // Signing in, one thing on each page: an email or a username, then the code from the email (or a password). A new account is
 // a name, a username, an email and a password, and it's made once the code sent to its email comes back. The line written on
 // is the same one from page to page, so the keyboard stays where it is and nothing written is lost.
+import { goBack, goHome } from '../lib/goBack';
 import { tourNext } from '../components/Tour';
 import { CodeBoxes } from '../components/CodeBoxes';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -47,7 +48,7 @@ export default function LogIn() {
 
   // Signed in: straight to Home.
   const signedInAt = useRef(account.token);
-  useEffect(() => { if (!account.token || account.token === signedInAt.current) return; if (given && !home) { router.back(); return; } router.replace('/'); if (forgot.current) setTimeout(() => router.push({ pathname: '/password', params: { fresh: '1' } }), 500); }, [account.token]);
+  useEffect(() => { if (!account.token || account.token === signedInAt.current) return; if (given && !home) { goBack(); return; } goHome(); if (forgot.current) setTimeout(() => router.push({ pathname: '/password', params: { fresh: '1' } }), 500); }, [account.token]);
 
   // From one page to the next: what's on it slides in, the line and the keyboard stay.
   const line = useRef<any>(null); const x = useSharedValue(0); const slide = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, Math.abs(x.value)), transform: [{ translateX: x.value * 34 }] }));

@@ -1,9 +1,10 @@
 // Send a song to someone with a few words: it reaches them as a notification and stays in their Gifts.
 import * as Haptics from 'expo-haptics';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { Avatar, Cover, GlassIcon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
@@ -46,7 +47,7 @@ export default function Gift() {
       await api('/api/app/gifts', { method: 'POST', token: account.token, body: { to_id: to.id, item_id: track.id, note: note.trim() } });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       setSent(true);
-      setTimeout(() => router.back(), 900);
+      setTimeout(() => goBack(), 900);
     } catch (e: any) { setError(String(e?.message || '')); } finally { setSending(false); }
   };
 
@@ -55,7 +56,7 @@ export default function Gift() {
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page }}>
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40, paddingHorizontal: 16, gap: 14 }}>
         <View style={[row, { gap: 12 }]}>
-          <GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} />
+          <GlassIcon icon="close" onPress={() => goBack()} label={t('cancel')} />
           <T weight="bold" size={20} style={{ flex: 1 }}>{t('giftTitle')}</T>
         </View>
         {track ? (

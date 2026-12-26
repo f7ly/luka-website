@@ -1,9 +1,10 @@
 // One collection of saved waves: its name, how many, and the waves; yours can be renamed, made public or deleted.
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { CollectionForm } from '../components/Collections';
 import { GlassIcon, Icon, T } from '../components/ui';
 import { WaveTiles } from '../components/WaveGrid';
@@ -34,7 +35,7 @@ export default function WaveCollection() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, paddingBottom: 10, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center' }}>
-        <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/waves' as any))} label={t('back')} />
+        <GlassIcon icon="chevron-back" flip onPress={() => goBack()} label={t('back')} />
         <View style={{ flex: 1, alignItems: 'center' }}>
           <T weight="bold" size={17} numberOfLines={1}>{c?.name || name || ''}</T>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>{c && !c.public ? <Icon name="lock-closed" size={11} color={colors.muted} /> : null}<T muted size={12}>{t('nWavesWord', { n: data?.waves.length || 0 })}</T></View>
@@ -48,7 +49,7 @@ export default function WaveCollection() {
         ...(c?.public ? [{ icon: 'share-outline', label: t('share'), onPress: () => { Share.share({ message: c.name + '\n' + link, url: link }).catch(() => {}); } }] : []),
         ...(c?.mine ? [{ icon: 'pencil-outline', label: t('editCollection'), onPress: () => setEditing(true) }, { icon: 'trash-outline', label: t('deleteCollection'), danger: true, onPress: () => setMenu('sure') }] : []),
       ]} />
-      <MenuSheet open={menu === 'sure'} onClose={() => setMenu('')} title={t('deleteCollectionHint')} items={[{ icon: 'trash-outline', label: t('deleteCollection'), danger: true, onPress: () => { api(path, { method: 'DELETE', token: account.token }).catch(() => {}); router.back(); } }]} />
+      <MenuSheet open={menu === 'sure'} onClose={() => setMenu('')} title={t('deleteCollectionHint')} items={[{ icon: 'trash-outline', label: t('deleteCollection'), danger: true, onPress: () => { api(path, { method: 'DELETE', token: account.token }).catch(() => {}); goBack(); } }]} />
       <CollectionForm open={editing} onClose={() => setEditing(false)} start={c ? { name: c.name, public: c.public } : undefined}
         onSave={async (v) => { await api(path, { method: 'PATCH', body: v, token: account.token }); setData((d) => (d ? { ...d, collection: { ...d.collection, ...v } } : d)); }} />
     </View>

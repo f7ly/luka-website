@@ -4,6 +4,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { GlassIcon, Press, T } from '../components/ui';
 import { fitFor } from '../components/WaveLook';
 import { useAccount } from '../lib/account';
@@ -16,7 +17,7 @@ const LONGEST = 5;
 export default function WaveStitch() {
   const { id } = useLocalSearchParams<{ id: string }>(); const { token } = useAccount();
   const [wave, setWave] = useState<Wave | null>(() => stashedWave(Number(id)));
-  useEffect(() => { if (!wave) api<{ wave: Wave }>('/api/app/w/waves/' + Number(id), { token }).then((r) => setWave(r.wave)).catch(() => router.back()); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!wave) api<{ wave: Wave }>('/api/app/w/waves/' + Number(id), { token }).then((r) => setWave(r.wave)).catch(() => goBack()); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   return wave ? <Part wave={wave} /> : <View style={{ flex: 1, backgroundColor: '#000', justifyContent: 'center' }}><ActivityIndicator color="#fff" /></View>;
 }
 function Part({ wave }: { wave: Wave }) {
@@ -37,7 +38,7 @@ function Part({ wave }: { wave: Wave }) {
   const at = (s: number) => `${(s / length) * 100}%` as any; const stage = height - insets.top - insets.bottom - 210;
   return (
     <View style={{ flex: 1, backgroundColor: '#000', paddingTop: insets.top + 6 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, height: 46 }}><GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} /><T weight="bold" size={16} style={{ flex: 1, textAlign: 'center', color: '#fff' }}>{t('stitchWord')}</T><View style={{ width: 44 }} /></View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, height: 46 }}><GlassIcon icon="close" onPress={() => goBack()} label={t('cancel')} /><T weight="bold" size={16} style={{ flex: 1, textAlign: 'center', color: '#fff' }}>{t('stitchWord')}</T><View style={{ width: 44 }} /></View>
       <VideoView allowsVideoFrameAnalysis={false} player={player} style={{ width, height: stage }} contentFit={fitFor(wave.width, wave.height, width, stage)} nativeControls={false} />
       <View style={{ flex: 1, justifyContent: 'center', gap: 16, paddingHorizontal: 22 }}>
         <T size={13.5} style={{ color: 'rgba(255,255,255,0.8)', textAlign: 'center' }}>{t('stitchHint')} · {(part.to - part.from).toFixed(1)}s</T>

@@ -2,6 +2,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, Share, TextInput, View } from 'react-native';
+import { goBack } from '../lib/goBack';
 import { Switch } from '../components/Switch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Cover, Icon, Press, T } from '../components/ui';
@@ -24,7 +25,7 @@ export default function EditTrack() {
   const [when, setWhen] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  const leave = () => goBack();
   useEffect(() => {
     api<{ track: Edit }>(`/api/app/s/edit/${Number(id)}`, { token: account.token })
       .then((r) => { setData(r.track); if (r.track.publish_at) { const d = new Date(r.track.publish_at); setWhen(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`); } })

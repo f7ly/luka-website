@@ -4,14 +4,15 @@
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, ReduceMotion, runOnJS, type SharedValue, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import { appLocked } from './AppLock';
-import { openingJustPlayed } from '../lib/app-updates';
+import { openingJustPlayed, passingBy } from '../lib/app-updates';
+import { cameHome, inBrowser } from '../lib/browser';
 import { settling } from '../lib/accountSlide';
 import { cover } from '../lib/awake';
 import { cameAt, FLAG, FLAG_AT, FLAG_SIZE, type Kind, leanAt, leftAt, letterAt, liftAt, LINES, LOGO, restAt, runAt, SEA, SEAM, stillOne, stillPage, TIMES, unitOf, washAt, WORDS, zoomAt } from '../lib/opening';
-import { endOpeningSound, playOpeningSound, readyOpeningSound } from '../lib/openingSound';
+import { endOpeningSound, playOpeningSound, readyOpeningSound, whenOpeningSoundEnds } from '../lib/openingSound';
 import { onSkipOpening } from '../lib/openingSkip';
 import { useSettings } from '../lib/settings';
 import Storage, { readNow } from '../lib/storage';
@@ -102,7 +103,7 @@ export function Intro({ onStart, onLeave, onGone }: { onStart: () => void; onLea
   const size = useWindowDimensions(); const [box, setBox] = useState({ width: size.width, height: size.height });
   const { width, height } = box; const u = unitOf(width);
   // Just started on new code: straight into the app.
-  const [skipped] = useState(() => openingJustPlayed() || (Platform.OS === 'web' && location.pathname !== '/' && !/^\/luka/.test(location.pathname)));
+  const [skipped] = useState(() => openingJustPlayed() || (inBrowser && !cameHome));
   // The long one once on each phone; the short one after that.
   const [kind] = useState<Kind>(() => (readNow(SEEN) === '1' ? 'daily' : 'first'));
   const [gone, setGone] = useState(skipped); const [through, setThrough] = useState(false);
@@ -114,8 +115,8 @@ export function Intro({ onStart, onLeave, onGone }: { onStart: () => void; onLea
   const rest = useDerivedValue(() => (first ? restAt(t.value, height, u) : washAt(t.value, kind, height, u)), [first, kind, height, u]);
 
   const state = useRef({ began: false, left: false, gone: false }).current;
-  const leave = () => { if (state.left) return; state.left = true; setThrough(true); cover(false); onLeave(); };
-  const finish = () => { if (state.gone) return; leave(); state.gone = true; settling.value = 1; setGone(true); onGone(); };
+  const leave = () => { if (state.left) return; state.left = true; setThrough(true); onLeave(); };
+  const finish = () => { if (state.gone) return; leave(); state.gone = true; settling.value = 1; setGone(true); onGone(); whenOpeningSoundEnds(() => { if (!passingBy()) cover(false); }); };
   const skip = () => {
     if (state.left || !state.began) return;
     leave(); endOpeningSound(); settling.value = 1;
@@ -132,8 +133,8 @@ export function Intro({ onStart, onLeave, onGone }: { onStart: () => void; onLea
     requestAnimationFrame(onStart);
   };
   useEffect(() => {
-    if (skipped) { finish(); return undefined; }
-    cover(true); if (first) readyOpeningSound();
+    cover(true);
+    if (skipped) { finish(); return undefined; } if (first) readyOpeningSound();
     // Whatever happens to a picture, it starts.
     const late = setTimeout(begin, 1600); const off = onSkipOpening(skip);
     return () => { clearTimeout(late); off(); cancelAnimation(t); };

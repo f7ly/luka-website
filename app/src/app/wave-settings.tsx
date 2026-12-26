@@ -1,5 +1,6 @@
 // Settings: one open list with a wide line between its groups, each row opening its own page. Every page is this screen with
 // ?page=…, so the back gesture walks back through them.
+import { goBack, goHome } from '../lib/goBack';
 import { askHere } from '../lib/social';
 import Constants from 'expo-constants';
 import { Image } from 'expo-image';
@@ -94,7 +95,7 @@ export default function WaveSettings() {
     'comment-history': t('commentHistory'), 'security-log': t('securityLog'),
     content: t('contentPrefs'), interactions: t('interactions'), help: t('helpWord'), 'feed-words': t('feedWords'), suggest: t('suggestMe'),
   };
-  const header = (title: string, right?: React.ReactNode) => <PageHead title={title} onBack={() => (router.canGoBack() ? router.back() : router.replace('/waves' as any))} end={right} />;
+  const header = (title: string, right?: React.ReactNode) => <PageHead title={title} onBack={() => goBack()} end={right} />;
   const side = { textAlign: rtl ? 'right' as const : 'left' as const };
   // The wide line stands between two groups, so the first one has none over it.
   let made = 0;
@@ -327,7 +328,7 @@ export default function WaveSettings() {
                 await Share.share({ message: JSON.stringify(r, null, 2), title: t('lukaData') });
               } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
             })}
-            {row('w-pause', t('pauseAccount'), () => Alert.alert(t('pauseAccount'), t('pauseAccountAsk') + '\n' + t('pauseAccountHint'), [{ text: t('cancel'), style: 'cancel' }, { text: t('pauseWord'), style: 'default', onPress: async () => { try { await api('/api/app/w/pause', { method: 'POST', token: account.token }); await account.signOut(); router.replace('/'); } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); } } }]))}
+            {row('w-pause', t('pauseAccount'), () => Alert.alert(t('pauseAccount'), t('pauseAccountAsk') + '\n' + t('pauseAccountHint'), [{ text: t('cancel'), style: 'cancel' }, { text: t('pauseWord'), style: 'default', onPress: async () => { try { await api('/api/app/w/pause', { method: 'POST', token: account.token }); await account.signOut(); goHome(); } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); } } }]))}
           </>)}
           {group('', row('w-trash', t('deleteAccount'), () => setLeaving(true), '', null, colors.red))}
         </>; }
@@ -367,14 +368,14 @@ export default function WaveSettings() {
         <SwitchAccount open={switcher} onClose={() => setSwitcher(false)} />
         <MenuSheet open={tongue} radio onClose={() => setTongue(false)} items={[{ label: 'العربية', on: lang === 'ar', onPress: () => settings.setLang('ar') }, { label: 'English', on: lang !== 'ar', onPress: () => settings.setLang('en') }]} />
         {offSheet}
-        <ProveSheet open={leaving} danger title={t('deleteAccount')} note={t('deleteAccountAsk')} action={t('deleteAccount')} onClose={() => setLeaving(false)} onProof={async (proof) => { await account.deleteAccount(proof); setLeaving(false); router.replace('/'); }} />
+        <ProveSheet open={leaving} danger title={t('deleteAccount')} note={t('deleteAccountAsk')} action={t('deleteAccount')} onClose={() => setLeaving(false)} onProof={async (proof) => { await account.deleteAccount(proof); setLeaving(false); goHome(); }} />
         <MenuSheet open={ask} onClose={() => setAsk(false)} title={t('refreshFeedHint')} items={[{ icon: 'w-reload', label: t('refreshFeed'), danger: true, onPress: () => { api('/api/app/w/settings', { method: 'PATCH', body: { feed_reset: true }, token: account.token }).then(() => { forgetTaste(); toast(t('refreshFeedDone')); }).catch(() => toast(t('somethingWrong'))); } }]} />
       </View>
     );
   }
 
   const me = account.listener; const mine = me?.artist ? inWaves(me.artist) : me;
-  const signOut = () => Alert.alert(t('signOut'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'default', onPress: () => { account.signOut(); router.back(); } }]);
+  const signOut = () => Alert.alert(t('signOut'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'default', onPress: () => { account.signOut(); goBack(); } }]);
   const shut = [row('w-block', t('blockedWord'), () => open('blocked'), more.blocked ? String(more.blocked) : ''), row('w-eye-off', t('restrictedAccounts'), () => open('restricted'), more.limited ? String(more.limited) : '')];
   const parts = [
     [

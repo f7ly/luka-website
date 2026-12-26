@@ -20,14 +20,21 @@ export function readyOpeningSound() {
   try { player = createAudioPlayer(require('../../assets/opening-sound.mp3')); } catch { player = null; }
 }
 
+/** Being let go of. */
+let letting = false;
+const ended: (() => void)[] = [];
+/** Once nothing of it is heard any more, and the phone's sound is the app's again: at once when it never played. */
+export const whenOpeningSoundEnds = (f: () => void) => { if (player || letting) ended.push(f); else f(); };
+
 function over() {
   if (ticking) clearInterval(ticking);
   ticking = null; off?.(); off = null;
   const p = player; player = null; ending = false;
   if (!p) return;
+  letting = true;
   try { p.pause(); } catch { /* gone */ }
   // The phone lets go of the sound first: changed while it's held, another app's music would stop.
-  setTimeout(() => { try { p.remove(); } catch { /* gone */ } setAudioModeAsync(USUAL).catch(() => {}); }, 300);
+  setTimeout(() => { try { p.remove(); } catch { /* gone */ } setAudioModeAsync(USUAL).catch(() => {}).then(() => { letting = false; ended.splice(0).forEach((f) => f()); }); }, 300);
 }
 
 export async function playOpeningSound() {

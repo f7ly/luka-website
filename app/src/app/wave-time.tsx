@@ -1,10 +1,11 @@
 // Screen time in Waves, live: today counts by the second inside a ring of sixty lines, the week stands under it, then the rules
 // you set for yourself. It stays on this phone.
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, ScrollView, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { Band, PageHead, Pills } from '../components/kit';
 import { Icon, T } from '../components/ui';
 import { dayKey, setRules, tick, useScreenTime, weekOf } from '../lib/screenTime';
@@ -72,7 +73,7 @@ export default function WaveTime() {
   );
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <PageHead title={t('screenTime')} onBack={() => (router.canGoBack() ? router.back() : router.replace('/waves' as any))} />
+      <PageHead title={t('screenTime')} onBack={() => goBack()} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 10, paddingBottom: insets.bottom + 40 }}>
         <View style={{ width: SIZE, height: SIZE, alignSelf: 'center', alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={long(minute)}>
           {Array.from({ length: 60 }, (_, i) => <Tick key={i} i={i} on={!open && sec === 0 && today > 0 ? false : i < lit} now={!open && i === sec - 1} wave={wave} color={colors.solid} off={off} />)}

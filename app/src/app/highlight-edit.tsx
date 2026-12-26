@@ -2,10 +2,11 @@
 // number on each is its place in the highlight; a tap adds it or takes it out. "Change cover" makes the
 // next tap choose the cover.
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Keyboard, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { Icon, Press, T } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
@@ -54,12 +55,12 @@ export default function HighlightEdit() {
     try {
       if (id) await changeHighlight(Number(id), { title: title.trim(), stories: chosen, cover: front?.id }, account.token);
       else await makeHighlight(title.trim() || t('highlightWord'), chosen, Boolean(account.asArtist), account.token, front?.id);
-      router.back();
+      goBack();
     } catch (problem: any) { setBusy(false); Alert.alert(problem?.message || t('somethingWrong')); }
   };
   const remove = () => Alert.alert(t('deleteHighlightQ'), t('deleteHighlightHint'), [
     { text: t('cancel'), style: 'cancel' },
-    { text: t('delete'), style: 'default', onPress: () => { setBusy(true); deleteHighlight(Number(id), account.token).then(() => router.back()).catch((e: any) => { setBusy(false); Alert.alert(e?.message || t('somethingWrong')); }); } },
+    { text: t('delete'), style: 'default', onPress: () => { setBusy(true); deleteHighlight(Number(id), account.token).then(() => goBack()).catch((e: any) => { setBusy(false); Alert.alert(e?.message || t('somethingWrong')); }); } },
   ]);
   const head = (
     <View style={{ alignItems: 'center', paddingTop: 14, paddingBottom: 16, gap: 12 }}>
@@ -79,7 +80,7 @@ export default function HighlightEdit() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top }}>
       <View style={{ height: 50, flexDirection: dir, alignItems: 'center', paddingHorizontal: 16 }}>
-        <Press onPress={() => router.back()} hitSlop={10} style={{ width: 70 }}><T size={16} style={{ textAlign: rtl ? 'right' : 'left' }}>{t('cancel')}</T></Press>
+        <Press onPress={() => goBack()} hitSlop={10} style={{ width: 70 }}><T size={16} style={{ textAlign: rtl ? 'right' : 'left' }}>{t('cancel')}</T></Press>
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{id ? t('editHighlight') : t('newHighlight')}</T>
         <Press onPress={save} disabled={!chosen.length || busy} hitSlop={10} style={{ width: 70, alignItems: rtl ? 'flex-start' : 'flex-end' }}>
           {busy ? <ActivityIndicator /> : <T weight="bold" size={16} style={{ color: chosen.length ? colors.text : colors.faint }}>{t('done')}</T>}

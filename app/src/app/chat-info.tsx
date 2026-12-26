@@ -1,5 +1,6 @@
 // A chat's own page: who it's with, mute and the rest. Behind it: its words searched, what was starred, and every photo, song,
 // wave, link and voice note that was ever sent in it.
+import { goBack } from '../lib/goBack';
 import { FaceRinged } from '../components/StoryTray';
 import { TimerSheet, timerWord } from '../components/ChatMore';
 import { Image } from 'expo-image';
@@ -54,15 +55,15 @@ export default function ChatInfo() {
   };
   const archive = () => { send('archive', true).then(() => { const list = inboxNow(); if (list) setInbox(list.filter((x) => x.person.id !== id)); if (router.canDismiss()) router.dismiss(2); toast(t('archivedDone')); }).catch(() => {}); };
   const profile = () => { if (person) router.push({ pathname: '/wave-profile', params: person.artistId ? { kind: 'artist', id: String(person.artistId) } : { kind: 'person', id: String(person.id) } }); };
-  const open = (m: Item) => { if (p.show && !group && router.canDismiss()) router.dismiss(2); else if (router.canGoBack()) router.back(); setTimeout(() => router.replace((group ? `/group?id=${group}&at=${m.id}` : `/chat?id=${id}&at=${m.id}`) as any), 30); };
+  const open = (m: Item) => { if (p.show && !group && router.canDismiss()) router.dismiss(2); else if (router.canGoBack()) goBack(); setTimeout(() => router.replace((group ? `/group?id=${group}&at=${m.id}` : `/chat?id=${id}&at=${m.id}`) as any), 30); };
   const tile = (icon: any, label: string, go: () => void) => <Press key={icon} onPress={go} scaleTo={0.95} accessibilityLabel={label} style={{ flex: 1, height: 76, borderRadius: 22, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center', gap: 6 }}><Icon name={icon} size={25} /><T size={13} weight="semi" numberOfLines={1} maxFontSizeMultiplier={1.2}>{label}</T></Press>;
   const who = (m: Item) => <T muted size={12} style={side}>{m.mine ? t('youWord') : m.by} · {ago(m.at)}</T>;
   const linkOf = (b: string) => (b.match(/https?:\/\/\S+/) || [''])[0];
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
-      {listed && !finding ? <PageHead title={t(kind === 'stars' ? 'starredWord' : 'photosAndMore')} onBack={() => router.back()} /> : <View pointerEvents="box-none" style={{ paddingTop: insets.top + 4, paddingHorizontal: 14, paddingBottom: 10, flexDirection: dir, alignItems: 'center', gap: 11, zIndex: 2, ...(finding ? {} : { position: 'absolute', top: 0, left: 0, right: 0 }) }}>
-        <GlassIcon icon="chevron-back" flip onPress={() => (finding && !p.find ? (setFinding(false), setQ('')) : router.back())} label={t('back')} />
+      {listed && !finding ? <PageHead title={t(kind === 'stars' ? 'starredWord' : 'photosAndMore')} onBack={() => goBack()} /> : <View pointerEvents="box-none" style={{ paddingTop: insets.top + 4, paddingHorizontal: 14, paddingBottom: 10, flexDirection: dir, alignItems: 'center', gap: 11, zIndex: 2, ...(finding ? {} : { position: 'absolute', top: 0, left: 0, right: 0 }) }}>
+        <GlassIcon icon="chevron-back" flip onPress={() => (finding && !p.find ? (setFinding(false), setQ('')) : goBack())} label={t('back')} />
         {finding ? (
           <View style={{ flex: 1, height: 44, borderRadius: 22, backgroundColor: colors.raised, flexDirection: dir, alignItems: 'center', gap: 8, paddingHorizontal: 14 }}>
             <Icon name="search" size={17} color={colors.muted} />

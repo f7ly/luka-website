@@ -5,6 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../../lib/goBack';
 import { PlaylistArt } from '../../components/PlaylistArt';
 import { TrackRow } from '../../components/TrackRow';
 import { useTrackMenu } from '../../components/TrackMenu';
@@ -69,7 +70,7 @@ export default function PublicPlaylist() {
           {songs.map((track) => <TrackRow key={track.id} track={track} list={songs} onMenu={menu.open} />)}
         </View>
       </ScrollView>
-      <View style={{ position: 'absolute', top: insets.top + 8, ...(rtl ? { right: 14 } : { left: 14 }) }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
+      <View style={{ position: 'absolute', top: insets.top + 8, ...(rtl ? { right: 14 } : { left: 14 }) }}><GlassIcon icon="chevron-back" flip onPress={() => goBack()} label={t('back')} /></View>
     </View>
   );
 }

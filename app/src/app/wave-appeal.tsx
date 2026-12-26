@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { GlassIcon, Icon, Press, T } from '../components/ui';
 import { toast, ToastHost } from '../components/WaveSheets';
 import { useAccount } from '../lib/account';
@@ -25,7 +26,7 @@ export default function WaveAppeal() {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, paddingBottom: 8, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center' }}>
-        <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/waves' as any))} label={t('back')} />
+        <GlassIcon icon="chevron-back" flip onPress={() => goBack()} label={t('back')} />
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('appealTitle')}</T><View style={{ width: 44 }} />
       </View>
       {gone ? <T muted style={{ textAlign: 'center', marginTop: 60 }}>{t('waveGone')}</T> : !a ? <ActivityIndicator color={colors.muted} style={{ marginTop: 50 }} /> : (

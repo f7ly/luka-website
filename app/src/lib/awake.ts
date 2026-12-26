@@ -18,6 +18,8 @@ function tell() {
 }
 /** While the opening is over the app, nothing under it is heard or played. */
 export const cover = (on: boolean) => { covered = on; tell(); };
+/** Something stands over the app: what's under it is ready, but not on yet. */
+export const isCovered = () => covered;
 const watch = (f: () => void) => { heard.add(f); return () => { heard.delete(f); }; };
 export const isAwake = () => awake;
 /** False from the moment the app is left until it's back. */

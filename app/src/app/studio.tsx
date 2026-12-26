@@ -1,5 +1,6 @@
 // LuKa Studio for artists, laid out like YouTube Studio: a header with "+" and the account picture,
 // and four tabs at the bottom — Dashboard, Content, Analytics and Customize.
+import { goBack, goHome } from '../lib/goBack';
 import { Logo } from '../components/Logo';
 import { RowScroll } from '../components/WaveSheets';
 import * as ImageManipulator from 'expo-image-manipulator';
@@ -167,7 +168,7 @@ export default function StudioPage() {
   ]);
 
   const switchAccount = () => Alert.alert(account.listener?.artist?.name || '', undefined, [
-    { text: t('switchToListener', { name: account.listener?.name || '' }), onPress: () => { account.setAsArtist(false); router.replace('/'); } },
+    { text: t('switchToListener', { name: account.listener?.name || '' }), onPress: () => { account.setAsArtist(false); goHome(); } },
     { text: t('studioViewPage'), onPress: () => data && router.push({ pathname: '/artist', params: { id: String(data.artist.id) } }) },
     { text: t('cancel'), style: 'cancel' },
   ]);
@@ -377,7 +378,7 @@ export default function StudioPage() {
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page }}>
       {/* Header: LuKa Studio, add, and the account picture (or back, when opened as a listener). */}
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10, flexDirection: dir, alignItems: 'center', gap: 12 }}>
-        {<GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} />}
+        {<GlassIcon icon="chevron-back" flip onPress={() => goBack()} label={t('back')} />}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, direction: 'ltr' } as any}>
           <Logo size={30} />
           <T weight="bold" size={24}>Studio</T>

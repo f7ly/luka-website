@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { musicPath, type ArtistMusicData } from '../components/ArtistMusic';
 import { Icon, Press, T } from '../components/ui';
 import { MenuSheet, toast } from '../components/WaveSheets';
@@ -43,7 +44,7 @@ export default function FeaturedWave() {
       await api(path + '/featured', { method: 'PUT', token: account.token, body: { trackId: Number(track), waveId: picked } });
       const kept = peek<ArtistMusicData>(path, account.token);
       if (kept) { const others = (kept.featured || []).filter((x) => x !== Number(track)); keepAnswer(path, account.token, { ...kept, featured: picked ? [...others, Number(track)] : others }); }
-      router.back();
+      goBack();
     } catch (e: any) { toast(e?.message || t('somethingWrong')); } finally { setBusy(false); }
   };
   const make = () => startWave(router.push, { sound: String(track) });
@@ -52,7 +53,7 @@ export default function FeaturedWave() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + 6 }}>
       <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', height: 44, paddingHorizontal: 16 }}>
-        <Press onPress={() => router.back()} hitSlop={10} style={{ width: 64, alignItems: rtl ? 'flex-end' : 'flex-start' }}><T size={16}>{t('cancel')}</T></Press>
+        <Press onPress={() => goBack()} hitSlop={10} style={{ width: 64, alignItems: rtl ? 'flex-end' : 'flex-start' }}><T size={16}>{t('cancel')}</T></Press>
         <T weight="bold" size={17} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{t('featuredSelect')}</T>
         <Press onPress={save} disabled={busy || !changed} hitSlop={10} style={{ width: 64, alignItems: rtl ? 'flex-start' : 'flex-end' }}>{busy ? <ActivityIndicator color={colors.muted} /> : <T weight="bold" size={16} style={{ color: colors.brandInk, opacity: changed ? 1 : 0.4 }}>{t('save')}</T>}</Press>
       </View>

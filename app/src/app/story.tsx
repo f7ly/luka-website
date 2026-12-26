@@ -4,6 +4,7 @@
 // stories: a heart, quick reactions and replies (to Messages, if they take replies), polls to vote
 // on, questions to answer, mentions, links and songs to open, mute and report. On yours: who saw it
 // (hearts and reactions first) and a way to delete it.
+import { goBack } from '../lib/goBack';
 import { originalTrack } from '../lib/originals';
 import { useQuietAway } from '../lib/awake';
 import { useAudioPlayer } from 'expo-audio';
@@ -134,7 +135,7 @@ export default function StoryScreen() {
   // What was done on others' stories, for their makers' numbers.
   const step = (what: Parameters<typeof noteStep>[1]) => { if (story && !story.mine) noteStep(story.id, what); };
   const leaving = useRef(false);
-  const close = (why?: unknown) => { if (leaving.current) return; leaving.current = true; if (why !== 'end') step('exits'); if (router.canGoBack()) router.back(); else router.replace('/'); };
+  const close = (why?: unknown) => { if (leaving.current) return; leaving.current = true; if (why !== 'end') step('exits'); goBack(); };
   const goNext = () => {
     if (!group) return close();
     step(ended.current ? 'done' : 'forward'); ended.current = false;

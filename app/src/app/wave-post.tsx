@@ -3,6 +3,7 @@
 // (drag it around). Then the post screen: a title and description, the cover (automatic, or pick
 // one), more photos, #/@, location, who can view, more options, Drafts and Post. The trdd is never
 // mixed into the file; it plays from the song itself in step with the wave.
+import { goBack } from '../lib/goBack';
 import { useAwake } from '../lib/awake';
 import AsyncStorage from '../lib/storage';
 import * as ImagePicker from 'expo-image-picker';
@@ -202,7 +203,7 @@ function WavePost({ phone }: { phone: Palette }) {
       videoExportPreset: ImagePicker.VideoExportPreset.H264_1920x1080,
       preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
     } as any);
-    if (result.canceled || !result.assets?.length) { if (!media.length && Platform.OS !== 'web') router.back(); return; }
+    if (result.canceled || !result.assets?.length) { if (!media.length && Platform.OS !== 'web') goBack(); return; }
     const isImage = (a: any) => a.type === 'image' || /^image\//.test(a.mimeType || '');
     const v = result.assets.find((a) => !isImage(a));
     if (v) {
@@ -326,12 +327,12 @@ function WavePost({ phone }: { phone: Palette }) {
     try { player.pause(); sound.pause(); } catch { /* gone */ }
     try { await saveDraft(draftNow(), undefined, false); } catch (e: any) { Alert.alert(t(e?.message === 'draftsFull' ? 'draftsFull' : 'somethingWrong')); return; }
     // The gallery under it goes too.
-    if (params.from === 'gallery' && router.canGoBack()) router.dismiss(2); else router.back();
+    if (params.from === 'gallery' && router.canGoBack()) router.dismiss(2); else goBack();
   };
   const leave = () => {
-    if (!media.length) { router.back(); return; }
+    if (!media.length) { goBack(); return; }
     // From the gallery it slides back to it, with nothing asked: what was done here waits for the same ones.
-    if (params.from === 'gallery') { try { player.pause(); sound.pause(); } catch { /* gone */ } leaveAs(finding ? null : draftNow()); router.back(); return; }
+    if (params.from === 'gallery') { try { player.pause(); sound.pause(); } catch { /* gone */ } leaveAs(finding ? null : draftNow()); goBack(); return; }
     setLeaving(true);
   };
 
@@ -481,7 +482,7 @@ function WavePost({ phone }: { phone: Palette }) {
             <T weight="bold" style={{ color: colors.overText }}>{t('pickVideo')}</T>
           </Press>
         )}
-        <View style={{ position: 'absolute', top: insets.top + 6, left: 12 }}><GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} /></View>
+        <View style={{ position: 'absolute', top: insets.top + 6, left: 12 }}><GlassIcon icon="close" onPress={() => goBack()} label={t('cancel')} /></View>
       </View>
     );
   }
@@ -660,7 +661,7 @@ function WavePost({ phone }: { phone: Palette }) {
         <PollMaker start={poll} onDone={(p) => { setPoll(p); setPolling(false); }} onRemove={() => { setPoll(null); setPolling(false); }} />
       </Sheet>
       <MenuSheet open={leaving} onClose={() => setLeaving(false)} title={t('leaveWave')} items={[
-        { icon: 'document-outline', label: t('saveDraft'), onPress: keepDraft }, { icon: 'trash-outline', label: t('discard'), danger: true, onPress: () => router.back() },
+        { icon: 'document-outline', label: t('saveDraft'), onPress: keepDraft }, { icon: 'trash-outline', label: t('discard'), danger: true, onPress: () => goBack() },
       ]} />
       {picker ? <SoundPage track={track} onTrack={(x) => { setHeld(false); setTrack(x); }} start={start} onStart={setStart} length={length} seconds={Number(sound.duration) || 0} video={Boolean(video)} videoVol={videoVol} soundVol={soundVol} onVideoVol={setVideoVol} onSoundVol={setSoundVol}
         onUse={() => { setPicker(false); if (timeline) setHeld(true); }} onBack={() => { unpick(); if (timeline) setHeld(true); }} /> : null}

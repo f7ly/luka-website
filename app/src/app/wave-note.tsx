@@ -1,9 +1,9 @@
 // Writing your note: your picture with the bubble over it, a song if you like, who sees it, and Share. It goes by itself
 // after a day; the one that's up can be taken down here.
-import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { SoundPicker } from '../components/SoundPicker';
 import { MenuSheet, toast, ToastHost } from '../components/WaveSheets';
 import { Avatar, Icon, Press, T } from '../components/ui';
@@ -28,7 +28,7 @@ export default function WaveNote() {
   const back = ground(colors, '#2b2d32', '#ffffff', 'surface');
   const same = Boolean(mine) && mine!.body === body.trim() && mine!.trackId === track && (mine!.audience || 'friends') === who;
   const ready = Boolean(body.trim() || track) && !same && !busy;
-  const done = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  const done = () => goBack();
   const share = async () => { if (!ready) return; setBusy(true); try { await saveNote(account.token, { body: body.trim(), trackId: track, audience: who }); done(); } catch (e: any) { toast(e?.message || t('somethingWrong')); setBusy(false); } };
   const drop = async () => { setBusy(true); try { await dropNote(account.token); done(); } catch (e: any) { toast(e?.message || t('somethingWrong')); setBusy(false); } };
   const seen = { friends: t('friends'), close: t('closeFriendsWord') };

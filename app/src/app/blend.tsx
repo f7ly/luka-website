@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { goBack } from '../lib/goBack';
 import { Count } from '../components/Count';
 import { Page } from '../components/Page';
 import { useTrackMenu } from '../components/TrackMenu';
@@ -31,7 +32,7 @@ export default function BlendPage() {
   useFresh(load, { every: 60 });
   useEffect(() => { if (!account.token) { router.replace('/account'); return; } load(); }, [path, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const say = async () => { setBusy(true); try { await api(path, { method: 'POST', token: account.token }); await load(); } catch (e: any) { toast(e?.message || t('somethingWrong')); } setBusy(false); };
-  const leave = () => api(path, { method: 'DELETE', token: account.token }).then(() => router.back()).catch(() => toast(t('somethingWrong')));
+  const leave = () => api(path, { method: 'DELETE', token: account.token }).then(() => goBack()).catch(() => toast(t('somethingWrong')));
   const on = data?.state === 'on';
   // The two faces come together once it's on.
   const near = useSharedValue(on ? 1 : 0);
@@ -44,7 +45,7 @@ export default function BlendPage() {
   const big = (label: string, go: () => void, quiet = false) => <Press onPress={go} disabled={busy} style={{ alignSelf: 'stretch', height: 50, borderRadius: 25, backgroundColor: quiet ? colors.raised : colors.accent, alignItems: 'center', justifyContent: 'center' }}>{busy && !quiet ? <ActivityIndicator color={colors.accentText} /> : <T weight="bold" size={16} style={{ color: quiet ? colors.text : colors.accentText }}>{label}</T>}</Press>;
   return (
     <Page inTabs={false}>
-      <View style={[row, { paddingHorizontal: 12, justifyContent: 'space-between' }]}><GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} />{on ? <GlassIcon icon="ellipsis-horizontal" onPress={() => setLeaving(true)} label={t('moreOptions')} /> : null}</View>
+      <View style={[row, { paddingHorizontal: 12, justifyContent: 'space-between' }]}><GlassIcon icon="chevron-back" flip onPress={() => goBack()} label={t('back')} />{on ? <GlassIcon icon="ellipsis-horizontal" onPress={() => setLeaving(true)} label={t('moreOptions')} /> : null}</View>
       {!data ? failed ? <T muted style={{ textAlign: 'center', marginTop: 60 }}>{failed}</T> : <ActivityIndicator color={colors.muted} style={{ marginTop: 60 }} /> : (
         <View style={{ gap: 18 }}>
           <View style={{ alignItems: 'center', gap: 14, paddingHorizontal: 24, marginTop: 10 }}>

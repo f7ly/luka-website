@@ -1,5 +1,6 @@
 // Your uploads (like SoundCloud): every song you uploaded, private ones too, with search, play,
 // shuffle, a new upload, and a lock to make one private (only its link plays it).
+import { goBack } from '../lib/goBack';
 import { Empty } from '../components/Empty';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -43,7 +44,7 @@ export default function Uploads() {
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, gap: 14 }}>
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}>
-          <GlassIcon icon="chevron-back" flip onPress={() => router.back()} />
+          <GlassIcon icon="chevron-back" flip onPress={() => goBack()} />
           <TextInput value={q} onChangeText={setQ} placeholder={t('searchTracks', { n: rows?.length || 0 })} placeholderTextColor={colors.faint}
             style={{ flex: 1, height: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 14, writingDirection: 'auto' } as any} />
         </View>

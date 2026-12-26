@@ -1,6 +1,6 @@
 // Top of a list page: cover, title, count, and the big play / shuffle buttons.
+import { goBack } from '../lib/goBack';
 import { PlayIcon } from './Moving';
-import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Alert, View } from 'react-native';
@@ -34,7 +34,7 @@ export function ListHeader({ title, subtitle, cover, list, art, actions }: { tit
   const playingHere = player.current && list.some((item) => item.id === player.current?.id);
   return (
     <LinearGradient colors={[ground(colors, '#2a2c31', '#dcdde1'), colors.bg]} style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10 }}>
-      <View style={{ alignSelf: rtl ? 'flex-end' : 'flex-start' }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} /></View>
+      <View style={{ alignSelf: rtl ? 'flex-end' : 'flex-start' }}><GlassIcon icon="chevron-back" flip onPress={() => goBack()} /></View>
       <View style={{ alignItems: 'center', marginVertical: 18 }}>
         {art ?? <Cover uri={cover} size={220} radius={8} />}
       </View>

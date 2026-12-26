@@ -1,10 +1,11 @@
 // Edit post, like TikTok: change the title, description, cover, location, who can view and the
 // other options of a wave already posted, then Save.
+import { goBack } from '../lib/goBack';
 import { spanOf } from '../lib/waveClips';
 import { AltField } from '../components/AltField';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useVideoPlayer } from 'expo-video';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
@@ -43,7 +44,7 @@ export default function WaveEdit() {
   const player = useVideoPlayer(wave && wave.kind !== 'photo' ? wave.video : null, (p) => { p.muted = true; });
   const captionRef = useRef<any>(null);
   const filled = useRef(false);
-  useEffect(() => { oneWave(Number(id), account.token).then((r) => setWave((w) => w || r.wave)).catch((e: any) => { if (!stashedWave(Number(id))) { toast(e?.message || t('somethingWrong')); router.back(); } }); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { oneWave(Number(id), account.token).then((r) => setWave((w) => w || r.wave)).catch((e: any) => { if (!stashedWave(Number(id))) { toast(e?.message || t('somethingWrong')); goBack(); } }); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!wave || filled.current) return;
     filled.current = true;
@@ -70,7 +71,7 @@ export default function WaveEdit() {
       // The cover's own address from here on (the picture on the phone stands in for it), and the words' new hashtags.
       const now = (await oneWave(wave.id, account.token).catch(() => null))?.wave; if (cover) keepPosted(now?.poster, cover);
       patchWave(wave.id, { alt: body.alt, title: body.title, caption: body.caption, location: body.location, visibility, allowComments: comments, allowDownload: downloads, allowReuse: reuse, ai, people: tagged as any, ...(dropPoll ? { poll: null } : {}), ...(now ? { tags: now.tags, poster: now.poster, state: now.state } : {}) });
-      router.back();
+      goBack();
     } catch (problem: any) { setSaving(false); toast(problem?.message || t('somethingWrong')); }
   };
 
@@ -90,7 +91,7 @@ export default function WaveEdit() {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, flexDirection: dir, alignItems: 'center' }}>
-        <Press onPress={() => router.back()} hitSlop={10} style={{ width: 60 }}><Icon name="chevron-back" size={28} flip /></Press>
+        <Press onPress={() => goBack()} hitSlop={10} style={{ width: 60 }}><Icon name="chevron-back" size={28} flip /></Press>
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('editPost')}</T>
         <View style={{ width: 60 }} />
       </View>

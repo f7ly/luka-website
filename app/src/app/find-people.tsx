@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, Share, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { FollowButton, whyThem, type Suggested } from '../components/SuggestedPeople';
 import { PageHead, SearchBox } from '../components/kit';
 import { PartName, PersonLine } from '../components/PeopleParts';
@@ -36,7 +37,7 @@ export default function FindPeople() {
   const cards = [{ icon: 'w-qr', label: t('myCode'), go: code }, { icon: 'w-link', label: t('inviteWord'), go: () => { Share.share({ message: t('inviteWords') + '\n' + link() }).catch(() => {}); } }, { icon: 'w-share-on', label: t('shareProfile'), go: () => { Share.share({ message: link() }).catch(() => {}); } }] as const;
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <PageHead title={t('findPeople')} onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+      <PageHead title={t('findPeople')} onBack={() => goBack()} />
       <SearchBox value={q} onChange={setQ} placeholder={t('searchNameHint')} style={{ marginHorizontal: 14, marginTop: 10, marginBottom: 13 }} />
       <FlatList showsVerticalScrollIndicator={false} data={list} keyExtractor={keyOf} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
         ListHeaderComponent={found ? null : (

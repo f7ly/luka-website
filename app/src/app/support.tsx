@@ -4,6 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { MainButton, PageHead } from '../components/kit';
 import { Avatar, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { api } from '../lib/api';
@@ -49,7 +50,7 @@ export default function Support() {
   if (!me) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.page }}>
-        <PageHead title={t('helpCenter')} onBack={() => router.back()} />
+        <PageHead title={t('helpCenter')} onBack={() => goBack()} />
         <View style={{ paddingHorizontal: 22, paddingTop: 22 }}>
         <T weight="bold" size={28}>{t('supportOpen')}</T>
         <T muted size={15} style={{ marginTop: 10 }}>{t('supportSignIn')}</T>
@@ -63,7 +64,7 @@ export default function Support() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.page }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <PageHead title={t('helpCenter')} onBack={() => router.back()} />
+      <PageHead title={t('helpCenter')} onBack={() => goBack()} />
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 18, paddingHorizontal: 20, paddingBottom: insets.bottom + 40 }}>
 
 
@@ -75,7 +76,7 @@ export default function Support() {
             {sent > 0 ? (
               <MainButton label={t('openConversation')} onPress={() => router.replace(`/ticket/${sent}`)} style={{ marginTop: 26 }} />
             ) : null}
-            <MainButton quiet label={t('done')} onPress={() => router.back()} style={{ marginTop: sent > 0 ? 10 : 26 }} />
+            <MainButton quiet label={t('done')} onPress={() => goBack()} style={{ marginTop: sent > 0 ? 10 : 26 }} />
           </View>
         ) : (
           <>

@@ -1,9 +1,9 @@
 // The year on LuKa: minutes, top artists and top songs, as a card to share.
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, Share, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { Avatar, Cover, GlassIcon, GlassText, T } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
@@ -32,7 +32,7 @@ export default function Wrapped() {
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 30, paddingHorizontal: 18, gap: 18 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <GlassIcon icon="chevron-back" flip onPress={() => router.back()} />
+          <GlassIcon icon="chevron-back" flip onPress={() => goBack()} />
           {data ? <GlassText label={t('shareYear')} onPress={share} /> : null}
         </View>
         {!data ? <ActivityIndicator color="#fff" style={{ marginTop: 60 }} /> : (

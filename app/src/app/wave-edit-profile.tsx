@@ -8,6 +8,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Keyboard, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { EditCard, bareLink, type What } from '../components/EditCard';
 import { KeyboardSpace } from '../components/KeyboardSpace';
 import { Avatar, Icon, Press, T, tight, VerifiedBadge } from '../components/ui';
@@ -63,7 +64,7 @@ export default function WaveEditProfile() {
   const newPhoto = () => { if (!photoBusy) changePicture(account, { fit: fitter.fit, gifTooBig: t('gifTooBig'), photosOnly: t('photosOnly') }, setPhotoBusy).catch((problem: any) => toast(sayWhy(problem, t))); };
   const editPhoto = () => { if (!page && me.avatar) setPhotoMenu(true); else newPhoto(); };
   const link = myLink(me);
-  const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  const leave = () => goBack();
   const shut = () => { Keyboard.dismiss(); dirty.current = false; if (straight) { leave(); return; } setWhat(null); };
   const stop = () => { if (dirty.current && (what === 'bio' || what === 'links')) setLeaving(true); else shut(); };
   stopRef.current = stop;

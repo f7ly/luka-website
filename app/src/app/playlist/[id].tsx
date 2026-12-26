@@ -1,8 +1,9 @@
 // A listener playlist, or "Liked songs" when the id is "liked".
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActionSheetIOS, Alert, Platform, Share, TextInput, View } from 'react-native';
+import { goBack } from '../../lib/goBack';
 import { ListHeader } from '../../components/ListHeader';
 import { Page, useGrowing } from '../../components/Page';
 import { askName, useTrackMenu } from '../../components/TrackMenu';
@@ -73,7 +74,7 @@ export default function PlaylistScreen() {
     if (!playlist) return;
     // A friend's playlist: they can only leave it.
     if (playlist.mine === false) {
-      sheet(playlist.name, [{ label: t('collabLeave'), danger: true, run: async () => { await account.deletePlaylist(playlist.id); router.back(); } }]);
+      sheet(playlist.name, [{ label: t('collabLeave'), danger: true, run: async () => { await account.deletePlaylist(playlist.id); goBack(); } }]);
       return;
     }
     sheet(playlist.name, [
@@ -82,7 +83,7 @@ export default function PlaylistScreen() {
         ? { label: t('collabShare'), run: () => shareInvite(playlist.invite || '') }
         : { label: t('collabOn'), run: async () => { const code = await account.setCollab(playlist.id, true).catch(() => ''); shareInvite(code); } },
       ...(playlist.collab ? [{ label: t('collabOff'), run: () => { account.setCollab(playlist.id, false).catch(() => {}); } }] : []),
-      { label: t('delete'), danger: true, run: () => Alert.alert(t('delete'), playlist.name, [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'default', onPress: async () => { await account.deletePlaylist(playlist.id); router.back(); } }]) },
+      { label: t('delete'), danger: true, run: () => Alert.alert(t('delete'), playlist.name, [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'default', onPress: async () => { await account.deletePlaylist(playlist.id); goBack(); } }]) },
     ]);
   };
 

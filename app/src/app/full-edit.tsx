@@ -1,9 +1,10 @@
 // Editing someone's account or something of theirs, for the app's own account: what's there now, and Save.
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, TextInput, View } from 'react-native';
+import { goBack } from '../lib/goBack';
 import { Switch } from '../components/Switch';
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFitter } from '../components/PhotoCropper';
 import { Icon, Press, T } from '../components/ui';
@@ -58,7 +59,7 @@ export default function FullEdit() {
       body[k] = [...new Set(list.map(wholeLink))];
     }
     setBusy('save'); setWrong('');
-    try { await api(path, { method: 'PATCH', body, token: account.token }); if (kind === 'track' || kind === 'artist') againHidden(); if (kind === 'wave') patchWave(Number(id), { ...(body.about !== undefined ? { caption: body.about } : {}), ...(body.headline !== undefined ? { title: body.headline } : {}), ...(body.place !== undefined ? { location: body.place } : {}), ...(body.allow_comments !== undefined ? { allowComments: body.allow_comments } : {}), ...(body.allow_download !== undefined ? { allowDownload: body.allow_download } : {}) }); router.back(); } catch (e) { setWrong(sayWhy(e, t)); setBusy(''); }
+    try { await api(path, { method: 'PATCH', body, token: account.token }); if (kind === 'track' || kind === 'artist') againHidden(); if (kind === 'wave') patchWave(Number(id), { ...(body.about !== undefined ? { caption: body.about } : {}), ...(body.headline !== undefined ? { title: body.headline } : {}), ...(body.place !== undefined ? { location: body.place } : {}), ...(body.allow_comments !== undefined ? { allowComments: body.allow_comments } : {}), ...(body.allow_download !== undefined ? { allowDownload: body.allow_download } : {}) }); goBack(); } catch (e) { setWrong(sayWhy(e, t)); setBusy(''); }
   };
   const pick = async (k: string) => {
     if (busy) return; setWrong('');
@@ -70,7 +71,7 @@ export default function FullEdit() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + 8 }}>
       <View style={{ flexDirection: dir, justifyContent: 'space-between', alignItems: 'center', height: 40, paddingHorizontal: 16 }}>
-        <Press onPress={() => (changed ? setLeaving(true) : router.back())} hitSlop={10}><T size={16}>{t('cancel')}</T></Press>
+        <Press onPress={() => (changed ? setLeaving(true) : goBack())} hitSlop={10}><T size={16}>{t('cancel')}</T></Press>
         <Press onPress={save} disabled={!changed || Boolean(busy)} hitSlop={10}>{busy === 'save' ? <ActivityIndicator size="small" /> : <T weight="bold" size={16} style={{ color: colors.brandInk, opacity: changed && !busy ? 1 : 0.4 }}>{t('save')}</T>}</Press>
       </View>
       {wrong ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 6, marginTop: 8, paddingHorizontal: 16 }}><Icon name="warning" size={15} color={colors.red} /><T size={14} style={{ color: colors.red, flex: 1, textAlign: start }}>{wrong}</T></View> : null}
@@ -102,7 +103,7 @@ export default function FullEdit() {
           })}
         </ScrollView>
       ) : wrong ? null : <ActivityIndicator style={{ marginTop: 60 }} />}
-      <MenuSheet open={leaving} onClose={() => setLeaving(false)} title={t('discardAsk')} items={[{ icon: 'exit-outline', label: t('discardWord'), danger: true, onPress: () => router.back() }]} />
+      <MenuSheet open={leaving} onClose={() => setLeaving(false)} title={t('discardAsk')} items={[{ icon: 'exit-outline', label: t('discardWord'), danger: true, onPress: () => goBack() }]} />
       {fitter.page}<ToastHost />
     </View>
   );

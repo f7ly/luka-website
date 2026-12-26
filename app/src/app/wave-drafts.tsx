@@ -5,6 +5,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { GlassIcon, Icon, Press, T } from '../components/ui';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
@@ -44,7 +45,7 @@ export default function WaveDrafts() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, paddingBottom: 10, flexDirection: dir, alignItems: 'center' }}>
-        <View style={{ width: 70, alignItems: rtl ? 'flex-end' : 'flex-start' }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
+        <View style={{ width: 70, alignItems: rtl ? 'flex-end' : 'flex-start' }}><GlassIcon icon="chevron-back" flip onPress={() => goBack()} label={t('back')} /></View>
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('drafts')}{list?.length ? ' · ' + list.length : ''}</T>
         <Press onPress={() => { setChoosing(!choosing); setChosen([]); }} hitSlop={8} style={{ width: 70, alignItems: rtl ? 'flex-start' : 'flex-end', opacity: list?.length ? 1 : 0 }}><T weight="bold" size={14}>{choosing ? t('cancel') : t('selectWord')}</T></Press>
       </View>

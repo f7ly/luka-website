@@ -1,6 +1,7 @@
 // The Inbox behind Waves' bar: your chats and groups, newest first, under the day's picture with people's faces on it. What happened
 // on your waves is behind the bell; people who aren't let in yet are behind Requests. Opened from the music it's the chats alone.
 // The list shows at once from memory, then refreshes.
+import { goBack } from '../lib/goBack';
 import { says } from '../lib/searchIndex';
 import { Streak } from '../components/Streak';
 import { router, useFocusEffect, useIsFocused } from 'expo-router';
@@ -118,7 +119,7 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       {waves && !searching ? null : <View style={{ paddingTop: insets.top + (waves ? 4 : 8), paddingHorizontal: 16, gap: 12, zIndex: 2 }}>
         {waves ? null : <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}>
-          <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
+          <GlassIcon icon="chevron-back" flip onPress={() => goBack()} label={t('back')} />
           <T weight="bold" size={22} style={{ flex: 1, textAlign: 'center' }}>{t('messages')}</T>
           <GlassIcon icon="options-outline" size={40} iconSize={19} onPress={() => setMenu((m) => !m)} label={t('allMessages')} />
           <GlassIcon icon="create-outline" size={40} iconSize={19} onPress={() => router.push('/new-message')} label={t('newMessage')} />
