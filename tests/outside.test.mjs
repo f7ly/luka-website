@@ -129,6 +129,12 @@ run('no email: proof is coming in just now; it can’t be disconnected until the
   assert.equal((await post('/api/app/me/two-step', { on: true, code: '123456' })).status, 200); assert.equal((await s.come()).data.needCode, true);
   assert.equal((await post(`/api/app/me/ways/${way}/off`, { code: '123456' })).status, 200);
 });
+run('disconnected: that one no longer opens the account, email or not', ['telegram', 'discord'], async (s, far, way) => {
+  far.claims = { email: null }; const { token, listener } = (await s.join()).data; const post = (p, body) => s.call('POST', p, { token, body });
+  assert.equal((await post('/api/app/me/password', { password: 'long-enough-77' })).status, 200); assert.deepEqual((await post(`/api/app/me/ways/${way}/off`, {})).data.ways, []);
+  const again = (await s.come()).data; assert.equal(again.token, undefined); assert.equal(again.needMore, true);
+  assert.equal(Number((await s.call('POST', '/api/app/login', { body: { email: listener.username, password: 'long-enough-77' } })).data.listener.id), Number(listener.id));
+});
 run('deleting an account with no email: only soon after coming in', ['telegram'], async (s) => {
   const { token } = (await s.join()).data; for (const x of s.db.rows('app_sessions')) x.created_at = new Date(Date.now() - 3600e3).toISOString();
   assert.equal((await s.call('DELETE', '/api/app/account', { token, body: {} })).status, 403);

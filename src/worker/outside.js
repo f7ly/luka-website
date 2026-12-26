@@ -120,6 +120,8 @@ export async function changeWay({ db, env, me, listener, way, off, hasPassword, 
     // Never the last way in: with no email and no password there'd be none.
     if (noMail(listener.email) && !hasPassword && (await waysOf(db, me)).filter((x) => x !== way).length === 0) return fail('Add an email first, so you can still get in.', 409);
     const gone = await db.remove('app_sign_ins', 'listener_id=eq.' + me + '&way=eq.' + way);
+    // What stood for its email pointed to it as well: with that left, it would still open the account.
+    if (gone?.length && String(listener.email).endsWith('@' + way + '.lukahere')) await db.update('app_listeners', 'id=eq.' + me, { email: await placeMail(way, random()) }, { returning: false });
     if (gone?.length) await done('off');
     return reply({ ways: await waysOf(db, me) });
   }
@@ -219,6 +221,7 @@ export async function handleOutside({ path, method, url, db, env, body, reply, f
   if (!help.goodHandle(handle)) return fail('Usernames are 1 to 10 letters or numbers (dots and _ allowed inside).');
   const born = help.bornOf(data); if (!born) return fail('Pick your birthday.');
   if (await help.usernameTaken(handle)) return fail('That username is taken.', 409);
+  const bad = await help.nameLook(name); if (bad) return fail(bad);
   // Taken once, so the same tap twice makes one account.
   if (!(await db.update('app_sign_in_tries', mine + '&passed=is.true', { passed: false }))?.length) return late();
   let made;

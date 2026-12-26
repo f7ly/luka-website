@@ -21,22 +21,32 @@ export const noteSecurity = (db, kind, { account = null, who }) => db.insert('ap
 const since = (minutes) => encodeURIComponent(new Date(Date.now() - minutes * 60e3).toISOString());
 const marks = async (db, key, kind, minutes, most) => ((await db.select('app_action_marks', 'select=id&who=eq.' + encodeURIComponent(key) + '&kind=eq.' + kind + '&created_at=gt.' + since(minutes) + '&limit=' + most).catch(() => [])) || []).length;
 
+/** Marks this one down first and counts after, so many sent at the same moment are counted like any others.
+ *  Gives the marks, or null when one of the `keys` ([who, how many, in how many minutes]) is used up. */
+async function markFirst(db, kind, keys) {
+  const made = (await Promise.all(keys.map(([who]) => db.insert('app_action_marks', { who, kind }).catch(() => [])))).flatMap((r) => (r || []).map((x) => x.id)).filter(Boolean);
+  const over = (await Promise.all(keys.map(([who, most, minutes]) => marks(db, who, kind, minutes, most + 1).then((n) => n > most)))).some(Boolean);
+  if (!over) return made;
+  // Being kept out doesn't make the wait longer.
+  await unmark(db, made); return null;
+}
+const unmark = (db, ids) => (ids.length ? db.remove('app_action_marks', 'id=in.(' + ids.join(',') + ')', { returning: false }).catch(() => {}) : null);
+
 /** Tries at a password or a code: 8 from one address at one account in 15 minutes, 40 at an account from
- *  everywhere, 30 from one address at anything. */
+ *  everywhere, 30 from one address at anything. `spent` counts this try as wrong until `right` takes it back. */
 export function tries(db, kind, email, ip) {
-  const keys = [[kind + ':' + email + '|' + ip, 8], [kind + ':' + email, 40], ...(ip ? [['ip:' + ip, 30]] : [])].filter(() => email || ip);
+  const keys = [[kind + ':' + email + '|' + ip, 8, 15], [kind + ':' + email, 40, 15], ...(ip ? [['ip:' + ip, 30, 15]] : [])].filter(() => email || ip);
+  let mine = [];
   return {
-    async spent() { return (await Promise.all(keys.map(([key, most]) => marks(db, key, 'signin-fail', 15, most).then((n) => n >= most)))).some(Boolean); },
-    async wrong() { await Promise.all(keys.map(([who]) => db.insert('app_action_marks', { who, kind: 'signin-fail' }, { returning: false }).catch(() => {}))); },
+    async spent() { const made = await markFirst(db, 'signin-fail', keys); mine = made || []; return !made; },
+    /** None left after this one. */
+    async last() { return (await Promise.all(keys.map(([key, most, minutes]) => marks(db, key, 'signin-fail', minutes, most).then((n) => n >= most)))).some(Boolean); },
+    async right() { const ids = mine; mine = []; await unmark(db, ids); },
   };
 }
 
 /** Codes sent: 5 to one email in 15 minutes, 20 from one address in an hour. False when it's too many. */
-export async function maySendCode(db, email, ip) {
-  if (await marks(db, 'sent:' + email, 'code-sent', 15, 5) >= 5 || (ip && await marks(db, 'sent-ip:' + ip, 'code-sent', 60, 20) >= 20)) return false;
-  await Promise.all(['sent:' + email, ...(ip ? ['sent-ip:' + ip] : [])].map((who) => db.insert('app_action_marks', { who, kind: 'code-sent' }, { returning: false }).catch(() => {})));
-  return true;
-}
+export const maySendCode = async (db, email, ip) => Boolean(await markFirst(db, 'code-sent', [['sent:' + email, 5, 15], ...(ip ? [['sent-ip:' + ip, 20, 60]] : [])]));
 
 const COMMON = new Set('12345678 123456789 1234567890 password password1 passw0rd qwertyui qwerty123 qwertyuiop 11111111 00000000 88888888 abcd1234 abc12345 iloveyou 87654321 987654321 1q2w3e4r 1qaz2wsx asdfghjkl 12341234 11223344 a1234567 aa123456 lukamusic luka1234 lukahere'.split(' '));
 /** What's wrong with a new password, or ''. */

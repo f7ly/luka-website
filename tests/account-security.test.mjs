@@ -10,7 +10,7 @@ const run = (name, fn) => test(name, async () => {
 });
 const PASS = 'right-pass-1';
 // An account with a password, made the way the app makes one.
-const member = async (s, id = 1, email = 'a@luka.test') => { const t = await s.person(id, { email, password_hash: 'code$' }); assert.equal((await s.call('POST', '/api/app/me/password', { token: t, body: { password: PASS } })).status, 200); return t; };
+const member = async (s, id = 1, email = 'a@luka.test') => { const t = await s.person(id, { email, password_hash: 'code$' }); assert.equal((await s.call('POST', '/api/app/me/password', { token: t, body: { password: PASS, code: '123456' } })).status, 200); return t; };
 
 run('2-step verification: a password first, then a code to turn it on; off only with proof', async (s) => {
   const bare = await s.person(9, { email: 'z@luka.test', password_hash: 'code$' });

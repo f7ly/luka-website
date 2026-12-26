@@ -27,9 +27,9 @@ export async function useBackupCode(db, account, code, sha256) {
 }
 
 /** Answers null when it isn't one of these. `help`: what app-api.js keeps for itself. */
-export async function handleSecurity({ path, method, request, db, env, later, listener, body, reply, fail, help }) {
+export async function handleSecurity({ path, method, request, db, env, later, listener, body, reply, fail, help, /** Only asked whether it's really them, with this in hand. */ prove }) {
   const deleting = path === '/api/app/account' && method === 'DELETE';
-  if (!deleting && !/^\/api\/app\/me\/(security|prove-code|two-step|backup-codes|email|email\/confirm|ways\/(google|telegram|discord)(\/off)?)$/.test(path)) return null;
+  if (!deleting && !prove && !/^\/api\/app\/me\/(security|prove-code|two-step|backup-codes|email|email\/confirm|ways\/(google|telegram|discord)(\/off)?)$/.test(path)) return null;
   const { sha256, passwordMatches, sendEmailCode, supabaseAuth, maskEmail, validEmail } = help;
   const me = Number(listener.id);
   const who = await whoIsAsking(request);
@@ -56,12 +56,12 @@ export async function handleSecurity({ path, method, request, db, env, later, li
     if (await guard.spent()) return fail('Too many tries. Wait 15 minutes and try again.', 429);
     if (password) {
       const h = await secretOf();
-      if (hasPassword(h) && await passwordMatches(password, h)) return null;
-      await guard.wrong(); await noteSecurity(db, 'wrong-password', { account: me, who });
+      if (hasPassword(h) && await passwordMatches(password, h)) { await guard.right(); return null; }
+      await noteSecurity(db, 'wrong-password', { account: me, who });
       return fail('Your current password is wrong.', 403);
     }
-    if ((await supabaseAuth(env, '/verify', { type: 'email', email: listener.email, token: code })).ok) return null;
-    await guard.wrong(); await noteSecurity(db, 'wrong-code', { account: me, who });
+    if ((await supabaseAuth(env, '/verify', { type: 'email', email: listener.email, token: code })).ok) { await guard.right(); return null; }
+    await noteSecurity(db, 'wrong-code', { account: me, who });
     return fail('That code is wrong or has expired.', 403);
   };
   const send = async (email) => {
@@ -69,6 +69,7 @@ export async function handleSecurity({ path, method, request, db, env, later, li
     return (await sendEmailCode(env, db, email)).ok ? null : fail('We could not send the code. Try again in a minute.', 502);
   };
 
+  if (prove) return notYou(prove);
   // Deleting the account: it goes on in app-api.js once it's really them.
   if (deleting) return notYou(await body(request));
 
@@ -128,7 +129,8 @@ export async function handleSecurity({ path, method, request, db, env, later, li
     const row = ((await db.select('app_email_changes', 'select=email,expires_at&listener_id=eq.' + me + '&ticket_hash=eq.' + encodeURIComponent(await sha256(String(data.ticket || '').slice(0, 80))) + '&limit=1')) || [])[0];
     if (!row || Date.parse(row.expires_at) < Date.now()) return fail('That took too long. Start again.', 410);
     if (await guard.spent()) return fail('Too many tries. Wait 15 minutes and try again.', 429);
-    if (code.length < 6 || !(await supabaseAuth(env, '/verify', { type: 'email', email: row.email, token: code })).ok) { await guard.wrong(); return fail('That code is wrong or has expired.', 403); }
+    if (code.length < 6 || !(await supabaseAuth(env, '/verify', { type: 'email', email: row.email, token: code })).ok) return fail('That code is wrong or has expired.', 403);
+    await guard.right();
     // Taken by someone else meanwhile: the database keeps one account to an email.
     const done = await db.update('app_listeners', 'id=eq.' + me, { email: row.email }).catch(() => null);
     if (!done?.length) return fail('This email already has an account.', 409);

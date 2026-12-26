@@ -113,6 +113,7 @@ test('a password known from a leak elsewhere is not taken', async () => {
   globalThis.fetch = async (u, o) => { const at = String(u.url || u); if (!at.startsWith('https://api.pwnedpasswords.com/range/')) return real(u, o); asked.push(at.split('/').pop()); return new Response('0'.repeat(35) + ':0\r\n' + digest.slice(5) + ':912\r\n'); };
   try {
     const token = await s.person(1, { password_hash: 'code$' });
+    Object.assign(s.db.rows('app_sessions')[0], { made_by: 'code', created_at: new Date().toISOString() });
     const set = (next) => s.call('POST', '/api/app/me/password', { token, body: { next, password: next } });
     const no = await set('Leaked-Pass-77'); assert.equal(no.status, 400); assert.match(no.data.error, /leak/);
     assert.ok(asked.length && asked.every((x) => x.length === 5), 'only five letters of its hash leave');
