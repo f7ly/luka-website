@@ -24,6 +24,7 @@ test('artist links: short, bare, marked or in the wrong box', () => {
     const r = at({ channel_url: x }); assert.equal(r.bad, '', x); assert.match(r.channel[0], /^https:\/\/(www\.)?youtube\.com\/@abc$/);
   }
   assert.equal(at({ channel_url: '@عبود' }).channel[0], 'https://www.youtube.com/@عبود');
+  const two = at({ channel_url: 'https://youtube.com/@abc?si=1 ، https://youtube.com/@d.e?si=2 ،' }); assert.equal(two.bad, ''); assert.equal(two.channel.length, 2);
   assert.equal(at({ topic_url: 'UCabcdefghijklmnopqrstuv' }).topic[0], 'https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv');
   const sp = 'open.spotify.com/artist/1234567890123456789012?si=x';
   assert.deepEqual(at({ channel_url: sp }).music, ['https://' + sp]);

@@ -1,7 +1,7 @@
 /**
  * The links in the artist form, however they were pasted: with or without https,
- * an @name, a bare channel id, hidden direction marks from an Arabic keyboard, or
- * in the wrong box. Each one goes to the box it belongs to.
+ * an @name, a bare channel id, hidden direction marks from an Arabic keyboard, several with
+ * commas between them, or in the wrong box. Each one goes to the box it belongs to.
  */
 const HIDDEN = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
 const YOUTUBE = /^https:\/\/((www|m|music)\.)?youtube\.com\/./i;
@@ -14,7 +14,7 @@ function fullLink(word) {
   if (/^((www|m|music)\.)?youtube\.com\/|^(open\.spotify|music\.apple|(www\.)?deezer)\.com\//i.test(word)) return 'https://' + word;
   return word.replace(/^https/i, 'https');
 }
-const words = (text) => String(text || '').replace(HIDDEN, ' ').split(/\s+/).filter(Boolean).map(fullLink);
+const words = (text) => String(text || '').replace(HIDDEN, ' ').split(/[\s,،؛]+/).filter(Boolean).map(fullLink);
 
 /** { channel, topic, music, bad }: links per box, and the first one that could not be read. */
 export function sortArtistLinks({ channel_url, topic_url, spotify_url }) {
