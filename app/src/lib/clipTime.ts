@@ -7,10 +7,11 @@ export const nowAt = (was: number, heardAt: number, playing: boolean, now: numbe
 export function moveTo(song: number, clip: number, length: number, playing: boolean): number | null {
   if (!(length > 0)) return null;
   const to = Math.max(0, Math.min(song, length - 0.1));
-  return Math.abs(to - clip) > (playing ? 0.45 : 0.08) ? to : null;
+  return Math.abs(to - clip) > (playing ? 0.7 : 0.08) ? to : null;
 }
-/** A little off is caught up by playing a touch faster or slower, which isn't seen, so lips stay with the words. */
-export function paceFor(song: number, clip: number): number {
-  const off = song - clip;
-  return Math.abs(off) < 0.04 ? 1 : off > 0 ? 1.08 : 0.92;
+/** A little off is caught up by playing a touch faster or slower, which isn't seen, and then it's left at its own pace: it isn't
+ *  touched again until it's off by enough to notice, so it plays like any video. */
+export function paceFor(song: number, clip: number, pace: number): number {
+  const off = song - clip; const catching = pace !== 1;
+  return Math.abs(off) < (catching ? 0.03 : 0.12) ? 1 : off > 0 ? 1.05 : 0.95;
 }
