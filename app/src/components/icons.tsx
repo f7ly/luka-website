@@ -8,7 +8,7 @@ import { useSettings } from '../lib/settings';
 /** A name from the older set, or one of the app's own family with `w-` before it (w-heart, w-heart-on): see lib/glyphs.ts. */
 export type IconName = ComponentProps<typeof Ionicons>['name'] | `w-${string}`;
 
-const Ours = createIconSet(GLYPHS, 'LukaIcons', require('../../assets/icons/luka-icons.ttf'));
+const Ours = createIconSet(GLYPHS, 'LukaIcons2', require('../../assets/icons/luka-icons.ttf'));
 /** Loaded before the first page, so no icon comes in late. */
 export const ICON_FONTS = { ...Ionicons.font, ...Ours.font };
 

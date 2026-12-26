@@ -1,4 +1,5 @@
 // Shared building blocks with the website's look: glass panels, springy buttons, covers, text.
+import { sawPicture, useCoverSize } from '../lib/coverSize';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
@@ -157,7 +158,12 @@ export function lighter(uri: string | undefined, on: boolean) {
 /** The small copy of a YouTube cover (a tenth of the size), for rows and tiles: lists fill in at once. */
 export const smallCover = (uri: string | undefined) => uri?.replace(/(i\.ytimg\.com\/vi\/[\w-]+\/)(?:maxres|sd|hq)default\.jpg/, '$1mqdefault.jpg');
 
-export function Cover({ uri: original, size, radius = 6, style, natural = false, maxHeight, ratio, square }: { /** Fills the square whatever its shape. */ square?: boolean; uri?: string; size: number; radius?: number; style?: StyleProp<ViewStyle>; natural?: boolean; maxHeight?: number; ratio?: number | null }) {
+/** A song's picture, whole, as big as it can be in the room it's given (see lib/coverSize.ts). `round`: a square one is a circle. */
+export function WholeCover({ track, room, radius, round }: { track: { cover?: string; coverRatio?: number | null }; room: { width: number; height: number }; radius: number; round?: boolean }) {
+  const { shape, width, height } = useCoverSize(track, room);
+  return <Cover square uri={track.cover} ratio={track.coverRatio} width={width} size={height} radius={round && shape === 1 ? height / 2 : radius} />;
+}
+export function Cover({ uri: original, size, radius = 6, style, natural = false, maxHeight, ratio, square, width: across }: { /** With `square`: how wide the frame is, when it isn't one. */ width?: number; /** Fills the square whatever its shape. */ square?: boolean; uri?: string; size: number; radius?: number; style?: StyleProp<ViewStyle>; natural?: boolean; maxHeight?: number; ratio?: number | null }) {
   const { colors, font, flags } = useSettings();
   const small = smallCover(original);
   const uri = size <= 130 ? small : lighter(original, flags.dataSaver);
@@ -169,7 +175,7 @@ export function Cover({ uri: original, size, radius = 6, style, natural = false,
     <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={natural ? 0 : 160} cachePolicy="memory-disk" recyclingKey={uri} priority={natural ? 'high' : 'normal'}
       // The big one shows the small one (already on the phone from the list) until it arrives.
       placeholder={small && small !== uri ? { uri: small } : undefined} placeholderContentFit="cover"
-      onLoad={(e: any) => { const w = e?.source?.width; const h = e?.source?.height; if (w && h && !fromYouTube(uri)) setLoaded(w / h); }} />
+      onLoad={(e: any) => { const w = e?.source?.width; const h = e?.source?.height; if (w && h && !fromYouTube(uri)) { setLoaded(w / h); sawPicture(original, w, h); } }} />
   );
   if (!uri) {
     return (
@@ -188,11 +194,11 @@ export function Cover({ uri: original, size, radius = 6, style, natural = false,
   // one keeps its own shape: the frame becomes that shape, the whole picture shows, never zoomed or cut.
   // The frame has the video's real shape, which drops YouTube's black bars exactly.
   const fits = square || (real > 0.9 && real < 1.12);
-  const fill = real >= 1 ? { height: size, width: size * real } : { width: size, height: size / real };
+  const w = across || size; const fill = real >= w / size ? { height: size, width: size * real } : { width: w, height: w / real };
   const whole = real >= 1 ? { width: size, height: Math.round(size / real) } : { height: size, width: Math.round(size * real) };
   if (fits) {
     return (
-      <View style={[{ width: size, height: size, borderRadius: radius, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }, style]}>
+      <View style={[{ width: w, height: size, borderRadius: radius, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }, style]}>
         <View style={[fill, { overflow: 'hidden' }]}>{image}</View>
       </View>
     );

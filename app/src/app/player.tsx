@@ -1,6 +1,7 @@
 // Full-screen player: the cover in a circle, the song and whose it is, where it is, and what to do with it. Everything without a
 // button of its own is behind the dots; below come the words, what plays next, the comments and more to hear.
 import { goBack } from '../lib/goBack';
+import { useClockOver } from '../lib/clock';
 import { arrive, leave, reflow } from '../lib/motion';
 import { Card } from '../components/Card';
 import { Big, Names } from '../components/MusicParts';
@@ -20,7 +21,7 @@ import { SongWords } from '../components/TrackExtras';
 import { Comments } from '../components/Comments';
 import { AirPlayButton } from '../../modules/luka-device';
 import { TrackMenuProvider, shareTrack, useTrackMenu } from '../components/TrackMenu';
-import { Avatar, Cover, Glass, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { Avatar, Cover, Glass, Icon, Press, T, useRow, VerifiedBadge, WholeCover } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useCatalog, type Artist, type Track } from '../lib/catalog';
 import { clock, usePlayer, useProgress } from '../lib/player';
@@ -45,6 +46,7 @@ function Progress({ seek }: { seek: (s: number) => void }) {
 }
 
 function PlayerScreenScreen() {
+  useClockOver(useSettings().colors.dark);
   const { t, colors, flags } = useSettings();
   const player = usePlayer();
   const jam = useJam();
@@ -133,7 +135,8 @@ function PlayerScreenScreen() {
 
   const upNext = player.queue.slice(player.index + 1);
   const scrollTo = (y: number) => scroller.current?.scrollTo({ y: Math.max(0, y - insets.top - 10), animated: true });
-  const face = (x: Track) => <Cover square uri={x.cover} ratio={x.coverRatio} size={cover} radius={cover / 2} />;
+  // A square cover is a circle; a wide one shows whole, in its own shape.
+  const face = (x: Track) => <WholeCover track={x} room={{ width: Math.min(width - side * 2, 560), height: cover }} radius={28} round />;
   const quiet = colors.muted;
   // What has no button of its own here.
   const more = () => menu.open(track, { first: [

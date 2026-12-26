@@ -3,16 +3,16 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useSyncExternalStore } from 'react';
 
-let said: { dark: boolean } | null = null;
+// Pages can be over one another (the player over a page): the last one to come in front is the one heard.
+const saying: { dark: boolean }[] = []; let said: { dark: boolean } | null = null;
 const told = new Set<() => void>();
-const say = (next: { dark: boolean } | null) => { if (next?.dark === said?.dark && Boolean(next) === Boolean(said)) { said = next; return; } said = next; told.forEach((f) => f()); };
+const say = () => { const next = saying[saying.length - 1] || null; if (next?.dark === said?.dark && Boolean(next) === Boolean(said)) { said = next; return; } said = next; told.forEach((f) => f()); };
 /** While this page is in front, the clock is over a dark ground (or a light one). */
 export function useClockOver(dark: boolean | undefined) {
   useFocusEffect(useCallback(() => {
     if (dark === undefined) return;
-    const mine = { dark }; say(mine);
-    // (The next page may have spoken already: only what's still this page's is taken back.)
-    return () => { if (said === mine) say(null); };
+    const mine = { dark }; saying.push(mine); say();
+    return () => { const i = saying.indexOf(mine); if (i >= 0) saying.splice(i, 1); say(); };
   }, [dark]));
 }
 /** Undefined: no page said. */

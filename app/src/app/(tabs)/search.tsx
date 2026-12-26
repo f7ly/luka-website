@@ -7,7 +7,8 @@ import { Big, FieldBox, PartTitle, Round, SIDE, SmallTitle } from '../../compone
 import { Page } from '../../components/Page';
 import { wavesOn } from '../../components/TabBar';
 import { useTrackMenu } from '../../components/TrackMenu';
-import { Cover, Icon, Press, T, tight, useRow } from '../../components/ui';
+import { Icon, Press, T, tight, useRow, WholeCover } from '../../components/ui';
+import { shapeOf } from '../../lib/coverSize';
 import { RowScroll } from '../../components/WaveSheets';
 import { useAccount } from '../../lib/account';
 import { api, peek } from '../../lib/api';
@@ -55,9 +56,9 @@ export default function Search() {
       <PartTitle title={title} onAll={all} />
       <RowScroll contentContainerStyle={[row, { gap: 12, paddingHorizontal: SIDE, paddingTop: 12, alignItems: 'flex-start' }]}>
         {list.map(({ track, up }, i) => (
-          <Animated.View key={track.id} entering={arrive(i, 6)} style={{ width: 118 }}>
+          <Animated.View key={track.id} entering={arrive(i, 6)} style={{ width: Math.round(118 * shapeOf(track)) }}>
             <Press onPress={() => play(list.map((x) => x.track), track.id)} onLongPress={() => menu.open(track)} scaleTo={0.95}>
-              <Cover square uri={track.cover} ratio={track.coverRatio} size={118} radius={20} />
+              <WholeCover track={track} room={{ width: 236, height: 118 }} radius={20} />
               <View style={[row, { alignItems: 'center', gap: 4, marginTop: 10 }]}>
                 <T weight="semi" size={15} numberOfLines={1} style={{ flex: 1, letterSpacing: tight(track.title, -0.37) }}>{track.title}</T>
                 {up ? <View style={{ flexDirection: 'row', alignItems: 'center' }}><Icon name="caret-up" size={11} color={ink(colors, '#1db954')} /><T weight="bold" size={11} style={{ color: ink(colors, '#1db954') }}>{up}</T></View> : null}
