@@ -479,6 +479,10 @@ function openTrackForm(item = {}) {
           ${item.artwork_url ? html`<img class="art-preview" src="${item.artwork_url}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:12px">` : ''}
           ${fileInput(t('Cover image (optional)'), 'artwork_file', 'image/*', { compact: true, hint: item.artwork_url ? t('Leave empty to keep the current cover.') : '' })}
         </div>
+        <div class="field wide">
+          ${fileInput(t('Video in the player (optional)'), 'canvas_file', 'video/*,.mp4,.mov', { compact: true, hint: item.canvas_url ? `${t('Current file:')} ${fileName(item.canvas_url)}` : t('Plays silently in place of the cover, in time with the song. 25 MB is plenty.') })}
+          ${item.canvas_url ? toggle('canvas_gone', t('Remove the video'), '', 0) : ''}
+        </div>
         ${textarea(t('Description (optional)'), 'description', item.description || '', { rows: 3 })}
         ${input(t('Order'), 'sort_order', item.sort_order ?? 0, { type: 'number' })}
         ${segmented(t('Visibility'), 'published', String(item.published ?? 0), [['1', t('Published')], ['0', t('Draft')]])}
@@ -505,6 +509,9 @@ async function saveTrack(form) {
   }
   const cover = fileOf(form, 'artwork_file');
   if (cover) { status.textContent = t('Uploading cover…'); record.artwork_url = (await uploadFile(cover)).url; }
+  const video = fileOf(form, 'canvas_file');
+  if (video) record.canvas_url = (await uploadFile(video, (p) => { status.textContent = t('Uploading the video… {p}%', { p: Math.round(p * 100) }); })).url;
+  else if (form.elements.canvas_gone?.checked) record.canvas_url = '';
   if (!record.title) throw new Error(t('Write a title.'));
   if (record.published && !record.media_url && !record.youtube_url) throw new Error(t('Add the audio file or a YouTube link before publishing.'));
   status.textContent = t('Saving…');

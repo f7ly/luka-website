@@ -3221,6 +3221,7 @@ function trackRow(data) {
     description: clean(data.description, 1000),
     media_url: safeLink(data.media_url),
     artwork_url: safeLink(data.artwork_url),
+    ...(data.canvas_url === undefined ? {} : { canvas_url: safeLink(data.canvas_url) }),
     youtube_id: youtubeIdOf(data.youtube_url || data.youtube_id) || null,
     published: Number(data.published) ? 1 : 0,
     sort_order: Number(data.sort_order) || 0,

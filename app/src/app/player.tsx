@@ -16,7 +16,8 @@ import { ActionSheetIOS, Alert, Platform, ScrollView, View, useWindowDimensions 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Slider } from '../components/Slider';
 import { ShareSheetHost } from '../components/ShareSheet';
-import { CanvasView, Reactions } from '../components/Social';
+import { Reactions } from '../components/Social';
+import { SongVideo } from '../components/SongVideo';
 import { SongWords } from '../components/TrackExtras';
 import { Comments } from '../components/Comments';
 import { AirPlayButton } from '../../modules/luka-device';
@@ -166,8 +167,8 @@ function PlayerScreenScreen() {
           {/* The covers on either side, waiting just off the screen. */}
           {([[before, -width], [after, width]] as [Track | undefined, number][]).map(([x, at]) => (x ? <Animated.View key={'side' + at} pointerEvents="none" style={[{ position: 'absolute', left: at, right: -at, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }, slideStyle]}>{face(x)}</Animated.View> : null))}
           <Animated.View key={track.id} style={slideStyle}>
-            {/* The artist's moving picture plays in the circle, in place of the cover. */}
-            {moving ? <View style={{ width: cover, height: cover, borderRadius: cover / 2, overflow: 'hidden' }}><CanvasView uri={track.canvas!} /></View> : face(track)}
+            {/* The song's video plays in place of the cover, in its shape and in time with the song. */}
+            {moving ? <SongVideo track={track} uri={track.canvas!} playing={Boolean(player.playing)} room={{ width: Math.min(width - side * 2, 560), height: cover }} radius={28} /> : face(track)}
           </Animated.View>
         </View>
         </View>
