@@ -1,4 +1,5 @@
 // Listener account: sign in, liked songs and playlists. Signed-out listeners keep likes on the phone.
+import type { Asks } from './ways';
 import { readFirst, setFirst, setWho, tellWho } from './who';
 import AsyncStorage from './storage';
 import { AppState } from 'react-native';
@@ -51,8 +52,8 @@ type Account = {
   /** Gives the ticket that goes with the code sent to the email: the account is made once it comes back. */
   signUp: (name: string, email: string, password: string, username?: string) => Promise<{ ticket: string; sentTo: string; digits: number }>;
   signInWithApple: (identityToken: string, name: string) => Promise<void>;
-  /** Back from Telegram. Says where the code went when the account has 2-step on. */
-  signInWithTelegram: (ticket: string, pass: string) => Promise<{ ticket: string; login: string; sentTo: string; digits: number } | void>;
+  /** Google, Telegram or Discord, step by step (lib/ways.ts): what's still asked, or nothing once they're in. */
+  withWay: (step: 'finish' | 'confirm' | 'complete', body: Record<string, unknown>, photo?: { uri: string; gif: boolean }) => Promise<Asks | void>;
   sendCode: (email: string) => Promise<{ sentTo: string; digits: number }>;
   /** Gives a ticket when the password is needed too and one of the backup codes can stand in for it. */
   verifyCode: (email: string, code: string, ticket?: string) => Promise<{ ticket: string } | void>;
@@ -90,6 +91,19 @@ const ARTIST_MODE_KEY = 'luka.asArtist';
 /** Each account's likes, playlists and follows kept on the phone (luka.cache.<id>). */
 const CACHE_KEY = 'luka.cache.';
 const AccountContext = createContext<Account | null>(null);
+
+/** A picture goes up; back once the server's copy is loaded, so the old one never flashes back. */
+async function sendPhoto(uri: string, gif: boolean, token: string): Promise<Listener> {
+  const blob = await (await fetch(uri)).blob();
+  // GIFs are sent as they are, so they keep moving.
+  const type = gif || /\.gif($|\?)/i.test(uri) || blob.type === 'image/gif' ? 'image/gif' : 'image/jpeg';
+  const response = await fetch(API_BASE + '/api/app/me/avatar', { method: 'POST', headers: { 'content-type': type, authorization: `Bearer ${token}` }, body: blob });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new ApiError(data?.error || 'Upload failed', response.status);
+  const remote = absolute(data.listener?.avatar || '');
+  if (remote) await ExpoImage.prefetch(remote).catch(() => false);
+  return data.listener;
+}
 
 export function AccountProvider({ children }: { children: ReactNode }) {
   // Settings › Privacy: whether new playlists start on the profile.
@@ -339,10 +353,12 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       verifyCode: async (email, code, ticket) => { const r = await api<any>('/api/app/code/verify', { method: 'POST', body: { email, code, ticket, backup: true } }); if (r?.needBackup) return { ticket: String(r.ticket) }; await begin(r); },
       emailChanged: (email) => { const next = listenerRef.current && { ...listenerRef.current, email }; if (!next) return; setListener(next); if (token) storeSaved(saved.map((x) => (x.token === token ? { ...x, listener: next } : x))); },
       signInWithApple: async (identityToken, name) => begin(await api('/api/app/apple', { method: 'POST', body: { identityToken, name } })),
-      signInWithTelegram: async (ticket, pass) => {
-        const r = await api<any>('/api/app/telegram/finish', { method: 'POST', body: { ticket, pass } });
-        if (r?.needCode) return { ticket: String(r.ticket), login: String(r.login || ''), sentTo: String(r.sentTo || ''), digits: Number(r.digits) || 8 };
+      withWay: async (step, body, photo) => {
+        const r = await api<any>('/api/app/ways/' + step, { method: 'POST', token: token || undefined, body });
+        if (!r?.token) return r;
         await begin(r);
+        // The picture picked on the phone goes up behind, and shows meanwhile.
+        if (photo) { setListener({ ...r.listener, avatar: photo.uri }); sendPhoto(photo.uri, photo.gif, r.token).then(setListener).catch(() => setListener((old) => (old?.id === r.listener.id ? { ...old, avatar: '' } : old))); }
       },
       rename: async (name) => {
         const before = listenerRef.current;
@@ -378,16 +394,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         const before = listener;
         setListener((old) => (old ? { ...old, avatar: uri } : old));
         try {
-          const blob = await (await fetch(uri)).blob();
-          // GIFs are sent as they are, so they keep moving.
-          const type = gif || /\.gif($|\?)/i.test(uri) || blob.type === 'image/gif' ? 'image/gif' : 'image/jpeg';
-          const response = await fetch(API_BASE + '/api/app/me/avatar', { method: 'POST', headers: { 'content-type': type, authorization: `Bearer ${token}` }, body: blob });
-          const data = await response.json().catch(() => ({}));
-          if (!response.ok) throw new ApiError(data?.error || 'Upload failed', response.status);
-          // Swap to the server's copy only once it is loaded, so the old picture never flashes back.
-          const remote = absolute(data.listener?.avatar || '');
-          if (remote) await ExpoImage.prefetch(remote).catch(() => false);
-          setListener(data.listener);
+          setListener(await sendPhoto(uri, Boolean(gif), token || ''));
         } catch (problem) {
           setListener(before);
           throw problem;

@@ -1,12 +1,14 @@
 // Settings › Security: how you sign in, what protects the account, the phones signed in and what happened lately.
 import * as Clipboard from 'expo-clipboard';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Share, View } from 'react-native';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import type { WordKey } from '../lib/i18n';
+import { useWays } from '../lib/config';
 import { useSettings } from '../lib/settings';
+import { askWay, WAY, WAYS, type Way } from '../lib/ways';
 import { lockAvailable, useAppLockSetting } from './AppLock';
 import { ProveSheet, SECURITY, type Proof, type Security } from './ProveSheet';
 import { Icon, Press, T } from './ui';
@@ -17,17 +19,20 @@ import { MenuSheet, toast } from './WaveSheets';
 const WORDS: Record<string, [any, WordKey, boolean?]> = {
   signin: ['log-in-outline', 'logSignin'], signup: ['person-add-outline', 'logSignup'], password: ['key-outline', 'logPassword'], email: ['mail-outline', 'logEmail'],
   'wrong-password': ['alert-circle-outline', 'logWrongPassword', true], 'wrong-code': ['alert-circle-outline', 'logWrongCode', true], locked: ['ban-outline', 'logLocked', true],
+  'way-on': ['link-outline', 'logWayOn'], 'way-off': ['unlink-outline', 'logWayOff'],
   'two-step-on': ['shield-checkmark-outline', 'logTwoOn'], 'two-step-off': ['shield-outline', 'logTwoOff', true], 'backup-new': ['refresh-outline', 'logBackupNew'], 'backup-used': ['key-outline', 'logBackupUsed'],
 };
 
 type Device = { id: string; at: string; active: boolean; current: boolean; by: string; place: string; phone: string };
 const DEVICES = '/api/app/w/history/account';
 export function SecurityPage({ part, when }: { part: 'security' | 'security-log'; when: (at: string) => string }) {
-  const { t, colors, rtl } = useSettings(); const dir = rtl ? 'row-reverse' as const : 'row' as const; const side = { textAlign: rtl ? 'right' as const : 'left' as const };
+  const { t, colors, rtl, lang } = useSettings(); const dir = rtl ? 'row-reverse' as const : 'row' as const; const side = { textAlign: rtl ? 'right' as const : 'left' as const };
   const account = useAccount();
   const [data, setData] = useState<Security | null>(peek<Security>(SECURITY, account.token) || null);
   const [failed, setFailed] = useState('');
   const [ask, setAsk] = useState<'' | 'on' | 'off' | 'codes'>('');
+  // Google, Telegram and Discord: connected or not, one at a time.
+  const open = useWays(); const [tie, setTie] = useState<Way | null>(null); const [tying, setTying] = useState(false); const tied = Boolean(tie && data?.ways?.includes(tie)); const wasTied = useRef(false); if (tying) wasTied.current = tied;
   const [codes, setCodes] = useState<string[]>([]);
   const [lock, setLock] = useAppLockSetting();
   const [phones, setPhones] = useState<Device[]>(peek<{ sessions: Device[] }>(DEVICES, account.token)?.sessions || []); const [one, setOne] = useState<Device | null>(null); const [others, setOthers] = useState(false);
@@ -57,6 +62,11 @@ export function SecurityPage({ part, when }: { part: 'security' | 'security-log'
     if (ask === 'off') toast(t('twoStepOffDone'));
     load();
   };
+  const changeWay = async (proof: Proof) => {
+    if (!tie) return;
+    if (tied) { const r = await api<{ ways: Way[] }>(`/api/app/me/ways/${tie}/off`, { method: 'POST', token: account.token, body: proof }); setTying(false); setData((d) => (d ? { ...d, ways: r.ways } : d)); toast(t('wayDisconnected', { way: WAY[tie].name })); } else { await askWay(tie, lang, { token: account.token || '', proof }); setTying(false); }
+    load();
+  };
   const live = phones.filter((x) => x.active).sort((a, b) => Number(b.current) - Number(a.current)); const nameOf = (x: Device) => (x.phone === 'Browser' ? t('browser') : x.current ? t(Platform.OS === 'ios' ? 'thisPhone' : 'thisDevice') : x.phone || t('signedInDevice'));
   const spaced = (c: string) => c.replace(/(\d{4})(?=\d)/g, '$1 ');
   const asText = codes.map(spaced).join('\n');
@@ -80,12 +90,15 @@ export function SecurityPage({ part, when }: { part: 'security' | 'security-log'
       {data.hasPassword ? <MenuRow tall={64} icon="w-phone" label={t('twoStepVerification')} on={data.twoStep} onSwitch={(v) => setAsk(v ? 'on' : 'off')} /> : <MenuRow tall={64} icon="w-phone" label={t('twoStepVerification')} hint={t('twoStepNeedsPassword')} onPress={() => router.push('/password')} />}
       {data.twoStep ? <MenuRow tall={64} icon="w-doc" label={t('backupCodes')} value={t('backupLeft', { n: data.backupLeft })} onPress={() => setAsk('codes')} /> : null}
       {lockAvailable() ? <MenuRow tall={64} icon="w-face-id" label={t('appLock')} on={lock} onSwitch={(v) => { setLock(v); }} /> : null}
+      {open.length || data.ways?.length ? <Band /> : null}
+      {WAYS.filter((w) => open.includes(w) || data.ways?.includes(w)).map((w) => <MenuRow key={w} tall={64} image={WAY[w].logo} label={WAY[w].name} value={t(data.ways?.includes(w) ? 'connectedWord' : 'connectWord')} onPress={() => { setTie(w); setTying(true); }} />)}
       <Band />
       {live.map((x) => <MenuRow key={x.id} tall={64} icon={x.phone === 'Browser' ? 'w-globe' : 'w-phone'} label={nameOf(x)} value={x.current ? t('nowWord') : ago(x.at)} onPress={x.current ? undefined : () => setOne(x)} />)}
       <MenuRow tall={64} icon="w-history" label={t('securityLog')} onPress={() => router.push({ pathname: '/wave-settings', params: { page: 'security-log' } })} />
       {live.length > 1 ? <MainButton icon="w-sign-out" label={t('logOutOfOtherDevices')} onPress={() => setOthers(true)} style={{ marginHorizontal: 12, marginTop: 12 }} /> : null}
       <MenuSheet open={Boolean(one)} onClose={() => setOne(null)} title={one ? [nameOf(one), one.place, when(one.at), one.by === 'code' ? t('withACode') : one.by === 'password' ? t('withThePassword') : ''].filter(Boolean).map((v) => '\u2068' + v + '\u2069').join(' · ') : ''} items={one ? [{ icon: 'w-sign-out', label: t('signOut'), danger: true, onPress: () => out(one.id) }] : []} />
       <MenuSheet open={others} onClose={() => setOthers(false)} title={t('logOutOfOtherDevices2')} items={[{ icon: 'w-sign-out', label: t('logOutOfOtherDevices'), danger: true, onPress: () => out() }]} />
+      <ProveSheet open={tying} onClose={() => setTying(false)} onProof={changeWay} danger={wasTied.current} title={t(wasTied.current ? 'wayDisconnect' : 'wayConnect', { way: tie ? WAY[tie].name : '' })} action={t(wasTied.current ? 'disconnectWord' : 'connectWord')} />
       <ProveSheet open={Boolean(ask)} onClose={() => setAsk('')} onProof={proved} codeOnly={ask === 'on'} danger={ask === 'off'}
         title={t(ask === 'codes' ? 'backupNew' : ask === 'off' ? 'twoStepTurnOff' : 'twoStepTurnOn')} note={t(ask === 'codes' ? 'backupNewNote' : ask === 'off' ? 'twoStepOffNote' : 'twoStepOnNote')} action={t(ask === 'codes' ? 'backupNew' : ask === 'off' ? 'turnOffWord' : 'turnOnWord')} />
     </>

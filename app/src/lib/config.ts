@@ -5,16 +5,18 @@ import { AppState } from 'react-native';
 import { api, deviceId } from './api';
 import { setLiveAllowed } from './live';
 import storage from './storage';
+import { WAYS, type Way } from './ways';
 
-type Config = { flags: Record<string, boolean>; tests: Record<string, number> };
+type Config = { flags: Record<string, boolean>; tests: Record<string, number>; ways: Way[] };
 const KEY = 'luka.config';
-let config: Config = { flags: {}, tests: {} };
+let config: Config = { flags: {}, tests: {}, ways: [] };
 let device = '';
 const watchers = new Set<() => void>();
 let version = 0;
 
+const same = (ways?: Way[]) => (ways || []).join() === config.ways.join();
 function apply(next: Config) {
-  config = { flags: next?.flags || {}, tests: next?.tests || {} };
+  config = { flags: next?.flags || {}, tests: next?.tests || {}, ways: same(next?.ways) ? config.ways : WAYS.filter((w) => next?.ways?.includes(w)) };
   version++;
   setLiveAllowed(flag('live'));
   watchers.forEach((w) => w());
@@ -23,6 +25,9 @@ function apply(next: Config) {
 /** A switch: on unless LuKa Studio turned it off. */
 export const flag = (name: string) => config.flags[name] !== false;
 export const useFlag = (name: string) => useSyncExternalStore((w) => { watchers.add(w); return () => { watchers.delete(w); }; }, () => flag(name), () => flag(name));
+
+/** Which of Google, Telegram and Discord are open right now. */
+export const useWays = () => useSyncExternalStore((w) => { watchers.add(w); return () => { watchers.delete(w); }; }, () => config.ways, () => config.ways);
 
 /** A test: 'b' for its share of phones (the same phone always gets the same answer), else 'a'. */
 export function variant(test: string): 'a' | 'b' {
