@@ -23,7 +23,7 @@ import { systemNote } from './system-notes.js';
 import { handleSecurity, useBackupCode } from './account-security.js';
 import { contentIdApi } from './content-id.js';
 import { alikeTracks } from './vectors.js';
-import { blockersOf, lockedOnes, pausedOnes, sure } from './blocks.js';
+import { apartFrom, blockBetween, blockersOf, lockedOnes, pausedOnes, sure } from './blocks.js';
 import { FONTS, langOf, profileData, profileHtml, waveData, waveHtml } from './profile-page.js';
 import { ringChange } from './live-changes.js';
 import { changed, noteChange, tooSoon } from './name-rules.js';
@@ -31,6 +31,7 @@ import { WAVE_FACE, waveFace, wavesStart } from './faces.js';
 import { handleSongFile, songFilesApi } from './song-files.js';
 import { withMoves } from './chart.js';
 import { consumeRateLimit } from './rate-limit.js';
+import { openArtists, openSongs, songFor } from './song-gate.js';
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { handleAudioImport, needsSignIn, signInRefused, signInState, signInWorks, soundKind } from './audio-import.js';
 import { bannedOnes, handlePowerAdmin } from './powers.js';
@@ -1238,8 +1239,11 @@ async function appApi(request, env, url, ctx) {
     // A song started on a phone: counts the artist's monthly listeners (one per phone per day).
     if (path === '/api/app/plays' && method === 'POST') {
       if (!deviceHash) return reply({ ok: false });
-      const trackId = Number((await body(request)).track_id);
-      const row = trackId ? (await db.select('app_tracks', 'select=artist_id&id=eq.' + trackId + '&limit=1'))?.[0] : null;
+      const data = await body(request); const trackId = Number(data.track_id);
+      // A phone says who it is by itself, so what one place can add is limited: many listens an hour, and the same song only so many times a day.
+      if (!trackId || (await consumeRateLimit(request, 'plays', 600, 3600)) || (await consumeRateLimit(request, 'play-' + trackId, 40, 86400))) return reply({ ok: false });
+      const by = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
+      const row = await songFor(db, trackId, Number(by?.id) || 0, null, String(data.k || '').slice(0, 40));
       if (row?.artist_id) {
         const day = new Date().toISOString().slice(0, 10);
         await Promise.all([
@@ -1247,9 +1251,7 @@ async function appApi(request, env, url, ctx) {
           db.upsert('app_track_listens', { device_hash: deviceHash, track_id: trackId, day }, { onConflict: 'device_hash,track_id,day', returning: false }).catch(() => {}),
           // The account's own taste, kept with the account on any phone (for its mixes).
           (async () => {
-            if (!request.headers.get('authorization')) return;
-            const who = await listenerFrom(request, db).catch(() => null);
-            if (who) await db.rpc('app_count_play', { p_listener: Number(who.id), p_track: trackId, p_artist: Number(row.artist_id) }).catch(() => {});
+            const who = by; if (who) await db.rpc('app_count_play', { p_listener: Number(who.id), p_track: trackId, p_artist: Number(row.artist_id) }).catch(() => {});
           })(),
           // The city it was played in (Cloudflare's guess from the address; the address itself isn't kept).
           request.cf?.city ? db.rpc('app_count_city', { p_artist: Number(row.artist_id), p_city: String(request.cf.city).slice(0, 80), p_country: String(request.cf.country || '').slice(0, 4) }).catch(() => {}) : Promise.resolve(),
@@ -1436,30 +1438,9 @@ async function appApi(request, env, url, ctx) {
     if (path === '/api/app/charts/top' && method === 'GET') {
       if (topCache && topCache.at > Date.now() - 10 * 60000) return reply(topCache.data);
       const since = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
-      const rows = (await db.select('app_track_listens', 'select=track_id&day=gte.' + since + '&limit=200000').catch(() => [])) || [];
-      const count = new Map();
-      for (const r of rows) count.set(Number(r.track_id), (count.get(Number(r.track_id)) || 0) + 1);
-      const top = [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 50).map(([id, listeners]) => ({ id, listeners }));
-      // Always a full 50: when the week is quiet, fill with the most played of all time, then
-      // the newest playable songs, taking turns between artists so one name doesn't fill it.
-      if (top.length < 50) {
-        const have = new Set(top.map((x) => x.id));
-        const all = (await db.select('app_track_listens', 'select=track_id&limit=300000').catch(() => [])) || [];
-        const ever = new Map();
-        for (const r of all) ever.set(Number(r.track_id), (ever.get(Number(r.track_id)) || 0) + 1);
-        const live = await allRows(db, 'app_tracks', 'select=id,artist_id&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&order=released_at.desc.nullslast,id.desc');
-        const playable = new Set(live.map((r) => Number(r.id)));
-        for (const [id] of [...ever.entries()].sort((a, b) => b[1] - a[1])) {
-          if (top.length >= 50) break;
-          if (!have.has(id) && playable.has(id)) { have.add(id); top.push({ id, listeners: count.get(id) || 0 }); }
-        }
-        const byArtist = new Map();
-        for (const r of live) { if (have.has(Number(r.id))) continue; const k = Number(r.artist_id); if (!byArtist.has(k)) byArtist.set(k, []); byArtist.get(k).push(Number(r.id)); }
-        const queues = [...byArtist.values()];
-        for (let round = 0; top.length < 50 && queues.some((q) => q.length); round++) {
-          for (const q of queues) { if (top.length >= 50) break; const id = q.shift(); if (id) { have.add(id); top.push({ id, listeners: 0 }); } }
-        }
-      }
+      // Counted in the database: only songs that play, by artists who are here. The week's most played, then of all time, then
+      // the newest, taking turns between artists so one name doesn't fill it.
+      const top = ((await db.rpc('app_chart_songs', { p_since: since, p_limit: 50 })) || []).map((r) => ({ id: Number(r.track_id), listeners: Number(r.listeners) || 0 }));
       topCache = { at: Date.now(), data: { tracks: await withMoves(db, top), since } };
       return reply(topCache.data);
     }
@@ -1467,6 +1448,7 @@ async function appApi(request, env, url, ctx) {
     if (path === '/api/app/posts' && method === 'GET') {
       const artist = Number(url.searchParams.get('artist')) || 0;
       if (!artist) return reply({ posts: [] });
+      if (!(await openArtists(db, [artist])).size) return reply({ posts: [] });
       const rows = (await db.select('app_posts', 'select=id,artist_id,body,image_url,track_id,created_at,poll&artist_id=eq.' + artist + '&order=created_at.desc&limit=30').catch(() => [])) || [];
       return reply({ posts: rows.map((r) => postOut(env, url, r)) });
     }
@@ -1478,6 +1460,7 @@ async function appApi(request, env, url, ctx) {
         db.select('app_reactions', 'select=listener_id,emoji&track_id=eq.' + tid + '&limit=20000').then((r) => r || []).catch(() => []),
         request.headers.get('authorization') ? listenerFrom(request, db).catch(() => null) : Promise.resolve(null),
       ]);
+      if (!(await songFor(db, tid, Number(viewer?.id) || 0, request))) return reply({ counts: {}, mine: '' });
       const counts = {};
       for (const r of rows) counts[r.emoji] = (counts[r.emoji] || 0) + 1;
       return reply({ counts, mine: viewer ? rows.find((r) => Number(r.listener_id) === Number(viewer.id))?.emoji || '' : '' });
@@ -1486,6 +1469,7 @@ async function appApi(request, env, url, ctx) {
     if (path === '/api/app/artist/invite' && method === 'GET') {
       const code = String(url.searchParams.get('code') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
       if (code.length < 6) return fail('Enter the invite code.', 400);
+      if (await consumeRateLimit(request, 'code', 20, 3600)) return fail('Too many tries. Try again in an hour.', 429);
       const artist = (await db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner&invite_code=eq.' + code + '&limit=1').catch(() => []))?.[0];
       if (!artist) return fail('That invite code is wrong or was already used.', 404);
       return reply({ artist: { id: artist.id, name: artist.name, username: artist.username || '', avatar: mediaUrl(env, url, artist.avatar_url), verified: badge(artist), owner: Boolean(Number(artist.owner)) } });
@@ -1507,7 +1491,8 @@ async function appApi(request, env, url, ctx) {
     if (path === '/api/app/playlists/invite' && method === 'GET') {
       const code = String(url.searchParams.get('code') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
       const list = code ? (await db.select('app_playlists', 'select=id,name,listener_id&collab=eq.1&invite_code=eq.' + code + '&limit=1'))?.[0] : null;
-      if (!list) return fail('This invite link has expired.', 404);
+      const asks = list && request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
+      if (!list || (await blockBetween(db, asks?.id, list.listener_id))) return fail('This invite link has expired.', 404);
       const [owner, items] = await Promise.all([
         db.select('app_listeners', 'select=id,name,username,avatar_url&id=eq.' + Number(list.listener_id) + '&limit=1').then((r) => r?.[0] || {}),
         db.select('app_playlist_items', 'select=item_id&playlist_id=eq.' + Number(list.id) + '&order=position.asc&limit=500').then((r) => r || []),
@@ -1586,6 +1571,7 @@ async function appApi(request, env, url, ctx) {
       }
       const emoji = String((await body(request)).emoji || '');
       if (!REACTIONS.includes(emoji)) return fail('Pick one of the reactions.', 400);
+      if (!(await songFor(db, tid, me, request))) return fail('Not found.', 404);
       await db.upsert('app_reactions', { listener_id: me, track_id: tid, emoji }, { onConflict: 'listener_id,track_id', returning: false });
       return reply({ ok: true });
     }
@@ -1620,13 +1606,16 @@ async function appApi(request, env, url, ctx) {
     }
     // LuKa for Artists: link this account to the artist page the invite code belongs to (once).
     if (path === '/api/app/artist/claim' && method === 'POST') {
+      if (await consumeRateLimit(request, 'code', 20, 3600)) return fail('Too many tries. Try again in an hour.', 429);
       const code = String((await body(request)).code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
       const artist = code.length >= 6 ? (await db.select('app_artists', 'select=id&invite_code=eq.' + code + '&limit=1'))?.[0] : null;
       if (!artist) return fail('That invite code is wrong or was already used.', 404);
       // One artist page per account: each artist signs in with an account of its own.
       const has = (await db.select('app_artists', 'select=id&account_id=eq.' + me + '&limit=1').catch(() => []))?.[0];
       if (has && Number(has.id) !== Number(artist.id)) return fail('This account already runs an artist page. Use a new account for this artist.', 409);
-      await db.update('app_artists', 'id=eq.' + Number(artist.id), { account_id: me, invite_code: null }, { returning: false });
+      // Two at once with the same code: only the first has it.
+      const got = await db.update('app_artists', 'id=eq.' + Number(artist.id) + '&invite_code=eq.' + code, { account_id: me, invite_code: null });
+      if (!got?.length) return fail('That invite code is wrong or was already used.', 404);
       // The account is the artist now: its own listener @username (like luka1) is dropped.
       await db.update('app_listeners', 'id=eq.' + me, { username: null }, { returning: false }).catch(() => {});
       return reply({ artistId: Number(artist.id) });
@@ -1966,6 +1955,7 @@ async function appApi(request, env, url, ctx) {
     }
     const likeMatch = path.match(/^\/api\/app\/likes\/(\d+)$/);
     if (likeMatch && method === 'PUT') {
+      if (!(await songFor(db, Number(likeMatch[1]), me, request))) return fail('Not found.', 404);
       await db.upsert('app_likes', [{ listener_id: me, item_id: Number(likeMatch[1]) }], { onConflict: 'listener_id,item_id', returning: false });
       return reply({ ok: true });
     }
@@ -2051,7 +2041,7 @@ async function appApi(request, env, url, ctx) {
       return reply({ ok: true });
     }
     if (path === '/api/app/gifts' && method === 'GET') {
-      const rows = (await db.select('app_gifts', 'select=id,from_id,item_id,note,created_at&to_id=eq.' + me + '&order=created_at.desc&limit=100')) || [];
+      let rows = (await db.select('app_gifts', 'select=id,from_id,item_id,note,created_at&to_id=eq.' + me + '&order=created_at.desc&limit=100')) || []; const apart = await apartFrom(db, me); rows = rows.filter((r) => !apart.has(Number(r.from_id)));
       const ids = [...new Set(rows.map((r) => Number(r.from_id)))];
       const people = ids.length ? (await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + ids.join(',') + ')')) || [] : [];
       const by = new Map(people.map((p) => [Number(p.id), p]));
@@ -2062,7 +2052,10 @@ async function appApi(request, env, url, ctx) {
     // played songs of theirs first, then more of theirs and of artists close to them), and what it
     // played lately. Learned from the account, so it follows the listener to any phone.
     if (path === '/api/app/for-you' && method === 'GET') {
-      const rows = (await db.select('app_listener_plays', 'select=track_id,artist_id,plays,last_at&listener_id=eq.' + me + '&order=last_at.desc&limit=2000').catch(() => [])) || [];
+      const played = (await db.select('app_listener_plays', 'select=track_id,artist_id,plays,last_at&listener_id=eq.' + me + '&order=last_at.desc&limit=2000').catch(() => [])) || [];
+      // Only what's still there: not taken down, kept private, hidden by you, or by an artist who's gone.
+      const [there, off] = await Promise.all([openSongs(db, played.map((r) => r.track_id)), db.select('app_hidden_tracks', 'select=track_id&listener_id=eq.' + me + '&limit=1000').then((r) => new Set((r || []).map((x) => Number(x.track_id)))).catch(() => new Set())]);
+      const open = new Set(there.filter((id) => !off.has(id))); const rows = played.filter((r) => open.has(Number(r.track_id)));
       if (!rows.length) return reply({ mixes: [], recent: [], artists: [] });
       const now = Date.now();
       const score = new Map();
@@ -2089,8 +2082,10 @@ async function appApi(request, env, url, ctx) {
         for (const other of top) if (other !== aid) near.set(other, (near.get(other) || 0) + 2);
         return { aid, close: [...near.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id]) => id) };
       });
-      const everyone = [...new Set(plan.flatMap((p) => [p.aid, ...p.close]))].filter(Boolean);
-      const pools = new Map(await Promise.all(everyone.map(async (a) => [a, ((await db.select('app_tracks', 'select=id&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&artist_id=eq.' + a + '&order=id.desc&limit=200').catch(() => [])) || []).map((x) => Number(x.id))])));
+      const here = await openArtists(db, plan.flatMap((p) => [p.aid, ...p.close]));
+      for (const p of plan) p.close = p.close.filter((a) => here.has(Number(a)));
+      const everyone = [...here];
+      const pools = new Map(await Promise.all(everyone.map(async (a) => [a, ((await db.select('app_tracks', 'select=id&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&artist_id=eq.' + a + '&order=id.desc&limit=200').catch(() => [])) || []).map((x) => Number(x.id)).filter((x) => !off.has(x))])));
       const pull = new Map(); for (const r of nearRows) pull.set(Number(r.near_id), (pull.get(Number(r.near_id)) || 0) + Number(r.score));
       // Shuffled, with the ones that go with what you play brought forward.
       const mix = (arr) => arr.map((x) => [Math.random() + Math.min(1.5, pull.get(x) || 0), x]).sort((a, b) => b[0] - a[0]).map(([, x]) => x);
@@ -2112,7 +2107,8 @@ async function appApi(request, env, url, ctx) {
 
     // Jam: listening together. The host's phone says what plays and where; guests follow it.
     const jamOut = async (jam) => {
-      const members = (await db.select('app_jam_members', 'select=listener_id,seen_at&jam_id=eq.' + Number(jam.id) + '&seen_at=gte.' + new Date(Date.now() - 60000).toISOString()).catch(() => [])) || [];
+      const apart = await apartFrom(db, me);
+      const members = ((await db.select('app_jam_members', 'select=listener_id,seen_at&jam_id=eq.' + Number(jam.id) + '&seen_at=gte.' + new Date(Date.now() - 60000).toISOString()).catch(() => [])) || []).filter((m) => !apart.has(Number(m.listener_id)));
       const ids = [Number(jam.host_id), ...members.map((m) => Number(m.listener_id))];
       const people = (await db.select('app_listeners', 'select=id,name,username,avatar_url&id=in.(' + [...new Set(ids)].join(',') + ')').catch(() => [])) || [];
       const card = (p) => ({ id: Number(p.id), name: p.name || '', username: p.username || '', avatar: mediaUrl(env, url, p.avatar_url) });
@@ -2150,12 +2146,13 @@ async function appApi(request, env, url, ctx) {
         const in_ = (await db.select('app_jam_members', 'select=jam_id&listener_id=eq.' + me + '&order=seen_at.desc&limit=1'))?.[0];
         if (in_) jam = (await db.select('app_jams', 'select=*&id=eq.' + Number(in_.jam_id) + '&ended=eq.0&updated_at=gte.' + fresh + '&limit=1'))?.[0];
       }
+      if (jam && (await blockBetween(db, me, jam.host_id))) jam = null;
       return reply({ jam: jam ? await jamOut(jam) : null });
     }
     const jamMatch = path.match(/^\/api\/app\/jam\/([A-Za-z0-9]{4,10})$/);
     if (jamMatch) {
       const jam = (await db.select('app_jams', 'select=*&code=eq.' + jamMatch[1].toUpperCase() + '&limit=1'))?.[0];
-      if (!jam) return fail('This Jam has ended.', 404);
+      if (!jam || (await blockBetween(db, me, jam.host_id))) return fail('This Jam has ended.', 404);
       const host = Number(jam.host_id) === me;
       if (method === 'GET') {
         if (!host && !Number(jam.ended)) await db.upsert('app_jam_members', { jam_id: Number(jam.id), listener_id: me, seen_at: new Date().toISOString() }, { onConflict: 'jam_id,listener_id', returning: false }).catch(() => {});
@@ -2177,7 +2174,7 @@ async function appApi(request, env, url, ctx) {
     if (path === '/api/app/playlists/join' && method === 'POST') {
       const code = String((await body(request)).code || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
       const list = code ? (await db.select('app_playlists', 'select=id,listener_id&collab=eq.1&invite_code=eq.' + code + '&limit=1'))?.[0] : null;
-      if (!list) return fail('This invite link has expired.', 404);
+      if (!list || (await blockBetween(db, me, list.listener_id))) return fail('This invite link has expired.', 404);
       if (Number(list.listener_id) !== me) await db.upsert('app_playlist_members', { playlist_id: Number(list.id), listener_id: me }, { onConflict: 'playlist_id,listener_id', returning: false });
       return reply({ id: Number(list.id) });
     }

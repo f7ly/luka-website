@@ -2,6 +2,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
+import { keepKey } from '../../lib/songKey';
 import { keepWords } from '../../lib/songWords';
 import { api } from '../../lib/api';
 import { goHome, openFromLink } from '../../lib/goBack';
@@ -23,7 +24,7 @@ export default function OpenTrack() {
     if (!track && k) {
       api<{ track: any }>(`/api/app/s/private/${Number(id)}?k=${encodeURIComponent(String(k))}`).then((r) => {
         const one = toTrack(r.track);
-        keepWords(one.id, { lyrics: r.track.lyrics || '', story: r.track.story || '' });
+        keepKey(one.id, String(k)); keepWords(one.id, { lyrics: r.track.lyrics || '', story: r.track.story || '' });
         player.playList([one], one.id); openFromLink('player');
       }).catch(leave);
       return;

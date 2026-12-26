@@ -348,7 +348,7 @@ export async function handleWavesMore(h) {
     if (((await db.select('app_tag_challenges', 'select=id&tag=eq.' + encodeURIComponent(tag) + '&stopped=eq.false&ends_at=gt.' + now + '&limit=1').catch(() => [])) || []).length) return fail('This hashtag already has a challenge.');
     if ((await db.count('app_tag_challenges', 'select=id&account_id=eq.' + me + '&stopped=eq.false&ends_at=gt.' + now).catch(() => 0)) >= 5) return fail('You have five challenges running. End one first.');
     let trackId = Number(data.trackId) || null;
-    if (trackId && !((await db.select('app_tracks', 'select=id&id=eq.' + trackId + '&published=eq.1&limit=1').catch(() => [])) || []).length) trackId = null;
+    if (trackId && !((await db.select('app_tracks', 'select=id&id=eq.' + trackId + '&published=eq.1&private=eq.0&limit=1').catch(() => [])) || []).length) trackId = null;
     const rows = await db.insert('app_tag_challenges', { tag, account_id: me, artist_id: Number(page.id), title, about: text(data.about, 300), prize: text(data.prize, 80), track_id: trackId, starts_at: new Date().toISOString(), ends_at: new Date(Date.now() + days * 864e5).toISOString(), stopped: false });
     return reply({ challenge: (await chalOut([Array.isArray(rows) ? rows[0] : rows]))[0] });
   }

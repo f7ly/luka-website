@@ -20,6 +20,7 @@ import { useEqGains } from './equalizer';
 import { isOnline } from './online';
 import { playsInApp, useCatalog, type Track } from './catalog';
 import { useSettings } from './settings';
+import { keyOf } from './songKey';
 import type { YouTubeHandle } from './youtube-engine.types';
 
 export type Repeat = 'none' | 'all' | 'single';
@@ -187,7 +188,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     // Siri Suggestions, Shortcuts and Spotlight offer it again ("play … on LuKaWaves").
     donate(current.title, 'LuKaWaves', `https://app.lukahere.com/track/${current.id}`);
     // With the account's key, so its taste (its mixes) follows it to any phone.
-    api('/api/app/plays', { method: 'POST', body: { track_id: current.id }, token: tokenRef.current }).catch(() => {});
+    api('/api/app/plays', { method: 'POST', body: { track_id: current.id, ...(keyOf(current.id) ? { k: keyOf(current.id) } : {}) }, token: tokenRef.current }).catch(() => {});
   }, [current?.id, status.playing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // How long each song was really on (pauses don't count), for your listening kept on the phone.

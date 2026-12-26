@@ -10,6 +10,9 @@ import { cardsOf } from './faces.js';
 import { handleStudioRoom } from './studio-room.js';
 import { profileLook } from './judge.js';
 import { bannedOnes } from './powers.js';
+import { blockBetween } from './blocks.js';
+import { consumeRateLimit } from './rate-limit.js';
+import { openArtists, songFor } from './song-gate.js';
 import { createSupabaseStorage } from './supabase-db.js';
 const reply = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
@@ -54,12 +57,13 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
     const aid = Number(artistX[1]);
     const now = new Date().toISOString();
     const [artist, presaves, events, questions, follow] = await Promise.all([
-      db.select('app_artists', 'select=id,pinned_track_id&id=eq.' + aid + '&limit=1').then((r) => r?.[0]).catch(() => null),
+      db.select('app_artists', 'select=id,pinned_track_id,published,account_id&id=eq.' + aid + '&limit=1').then((r) => r?.[0]).catch(() => null),
       db.select('app_presaves', 'select=*&artist_id=eq.' + aid + '&release_at=gt.' + encodeURIComponent(new Date(Date.now() - 2 * 864e5).toISOString()) + '&order=release_at.asc&limit=5').catch(() => []),
       db.select('app_events', 'select=*&artist_id=eq.' + aid + '&starts_at=gt.' + encodeURIComponent(new Date(Date.now() - 864e5).toISOString()) + '&order=starts_at.asc&limit=20').catch(() => []),
       db.select('app_questions', 'select=id,body,answer,answered_at,listener_id&artist_id=eq.' + aid + '&hidden=eq.0&answer=neq.&order=answered_at.desc&limit=20').catch(() => []),
       me ? db.select('app_follows', 'select=artist_id&listener_id=eq.' + me + '&artist_id=eq.' + aid + '&limit=1').then((r) => Boolean(r?.length)).catch(() => false) : Promise.resolve(false),
     ]);
+    if (!artist || (Number(artist.published) === 0 && Number(artist.account_id) !== me)) return fail('Not found.', 404);
     const pIds = ids(presaves, 'id');
     const [savers, mine] = pIds.length ? await Promise.all([
       db.select('app_presave_users', 'select=presave_id&presave_id=in.(' + pIds.join(',') + ')&limit=100000').catch(() => []),
@@ -91,6 +95,7 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
     const data = await body(request);
     const track = Number(data.track_id);
     const bucket = Math.max(0, Math.min(10, Math.floor(Number(data.bucket))));
+    if (await consumeRateLimit(request, 'drop', 600, 3600)) return reply({ ok: false });
     if (track && Number.isFinite(bucket)) await db.rpc('app_count_drop', { p_track: track, p_bucket: bucket }).catch(() => {});
     return reply({ ok: true });
   }
@@ -137,6 +142,9 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
     const aid = Number(data.artist_id);
     const q = text(data.body, 300);
     if (!aid || q.length < 3) return fail('Write your question.');
+    if (!(await openArtists(db, [aid])).size) return fail('Not found.', 404);
+    const asked = (await db.select('app_artists', 'select=account_id&id=eq.' + aid + '&limit=1'))?.[0];
+    if (await blockBetween(db, me, asked?.account_id)) return fail('You can\'t ask this artist.', 403);
     const recent = (await db.select('app_questions', 'select=id&listener_id=eq.' + me + '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - 36e5).toISOString())).catch(() => [])) || [];
     if (recent.length >= 5) return fail('Too many questions for now. Try again later.', 429);
     await db.insert('app_questions', { artist_id: aid, listener_id: me, body: q }, { returning: false });
@@ -173,7 +181,7 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
       const rows = (await db.select(table, 'select=track_id,created_at&listener_id=eq.' + me + '&order=created_at.desc&limit=1000').catch(() => [])) || [];
       return reply({ ids: rows.map((r) => Number(r.track_id)) });
     }
-    if (tid && method === 'POST') { await db.upsert(table, [{ listener_id: me, track_id: tid }], { onConflict: 'listener_id,track_id', returning: false }); return reply({ ok: true }); }
+    if (tid && method === 'POST') { if (listX[1] === 'later' && !(await songFor(db, tid, me, request))) return fail('Not found.', 404); await db.upsert(table, [{ listener_id: me, track_id: tid }], { onConflict: 'listener_id,track_id', returning: false }); return reply({ ok: true }); }
     if (tid && method === 'DELETE') { await db.remove(table, 'listener_id=eq.' + me + '&track_id=eq.' + tid, { returning: false }); return reply({ ok: true }); }
   }
 
@@ -205,6 +213,7 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
   if (path === '/api/app/x/team/join' && method === 'POST') {
     const code = String((await body(request)).code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
     if (code.length < 6) return fail('Enter the team code.');
+    if (await consumeRateLimit(request, 'code', 20, 3600)) return fail('Too many tries. Try again in an hour.', 429);
     const artist = (await db.select('app_artists', 'select=id,name,account_id&team_code=eq.' + code + '&limit=1').catch(() => []))?.[0];
     if (!artist) return fail('That team code is wrong.', 404);
     if (Number(artist.account_id) === me) return fail('This is your own artist page.');

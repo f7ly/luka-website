@@ -43,3 +43,11 @@ export async function lockedOnes(db, me, ids) {
 }
 /** What's left of them to see: their @username, and nobody behind it. */
 export const nobody = (id, username = '') => ({ id: Number(id), name: '', username: username || '', avatar: '', verified: false, gone: true });
+/** Whether there is a block between two people, whoever made it. */
+export const blockBetween = async (db, a, b) => Boolean(Number(a) && Number(b) && Number(a) !== Number(b) && ((await sure(() => db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + Number(a) + ',blocked_id.eq.' + Number(b) + '),and(blocker_id.eq.' + Number(b) + ',blocked_id.eq.' + Number(a) + '))&limit=1'))) || []).length);
+/** Everyone with a block between them and this account, either way. */
+export async function apartFrom(db, me) {
+  if (!me) return new Set();
+  const rows = (await sure(() => db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(blocker_id.eq.' + Number(me) + ',blocked_id.eq.' + Number(me) + ')&limit=5000'))) || [];
+  return new Set(rows.map((r) => (Number(r.blocker_id) === Number(me) ? Number(r.blocked_id) : Number(r.blocker_id))));
+}

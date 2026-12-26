@@ -57,6 +57,7 @@ export async function handleChatMore({ path, method, request, env, ctx, db, me, 
     const hours = Number((await body(request)).hours) || 0; const [a, b] = spot(kind, me, id);
     if (!TIMES.includes(hours)) return fail('Pick one of these.');
     if (await blocked()) return fail('You can\'t send messages to this account.', 403);
+    if (!group && (await stillAsking(db, id, me))) return fail('They haven’t accepted your message yet.', 403);
     if (hours) await db.upsert('app_chat_timers', [{ kind, a, b, hours, set_by: me }], { onConflict: 'kind,a,b', returning: false });
     else await db.remove('app_chat_timers', 'kind=eq.' + kind + '&a=eq.' + a + '&b=eq.' + b, { returning: false });
     ring(); return reply({ hours });
