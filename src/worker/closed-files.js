@@ -111,3 +111,11 @@ export function hmac(key, words) {
   const join = (a, b) => { const o = new Uint8Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
   return [...sha256(join(pad(0x5c), sha256(join(pad(0x36), enc.encode(words)))))].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
+
+/** Files nothing uses any more (a deleted song, message, wave or account): the database says which, a while after. */
+export async function dropLeft(db, storage, most = 60) {
+  const rows = (await db.rpc('app_files_to_drop', { p_limit: most })) || [];
+  const go = rows.map((r) => (typeof r === 'string' ? r : r?.app_files_to_drop)).filter(Boolean).slice(0, 200);
+  if (go.length) await storage.removeMany(go);
+  return go.length;
+}
