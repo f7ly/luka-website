@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './helpers.mjs';
 
+// Pictures everyone sees are copies in the open room (closed-files.js).
+const FACE = /^\/media\/faces\/[0-9a-f-]{36}\.jpg$/;
 const run = (name, fn) => test(name, async () => { const s = setup(); try { await fn(s); } finally { s.done(); } });
 const F = '/api/app/w/full/';
 async function everyone(s) {
@@ -34,7 +36,7 @@ run('a song: its words and cover, hide, and delete only when confirmed', async (
   const t = await everyone(s); const pic = 'waves/19/abc-cover.jpg'; const at = F + 'track/100';
   const got = (await s.call('GET', at, { token: t[19] })).data; assert.deepEqual([got.title, got.lyrics, got.released_at, got.allow_comments, got.explicit, got.full], ['Song (Live)', 'la', '2025-01-02', true, false, { edit: true, hide: 'hide', delete: 'delete' }]);
   const r = await s.call('PATCH', at, { token: t[19], body: { title: 'New', lyrics: 'words', genre: 'Pop', released_at: '2026-02-03', allow_comments: false, artwork: pic } }); assert.equal(r.status, 200, JSON.stringify(r.data));
-  const now = s.db.rows('app_tracks')[0]; assert.deepEqual([now.title, now.lyrics, now.genre, now.released_at, now.allow_comments, now.artwork_url, now.artwork_ratio, now.cover_checked], ['New', 'words', 'Pop', '2026-02-03', 0, '/media/' + pic, 1, true]);
+  const now = s.db.rows('app_tracks')[0]; assert.deepEqual([now.title, now.lyrics, now.genre, now.released_at, now.allow_comments, now.artwork_url.replace(FACE, 'face.jpg'), now.artwork_ratio, now.cover_checked], ['New', 'words', 'Pop', '2026-02-03', 0, 'face.jpg', 1, true]);
   assert.deepEqual([s.noted[0].p_kind, s.noted[0].p_act, s.noted[0].p_detail.was.title], ['track', 'edit', 'Song (Live)']);
   for (const body of [{ title: ' ' }, { released_at: 'soon' }, { artwork: 'waves/5/x.jpg' }, {}]) assert.equal((await s.call('PATCH', at, { token: t[19], body })).status, 400, JSON.stringify(body));
   assert.equal((await s.call('POST', at, { token: t[19], body: { act: 'delete' } })).status, 400); assert.equal((await s.call('POST', at, { token: t[19], body: { act: 'ban' } })).status, 403); assert.equal(s.asked.length, 0);
@@ -49,7 +51,7 @@ run('an artist page: its options, words and links; the owner’s can’t be hidd
   const r = await s.call('PATCH', F + 'artist/10', { token: t[19], body: { name: 'Two', username: 'two', bio: 'b', links: ['https://www.youtube.com/channel/UCtopic'], avatar: 'waves/19/a1.gif', cover: 'waves/19/b-cover.jpg' } });
   if (r.status !== 200) assert.equal(r.data.error, 'Send a photo.'); // (a GIF is looked at in storage)
   assert.equal((await s.call('PATCH', F + 'artist/10', { token: t[19], body: { name: 'Two', username: 'two', bio: 'b', links: ['https://www.youtube.com/channel/UCtopic', 'https://www.deezer.com/artist/27'], cover: 'waves/19/b-cover.jpg' } })).status, 200);
-  const a = s.db.rows('app_artists').find((x) => x.id === 10); assert.deepEqual([a.name, a.username, a.bio, a.channel_url, a.topic_url, a.spotify_id, a.cover_url], ['Two', 'two', 'b', '', 'https://www.youtube.com/channel/UCtopic', 'dz:27', '/media/waves/19/b-cover.jpg']);
+  const a = s.db.rows('app_artists').find((x) => x.id === 10); assert.deepEqual([a.name, a.username, a.bio, a.channel_url, a.topic_url, a.spotify_id, a.cover_url.replace(FACE, 'face.jpg')], ['Two', 'two', 'b', '', 'https://www.youtube.com/channel/UCtopic', 'dz:27', 'face.jpg']);
   for (const [body, status] of [[{ username: 'singer' }, 409], [{ username: 'a b' }, 400], [{ name: '' }, 400], [{ links: ['https://x.com/me'] }, 400]]) assert.equal((await s.call('PATCH', F + 'artist/10', { token: t[19], body })).status, status, JSON.stringify(body));
   // The music page's name is its own: the Waves side stays as it was.
   assert.equal((await s.call('PATCH', F + 'artist/11', { token: t[19], body: { name: 'Stage' } })).status, 200); const b = s.db.rows('app_artists').find((x) => x.id === 11); assert.deepEqual([b.name, b.wave_name], ['Stage', 'Singer']);

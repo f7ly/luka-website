@@ -1,5 +1,7 @@
 // The app's own account over a song or an artist's page: what's written on it, and hiding, banning or deleting it.
 // (Who is asking was checked before this, in full-access.js, and is again in the database: app_full_music.)
+import { openCopy } from './closed-files.js';
+import { createSupabaseStorage } from './supabase-db.js';
 import { wavesStart } from './faces.js';
 import { dropPictures, gifStop } from './old-pictures.js';
 import { REASONS } from './powers.js';
@@ -24,7 +26,7 @@ async function optionsOf(db, kind, row) {
 
 /** A song's or a page's files, once it's gone: only ours, and only those nothing else shows or plays. */
 async function dropFiles(db, env, links, storage) {
-  const files = [...new Set(links.map((v) => String(v || '').replace(/^\/media\//, '')).filter((p) => /^(audio|covers|canvas|artists)\/[\w.-]+$/.test(p) || /^waves\/19\/[\w.-]+$/.test(p)))];
+  const files = [...new Set(links.map((v) => String(v || '').replace(/^\/media\//, '')).filter((p) => /^(audio|closed\/audio|covers|canvas|artists|faces)\/[\w.-]+$/.test(p) || /^waves\/19\/[\w.-]+$/.test(p)))];
   for (let i = 0; i < files.length; i += 100) {
     const part = files.slice(i, i + 100);
     // (Not sure what's still used: they stay.)
@@ -73,7 +75,7 @@ export async function handleFullMusic({ kind, id, method, request, env, ctx, db,
     for (const [k, field] of track ? [['artwork', 'artwork_url']] : [['avatar', 'avatar_url'], ['cover', 'cover_url']]) if (data[k] !== undefined) {
       const p = text(data[k], 200); if (!new RegExp('^waves/' + me + '/[a-z0-9]+(-cover)?\\.(jpg|jpeg|png|webp|gif)$').test(p)) return fail('Send a photo.');
       const no = await gifStop(env, p); if (no) return fail(no, 413);
-      patch[field] = '/media/' + p; old.push(row[field]); if (track) Object.assign(patch, { artwork_ratio: 1, color: '', cover_checked: true });
+      patch[field] = '/media/' + await openCopy(createSupabaseStorage(env), p); old.push(p, row[field]); if (track) Object.assign(patch, { artwork_ratio: 1, color: '', cover_checked: true });
     }
     const what = Object.keys(patch); if (!what.length) return fail('Nothing to change.');
     // (Kept in the log as it was, before anything changes.)

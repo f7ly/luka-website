@@ -1,5 +1,7 @@
 // Like SoundCloud (/api/app/s/*): comments, reposts, messages, profile bio/city/spotlight,
 // a listener's insights and uploads (private songs too), and who they follow.
+import { createSupabaseStorage } from './supabase-db.js';
+import { closeSongs, fileLink, shownLink } from './closed-files.js';
 import { followedAmong, followersOf } from './ties.js';
 import { songWords } from './song-edit.js';
 import { endsAt, handleChatMore, starsOf, stillHere, timerOf, votesOn } from './chat-more.js';
@@ -44,7 +46,9 @@ export async function remindStreaks(db) {
   return list.length;
 }
 
-export async function handleSocial(request, env, url, ctx, { db, listenerFrom, mediaUrl: media }) {
+export async function handleSocial(request, env, url, ctx, { db, listenerFrom, mediaUrl: media, bump = async () => {} }) {
+  // A song made private leaves the open room at once (and comes back when it's out again).
+  const follow = () => ctx?.waitUntil?.(closeSongs(db, createSupabaseStorage(env)).then((n) => n && bump()).catch(() => {}));
   const path = url.pathname;
   if (!path.startsWith('/api/app/s/') || path === '/api/app/s/import') return null;
   const method = request.method;
@@ -110,7 +114,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const code = text(url.searchParams.get('k'), 40);
     const row = code ? (await db.select('app_tracks', 'select=' + TRACK_COLUMNS + ',lyrics,story&id=eq.' + Number(privateX[1]) + '&private_code=eq.' + encodeURIComponent(code) + '&limit=1').catch(() => []))?.[0] : null;
     if (!row) return fail('This link is private or expired.', 404);
-    return reply({ track: row });
+    return reply({ track: { ...row, media_url: shownLink(row.media_url, url.origin) } });
   }
 
   // ---------- Signed in ----------
@@ -178,6 +182,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
       }
       if (data.publish_at !== undefined) { const at = data.publish_at ? new Date(data.publish_at) : null; patch.publish_at = at && at.getTime() > Date.now() ? at.toISOString() : null; }
       await db.update('app_tracks', 'id=eq.' + Number(own.id), patch, { returning: false });
+      if (patch.private !== undefined) follow();
       return reply({ ok: true, private_code: patch.private_code || own.private_code || null });
     }
   }
@@ -216,7 +221,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const page = await studioArtistOf(db, me);
     if (!page) return reply({ tracks: [], pageId: 0 });
     const rows = (await db.select('app_tracks', 'select=' + TRACK_COLUMNS + ',private,private_code,published&artist_id=eq.' + Number(page.id) + '&media_url=neq.&order=created_at.desc&limit=500').catch(() => [])) || [];
-    return reply({ tracks: rows, pageId: Number(page.id) });
+    return reply({ tracks: rows.map((t) => ({ ...t, media_url: shownLink(t.media_url, url.origin) })), pageId: Number(page.id) });
   }
   const privX = path.match(/^\/api\/app\/s\/uploads\/(\d+)\/private$/);
   if (privX && method === 'PATCH') {
@@ -226,6 +231,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     if (!own) return fail('Not found.', 404);
     const code = own.private_code || Array.from(crypto.getRandomValues(new Uint8Array(9)), (n) => 'abcdefghjkmnpqrstuvwxyz23456789'[n % 31]).join('');
     await db.update('app_tracks', 'id=eq.' + Number(own.id), { private: on ? 1 : 0, private_code: code }, { returning: false });
+    follow();
     return reply({ ok: true, code });
   }
 
@@ -442,7 +448,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     // until it's cleared away); a question's answer shows the question.
     const storyIds = [...new Set(rows.map((m) => Number(m.story_id)).filter(Boolean))];
     const stories = new Map(storyIds.length ? ((await db.select('app_stories', 'select=id,account_id,artist_id,kind,media_path,poster_path,status,expires_at,stickers&id=in.(' + storyIds.join(',') + ')').catch(() => [])) || []).map((s) => [Number(s.id), s]) : []);
-    const file = (p) => (p ? new URL(request.url).origin + '/media/' + p.split('/').map(encodeURIComponent).join('/') : '');
+    const file = (p) => (p ? new URL(request.url).origin + fileLink(p) : '');
     const storyOf = (m) => {
       if (!m.story_note) return null;
       const [kind, at] = String(m.story_note).split(':');

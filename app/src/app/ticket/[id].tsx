@@ -92,7 +92,7 @@ export default function TicketPage() {
     const asset = result.assets[0];
     const video = asset.type === 'video';
     const type = video ? (/\.mov$/i.test(asset.fileName || asset.uri) ? 'video/quicktime' : 'video/mp4') : asset.mimeType === 'image/gif' ? 'image/gif' : asset.mimeType === 'image/png' ? 'image/png' : 'image/jpeg';
-    if ((asset.fileSize || 0) > (video ? 60 : 12) * 1024 * 1024) { Alert.alert(t(video ? 'videoTooBig' : 'photoTooBig')); return; }
+    if ((asset.fileSize || 0) > (video ? 50 : 12) * 1024 * 1024) { Alert.alert(t(video ? 'videoTooBig' : 'photoTooBig')); return; }
     setSending(true);
     try {
       const blob = await (await fetch(asset.uri)).blob();

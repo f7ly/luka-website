@@ -19,7 +19,7 @@ run('a story video is looked at as a story: written on it, not on a wave, and on
 });
 run('a wave from before the looks began is looked at too', async (s) => {
   await s.person(1); s.wave(5, 1, { kind: 'photo', check_rules: null, created_at: '2026-01-01T00:00:00Z' }); const real = globalThis.fetch;
-  globalThis.fetch = async (u, o) => (String(u).includes('/object/public/') ? new Response(new Uint8Array([1, 2]), { headers: { 'content-type': 'image/jpeg' } }) : real(u, o));
+  globalThis.fetch = async (u, o) => (/\/object\/luka-(media|private)\//.test(String(u)) ? new Response(new Uint8Array([1, 2]), { headers: { 'content-type': 'image/jpeg' } }) : real(u, o));
   try { await lookAgain({ ...s.env, ...says(0) }, createSupabase(s.env), settleWave); } finally { globalThis.fetch = real; }
   assert.equal(s.db.rows('app_waves')[0].check_rules, 'ok');
 });

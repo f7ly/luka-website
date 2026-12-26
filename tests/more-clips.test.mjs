@@ -67,7 +67,7 @@ const body = (more = {}) => ({ video: 'waves/1/abc.mp4', poster: 'waves/1/abc-co
 
 test('sent as several files: its maker sees the first meanwhile, nobody else any, then all of it is one', async () => {
   const s = setup(); const real = globalThis.fetch; const gone = [];
-  globalThis.fetch = async (u, o) => { const at = String(u.url || u); if (at.endsWith('/.well-known/jwks')) return Response.json({ keys: [jwk] }); if (at.includes('/object/sign/')) return Response.json({ signedURL: '/get/' + at.split('/luka-media/')[1] }); if (o?.method === 'DELETE' && at.includes('/storage/')) gone.push(...(JSON.parse(o.body || '{}').prefixes || [])); return real(u, o); };
+  globalThis.fetch = async (u, o) => { const at = String(u.url || u); if (at.endsWith('/.well-known/jwks')) return Response.json({ keys: [jwk] }); if (at.includes('/object/sign/')) return Response.json({ signedURL: '/get/' + at.split(/\/luka-(?:media|private)\//)[1] }); if (o?.method === 'DELETE' && at.includes('/storage/')) { const names = JSON.parse(o.body || '{}').prefixes || []; gone.push(...names); return Response.json(names.map((name) => ({ name }))); } return real(u, o); };
   try {
     const me = await s.person(1); const you = await s.person(2);
     const slots = (await s.call('POST', '/api/app/w/upload', { token: me, body: { ext: 'mp4', joins: [{ ext: 'jpg' }, { ext: 'mov', parts: 2 }] } })).data;

@@ -51,5 +51,5 @@ run('appeal: once, only for your own taken-down wave; a person decides', async (
   assert.equal((await go(5, a)).status, 200); assert.equal((await go(5, a)).status, 409);
   const seen = (await s.call('GET', '/api/app/w/waves/5/appeal', { token: a })).data; assert.equal(seen.state, 'waiting'); assert.equal(seen.words, 'It is a game');
   const { closeAppeal, waitingAppeals } = await import('../src/worker/wave-appeals.js'); const { createSupabase } = await import('../src/worker/supabase-db.js');
-  const db = createSupabase(s.env); assert.equal((await waitingAppeals(db, 'x/')).length, 1); assert.equal(await closeAppeal(db, 5, 'refused'), true); assert.equal(await closeAppeal(db, 5, 'accepted'), false);
+  const db = createSupabase(s.env); assert.equal((await waitingAppeals(db, (p) => 'x/' + p)).length, 1); assert.equal(await closeAppeal(db, 5, 'refused'), true); assert.equal(await closeAppeal(db, 5, 'accepted'), false);
 });

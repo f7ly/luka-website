@@ -1,4 +1,6 @@
 // Editing an artist's Waves profile: its name, @username, picture and bio here only. The artist page (LuKa Studio) keeps its own.
+import { openCopy } from './closed-files.js';
+import { createSupabaseStorage } from './supabase-db.js';
 import { profileLook } from './judge.js';
 import { studioArtistOf } from './app-extras.js';
 import { waveFace, wavesStart } from './faces.js';
@@ -22,7 +24,7 @@ export async function waveNames({ url, db, me, reply, handleTaken }) {
 export async function handleWaveIdentity({ request, env, ctx, db, me, body, reply, fail, text, lookAt, mediaUrl, handleTaken }) {
   const artist = await studioArtistOf(db, me);
   if (!artist || artist.team_member || Number(artist.listener_page)) return fail('This account is not linked to an artist page.', 403);
-  const data = await body(request); const patch = {};
+  const data = await body(request); const patch = {}; let spare = null;
   if (data.name !== undefined) { const v = text(data.name, 40); if (!v) return fail('Write a name.'); patch.wave_name = v; }
   if (data.bio !== undefined) patch.wave_bio = text(data.bio, 300);
   if (data.username !== undefined) {
@@ -36,7 +38,7 @@ export async function handleWaveIdentity({ request, env, ctx, db, me, body, repl
     if (!new RegExp('^waves/' + me + '/[a-z0-9]+(-cover)?\\.(jpg|jpeg|png|webp|gif)$').test(p)) return fail('Send a photo.');
     { const no = await gifStop(env, p); if (no) { ctx.waitUntil(dropPictures(db, env, [p]).catch(() => {})); return fail(no, 413); } }
     if ((await lookAt([p], '', { kind: 'profile', ref: me })).hits.length) { ctx.waitUntil(dropPictures(db, env, [p]).catch(() => {})); return fail('This name or picture breaks the community rules.'); }
-    patch.wave_avatar = '/media/' + p;
+    patch.wave_avatar = '/media/' + await openCopy(createSupabaseStorage(env), p); spare = p;
   }
   if (!Object.keys(patch).length) return fail('Nothing to change.');
   const now = waveFace(artist); const moved = { name: changed(patch.wave_name, now.name), username: changed(patch.wave_username, now.username) };
@@ -44,7 +46,7 @@ export async function handleWaveIdentity({ request, env, ctx, db, me, body, repl
   const said = [patch.wave_name, patch.wave_username, patch.wave_bio].filter(Boolean).join(' · ');
   const no = said ? await profileLook(env, db, me, { words: said }) : ''; if (no) return fail(no);
   await db.update('app_artists', 'id=eq.' + Number(artist.id), { ...wavesStart(artist), ...patch }, { returning: false });
-  if (patch.wave_avatar) ctx.waitUntil(dropPictures(db, env, [artist.wave_avatar]).catch(() => {}));
+  if (patch.wave_avatar) ctx.waitUntil(dropPictures(db, env, [artist.wave_avatar, spare]).catch(() => {}));
   await noteChange(db, me, moved);
   const f = waveFace({ ...artist, ...patch });
   return reply({ waves: { name: f.name, username: f.username || '', avatar: mediaUrl(f.avatar_url || '') }, bio: f.bio || '' });

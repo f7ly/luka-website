@@ -417,7 +417,7 @@ const words = {
   carPlayEmptyLibrary: ['Like trdd or make playlists on your phone', 'أعجب بترددات أو سوّ قوائم من جوالك'],
   carPlayOpenPhone: ['Open LuKaWaves on your phone once, then pick again', 'افتح LuKaWaves على جوالك مرة، وبعدها اختار من جديد'],
   attachMedia: ['Send a photo or video', 'أرسل صورة أو مقطع'],
-  videoTooBig: ['The video is too big (60 MB at most).', 'المقطع كبير، الحد ٦٠ ميقا.'],
+  videoTooBig: ['The video is too big (50 MB at most).', 'المقطع كبير، الحد ٥٠ ميقا.'],
   photoTooBig: ['The photo is too big.', 'الصورة كبيرة.'],
   supportSentHint: ['We will reply soon.', 'بنرد عليك قريب.'],
   send: ['Send', 'إرسال'],

@@ -46,7 +46,7 @@ export async function waitingAppeals(db, base) {
   const rows = (await db.select('app_wave_appeals', 'select=wave_id,account_id,words,created_at&state=eq.waiting&order=created_at.asc&limit=100').catch(() => [])) || [];
   if (!rows.length) return [];
   const [waves, people] = await Promise.all([db.select('app_waves', 'select=id,video_path,poster_path,caption,check_rules&id=in.(' + rows.map((r) => Number(r.wave_id)).join(',') + ')'), db.select('app_listeners', 'select=id,name&id=in.(' + [...new Set(rows.map((r) => Number(r.account_id)))].join(',') + ')')]);
-  return rows.map((r) => { const w = (waves || []).find((v) => Number(v.id) === Number(r.wave_id)); return w ? { id: Number(r.wave_id), author: (people || []).find((p) => Number(p.id) === Number(r.account_id))?.name || '', words: r.words, media: base + w.video_path, poster: w.poster_path ? base + w.poster_path : '', caption: w.caption || '', why: w.check_rules || '', at: r.created_at } : null; }).filter(Boolean);
+  return rows.map((r) => { const w = (waves || []).find((v) => Number(v.id) === Number(r.wave_id)); return w ? { id: Number(r.wave_id), author: (people || []).find((p) => Number(p.id) === Number(r.account_id))?.name || '', words: r.words, media: base(w.video_path), poster: w.poster_path ? base(w.poster_path) : '', caption: w.caption || '', why: w.check_rules || '', at: r.created_at } : null; }).filter(Boolean);
 }
 /** Decided; true when one was waiting. */
 export async function closeAppeal(db, id, state) {

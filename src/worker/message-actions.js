@@ -1,6 +1,7 @@
 // More things to do with a message, in a chat of two or a group: change its words (within an hour), delete it for yourself only, forward someone's photo or voice note.
 // And who is here: "Active now", or how long ago, between people who write to each other.
 
+import { createSupabaseStorage } from './supabase-db.js';
 import { limitedMe } from './restricts.js';
 export const EDIT_FOR = 60 * 60e3;
 const T = { chat: { rows: 'app_messages', hidden: 'app_message_hidden' }, group: { rows: 'app_group_messages', hidden: 'app_group_hidden' } };
@@ -39,9 +40,7 @@ export async function carriedMedia({ id, group, me, db, env }) {
   if (m.media.kind === 'sticker') return m.media;
   const copy = async (from) => {
   const to = 'dm/' + me + '/' + crypto.randomUUID() + (String(from).match(/\.[a-z0-9]{2,4}$/)?.[0] || '.jpg');
-  const key = env.SUPABASE_SERVICE_ROLE_KEY || '';
-  const r = await fetch(String(env.SUPABASE_URL || '').replace(/\/$/, '') + '/storage/v1/object/copy', { method: 'POST', headers: { apikey: key, ...(key.startsWith('eyJ') ? { authorization: 'Bearer ' + key } : {}), 'content-type': 'application/json' }, body: JSON.stringify({ bucketId: 'luka-media', sourceKey: from, destinationKey: to }) });
-  return r.ok ? to : null;
+  return createSupabaseStorage(env).copy(from, to).then(() => to, () => null);
   };
   const path = await copy(m.media.path); if (!path) return null;
   const poster = m.media.poster ? await copy(m.media.poster).catch(() => null) : null;

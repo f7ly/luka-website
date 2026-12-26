@@ -7,6 +7,8 @@
 // commented) against how often they were shown, a little for being new, more for people you
 // follow, and leaves out what you watched in the last days or marked "not interested".
 
+import { fileLink } from './closed-files.js';
+import { createSupabaseStorage } from './supabase-db.js';
 import { followersAmong, followersOf } from './ties.js';
 import { badge } from './badge.js';
 import { stitchesOf, stitchIn } from './stitch.js';
@@ -248,10 +250,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const viewer = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
   const me = viewer ? Number(viewer.id) : 0;
   const device = text(request.headers.get('x-luka-device'), 80);
-  const storageBase = String(env.SUPABASE_URL || '').replace(/\/+$/, '') + '/storage/v1';
-  const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '');
   // Through LuKa's own address: Cloudflare keeps each file near the viewer (storage itself is far away).
-  const publicFile = (p) => (p ? url.origin + '/media/' + p.split('/').map(encodeURIComponent).join('/') : '');
+  const publicFile = (p) => (p ? url.origin + fileLink(p) : '');
   // Automatic check of pictures and words posted for everyone, like big apps do (see judge.js).
   const lookAt = async (paths, words, about) => {
     let seen = { done: false, hits: [], maybe: [], scores: {} };
@@ -259,7 +259,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const images = [];
       for (const p of paths.filter(Boolean).slice(0, 12)) {
         if (p.startsWith('data:image/jpeg;base64,')) { images.push(p); continue; }
-        const r = await fetch(storageBase + '/object/public/luka-media/' + p.split('/').map(encodeURIComponent).join('/'));
+        const r = await createSupabaseStorage(env).download(p);
         if (!r.ok) continue;
         const bytes = new Uint8Array(await r.arrayBuffer());
         if (!bytes.length || bytes.length > 5e6) continue;
@@ -2109,7 +2109,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         const asked = (await db.select('app_follow_requests', 'select=requester_id,artist_id&owner_id=eq.' + me + '&limit=2000').catch(() => [])) || [];
         if (asked.length) { await acceptFollows(db, me, asked); await db.remove('app_follow_requests', 'owner_id=eq.' + me, { returning: false }); }
       }
-      return reply({ settings: (await settingsOf([me]))(me) });
+      return reply({ settings: (await settingsOf([me]))(me), ...(row.background_path ? { background: publicFile(row.background_path) } : {}) });
     }
   }
   // Activity, like TikTok's inbox: likes and comments on your waves, replies, mentions, new followers.
@@ -2222,12 +2222,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     // A video on its way: the check gets ready meanwhile, so it's done soon after the video is up.
     if (!back && /^(mp4|mov|m4v|webm)$/.test(ext) && !(Number(data.parts) > 1)) ctx.waitUntil(kickContentId(env, true));
     const key = 'waves/' + me + '/' + Date.now().toString(36) + unguessable();
-    const sign = async (p) => {
-      const res = await fetch(storageBase + '/object/upload/sign/luka-media/' + p, { method: 'POST', headers: { apikey: serviceKey, ...(serviceKey.startsWith('eyJ') ? { authorization: 'Bearer ' + serviceKey } : {}), 'content-type': 'application/json', 'x-upsert': 'true' }, body: '{}' });
-      if (!res.ok) throw new Error('Could not get an upload link.');
-      const out = await res.json();
-      return storageBase + (String(out.url || '').startsWith('/') ? '' : '/') + out.url;
-    };
+    const store = createSupabaseStorage(env); const sign = (p) => store.putLink(p, true);
     try {
       const extra = Math.max(0, Math.min(34, Number(data.more) || 0));
       const [video, poster, ...more] = await Promise.all([sign(key + '.' + ext), sign(key + '-cover.jpg'), ...Array.from({ length: extra }, (_, i) => sign(key + 'p' + (i + 1) + '.jpg'))]);
@@ -2519,10 +2514,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const data = await body(request);
     const ext = ['jpg', 'png', 'webp', 'gif', 'm4a', 'aac', 'mp4'].includes(data.ext) ? data.ext : 'jpg';
     const key = 'waves/' + me + '/c' + Date.now().toString(36) + unguessable() + '.' + ext;
-    const res = await fetch(storageBase + '/object/upload/sign/luka-media/' + key, { method: 'POST', headers: { apikey: serviceKey, ...(serviceKey.startsWith('eyJ') ? { authorization: 'Bearer ' + serviceKey } : {}), 'content-type': 'application/json' }, body: '{}' });
-    const out = await res.json().catch(() => ({}));
-    if (!res.ok || !out.url) return fail('Upload is not available right now.', 502);
-    return reply({ url: storageBase + (String(out.url).startsWith('/') ? '' : '/') + out.url, path: key, public: publicFile(key) });
+    const to = await createSupabaseStorage(env).putLink(key).catch(() => null);
+    return to ? reply({ url: to, path: key, public: publicFile(key) }) : fail('Upload is not available right now.', 502);
   }
   // Your saved stickers (any picture you add, or a sticker from someone's comment).
   if (path === '/api/app/w/stickers') {

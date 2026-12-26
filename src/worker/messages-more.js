@@ -1,3 +1,5 @@
+import { fileLink } from './closed-files.js';
+import { createSupabaseStorage } from './supabase-db.js';
 import { ACCEPT_FIRST, stillAsking } from './requests.js';
 import { sure } from './blocks.js';
 import { pollIn } from './chat-more.js';
@@ -36,7 +38,7 @@ export function mediaIn(m, me) {
   const n = (v, hi) => Math.max(0, Math.min(hi, Number(v) || 0));
   return m.kind === 'photo' ? { kind: 'photo', path, ...madeIn(m, me), w: Math.round(n(m.w, 10000)), h: Math.round(n(m.h, 10000)) } : { kind: 'voice', path, seconds: Math.round(n(m.seconds, 300) * 10) / 10 };
 }
-const link = (p, origin) => origin + '/media/' + String(p).split('/').map(encodeURIComponent).join('/');
+const link = (p, origin) => origin + fileLink(p);
 /** What the camera's own viewer needs beside the file. */
 export const madeOut = (m, origin) => ({ ...(m.over ? { over: link(m.over, origin) } : {}), ...(m.filter ? { filter: m.filter } : {}), ...(m.layout ? { layout: m.layout } : {}), ...(m.track ? { track: m.track } : {}), ...(m.muted ? { muted: true } : {}) });
 export const mediaOut = (m, origin) => (m?.kind === 'poll' ? { kind: 'poll', url: '', w: 0, h: 0, seconds: 0, question: m.question || '', options: m.options || [] }
@@ -59,19 +61,13 @@ export async function reactionsOf(db, ids, me) {
 }
 
 export async function handleMessagesMore({ path, method, request, env, ctx, db, me, viewer, reply, fail, body, tellLive, alert, allowed }) {
-  const base = String(env.SUPABASE_URL || '').replace(/\/$/, '') + '/storage/v1';
-  const key = env.SUPABASE_SERVICE_ROLE_KEY || '';
-  const auth = { apikey: key, ...(key.startsWith('eyJ') ? { authorization: 'Bearer ' + key } : {}) };
-
   if (path === '/api/app/s/message-upload' && method === 'POST') {
     if (!(await allowed('dm-upload', 60, 60))) return fail('Slow down a little.', 429);
     const want = String((await body(request)).ext || ''); const ext = ['m4a', 'mp4', 'mov', 'png'].includes(want) ? want : 'jpg';
     // A name no one can guess: only the two people in the chat get its address.
     const file = 'dm/' + me + '/' + crypto.randomUUID() + '.' + ext;
-    const res = await fetch(base + '/object/upload/sign/luka-media/' + file, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: '{}' });
-    const out = await res.json().catch(() => ({}));
-    if (!res.ok || !out.url) return fail('Upload is not ready.', 502);
-    return reply({ url: base + (String(out.url).startsWith('/') ? '' : '/') + out.url, path: file });
+    const to = await createSupabaseStorage(env).putLink(file).catch(() => null);
+    return to ? reply({ url: to, path: file }) : fail('Upload is not ready.', 502);
   }
 
   const oneX = path.match(/^\/api\/app\/s\/message\/(\d+)(\/react|\/hide)?$/);
@@ -104,7 +100,8 @@ export async function handleMessagesMore({ path, method, request, env, ctx, db, 
     if (method === 'DELETE') {
       if (Number(m.from_id) !== me) return fail('Not yours.', 403);
       await db.update('app_messages', 'id=eq.' + id, { body: '', track_id: null, media: null, first_body: null, gone_at: new Date().toISOString() }, { returning: false });
-      for (const f of filesOf(m.media)) if (String(f).startsWith('dm/' + me + '/')) ctx.waitUntil(fetch(base + '/object/luka-media/' + f, { method: 'DELETE', headers: auth }).catch(() => {}));
+      const mine = filesOf(m.media).filter((f) => String(f).startsWith('dm/' + me + '/'));
+      if (mine.length) ctx.waitUntil(createSupabaseStorage(env).removeMany(mine).catch(() => {}));
       ring();
       return reply({ ok: true });
     }
