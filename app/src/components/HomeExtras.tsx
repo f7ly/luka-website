@@ -2,45 +2,48 @@
 import { RowScroll } from './WaveSheets';
 import { router } from 'expo-router';
 import AsyncStorage from '../lib/storage';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
+import { dayFor, playable } from '../lib/daySong';
 import { MOODS, moodEmoji } from '../lib/extras';
 import { useOnline } from '../lib/online';
 import { useSettings } from '../lib/settings';
 import { PartTitle } from './MusicParts';
 import { Icon, Press, T, useRow } from './ui';
 
-let lastDay: { key: string; id: number | null } | null = null;
+let lastDay: { key: string; id: number } | null = null;
+const inTime = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error('late')), ms))]);
 
-/** Today's song. `settled`: it's known whether there's one. */
+/** Today's song: there's always one while there are songs. */
 export function useDaySong() {
-  const catalog = useCatalog(); const account = useAccount();
-  const key = new Date().toISOString().slice(0, 10) + ':' + (account.token || '');
-  const [dayId, setDayId] = useState<number | null>(lastDay?.key === key ? lastDay.id : null); const [settled, setSettled] = useState(lastDay?.key === key);
+  const catalog = useCatalog(); const account = useAccount(); const now = useRef(catalog); now.current = catalog;
+  const date = new Date().toISOString().slice(0, 10); const key = date + ':' + (account.token || '');
+  const [, again] = useState(0); const [late, setLate] = useState(false);
+  useEffect(() => { const id = setTimeout(() => setLate(true), 4000); return () => clearTimeout(id); }, []);
+  const loaded = catalog.tracks.length > 0 && (!catalog.loading || late); const ready = useRef(loaded); ready.current = loaded;
+  const known = lastDay?.key === key ? catalog.byId(lastDay.id) : undefined; const day = playable(known) ? known : undefined;
+  const missing = !day;
   useEffect(() => {
-    // Today's pick is kept on the phone: it shows the moment Home opens, and is asked for once a day.
-    // (Kept with its day, so tomorrow asks again.)
-    const saved = 'luka.day.' + (account.token || '').slice(-24); const date = key.slice(0, 10);
-    let live = true;
-    if (lastDay?.key === key) { setSettled(true); return; }
-    AsyncStorage.getItem(saved).then((v) => {
+    // Today's pick is kept on the phone: it shows the moment Home opens. One that isn't there any more is let go of, and another asked for.
+    if (!missing) return undefined;
+    const saved = 'luka.day.' + (account.token || '').slice(-24); let live = true;
+    (async () => {
+      const [on, id] = ((await AsyncStorage.getItem(saved).catch(() => null)) || '').split(' ');
+      const kept = on === date ? Number(id) || 0 : 0;
+      const got = await dayFor({
+        kept, seed: key, loaded: () => ready.current, find: (n) => now.current.byId(n), list: () => now.current.tracks,
+        ask: async (not) => (await inTime(api<{ trackId: number | null }>('/api/app/x/day' + (not ? '?not=' + not : ''), { token: account.token }), 3500)).trackId || 0,
+      });
       if (!live) return;
-      const [on, kept] = (v || '').split(' ');
-      if (on === date && Number(kept)) { const id = Number(kept); lastDay = { key, id }; setDayId(id); setSettled(true); return; }
-      api<{ trackId: number | null }>('/api/app/x/day', { token: account.token }).then((r) => {
-        lastDay = { key, id: r.trackId };
-        if (live) { setDayId(r.trackId); setSettled(true); }
-        if (r.trackId) AsyncStorage.setItem(saved, date + ' ' + r.trackId).catch(() => {});
-      }).catch(() => { if (live) setSettled(true); });
-    }).catch(() => {});
+      if (got.keep !== kept) (got.keep ? AsyncStorage.setItem(saved, date + ' ' + got.keep) : AsyncStorage.removeItem(saved)).catch(() => {});
+      if (got.id) { lastDay = { key, id: got.id }; again((n) => n + 1); }
+    })();
     return () => { live = false; };
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const day = dayId ? catalog.byId(dayId) : undefined;
-  return { day: day?.audioUrl ? day : undefined, settled };
+  }, [key, loaded, missing]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { day };
 }
 
 /** No internet: the downloads are one tap away. */

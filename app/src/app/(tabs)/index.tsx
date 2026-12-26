@@ -36,11 +36,11 @@ function todaysMix(list: Track[]) {
 /** Above the waves: today's song. Before it's known its place is kept, so the page doesn't move when it comes. */
 function DaySong() {
   const { t, colors, rtl, lang } = useSettings(); const row = useRow(); const player = usePlayer(); const catalog = useCatalog(); const { width } = useWindowDimensions();
-  const { day, settled } = useDaySong(); const wide = width - SIDE * 2 - 9;
+  const { day } = useDaySong(); const wide = width - SIDE * 2 - 9;
   // A wide picture is wider and lower, so the name keeps its room.
   const room = { width: Math.min(188, wide * 0.53), height: 128 }; const across = useCoverSize({ cover: day?.cover, coverRatio: day?.coverRatio }, room).width;
   const { bigger } = useSettings(); const high = (20 + SUNG_TALL + 24) * bigger + 4;
-  if (!day) return <View style={{ minHeight: high, justifyContent: 'center' }}>{settled && catalog.tracks.length ? <Big>{t('musicTitle')}</Big> : null}</View>;
+  if (!day) return <View style={{ minHeight: high, justifyContent: 'center' }}>{!catalog.tracks.length && !catalog.loading ? <Big>{t('musicTitle')}</Big> : null}</View>;
   const on = player.current?.id === day.id; const play = () => (on ? player.toggle() : player.playList([day], day.id));
   return (
     <View style={[row, { [rtl ? 'paddingLeft' : 'paddingRight']: 9, gap: 16, minHeight: high, alignItems: 'center' }]}>

@@ -6,14 +6,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Share, TextInput, View } from 'react-native';
 import { placeOf } from '../lib/coverSize';
 import { useAccount } from '../lib/account';
-import { useSongText } from '../lib/songWords';
+import { newLyrics, useSongText } from '../lib/songWords';
 import { api } from '../lib/api';
 import { MOODS, moodEmoji } from '../lib/extras';
 import { usePlayer, useProgress } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { GlassText, Press, T, WholeCover } from './ui';
+import { TimeWords } from './WordsTimer';
 
-type Info = { lyrics: string; story: string; mood: string; earlyUntil: string | null; drops: number[] };
+type Info = { title: string; audio: string; lyrics: string; story: string; mood: string; earlyUntil: string | null; drops: number[] };
 
 export function TrackExtras({ id }: { id: number }) {
   const { t, colors, font, rtl } = useSettings();
@@ -49,9 +50,10 @@ export function TrackExtras({ id }: { id: number }) {
       <View style={card}>
         <View style={{ flexDirection: dir, justifyContent: 'space-between', alignItems: 'center' }}>
           <T weight="bold" size={15}>{t('lyrics')} · {t('storyBehind')}</T>
-          {dirty ? <GlassText label={t('save')} busy={busy} onPress={async () => { if (await patch({ lyrics, story })) setDirty(false); }} /> : null}
+          {dirty ? <GlassText label={t('save')} busy={busy} onPress={async () => { if (await patch({ lyrics, story })) { setDirty(false); newLyrics(id, lyrics); } }} /> : null}
         </View>
-        <TextInput value={lyrics} onChangeText={(v) => { setLyrics(v); setDirty(true); }} multiline maxLength={8000} placeholder={t('lyricsPlaceholder')} placeholderTextColor={colors.faint} style={box} />
+        <TextInput value={lyrics} onChangeText={(v) => { setLyrics(v); setDirty(true); }} multiline maxLength={12000} placeholder={t('lyricsPlaceholder')} placeholderTextColor={colors.faint} style={box} />
+        <TimeWords title={info.title} audio={info.audio} text={lyrics} onDone={async (v) => { const ok = await patch({ lyrics: v, story }); if (ok) { setLyrics(v); setDirty(false); newLyrics(id, v); } return ok; }} />
         <TextInput value={story} onChangeText={(v) => { setStory(v); setDirty(true); }} multiline maxLength={2000} placeholder={t('storyPlaceholder')} placeholderTextColor={colors.faint} style={box} />
       </View>
 

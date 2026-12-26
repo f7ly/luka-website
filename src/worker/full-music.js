@@ -44,7 +44,7 @@ export async function handleFullMusic({ kind, id, method, request, env, ctx, db,
   if (method === 'GET') {
     const full = await optionsOf(db, kind, row);
     return reply(track
-      ? { full, artwork: mediaUrl(row.artwork_url || ''), title: row.title || '', lyrics: row.lyrics || '', description: row.description || '', genre: row.genre || '', caption: row.caption || '', record_label: row.record_label || '', released_at: String(row.released_at || '').slice(0, 10), explicit: Boolean(Number(row.explicit)), allow_comments: Boolean(Number(row.allow_comments ?? 1)), allow_downloads: Boolean(Number(row.allow_downloads ?? 1)) }
+      ? { full, artwork: mediaUrl(row.artwork_url || ''), title: row.title || '', lyrics: row.lyrics || '', audio: mediaUrl(row.media_url || ''), description: row.description || '', genre: row.genre || '', caption: row.caption || '', record_label: row.record_label || '', released_at: String(row.released_at || '').slice(0, 10), explicit: Boolean(Number(row.explicit)), allow_comments: Boolean(Number(row.allow_comments ?? 1)), allow_downloads: Boolean(Number(row.allow_downloads ?? 1)) }
       : { full, avatar: mediaUrl(row.avatar_url || ''), cover: mediaUrl(row.cover_url || ''), name: row.name || '', username: row.username || '', bio: row.bio || '', links: linksOf(row) });
   }
   if (method === 'PATCH') {
@@ -52,7 +52,7 @@ export async function handleFullMusic({ kind, id, method, request, env, ctx, db,
     if (track) {
       const words = songWords(data, text); if (words.wrong) return fail(words.wrong); patch = words.patch;
       if (patch.released_at && !(/^\d{4}-\d{2}-\d{2}$/.test(patch.released_at) && Number.isFinite(Date.parse(patch.released_at)))) return fail('Check the date.');
-      if (data.lyrics !== undefined) patch.lyrics = text(data.lyrics, 8000);
+      if (data.lyrics !== undefined) patch.lyrics = text(data.lyrics, 12000);
     } else {
       if (data.name !== undefined) { patch.name = text(data.name, 80); if (!patch.name) return fail('Write a name.'); }
       if (data.bio !== undefined) patch.bio = text(data.bio, 1500);
