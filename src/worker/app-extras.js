@@ -15,7 +15,7 @@ const reply = (data, status = 200) => new Response(JSON.stringify(data), {
 });
 const fail = (message, status = 400) => reply({ error: message }, status);
 const text = (value, max) => String(value ?? '').trim().slice(0, max);
-async function body(request) { try { return await request.json(); } catch { return {}; } }
+async function body(request) { try { return (await request.json()) ?? {}; } catch { return {}; } }
 const dayOf = (offset = 0) => new Date(Date.now() - offset * 864e5).toISOString().slice(0, 10);
 const ids = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
 
@@ -64,7 +64,7 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
       db.select('app_presave_users', 'select=presave_id&presave_id=in.(' + pIds.join(',') + ')&limit=100000').catch(() => []),
       me ? db.select('app_presave_users', 'select=presave_id&listener_id=eq.' + me + '&presave_id=in.(' + pIds.join(',') + ')').catch(() => []) : Promise.resolve([]),
     ]) : [[], []];
-    const early = follow ? (await db.select('app_tracks', 'select=' + TRACK_COLUMNS + ',early_until&artist_id=eq.' + aid + '&published=eq.1&media_url=neq.&early_until=gt.' + encodeURIComponent(now) + '&order=released_at.desc&limit=20').catch(() => [])) || [] : [];
+    const early = follow ? (await db.select('app_tracks', 'select=' + TRACK_COLUMNS + ',early_until&artist_id=eq.' + aid + '&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&early_until=gt.' + encodeURIComponent(now) + '&order=released_at.desc&limit=20').catch(() => [])) || [] : [];
     const askers = ids(questions, 'listener_id');
     const names = askers.length ? new Map(((await db.select('app_listeners', 'select=id,name,username&id=in.(' + askers.join(',') + ')').catch(() => [])) || []).map((p) => [Number(p.id), p.username ? '@' + p.username : p.name])) : new Map();
     return reply({
@@ -400,18 +400,20 @@ async function songOfDay(db, me) {
   const listens = (await db.select('app_track_listens', 'select=track_id&day=gte.' + since + '&limit=50000').catch(() => [])) || [];
   const counts = new Map();
   for (const l of listens) counts.set(Number(l.track_id), (counts.get(Number(l.track_id)) || 0) + 1);
-  let pool = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([id]) => id);
+  let pool = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([id]) => id);
+  // Only what everyone can play.
+  if (pool.length) { const out = new Set(ids(await db.select('app_tracks', 'select=id&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&id=in.(' + pool.join(',') + ')').catch(() => []), 'id')); pool = pool.filter((id) => out.has(id)).slice(0, 40); }
   if (me) {
     const mine = (await db.select('app_listener_plays', 'select=artist_id&listener_id=eq.' + me + '&order=plays.desc&limit=30').catch(() => [])) || [];
     const artists = ids(mine, 'artist_id');
     if (artists.length) {
-      const theirs = (await db.select('app_tracks', 'select=id&published=eq.1&media_url=neq.&artist_id=in.(' + artists.join(',') + ')&limit=300').catch(() => [])) || [];
+      const theirs = (await db.select('app_tracks', 'select=id&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&artist_id=in.(' + artists.join(',') + ')&limit=300').catch(() => [])) || [];
       const heard = new Set(((await db.select('app_listener_plays', 'select=track_id&listener_id=eq.' + me + '&limit=2000').catch(() => [])) || []).map((r) => Number(r.track_id)));
       const fresh = theirs.map((r) => Number(r.id)).filter((id) => !heard.has(id));
       if (fresh.length) pool = fresh;
     }
   }
-  if (!pool.length) pool = ((await db.select('app_tracks', 'select=id&published=eq.1&media_url=neq.&order=released_at.desc&limit=40').catch(() => [])) || []).map((r) => Number(r.id));
+  if (!pool.length) pool = ((await db.select('app_tracks', 'select=id&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&order=released_at.desc&limit=40').catch(() => [])) || []).map((r) => Number(r.id));
   const seed = [...(dayOf(0) + ':' + me)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
   return { trackId: pool.length ? pool[seed % pool.length] : null, day: dayOf(0) };
 }
@@ -424,7 +426,7 @@ export async function extrasRound(env, db) {
     let tid = p.track_id ? Number(p.track_id) : 0;
     if (!tid) {
       const fold = (v) => String(v || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-      const rows = (await db.select('app_tracks', 'select=id,title&artist_id=eq.' + Number(p.artist_id) + '&published=eq.1&media_url=neq.&order=created_at.desc&limit=200').catch(() => [])) || [];
+      const rows = (await db.select('app_tracks', 'select=id,title&artist_id=eq.' + Number(p.artist_id) + '&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&order=created_at.desc&limit=200').catch(() => [])) || [];
       tid = Number(rows.find((r) => fold(r.title).includes(fold(p.title)) || fold(p.title).includes(fold(r.title)))?.id) || 0;
     }
     // Not out in the app yet: try again next hour (for up to three days).
@@ -432,7 +434,7 @@ export async function extrasRound(env, db) {
     const savers = (await db.select('app_presave_users', 'select=listener_id&presave_id=eq.' + Number(p.id)).catch(() => [])) || [];
     if (tid && savers.length) await db.upsert('app_likes', savers.map((s) => ({ listener_id: Number(s.listener_id), item_id: tid })), { onConflict: 'listener_id,item_id', returning: false }).catch(() => {});
     for (let i = 0; i < savers.length; i += 500) {
-      await db.insert('app_alerts', savers.slice(i, i + 500).map((s) => ({ title: 'LuKaWaves', body: (tid ? '🎉 نزلت الحين: ' : '⏳ ') + p.title, listener_id: Number(s.listener_id) })), { returning: false }).catch(() => {});
+      await db.insert('app_alerts', savers.slice(i, i + 500).map((s) => ({ title: 'LuKaWaves', body: (tid ? '🎉 Out now: ' : '⏳ ') + p.title, listener_id: Number(s.listener_id), ...(tid ? { note: { kind: 'songOut', data: { song: String(p.title || '').slice(0, 80) } } } : {}) })), { returning: false }).catch(() => {});
     }
     await db.update('app_presaves', 'id=eq.' + Number(p.id), { announced: 1, track_id: tid || null }, { returning: false }).catch(() => {});
   }
@@ -442,8 +444,8 @@ export async function extrasRound(env, db) {
     for (const a of artists) {
       const tracks = ids((await db.select('app_tracks', 'select=id&artist_id=eq.' + Number(a.id) + '&limit=2000').catch(() => [])) || [], 'id');
       if (!tracks.length) continue;
-      const week = (await db.select('app_track_listens', 'select=track_id&track_id=in.(' + tracks.join(',') + ')&day=gte.' + dayOf(7) + '&limit=200000').catch(() => [])) || [];
-      await db.insert('app_alerts', { title: 'LuKa Studio', body: '📊 أسبوعك: ' + week.length.toLocaleString('en-US') + ' تشغيل. افتح الاستوديو للتقرير كامل.', listener_id: Number(a.account_id) }, { returning: false }).catch(() => {});
+      const n = await db.count('app_track_listens', 'select=track_id&track_id=in.(' + tracks.join(',') + ')&day=gte.' + dayOf(7)).catch(() => 0);
+      await db.insert('app_alerts', { title: 'LuKa Studio', body: '📊 Your week: ' + n.toLocaleString('en-US') + ' plays. Open the studio for the full report.', listener_id: Number(a.account_id), note: { kind: 'weekPlays', data: { n } } }, { returning: false }).catch(() => {});
     }
   }
 }

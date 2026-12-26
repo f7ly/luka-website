@@ -1272,7 +1272,7 @@ export default {
         if (role==='editor' && (path.startsWith('/api/admin/tickets') || (!isRead && !editorWriteAllowed))) return json({error:'ليس لديك صلاحية لتنفيذ هذا الإجراء.'},403);
         // The App page in LuKa Studio: listeners and alerts.
         if (path.startsWith('/api/admin/app/')) {
-          const done = await handleAppAdmin(request, env, url, role);
+          const done = await handleAppAdmin(request, env, url, role, ctx);
           // A change from the dashboard shows in the app within two seconds.
           if (!isRead && done?.ok) ctx.waitUntil(bumpCatalog(env));
           return done;

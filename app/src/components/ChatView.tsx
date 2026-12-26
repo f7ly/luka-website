@@ -77,7 +77,7 @@ export function ChatView(r: ChatRoom) {
 
   const stopEditing = () => { if (editing) { setEditing(null); setDraft(before.current); before.current = ''; } };
   // Changing what was said: the words go back in the box; sending puts them in place.
-  const before = useRef(''); const edit = (m: Said) => { before.current = draft; setAnswering(null); setEditing(m); setDraft(m.body); setTimeout(() => box.current?.focus(), 60); };
+  const before = useRef(''); const edit = (m: Said) => { if (!editing) before.current = draft; setAnswering(null); setEditing(m); setDraft(m.body); setTimeout(() => box.current?.focus(), 60); };
   useEffect(() => { if (!editing) keepDraft(r.draftKey, draft); }, [draft, editing]); // eslint-disable-line react-hooks/exhaustive-deps
   const answer = (m: Said) => { if (m.id < 0) return; stopEditing(); setAnswering(m); setTimeout(() => box.current?.focus(), 60); };
   const oops = (e: any) => { toast(e?.message || t('somethingWrong')); r.reload(); };

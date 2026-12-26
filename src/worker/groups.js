@@ -32,7 +32,8 @@ export async function groupUnread(db, me) {
   const mine = (await db.select('app_group_members', 'select=group_id,read_at,muted&account_id=eq.' + me + '&muted=eq.false&limit=200').catch(() => [])) || [];
   if (!mine.length) return 0;
   const since = mine.map((m) => m.read_at).sort()[0];
-  const rows = (await db.select('app_group_messages', 'select=group_id,created_at&group_id=in.(' + nums(mine, 'group_id').join(',') + ')&from_id=neq.' + me + '&gone_at=is.null&note=is.null&created_at=gt.' + encodeURIComponent(since) + '&limit=500').catch(() => [])) || [];
+  const off = [me, ...new Set(nums(await db.select('app_message_blocks', 'select=blocked_id&blocker_id=eq.' + me + '&limit=1000').catch(() => []), 'blocked_id'))];
+  const rows = (await db.select('app_group_messages', 'select=group_id,created_at&group_id=in.(' + nums(mine, 'group_id').join(',') + ')&from_id=not.in.(' + off.join(',') + ')&gone_at=is.null&note=is.null&created_at=gt.' + encodeURIComponent(since) + '&limit=500').catch(() => [])) || [];
   const read = new Map(mine.map((m) => [Number(m.group_id), Date.parse(m.read_at)]));
   return rows.filter((r) => Date.parse(r.created_at) > read.get(Number(r.group_id))).length;
 }
@@ -54,7 +55,10 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
       db.select('app_group_members', 'select=group_id,account_id&group_id=in.(' + ids.join(',') + ')&order=joined_at.asc&limit=5000'),
       db.select('app_message_blocks', 'select=blocked_id&blocker_id=eq.' + me + '&limit=1000').then((r) => new Set(nums(r, 'blocked_id'))),
     ]);
-    const lines = new Map(await Promise.all((groups || []).slice(0, 60).map(async (g) => [Number(g.id), ((await db.select('app_group_messages', 'select=id,from_id,body,track_id,media,note,created_at&group_id=eq.' + Number(g.id) + '&gone_at=is.null&order=id.desc&limit=30').catch(() => [])) || []).filter((m) => !blocks.has(Number(m.from_id)))])));
+    const lines = new Map(await Promise.all((groups || []).slice(0, 60).map(async (g) => [Number(g.id), ((await db.select('app_group_messages', 'select=id,from_id,body,track_id,media,note,created_at,expires_at&group_id=eq.' + Number(g.id) + '&gone_at=is.null&order=id.desc&limit=30').catch(() => [])) || []).filter((m) => !blocks.has(Number(m.from_id)) && stillHere(m))])));
+    // Deleted for yourself only: the line before it shows.
+    const mineOff = await hiddenOf(db, 'group', me, [...lines.values()].flat().map((m) => Number(m.id))).catch(() => new Set());
+    for (const [k, l] of lines) lines.set(k, l.filter((m) => !mineOff.has(Number(m.id))));
     const read = new Map(mine.map((m) => [Number(m.group_id), m]));
     const who = await people([...new Set([...nums(members, 'account_id')])].slice(0, 600));
     return reply({ groups: (groups || []).map((g) => {
@@ -244,7 +248,7 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
   if (what === 'message' && method === 'DELETE' && target) {
     const m = ((await db.select('app_group_messages', 'select=id,from_id,media&id=eq.' + target + '&group_id=eq.' + id + '&limit=1')) || [])[0];
     if (!m || Number(m.from_id) !== me) return fail('Only your own messages.', 403);
-    await db.update('app_group_messages', 'id=eq.' + target, { body: '', track_id: null, media: null, gone_at: now() }, { returning: false });
+    await db.update('app_group_messages', 'id=eq.' + target, { body: '', track_id: null, media: null, first_body: null, gone_at: now() }, { returning: false });
     for (const f of filesOf(m.media)) if (String(f).startsWith('dm/' + me + '/')) {
       const key = env.SUPABASE_SERVICE_ROLE_KEY || '';
       ctx.waitUntil(fetch(String(env.SUPABASE_URL || '').replace(/\/$/, '') + '/storage/v1/object/luka-media/' + f, { method: 'DELETE', headers: { apikey: key, ...(key.startsWith('eyJ') ? { authorization: 'Bearer ' + key } : {}) } }).catch(() => {}));

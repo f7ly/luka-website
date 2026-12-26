@@ -89,6 +89,17 @@ export function createSupabase(env) {
     return data;
   }
 
+  // The database gives a thousand rows at a time and no more: asked for more than that, the rest is asked for too.
+  async function many(table, query, most) {
+    const out = [];
+    for (let from = 0; from < Math.min(most, 30000); from += 1000) {
+      const size = Math.min(1000, most - from);
+      const rows = (await request(table, { query: query.replace(/(^|&)limit=\d+/, '$1limit=' + size) + (from ? '&offset=' + from : '') })) || [];
+      out.push(...rows); if (rows.length < size) break;
+    }
+    return out;
+  }
+
   async function count(table, query = 'select=*') {
     if (!/^[a-z_][a-z0-9_]*$/i.test(table)) throw new Error('Invalid Supabase table name.');
     const url = baseUrl + '/rest/v1/' + encodeURIComponent(table) + (query ? '?' + query : '');
@@ -152,7 +163,8 @@ export function createSupabase(env) {
   return Object.freeze({
     count: memory ? (table, query = 'select=*') => memory.read(tablesOf(table, query), 'count ' + table + '?' + query, () => count(table, query)) : count,
     select(table, query = 'select=*') {
-      return request(table, { query });
+      const most = Number(/(?:^|&)limit=(\d+)/.exec(query)?.[1]) || 0;
+      return most > 1000 && !/(?:^|&)offset=/.test(query) ? many(table, query, most) : request(table, { query });
     },
     insert(table, rows, { returning = true } = {}) {
       return request(table, {
