@@ -13,6 +13,7 @@ import { can, role } from '../core/session.js';
 import { button, cancelButton, closeModal, confirmAction, empty, fileInput, formActions, input, kpi, kpis, notice, openModal, pageHeading, panel, segmented, select, statusLine, table, textarea, thumb, toast, toggle } from '../core/ui.js';
 import { rowButton } from './shared/row-buttons.js';
 import { matchFiles } from './shared/song-match.js';
+import { openWords } from './shared/song-words.js';
 
 // The app as it runs in any browser (the same build the phones get).
 const SRC = 'https://app.lukahere.com/';
@@ -441,6 +442,7 @@ const trackRow = (item, { showArtist = true } = {}) => html`
     </div>
     <span class="badge ${Number(item.published) ? 'good' : ''}">${Number(item.published) ? t('Published') : t('Draft')}</span>
     <div class="media-actions">
+      ${rowButton('words', item.id, t('Lyrics'))}
       ${rowButton('edit', item.id, t('Edit'))}
       ${rowButton('remove', item.id, t('Delete'), 'danger')}
     </div>
@@ -908,6 +910,7 @@ export default {
       toast((added ? t('{n} new videos came in.', { n: added }) + ' ' : '') + t('Reading every video of the links now; they show here within minutes.'));
       reload();
     },
+    words: (id) => { const item = tracks.find((x) => String(x.id) === String(id)); if (item) openWords(item); },
     edit: (id) => {
       if (currentTab === 'artists' && !currentArtist) return openArtistForm(artists.find((a) => String(a.id) === String(id)));
       return openTrackForm(tracks.find((item) => String(item.id) === String(id)));

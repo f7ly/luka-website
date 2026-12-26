@@ -1,6 +1,6 @@
 // Editing someone's account or something of theirs, for the app's own account: what's there now, and Save.
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, ScrollView, TextInput, View } from 'react-native';
 import { goBack } from '../lib/goBack';
 import { Switch } from '../components/Switch';
 import { Image } from 'expo-image';
@@ -19,6 +19,8 @@ import { againHidden } from '../lib/hiddenMusic';
 import { patchWave } from '../lib/waves';
 import { sayWhy } from '../lib/sayWhy';
 import { useSettings } from '../lib/settings';
+import { newLyrics } from '../lib/songWords';
+import { TimeWords } from '../components/WordsTimer';
 
 type Kind = 'line' | 'handle' | 'words' | 'links' | 'date' | 'switch' | Shape;
 const FIELDS: Record<string, [Kind, WordKey]> = {
@@ -59,7 +61,7 @@ export default function FullEdit() {
       body[k] = [...new Set(list.map(wholeLink))];
     }
     setBusy('save'); setWrong('');
-    try { await api(path, { method: 'PATCH', body, token: account.token }); if (kind === 'track' || kind === 'artist') againHidden(); if (kind === 'wave') patchWave(Number(id), { ...(body.about !== undefined ? { caption: body.about } : {}), ...(body.headline !== undefined ? { title: body.headline } : {}), ...(body.place !== undefined ? { location: body.place } : {}), ...(body.allow_comments !== undefined ? { allowComments: body.allow_comments } : {}), ...(body.allow_download !== undefined ? { allowDownload: body.allow_download } : {}) }); goBack(); } catch (e) { setWrong(sayWhy(e, t)); setBusy(''); }
+    try { await api(path, { method: 'PATCH', body, token: account.token }); if (body.lyrics !== undefined) newLyrics(Number(id), body.lyrics); if (kind === 'track' || kind === 'artist') againHidden(); if (kind === 'wave') patchWave(Number(id), { ...(body.about !== undefined ? { caption: body.about } : {}), ...(body.headline !== undefined ? { title: body.headline } : {}), ...(body.place !== undefined ? { location: body.place } : {}), ...(body.allow_comments !== undefined ? { allowComments: body.allow_comments } : {}), ...(body.allow_download !== undefined ? { allowDownload: body.allow_download } : {}) }); goBack(); } catch (e) { setWrong(sayWhy(e, t)); setBusy(''); }
   };
   const pick = async (k: string) => {
     if (busy) return; setWrong('');
@@ -98,6 +100,10 @@ export default function FullEdit() {
               <View key={k} style={{ gap: 8 }}>{label}
                 <TextInput value={now[k]} onChangeText={(v) => { setWrong(''); setNow((x) => ({ ...x, [k]: v })); }} multiline={long} accessibilityLabel={t(word)} selectionColor={colors.brandInk} {...(latin ? { autoCapitalize: 'none', autoCorrect: false } as any : {})}
                   style={[box, long ? { minHeight: what === 'links' ? 76 : 110, paddingTop: 12, paddingBottom: 12, textAlignVertical: 'top' } : { height: 50 }, { textAlign: latin ? 'left' : now[k] ? undefined : start, writingDirection: latin ? 'ltr' : 'auto' }]} />
+                {k === 'lyrics' && kind === 'track' ? <TimeWords title={now.title || ''} audio={absolute(plain(was.audio))} text={now.lyrics || ''} onDone={async (v) => {
+                  try { await api(path, { method: 'PATCH', body: { lyrics: v }, token: account.token }); newLyrics(Number(id), v); setWas((r) => ({ ...r, lyrics: v })); setNow((x) => ({ ...x, lyrics: v })); return true; }
+                  catch (e) { Alert.alert(sayWhy(e, t)); return false; }
+                }} /> : null}
               </View>
             );
           })}

@@ -929,6 +929,8 @@ const words = {
   mShort: ['m', 'د'],
   sShort: ['s', 'ث'],
   lyrics: ['Lyrics', 'الكلمات'],
+  timeWords: ['Time the lines', 'وقّت الكلمات'],
+  tapLine: ['Tap when the line starts', 'اضغط مع بداية السطر'],
   storyBehind: ['The story behind it', 'قصة الأغنية'],
   pinnedPick: ['Artist pick', 'اختيار الفنان'],
   concerts: ['Concerts', 'الحفلات'],

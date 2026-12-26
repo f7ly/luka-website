@@ -9,6 +9,7 @@ import { handleBlend } from './blend.js';
 import { cardsOf } from './faces.js';
 import { handleStudioRoom } from './studio-room.js';
 import { profileLook } from './judge.js';
+import { bannedOnes } from './powers.js';
 import { createSupabaseStorage } from './supabase-db.js';
 const reply = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
@@ -100,10 +101,12 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
     // Worked out once per account per day (it reads a week of plays), then answered from Cloudflare's cache.
     const cacheKey = new Request('https://cache.lukahere.com/day/' + dayOf(0) + '/' + me);
     const cache = typeof caches !== 'undefined' ? caches.default : null;
-    const hit = cache ? await cache.match(cacheKey).catch(() => null) : null;
-    if (hit) return reply(await hit.json());
-    const answer = await songOfDay(db, me);
-    if (cache) ctx?.waitUntil?.(cache.put(cacheKey, new Response(JSON.stringify(answer), { headers: { 'content-type': 'application/json', 'cache-control': 'max-age=21600' } })).catch(() => {}));
+    // One the phone doesn't have (taken out, or hidden, since): never that one again.
+    const not = Number(url.searchParams.get('not')) || 0;
+    const hit = cache ? await cache.match(cacheKey).then((r) => r?.json()).catch(() => null) : null;
+    if (hit?.trackId && Number(hit.trackId) !== not && (await heardByAll(db, 'id=eq.' + Number(hit.trackId))).length) return reply(hit);
+    const answer = await songOfDay(db, me, not);
+    if (cache && answer.trackId) ctx?.waitUntil?.(cache.put(cacheKey, new Response(JSON.stringify(answer), { headers: { 'content-type': 'application/json', 'cache-control': 'max-age=21600' } })).catch(() => {}));
     return reply(answer);
   }
 
@@ -345,17 +348,17 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
     if (!own) return fail('Not found.', 404);
     if (method === 'GET') {
       const [row, drops] = await Promise.all([
-        db.select('app_tracks', 'select=lyrics,story,mood,early_until&id=eq.' + id + '&limit=1').then((r) => r?.[0]).catch(() => null),
+        db.select('app_tracks', 'select=lyrics,story,mood,early_until,media_url&id=eq.' + id + '&limit=1').then((r) => r?.[0]).catch(() => null),
         db.select('app_track_drops', 'select=bucket,count&track_id=eq.' + id + '&day=gte.' + dayOf(27) + '&limit=5000').catch(() => []),
       ]);
       const parts = Array(11).fill(0);
       for (const d of drops || []) parts[Number(d.bucket)] += Number(d.count);
-      return reply({ lyrics: row?.lyrics || '', story: row?.story || '', mood: row?.mood || '', earlyUntil: row?.early_until || null, drops: parts });
+      return reply({ lyrics: row?.lyrics || '', story: row?.story || '', mood: row?.mood || '', earlyUntil: row?.early_until || null, drops: parts, title: own.title || '', audio: row?.media_url ? mediaUrl(row.media_url) : '' });
     }
     if (method === 'PATCH') {
       const data = await body(request);
       const patch = {};
-      if (data.lyrics !== undefined) patch.lyrics = text(data.lyrics, 8000);
+      if (data.lyrics !== undefined) patch.lyrics = text(data.lyrics, 12000);
       if (data.story !== undefined) patch.story = text(data.story, 2000);
       if (data.mood !== undefined) patch.mood = MOODS.includes(data.mood) ? data.mood : '';
       if (data.early_days !== undefined) { const d = Math.max(0, Math.min(14, Math.floor(Number(data.early_days) || 0))); patch.early_until = d ? new Date(Date.now() + d * 864e5).toISOString() : null; }
@@ -394,26 +397,37 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
   return fail('Not found.', 404);
 }
 
-/** One song for the day: from what's played most this week; an account gets one from artists it plays that it hasn't heard. */
-async function songOfDay(db, me) {
-  const since = dayOf(7);
-  const listens = (await db.select('app_track_listens', 'select=track_id&day=gte.' + since + '&limit=50000').catch(() => [])) || [];
+/** The songs of these everyone can hear now, as the app's own list has them: out, with a file, by someone who is here. */
+async function heardByAll(db, which) {
+  try {
+    const rows = ((await db.select('app_tracks', 'select=id,artist_id,kind,early_until&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&' + which)) || []).filter((r) => r.kind !== 'video' && !(r.early_until && Date.parse(r.early_until) > Date.now()));
+    const pages = ids(rows, 'artist_id'); if (!pages.length) return [];
+    const [artists, banned] = await Promise.all([db.select('app_artists', 'select=id,account_id&published=eq.1&id=in.(' + pages.join(',') + ')'), bannedOnes(db)]);
+    const here = new Set((artists || []).filter((a) => !banned.has(Number(a.account_id))).map((a) => Number(a.id)));
+    return rows.filter((r) => here.has(Number(r.artist_id))).map((r) => Number(r.id));
+  } catch { return []; }
+}
+
+/** One song for the day: one whose words move with it, when there are any; from what's played most this week, and for an account
+ *  from artists it plays, one it hasn't heard. */
+async function songOfDay(db, me, not = 0) {
+  const but = (list) => list.filter((id) => id !== not);
+  const listens = (await db.select('app_track_listens', 'select=track_id&day=gte.' + dayOf(7) + '&limit=50000').catch(() => [])) || [];
   const counts = new Map();
   for (const l of listens) counts.set(Number(l.track_id), (counts.get(Number(l.track_id)) || 0) + 1);
-  let pool = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([id]) => id);
-  // Only what everyone can play.
-  if (pool.length) { const out = new Set(ids(await db.select('app_tracks', 'select=id&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&id=in.(' + pool.join(',') + ')').catch(() => []), 'id')); pool = pool.filter((id) => out.has(id)).slice(0, 40); }
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([id]) => id);
+  const out = new Set(top.length ? await heardByAll(db, 'id=in.(' + top.join(',') + ')') : []);
+  let pool = but(top.filter((id) => out.has(id))).slice(0, 40);
+  let artists = []; let heard = new Set();
   if (me) {
-    const mine = (await db.select('app_listener_plays', 'select=artist_id&listener_id=eq.' + me + '&order=plays.desc&limit=30').catch(() => [])) || [];
-    const artists = ids(mine, 'artist_id');
-    if (artists.length) {
-      const theirs = (await db.select('app_tracks', 'select=id&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&artist_id=in.(' + artists.join(',') + ')&limit=300').catch(() => [])) || [];
-      const heard = new Set(((await db.select('app_listener_plays', 'select=track_id&listener_id=eq.' + me + '&limit=2000').catch(() => [])) || []).map((r) => Number(r.track_id)));
-      const fresh = theirs.map((r) => Number(r.id)).filter((id) => !heard.has(id));
-      if (fresh.length) pool = fresh;
-    }
+    const plays = (await db.select('app_listener_plays', 'select=artist_id,track_id&listener_id=eq.' + me + '&order=plays.desc&limit=2000').catch(() => [])) || [];
+    artists = ids(plays.slice(0, 30), 'artist_id'); heard = new Set(plays.map((r) => Number(r.track_id)));
+    if (artists.length) { const fresh = but(await heardByAll(db, 'artist_id=in.(' + artists.join(',') + ')&limit=300')).filter((id) => !heard.has(id)); if (fresh.length) pool = fresh; }
   }
-  if (!pool.length) pool = ((await db.select('app_tracks', 'select=id&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&order=released_at.desc&limit=40').catch(() => [])) || []).map((r) => Number(r.id));
+  // Words that move with the song first: of those above when any has them, or any song's.
+  const timed = but(await heardByAll(db, 'words_timed=is.true&order=id.desc&limit=500'));
+  if (timed.length) { const both = pool.filter((id) => timed.includes(id)); pool = both.length ? both : timed; }
+  if (!pool.length) pool = but(await heardByAll(db, 'order=released_at.desc.nullslast,id.desc&limit=40'));
   const seed = [...(dayOf(0) + ':' + me)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
   return { trackId: pool.length ? pool[seed % pool.length] : null, day: dayOf(0) };
 }

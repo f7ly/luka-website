@@ -3123,6 +3123,15 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
       }
     }
 
+    // A song's words, with their times or without.
+    const wordsOf = path.match(/^\/api\/admin\/app\/tracks\/(\d+)\/words$/);
+    if (wordsOf && request.method === 'PATCH') {
+      const { lyrics } = await body(request);
+      if (typeof lyrics !== 'string') return json({ error: 'Nothing to change.' }, 400);
+      await db.update('app_tracks', 'id=eq.' + Number(wordsOf[1]), { lyrics: text(lyrics, 12000) }, { returning: false });
+      return json({ ok: true });
+    }
+
     if (path === '/api/admin/app/notify' && request.method === 'POST') {
       if (!manager) return json({ error: 'Only the owner or an admin can do this.' }, 403);
       const data = await body(request);
