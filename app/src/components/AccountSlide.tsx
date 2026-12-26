@@ -6,7 +6,7 @@ import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withDe
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ground } from './Backdrop';
 import WaveProfile from '../app/wave-profile';
-import { dipped, leaving, onSlide, type SlideTo } from '../lib/accountSlide';
+import { dipped, leaving, onSlide, settling, type SlideTo } from '../lib/accountSlide';
 import { AsAccount, inWaves, useAccount } from '../lib/account';
 import { coloursOf, savedLook, useSettings, Wearing } from '../lib/settings';
 import { wornAs } from '../lib/themes';
@@ -17,8 +17,8 @@ import { WavesBar } from './WavesBar';
 /** Everything on screen: steps back behind the accounts, slides off when you pick one. */
 export function PageHold({ children }: { children: ReactNode }) {
   const { width } = useWindowDimensions();
-  const style = useAnimatedStyle(() => (dipped.value === 0 && leaving.value === 0 ? { transform: [], borderRadius: 0 } : {
-    transform: [{ translateX: -leaving.value * width }, { scale: 1 - dipped.value * 0.08 }], borderRadius: dipped.value * 34,
+  const style = useAnimatedStyle(() => (dipped.value === 0 && leaving.value === 0 && settling.value === 1 ? { transform: [], borderRadius: 0 } : {
+    transform: [{ translateX: -leaving.value * width }, { scale: (1 - dipped.value * 0.08) * settling.value }], borderRadius: dipped.value * 34,
   }) as any);
   return <View style={{ flex: 1, backgroundColor: '#000' }}><Animated.View style={[{ flex: 1, overflow: 'hidden' }, style]}>{children}</Animated.View></View>;
 }

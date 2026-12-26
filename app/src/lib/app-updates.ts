@@ -177,18 +177,8 @@ export function watchForUpdates() {
   return () => { clearInterval(every); told(); sub.remove(); shown.remove(); hidden.remove(); if (retry) clearTimeout(retry); };
 }
 
-/** As the opening ends: start on the new code if it's here (the opening isn't played twice), else carry on. */
-export async function openOnNewest(carryOn: () => void) {
-  if (!waiting || opened) { opened = true; carryOn(); return; }
-  try {
-    await Storage.setItem(SKIP_OPENING, '1');
-    await Updates.reloadAsync(covered(''));
-  } catch {
-    Storage.removeItem(SKIP_OPENING).catch(() => {});
-    opened = true;
-    carryOn();
-  }
-}
+/** The opening is over. New code that came in while it played is switched to like any other: at a quiet moment, unseen. */
+export function openingDone() { opened = true; applyWhenQuiet(); }
 
 /** True once, right after starting on new code: the opening isn't played again. */
 export function openingJustPlayed() {

@@ -171,7 +171,6 @@ const words = {
   tryAgain: ['Try again', 'جرب مرة ثانية'],
   nothingYet: ['Nothing here yet.', 'ما فيه شي هنا للحين.'],
   tracks: ['{n} tracks', '{n} مقطع'],
-  madeBy: ['Made By who?', 'Made By who?'],
   soundsBetter: ['صوتياتي احلى', 'صوتياتي احلى'],
   goodbye: ['Signed out', 'طلعت من حسابك'],
   all: ['All', 'الكل'],

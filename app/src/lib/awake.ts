@@ -3,15 +3,21 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
-let awake = AppState.currentState !== 'background';
+let here = AppState.currentState !== 'background'; let covered = false; let awake = here;
 const heard = new Set<() => void>();
 AppState.addEventListener('change', (state) => {
   // Control Center or a call sheet over the app isn't leaving it.
-  const next = state === 'inactive' ? awake : state !== 'background';
+  here = state === 'inactive' ? here : state !== 'background';
+  tell();
+});
+function tell() {
+  const next = here && !covered;
   if (next === awake) return;
   awake = next;
   heard.forEach((f) => f());
-});
+}
+/** While the opening is over the app, nothing under it is heard or played. */
+export const cover = (on: boolean) => { covered = on; tell(); };
 const watch = (f: () => void) => { heard.add(f); return () => { heard.delete(f); }; };
 export const isAwake = () => awake;
 /** False from the moment the app is left until it's back. */
