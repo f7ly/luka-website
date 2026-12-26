@@ -15,12 +15,13 @@ export const SIDE = 20;
 const ARABIC = /[\u0600-\u06ff]/;
 
 /** A page's name, or a song's, as big as it fits: long ones get smaller and take more lines, never cut. */
-export function Big({ children, room, most = 44 }: { children: string; /** How wide it may be; left out: the page. */ room?: number; most?: number }) {
+export function Big({ children, room, most = 44, tall = 999, center }: { children: string; center?: boolean; /** How high all its lines may be. */ tall?: number; /** How wide it may be; left out: the page. */ room?: number; most?: number }) {
   const { width } = useWindowDimensions(); const { bigger } = useSettings(); const wide = (room ?? width - SIDE * 2) / bigger; const arabic = ARABIC.test(children);
   const each = arabic ? 0.52 : 0.57; const longest = Math.max(...children.split(/\s+/).map((w) => w.length));
-  const fits = (n: number, lines: number) => n <= most && longest * each * n <= wide && Math.ceil((children.length * each * n) / wide) <= lines;
+  const lines = (n: number) => Math.ceil((children.length * each * n) / wide); const high = arabic ? 1.42 : 1.05;
+  const fits = (n: number, many: number) => n <= most && longest * each * n <= wide && lines(n) <= many && lines(n) * n * high <= tall;
   const size = [46, 44, 42, 40, 36, 32].find((n) => fits(n, 2)) ?? [32, 28, 24].find((n) => fits(n, 3)) ?? 24;
-  return <T weight="bold" size={size} style={{ lineHeight: Math.round(size * (arabic ? 1.42 : 1.05)), letterSpacing: tight(children, size * -0.055) }}>{children}</T>;
+  return <T weight="bold" size={size} style={{ lineHeight: Math.round(size * high), letterSpacing: tight(children, size * -0.055), ...(center ? { textAlign: 'center' as const } : {}) }}>{children}</T>;
 }
 
 /** The top of a page you came into: the way back, then its name. */
