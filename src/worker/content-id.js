@@ -1,6 +1,8 @@
 // Content ID, like TikTok's: finds the song in a video's own sound. The listening runs on GitHub
 // (scripts/content-id.py); this gives it what to listen to and keeps what it heard.
 
+import { fileLink } from './closed-files.js';
+import { createSupabaseStorage } from './supabase-db.js';
 import { hearWords } from './wave-words.js';
 import { systemNote } from './system-notes.js';
 import { judge, logLook, storyLooked } from './judge.js';
@@ -15,11 +17,7 @@ const PRINT = /^[A-Za-z0-9+/=]{40,40000}$/;
 /** Where a wave's own sound goes, if it turns out to have one. */
 async function placeFor(env, video) {
   const out = String(video).replace(/\.[a-z0-9]+$/, '') + '-sound.m4a';
-  try {
-    const base = String(env.SUPABASE_URL || '').replace(/\/+$/, '') + '/storage/v1'; const key = String(env.SUPABASE_SERVICE_ROLE_KEY || '');
-    const r = await fetch(base + '/object/upload/sign/luka-media/' + out, { method: 'POST', headers: { apikey: key, ...(key.startsWith('eyJ') ? { authorization: 'Bearer ' + key } : {}), 'content-type': 'application/json', 'x-upsert': 'true' }, body: '{}' });
-    const o = await r.json(); return r.ok ? { own: { path: out, url: base + (String(o.url || '').startsWith('/') ? '' : '/') + o.url } } : {};
-  } catch { return {}; }
+  try { return { own: { path: out, url: await createSupabaseStorage(env).putLink(out, true) } }; } catch { return {}; }
 }
 
 /** Videos nobody has listened to yet, posted in the last hour (in case the start was missed). */
@@ -34,7 +32,7 @@ export async function contentIdApi(path, method, request, url, { db, env, body, 
     // Songs are fetched once each, a few at a time (the most played first): storage traffic is limited.
     const more = Math.max(0, Math.min(400, Number(url.searchParams.get('more') ?? 12) || 0));
     const songs = (await db.rpc('app_heard_songs', { p_more: more }).catch(() => null)) || {};
-    const file = (p) => url.origin + '/media/' + String(p).split('/').map(encodeURIComponent).join('/');
+    const file = (p) => url.origin + fileLink(p);
     const videos = []; const again = [];
     for (const [kind, k] of Object.entries(KINDS)) {
       const rows = (await db.select(k.table, 'select=id,' + k.col + (kind === 'story' ? ',layout,track_id,video_muted' : ',track_id,sound_wave_id,video_volume,words') + '&kind=eq.video&content_checked_at=is.null&big_parts=is.null' + k.live + '&order=id.desc&limit=30').catch(() => [])) || [];

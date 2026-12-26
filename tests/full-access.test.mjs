@@ -55,7 +55,7 @@ run('editing someone: everything on the profile, an artist on the Waves side, wr
   const got = (await s.call('GET', P + 7, { token: t[19] })).data; assert.deepEqual([got.name, got.username, got.links], ['Person 7', 'p7', ['https://old.com']]);
   assert.equal('email' in got || 'password_hash' in got, false);
   const r = await s.call('PATCH', P + 7, { token: t[19], body: { name: 'New', username: 'newone', bio: 'hi', links: ['https://a.com'], avatar: pic, cover: pic } }); assert.equal(r.status, 200, JSON.stringify(r.data));
-  const them = s.db.rows('app_listeners').find((x) => x.id === 7); assert.deepEqual([them.name, them.username, them.bio, them.avatar_url], ['New', 'newone', 'hi', '/media/' + pic]);
+  const them = s.db.rows('app_listeners').find((x) => x.id === 7); assert.deepEqual([them.name, them.username, them.bio, them.avatar_url.replace(/^\/media\/faces\/[0-9a-f-]{36}\.jpg$/, 'a copy everyone may see')], ['New', 'newone', 'hi', 'a copy everyone may see']);
   const conf = s.db.rows('app_wave_settings').find((x) => x.account_id === 7); assert.deepEqual([conf.links, conf.background_path, conf.private], [['https://a.com'], pic, true]);
   assert.deepEqual([s.noted[0].p_actor, s.noted[0].p_act, s.noted[0].p_detail.was.name], [19, 'edit', 'Person 7']);
   for (const body of [{ username: 'p5' }, { name: '' }, { avatar: 'waves/7/x.jpg' }, { links: ['nope'] }, {}]) assert.notEqual((await s.call('PATCH', P + 7, { token: t[19], body })).status, 200, JSON.stringify(body));

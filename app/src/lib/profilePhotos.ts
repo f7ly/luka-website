@@ -44,9 +44,9 @@ export async function changeBackground(account: Account, asked: Asked, shown: (u
   busy(true); shown(got.uri);
   try {
     const path = await sendPicture(got.uri, got.gif, account.token);
-    await api('/api/app/w/settings', { method: 'PATCH', body: { background: path }, token: account.token });
+    const said = await api<{ background?: string }>('/api/app/w/settings', { method: 'PATCH', body: { background: path }, token: account.token });
     // The server's copy is on the phone before it takes over, so nothing flashes.
-    await Image.prefetch(absolute('/media/' + path)).catch(() => false);
+    await Image.prefetch(said?.background || absolute('/media/' + path)).catch(() => false);
     return true;
   } catch (problem) { shown(null); throw problem; } finally { busy(false); }
 }

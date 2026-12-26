@@ -1,5 +1,6 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
+import { fileLink, isClosed, savedLink, shownLink, useFileKey } from './closed-files.js';
 import { presenceOf } from './message-actions.js';
 import { joinPaths, joinPlan } from './join-files.js';
 import { followedAmong, pageRunBy } from './ties.js';
@@ -376,6 +377,7 @@ async function catalogSince(have, whole, mark) {
 }
 
 export async function handleAppApi(request, env, url, ctx) {
+  useFileKey(env);
   const asker = request.method !== 'GET' && env?.LIVE ? new Request(url.toString(), { headers: request.headers }) : null;
   const answer = await sameOrWhole(request, url.pathname, await appApi(request, env, url, ctx));
   if (asker && answer) { const db = createSupabase(env); ringChange({ env, ctx, db, method: request.method, path: url.pathname, status: answer.status, account: async () => Number((await listenerFrom(asker, db).catch(() => null))?.id) || 0 }); }
@@ -442,7 +444,7 @@ async function appApi(request, env, url, ctx) {
     if (stopped) return stopped;
     const waves = await handleWaves(request, env, url, ctx, { db, listenerFrom, mediaUrl, handleTaken: usernameTaken, wipe: (id, avatar) => wipeFiles(env, id, avatar), music: { link: musicLink, linked: (id, before, row) => artistLinked(env, db, id, before, row), skipKey, storage: createSupabaseStorage }, bump: () => bumpCatalog(env) });
     if (waves) return waves;
-    const social = await handleSocial(request, env, url, ctx, { db, listenerFrom, mediaUrl });
+    const social = await handleSocial(request, env, url, ctx, { db, listenerFrom, mediaUrl, bump: () => bumpCatalog(env) });
     if (social) return social;
     // Alerts the app shows on the phone by itself: new releases and messages from LuKa Studio.
     // ?after=<id> gives the newer ones; without it, just the newest id (nothing to show yet).
@@ -557,8 +559,8 @@ async function appApi(request, env, url, ctx) {
       const kind = kinds[type];
       if (!kind) return fail('Send a photo or a video.', 415);
       const size = Number(request.headers.get('content-length') || 0);
-      const max = (kind[1] === 'video' ? 60 : 12) * 1024 * 1024;
-      if (size > max) return fail(kind[1] === 'video' ? 'The video is too big (60 MB at most).' : 'The photo is too big.', 413);
+      const max = (kind[1] === 'video' ? 50 : 12) * 1024 * 1024;
+      if (size > max) return fail(kind[1] === 'video' ? 'The video is too big (50 MB at most).' : 'The photo is too big.', 413);
       const bytes = await request.arrayBuffer();
       if (!bytes.byteLength || bytes.byteLength > max) return fail('The file is too big.', 413);
       const key = `tickets/${crypto.randomUUID()}.${kind[0]}`;
@@ -580,9 +582,9 @@ async function appApi(request, env, url, ctx) {
         return reply({ ok: true });
       }
       if (!ticketMatch[2] && method === 'GET') {
-        const messages = [{ from: 'me', message: tk.message, image: tk.image_url || '', at: tk.created_at }];
-        if (tk.admin_reply && !list.some((r) => r.sender === 'admin' && String(r.message || '') === String(tk.admin_reply))) messages.push({ from: 'luka', message: tk.admin_reply, image: tk.admin_image_url || '', at: tk.admin_reply_at || tk.updated_at });
-        for (const r of list) messages.push({ from: r.sender === 'ai' ? 'ai' : r.sender === 'admin' || r.type === 'admin' ? 'luka' : 'me', message: r.message || '', image: r.image_url || '', video: r.video_url || '', at: r.at });
+        const messages = [{ from: 'me', message: tk.message, image: shownLink(tk.image_url || '', url.origin), at: tk.created_at }];
+        if (tk.admin_reply && !list.some((r) => r.sender === 'admin' && String(r.message || '') === String(tk.admin_reply))) messages.push({ from: 'luka', message: tk.admin_reply, image: shownLink(tk.admin_image_url || '', url.origin), at: tk.admin_reply_at || tk.updated_at });
+        for (const r of list) messages.push({ from: r.sender === 'ai' ? 'ai' : r.sender === 'admin' || r.type === 'admin' ? 'luka' : 'me', message: r.message || '', image: shownLink(r.image_url || '', url.origin), video: shownLink(r.video_url || '', url.origin), at: r.at });
         messages.sort((a, b) => new Date(a.at || 0) - new Date(b.at || 0));
         return new Response(JSON.stringify({ ticket: { id: tk.id, status: tk.status, createdAt: tk.created_at, lukaTyping: Boolean(tk.admin_typing_at && Date.now() - new Date(tk.admin_typing_at).getTime() < 4000), aiTyping: Boolean(tk.ai_thinking), aiMode: Boolean(tk.ai_mode), messages: messages.map((m) => ({ ...m, image: mediaUrl(env, url, m.image), video: mediaUrl(env, url, m.video || '') })) } }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
       }
@@ -776,11 +778,7 @@ async function appApi(request, env, url, ctx) {
     // Heavy story videos (workflow): sent in pieces; joined, cut to the chosen part and shrunk to fit.
     if (path === '/api/app/bigvideo/pending' && method === 'GET') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
-      const base = String(env.SUPABASE_URL || '').replace(/\/+$/, '') + '/storage/v1';
-      const key = String(env.SUPABASE_SERVICE_ROLE_KEY || '');
-      const auth = { apikey: key, ...(key.startsWith('eyJ') ? { authorization: 'Bearer ' + key } : {}), 'content-type': 'application/json' };
-      const signGet = async (p) => { const r = await fetch(base + '/object/sign/luka-media/' + p, { method: 'POST', headers: auth, body: JSON.stringify({ expiresIn: 7200 }) }); const o = await r.json(); return base + (String(o.signedURL || '').startsWith('/') ? '' : '/') + o.signedURL; };
-      const signPut = async (p, over = false) => { const r = await fetch(base + '/object/upload/sign/luka-media/' + p, { method: 'POST', headers: over ? { ...auth, 'x-upsert': 'true' } : auth, body: '{}' }); const o = await r.json(); return base + (String(o.url || '').startsWith('/') ? '' : '/') + o.url; };
+      const store = createSupabaseStorage(env); const signGet = (p) => store.getLink(p), signPut = (p, over) => store.putLink(p, over);
       const rows = (await db.select('app_stories', 'select=id,media_path,big_parts,layout&status=eq.processing&big_parts=gt.1&order=id.asc&limit=4').catch(() => [])) || [];
       const waves = (await db.select('app_waves', 'select=id,video_path,big_parts,join_files&big_parts=gt.0&order=id.asc&limit=4').catch(() => [])) || [];
       const jobs = [];
@@ -2357,11 +2355,12 @@ async function verifyAppleToken(token, env) {
 
 /** /api/admin/app/*: listeners and alerts for the App page in LuKa Studio. Called after the admin check. */
 /** The page a shared frequency opens: its cover, name and artist, a player, and a button into the app. */
-// Files in storage are public: shared pages and the app take them straight from the storage CDN,
-// not through the website.
+// Files for everyone are taken straight from the storage CDN, not through the website. The rest get a link with a
+// mark that ends (closed-files.js).
 export function mediaUrl(env, url, v) {
   if (!v) return '';
   if (/^https?:/.test(v)) return v;
+  if (isClosed(v.replace(/^\/media\//, ''))) return url.origin + fileLink(v.slice(7));
   if (v.startsWith('/media/')) return String(env.SUPABASE_URL || '').replace(/\/+$/, '') + '/storage/v1/object/public/luka-media/' + v.slice(7);
   return url.origin + v;
 }
@@ -2748,7 +2747,7 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
         const part = rows.slice(offset, offset + 40);
         const base = String(env.SUPABASE_URL || '').replace(/\/+$/, '') + '/storage/v1/object/public/luka-media/';
         const missing = [];
-        await Promise.all(part.map(async (r) => {
+        await Promise.all(part.filter((r) => !isClosed(r.media_url.slice(7))).map(async (r) => {
           const answer = await fetch(base + r.media_url.slice(7), { method: 'HEAD' }).catch(() => null);
           if (answer && answer.status === 404) missing.push(r.id);
         }));
@@ -2875,11 +2874,11 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
       ]);
       const P = new Map((ppl || []).map((p) => [Number(p.id), p.name]));
       const A = new Map((arts || []).map((a) => [Number(a.id), a.name]));
-      const base = String(env.SUPABASE_URL || '').replace(/\/+$/, '') + '/storage/v1/object/public/luka-media/';
+      const base = (p) => url.origin + fileLink(p);
       const byWave = {};
       for (const r of reports) { const k = Number(r.wave_id); (byWave[k] = byWave[k] || []).push(r.reason || 'other'); }
       const out = all.map((w) => ({
-        id: Number(w.id), video: base + w.video_path, poster: w.poster_path ? base + w.poster_path : '', caption: w.caption || '',
+        id: Number(w.id), video: base(w.video_path), poster: w.poster_path ? base(w.poster_path) : '', caption: w.caption || '',
         author: (w.artist_id ? A.get(Number(w.artist_id)) : P.get(Number(w.account_id))) || '',
         views: Number(w.views) || 0, likes: Number(w.likes) || 0, status: w.status,
         reports: (byWave[Number(w.id)] || []).length, reasons: [...new Set(byWave[Number(w.id)] || [])].join('، '),
@@ -3230,7 +3229,7 @@ function trackRow(data) {
     kind: ['audio', 'frequency', 'video'].includes(data.kind) ? data.kind : 'frequency',
     title: clean(data.title, 160),
     description: clean(data.description, 1000),
-    media_url: safeLink(data.media_url),
+    media_url: savedLink(safeLink(data.media_url)),
     artwork_url: safeLink(data.artwork_url),
     ...(data.canvas_url === undefined ? {} : { canvas_url: safeLink(data.canvas_url) }),
     youtube_id: youtubeIdOf(data.youtube_url || data.youtube_id) || null,

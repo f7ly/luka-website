@@ -193,12 +193,16 @@ export function createFake() {
     }
     if (u.pathname.startsWith('/storage/v1/object/public/')) return new Response(new Uint8Array([255, 216, 255, 217]), { status: 200, headers: { 'content-type': 'image/jpeg' } });
     if (u.pathname.startsWith('/storage/v1/object/upload/sign/')) return json({ url: '/object/upload/sign/' + u.pathname.split('/upload/sign/')[1] + '?token=fake' });
-    if (u.pathname.startsWith('/storage/v1/object/luka-media/') && ['POST', 'PUT'].includes(method)) return json({ Key: u.pathname.split('/object/')[1] });
+    // The two rooms files live in, and moving them about.
+    if (/^\/storage\/v1\/object\/(copy|move)$/.test(u.pathname)) { api.files.push([u.pathname.split('/').pop(), JSON.parse(init.body)]); return json({}); }
+    if (/^\/storage\/v1\/object\/luka-(media|private)$/.test(u.pathname) && method === 'DELETE') { api.files.push(['delete', { room: u.pathname.split('/').pop(), ...JSON.parse(init.body) }]); return json([]); }
+    if (/^\/storage\/v1\/object\/luka-(media|private)\//.test(u.pathname) && method === 'GET' && !headers.get('range') && /\.(jpe?g|png|webp|gif)$/.test(u.pathname)) return new Response(new Uint8Array([255, 216, 255, 217]), { status: 200, headers: { 'content-type': 'image/jpeg' } });
+    if (/^\/storage\/v1\/object\/luka-(media|private)\//.test(u.pathname) && ['POST', 'PUT'].includes(method)) return json({ Key: u.pathname.split('/object/')[1] });
     if (u.pathname.startsWith('/auth/v1/')) return u.pathname.endsWith('/verify') ? json({ msg: 'Token has expired or is invalid' }, 403) : json({});
     return json({ message: 'fake-supabase: nothing at ' + u.pathname }, 404);
   }
 
-  const api = { tables, failing, rowsOf, seed, rpcs, calls, handle, rows: (n) => rowsOf(n) };
+  const api = { files: [], tables, failing, rowsOf, seed, rpcs, calls, handle, rows: (n) => rowsOf(n) };
   return api;
 }
 

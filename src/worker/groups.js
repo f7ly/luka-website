@@ -1,5 +1,6 @@
 // Group chats: up to 50 people. You're only in one because someone you allow messages from added
 // you; you can leave any time, and what people you've blocked write isn't shown to you.
+import { createSupabaseStorage } from './supabase-db.js';
 import { followersAmong } from './ties.js';
 import { endsAt, starsOf, stillHere, timerOf, votesOn } from './chat-more.js';
 import { stickerIn } from './chat-shared.js';
@@ -249,10 +250,8 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
     const m = ((await db.select('app_group_messages', 'select=id,from_id,media&id=eq.' + target + '&group_id=eq.' + id + '&limit=1')) || [])[0];
     if (!m || Number(m.from_id) !== me) return fail('Only your own messages.', 403);
     await db.update('app_group_messages', 'id=eq.' + target, { body: '', track_id: null, media: null, first_body: null, gone_at: now() }, { returning: false });
-    for (const f of filesOf(m.media)) if (String(f).startsWith('dm/' + me + '/')) {
-      const key = env.SUPABASE_SERVICE_ROLE_KEY || '';
-      ctx.waitUntil(fetch(String(env.SUPABASE_URL || '').replace(/\/$/, '') + '/storage/v1/object/luka-media/' + f, { method: 'DELETE', headers: { apikey: key, ...(key.startsWith('eyJ') ? { authorization: 'Bearer ' + key } : {}) } }).catch(() => {}));
-    }
+    const mine = filesOf(m.media).filter((f) => String(f).startsWith('dm/' + me + '/'));
+    if (mine.length) ctx.waitUntil(createSupabaseStorage(env).removeMany(mine).catch(() => {}));
     tell(inside, { t: 'group', id });
     return reply({ ok: true });
   }

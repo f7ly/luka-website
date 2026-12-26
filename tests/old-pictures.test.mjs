@@ -7,9 +7,9 @@ const watched = (s) => {
   const gone = []; const files = {}; const real = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
     const u = String(url?.url || url); const method = init.method || url?.method;
-    if (/\/storage\/v1\/object\/luka-media$/.test(u) && method === 'DELETE') { gone.push(...JSON.parse(init.body).prefixes); return new Response('[]', { status: 200 }); }
-    if (/\/storage\/v1\/object\/luka-media\//.test(u) && method === 'POST') return new Response('{}', { status: 200 });
-    const at = u.split('/object/luka-media/')[1]; if (at && files[at]) return new Response(files[at].head, { status: 206, headers: { 'content-range': 'bytes 0-5/' + files[at].size } });
+    if (/\/storage\/v1\/object\/luka-(media|private)$/.test(u) && method === 'DELETE') { const names = JSON.parse(init.body).prefixes; gone.push(...names); return Response.json(names.map((name) => ({ name }))); }
+    if (/\/storage\/v1\/object\/luka-(media|private)\//.test(u) && method === 'POST') return new Response('{}', { status: 200 });
+    const at = u.split(/\/object\/luka-(?:media|private)\//)[1]; if (at && files[at]) return new Response(files[at].head, { status: 206, headers: { 'content-range': 'bytes 0-5/' + files[at].size } });
     return real(url, init);
   };
   const used = new Set(); s.db.rpcs.set('app_files_used', ({ p_paths }) => p_paths.filter((p) => used.has(p) || JSON.stringify([s.db.rows('app_wave_settings'), s.db.rows('app_listeners'), s.db.rows('app_artists')]).includes(p)));
@@ -37,12 +37,14 @@ test('a new profile photo deletes the one before; removing it deletes it too; no
     row().avatar_url = '/media/listeners/1-old.jpg';
     s.db.seed('app_artists', [{ id: 5, account_id: 1, name: 'LuKa', username: 'luka', avatar_url: '/media/artists/5-avatar-a.jpg', listener_page: 0, published: 1, wave_name: 'L', wave_username: 'l', wave_avatar: '/media/waves/1/one-cover.jpg' }]);
     assert.equal((await s.call('PATCH', '/api/app/w/identity', { token: a, body: { avatar: 'waves/1/two-cover.jpg' } })).status, 200); await s.settle();
-    assert.deepEqual(w.gone, ['waves/1/one-cover.jpg']);
+    // (What was sent up goes too: everyone sees a copy of it in the open room.)
+    assert.deepEqual(w.gone, ['waves/1/one-cover.jpg', 'waves/1/two-cover.jpg']);
+    assert.match(s.db.rows('app_artists')[0].wave_avatar, /^\/media\/faces\/[0-9a-f-]{36}\.jpg$/);
     assert.equal((await s.call('PATCH', '/api/app/me', { token: a, body: { avatar: '' } })).status, 200); await s.settle();
-    assert.deepEqual(w.gone.slice(1), ['listeners/1-old.jpg']);
+    assert.deepEqual(w.gone.slice(2), ['listeners/1-old.jpg']);
     s.db.rpcs.delete('app_files_used');
     assert.equal((await s.call('PATCH', '/api/app/w/identity', { token: a, body: { avatar: 'waves/1/three-cover.jpg' } })).status, 200); await s.settle();
-    assert.equal(w.gone.length, 2);
+    assert.equal(w.gone.length, 3);
   } finally { w.back(); s.done(); }
 });
 

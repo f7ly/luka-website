@@ -18,11 +18,12 @@ function withEdge(run) {
 
 test('an uploaded file is never a page, not from the edge either', () => withEdge(async (kept) => {
   const s = setup(); const real = globalThis.fetch;
+  const { fileLink, useFileKey } = await import('../src/worker/closed-files.js'); useFileKey(site(s));
   const kinds = { 'a.jpg': 'text/html', 'b.jpg': 'image/svg+xml', 'c.jpg': 'image/jpeg', 'd.mp4': 'video/mp4' };
   globalThis.fetch = async (u) => new Response('<script>1</script>', { headers: { 'content-type': kinds[String(u).split('/').pop()] } });
   try {
     for (const [name, kind] of Object.entries(kinds)) for (const turn of ['first', 'kept']) {
-      const c = ctx(); const answer = await worker.fetch(new Request('https://app.lukahere.com/media/waves/7/' + name), site(s), c); await c.all();
+      const c = ctx(); const answer = await worker.fetch(new Request('https://app.lukahere.com' + fileLink('waves/7/' + name)), site(s), c); await c.all();
       assert.equal(answer.status, 200);
       assert.match(answer.headers.get('content-security-policy') || '', /sandbox/, name + ' ' + turn);
       assert.equal(answer.headers.get('x-content-type-options'), 'nosniff');
@@ -32,7 +33,7 @@ test('an uploaded file is never a page, not from the edge either', () => withEdg
     assert.equal(kept.size, 4);
     // One kept there from before, with nothing on it.
     await caches.default.put(new Request('https://app.lukahere.com/media/waves/7/e.jpg?day'), new Response('<script>', { headers: { 'content-type': 'text/html' } }));
-    const old = await worker.fetch(new Request('https://app.lukahere.com/media/waves/7/e.jpg'), site(s), ctx());
+    const old = await worker.fetch(new Request('https://app.lukahere.com' + fileLink('waves/7/e.jpg')), site(s), ctx());
     assert.equal(old.headers.get('content-type'), 'application/octet-stream'); assert.match(old.headers.get('content-security-policy'), /sandbox/);
   } finally { globalThis.fetch = real; s.done(); }
 }));
