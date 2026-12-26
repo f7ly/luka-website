@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, type TextInputProps, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Asked, BigField, OnButton, SignHead, SmallPill } from '../components/BigField';
+import { Asked, BigField, LegalLinks, OnButton, SignHead, SmallPill } from '../components/BigField';
 import { Icon, Press, T } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { cleanUsername, useUsernameCheck } from '../lib/usernameCheck';
@@ -135,6 +135,7 @@ export default function LogIn() {
           </View>}
           {boxes ? (busy ? <ActivityIndicator color={colors.text} style={{ width: 48, height: 48 }} /> : null) : <OnButton label={t(step === 'password' && !creating ? 'logIn' : 'continue')} busy={busy} off={!good} onPress={() => (step === 'code' ? checkCode() : next())} />}
         </View>
+        {creating && step !== 'code' ? <LegalLinks /> : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );

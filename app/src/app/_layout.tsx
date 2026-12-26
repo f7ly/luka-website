@@ -143,7 +143,7 @@ function Shell() {
   useEffect(() => {
     if (!accountReady) return;
     const place = segments[0] as string | undefined;
-    const outside = place === 'welcome' || place === 'who' || place === 'account' || place === 'for-artists' || place === 'signed' || place === 'join';
+    const outside = place === 'welcome' || place === 'who' || place === 'account' || place === 'for-artists' || place === 'signed' || place === 'join' || place === 'legal';
     if (!token && !outside) { const next = webNext(); if (next && /^\/@/.test(next)) { location.reload(); return; } router.replace(saved.length ? '/who' : '/welcome'); }
   }, [accountReady, token, saved.length, segments]);
   // In the browser: signed in after coming from a link, that link is where you land.

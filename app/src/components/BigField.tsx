@@ -1,4 +1,5 @@
 // The sign-in pages' own parts: one big line to write on, the round way on, and the logo between the way back and the step.
+import { router } from 'expo-router';
 import { type ReactNode, type Ref } from 'react';
 import { ActivityIndicator, Platform, TextInput, useWindowDimensions, View, type TextInputProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -55,4 +56,10 @@ export function OnButton({ onPress, busy, off, label }: { onPress: () => void; b
 export function SmallPill({ icon, label, onPress, off }: { icon?: IconName; label: string; onPress: () => void; off?: boolean }) {
   const { colors, rtl } = useSettings();
   return <Press onPress={onPress} disabled={off} scaleTo={0.95} style={{ height: 48, borderRadius: 24, paddingHorizontal: 17, gap: 7, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', backgroundColor: colors.raised, opacity: off ? 0.5 : 1 }}>{icon ? <Icon name={icon} size={19} /> : null}<T weight="semi" size={15} numberOfLines={1} maxFontSizeMultiplier={1.2}>{label}</T></Press>;
+}
+/** Under a new account's pages: what's agreed to (what was written stays while they're read). */
+export function LegalLinks() {
+  const { t, rtl } = useSettings(); const insets = useSafeAreaInsets();
+  const one = (label: string, doc: 'terms' | 'privacy') => <Press onPress={() => router.push({ pathname: '/legal', params: { doc } })} hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }} accessibilityRole="link"><T muted size={13} style={{ textDecorationLine: 'underline' }}>{label}</T></Press>;
+  return <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 20, rowGap: 6, paddingHorizontal: 22, paddingBottom: Platform.OS === 'web' ? insets.bottom + 18 : 12 }}>{one(t('termsOfService'), 'terms')}{one(t('privacyPolicy'), 'privacy')}</View>;
 }
