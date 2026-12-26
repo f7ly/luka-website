@@ -645,7 +645,7 @@ async function appApi(request, env, url, ctx) {
     if (path === '/api/app/channels/targets' && method === 'GET') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
       const only = Number(url.searchParams.get('artist')) || 0;
-      const rows = await db.select('app_artists', 'select=id,channel_url,topic_url&or=(channel_url.neq.,topic_url.neq.)' + (only ? '&id=eq.' + only : '') + '&order=id.asc');
+      const rows = await db.select('app_artists', 'select=id,channel_url,topic_url&removed=not.is.true&or=(channel_url.neq.,topic_url.neq.)' + (only ? '&id=eq.' + only : '') + '&order=id.asc');
       return reply({ artists: (rows || []).map((a) => ({ id: a.id, channel: splitLinks(a.channel_url), topic: splitLinks(a.topic_url) })) });
     }
     if (path === '/api/app/channels' && method === 'POST') {
@@ -692,7 +692,7 @@ async function appApi(request, env, url, ctx) {
     }
     if (path === '/api/app/subscribers/targets' && method === 'GET') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
-      const rows = await db.select('app_artists', 'select=id,channel_id,channel_url,topic_url&or=(channel_url.neq.,topic_url.neq.,channel_id.neq.)&order=id.asc');
+      const rows = await db.select('app_artists', 'select=id,channel_id,channel_url,topic_url&removed=not.is.true&or=(channel_url.neq.,topic_url.neq.,channel_id.neq.)&order=id.asc');
       return reply({ artists: (rows || []).map((a) => ({ id: a.id, url: a.channel_id ? 'https://www.youtube.com/channel/' + a.channel_id : (a.channel_url || a.topic_url) })) });
     }
     if (path === '/api/app/subscribers' && method === 'POST') {
@@ -2667,7 +2667,7 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
       // once there were more than 5000.
       const [signIn, people, secret, all] = await Promise.all([
         signInState(db),
-        db.select('app_artists', 'select=id,name,avatar_url,published,audio_ok,audio_priority,synced_at,channel_url,topic_url&order=sort_order.asc,id.asc'),
+        db.select('app_artists', 'select=id,name,avatar_url,published,audio_ok,audio_priority,synced_at,channel_url,topic_url&removed=not.is.true&order=sort_order.asc,id.asc'),
         db.select('app_private', 'select=updated_at,value&key=eq.youtube_cookies&limit=1'),
         allRows(db, 'app_tracks', 'select=artist_id,media_url,audio_tries,youtube_id,published&order=id.asc'),
       ]);
@@ -2948,7 +2948,7 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
     // Artists.
     if (path === '/api/admin/app/artists' && request.method === 'GET') {
       const [artists, tracks] = await Promise.all([
-        db.select('app_artists', 'select=*&order=sort_order.asc,created_at.asc'),
+        db.select('app_artists', 'select=*&removed=not.is.true&order=sort_order.asc,created_at.asc'),
         allRows(db, 'app_tracks', 'select=artist_id,published&order=id.asc'),
       ]);
       const accountIds = [...new Set((artists || []).map((a) => Number(a.account_id)).filter(Boolean))];
@@ -3070,7 +3070,9 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
     // Songs, frequencies and videos of the app.
     if (path === '/api/admin/app/tracks' && request.method === 'GET') {
       const artist = url.searchParams.get('artist');
-      const query = 'select=*' + (artist ? '&artist_id=eq.' + Number(artist) : '') + '&order=published.asc,released_at.desc.nullslast,created_at.desc&limit=500';
+      // Removed artists' songs would fill the first page: they are left out.
+      const gone = artist ? [] : ((await db.select('app_artists', 'select=id&removed=is.true')) || []).map((a) => Number(a.id));
+      const query = 'select=*' + (artist ? '&artist_id=eq.' + Number(artist) : gone.length ? '&or=(artist_id.is.null,artist_id.not.in.(' + gone.join(',') + '))' : '') + '&order=published.asc,released_at.desc.nullslast,created_at.desc&limit=500';
       return json({ tracks: (await db.select('app_tracks', query)) || [] });
     }
     if (path === '/api/admin/app/tracks' && request.method === 'POST') {
@@ -3881,7 +3883,7 @@ export async function syncSpotify(env, db, artist) {
 /** Scheduled: a couple of artists' Spotify pages per run (the oldest read first). */
 export async function spotifyRound(env) {
   const db = createSupabase(env);
-  const rows = (await db.select('app_artists', 'select=*&spotify_id=neq.&order=spotify_synced_at.asc.nullsfirst&limit=2').catch(() => [])) || [];
+  const rows = (await db.select('app_artists', 'select=*&spotify_id=neq.&removed=not.is.true&order=spotify_synced_at.asc.nullsfirst&limit=2').catch(() => [])) || [];
   let added = 0;
   for (const artist of rows) added += (await syncSpotify(env, db, artist).catch((e) => { console.error('Spotify sync failed', artist.name, e?.message); return { added: 0 }; })).added;
   if (added) await kickWorkflow(env, 'spotify-match.yml');
@@ -3891,10 +3893,10 @@ export async function syncAllArtists(env) {
   try {
     const db = createSupabase(env);
     // A few artists per run, the ones checked longest ago first, so every run stays within the Worker's limits.
-    const artists = await db.select('app_artists', 'select=*&or=(channel_url.neq.,topic_url.neq.)&order=synced_at.asc.nullsfirst&limit=2');
+    const artists = await db.select('app_artists', 'select=*&removed=not.is.true&or=(channel_url.neq.,topic_url.neq.)&order=synced_at.asc.nullsfirst&limit=2');
     for (const artist of artists || []) await syncArtist(env, artist, 18).catch((error) => console.error('Channel sync failed for', artist.name, error?.message));
     // Subscriber counts on artists' pages: a few more each run, the oldest first (one call each).
-    const stale = await db.select('app_artists', 'select=id,channel_id&channel_id=neq.&order=subscribers_at.asc.nullsfirst&limit=6');
+    const stale = await db.select('app_artists', 'select=id,channel_id&channel_id=neq.&removed=not.is.true&order=subscribers_at.asc.nullsfirst&limit=6');
     for (const artist of stale || []) {
       ytLeft = Math.max(ytLeft, 2);
       const subs = await channelSubscribers(env, artist.channel_id).catch(() => 0);
