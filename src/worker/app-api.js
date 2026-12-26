@@ -2653,7 +2653,7 @@ ${track ? `<nav class="more">${track.youtube_id ? `<a href="https://music.youtub
   return new Response(html, { status: track ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } });
 }
 
-export async function handleAppAdmin(request, env, url, role) {
+export async function handleAppAdmin(request, env, url, role, ctx = null) {
   const path = url.pathname;
   if (!path.startsWith('/api/admin/app/')) return null;
   const json = (data, status = 200) => reply(data, status);

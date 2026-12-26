@@ -434,7 +434,7 @@ export async function extrasRound(env, db) {
     const savers = (await db.select('app_presave_users', 'select=listener_id&presave_id=eq.' + Number(p.id)).catch(() => [])) || [];
     if (tid && savers.length) await db.upsert('app_likes', savers.map((s) => ({ listener_id: Number(s.listener_id), item_id: tid })), { onConflict: 'listener_id,item_id', returning: false }).catch(() => {});
     for (let i = 0; i < savers.length; i += 500) {
-      await db.insert('app_alerts', savers.slice(i, i + 500).map((s) => ({ title: 'LuKaWaves', body: (tid ? '🎉 نزلت الحين: ' : '⏳ ') + p.title, listener_id: Number(s.listener_id) })), { returning: false }).catch(() => {});
+      await db.insert('app_alerts', savers.slice(i, i + 500).map((s) => ({ title: 'LuKaWaves', body: (tid ? '🎉 Out now: ' : '⏳ ') + p.title, listener_id: Number(s.listener_id), ...(tid ? { note: { kind: 'songOut', data: { song: String(p.title || '').slice(0, 80) } } } : {}) })), { returning: false }).catch(() => {});
     }
     await db.update('app_presaves', 'id=eq.' + Number(p.id), { announced: 1, track_id: tid || null }, { returning: false }).catch(() => {});
   }
@@ -444,8 +444,8 @@ export async function extrasRound(env, db) {
     for (const a of artists) {
       const tracks = ids((await db.select('app_tracks', 'select=id&artist_id=eq.' + Number(a.id) + '&limit=2000').catch(() => [])) || [], 'id');
       if (!tracks.length) continue;
-      const week = (await db.select('app_track_listens', 'select=track_id&track_id=in.(' + tracks.join(',') + ')&day=gte.' + dayOf(7) + '&limit=200000').catch(() => [])) || [];
-      await db.insert('app_alerts', { title: 'LuKa Studio', body: '📊 أسبوعك: ' + week.length.toLocaleString('en-US') + ' تشغيل. افتح الاستوديو للتقرير كامل.', listener_id: Number(a.account_id) }, { returning: false }).catch(() => {});
+      const n = await db.count('app_track_listens', 'select=track_id&track_id=in.(' + tracks.join(',') + ')&day=gte.' + dayOf(7)).catch(() => 0);
+      await db.insert('app_alerts', { title: 'LuKa Studio', body: '📊 Your week: ' + n.toLocaleString('en-US') + ' plays. Open the studio for the full report.', listener_id: Number(a.account_id), note: { kind: 'weekPlays', data: { n } } }, { returning: false }).catch(() => {});
     }
   }
 }

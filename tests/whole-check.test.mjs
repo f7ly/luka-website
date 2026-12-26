@@ -92,3 +92,41 @@ test('more than a thousand: every song in the studio, every like, every song of 
   assert.deepEqual((await s.call('GET', '/api/app/playlists', { token: t })).data.playlists.map((l) => l.items.length), [600, 600]);
   assert.equal((await s.call('GET', '/api/app/charts/top')).data.tracks[0].id, 1065);
 });
+
+test('LuKa Studio takes a wave down: it answers, the owner hears about it, and its reports are closed', async () => {
+  const { handleAppAdmin } = await import('../src/worker/app-api.js');
+  const s = setup(); await s.person(8);
+  s.db.seed('app_waves', [{ id: 5, account_id: 8, artist_id: null, status: 'live', visibility: 'everyone', video_path: 'v', poster_path: 'p', caption: '', created_at: ago(1) }]);
+  s.db.seed('app_wave_reports', [{ id: 1, wave_id: 5, reporter_id: 9, reason: 'spam', handled: false, created_at: ago(0) }]);
+  const u = new URL('https://lukahere.com/api/admin/app/waves/5'); const jobs = [];
+  const r = await handleAppAdmin(new Request(u, { method: 'PATCH', body: JSON.stringify({ status: 'removed' }) }), s.env, u, 'owner', { waitUntil: (j) => jobs.push(j) });
+  await Promise.all(jobs);
+  assert.equal(r.status, 200);
+  assert.equal(s.db.rows('app_waves')[0].status, 'removed');
+  assert.equal(s.db.rows('app_wave_reports')[0].handled, true);
+  assert.ok(s.db.rows('app_system_notes').some((n) => Number(n.account_id) === 8));
+});
+
+test('asked for more than a thousand rows, all of them come', async () => {
+  const { createSupabase } = await import('../src/worker/supabase-db.js');
+  const s = setup(); s.db.seed('app_track_listens', Array.from({ length: 2500 }, (_, i) => ({ track_id: 1, device_hash: 'd' + i, day: '2026-01-01' })));
+  const db = createSupabase(s.env);
+  assert.equal((await db.select('app_track_listens', 'select=device_hash&track_id=eq.1&limit=200000')).length, 2500);
+  assert.equal((await db.select('app_track_listens', 'select=device_hash&limit=1200')).length, 1200);
+  assert.equal((await db.select('app_track_listens', 'select=device_hash&limit=30')).length, 30);
+});
+
+test('a pre-saved song that’s out, and the artist’s week: said in the phone’s own language, with the whole count', async () => {
+  const { extrasRound } = await import('../src/worker/app-extras.js'); const { createSupabase } = await import('../src/worker/supabase-db.js');
+  const s = setup(); await s.person(8); await s.person(9);
+  s.db.seed('app_artists', [{ id: 3, name: 'A', published: 1, account_id: 9, listener_page: 0 }]); s.db.seed('app_tracks', [song(1, 3)]);
+  s.db.seed('app_presaves', [{ id: 1, artist_id: 3, track_id: 1, title: 'song 1', announced: 0, release_at: '2026-01-04T00:00:00Z' }]);
+  s.db.seed('app_presave_users', [{ presave_id: 1, listener_id: 8 }]);
+  s.db.seed('app_track_listens', Array.from({ length: 1300 }, (_, i) => ({ track_id: 1, device_hash: 'd' + i, day: '2026-01-04' })));
+  const real = Date; const at = real.parse('2026-01-05T06:10:00Z');
+  globalThis.Date = class extends real { constructor(...a) { super(...(a.length ? a : [at])); } static now() { return at; } };
+  try { await extrasRound(s.env, createSupabase(s.env)); } finally { globalThis.Date = real; }
+  const said = (id) => s.db.rows('app_alerts').find((a) => Number(a.listener_id) === id)?.note;
+  assert.deepEqual(said(8), { kind: 'songOut', data: { song: 'song 1' } });
+  assert.deepEqual(said(9), { kind: 'weekPlays', data: { n: 1300 } });
+});

@@ -4,6 +4,7 @@ import AsyncStorage, { readNow } from './storage';
 import { bringListens, forgetListens, heardSongs, noteListen, playedWith } from './listens';
 import { alikeNow, relatedNow } from './radio';
 import { upNext } from './taste';
+import { backInOrder, keptSpot, placeAgain, nextRun as runUpTo } from './queue';
 import { holdUpdatesWhile, onBeforeRestart } from './app-updates';
 
 const PLAY_ON = 'luka.update.playOn';
@@ -447,8 +448,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     playlist.clear();
     // The chosen song goes in alone and starts right away; the next ones (up to 40) are added a
     // moment later, once it is playing, so they don't compete with it for the network.
-    let end = i;
-    while (end < list.length - 1 && end - i < 40 && isFile(list[end + 1])) end++;
     const nextRun = { start: i, end: i };
     // The phone's own copy when there is one: it starts at once, with no network.
     playlist.add({ uri: localSong(track.audioUrl) || track.audioUrl });
@@ -457,11 +456,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     loadedRef.current = list;
     playlist.loop = loopFor(nextRun);
     if (autoplay) playlist.play();
-    if (end > i) {
+    if (runUpTo(list, i, i + 1, isFile) > i) {
       restTimer.current = setTimeout(() => {
         if (runRef.current !== nextRun || loadedRef.current !== list) return;
-        list.slice(i + 1, end + 1).forEach((item) => playlist.add({ uri: localSong(item.audioUrl) || item.audioUrl }));
-        nextRun.end = end;
+        // The queue as it is now: a song may have been added, moved or taken out meanwhile.
+        const now = queueRef.current; const from = nextRun.end + 1; const end = runUpTo(now, nextRun.start, from, isFile);
+        now.slice(from, end + 1).forEach((item) => playlist.add({ uri: localSong(item.audioUrl) || item.audioUrl }));
+        nextRun.end = Math.max(nextRun.end, end);
         playlist.loop = loopFor(nextRun);
       }, 1500);
     }
@@ -577,7 +578,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const now = queueRef.current[indexRef.current];
     if (!now || !modeRef.current) return;
     // Rebuild the queue around the song that is playing, then carry on from the same spot.
-    const ordered = on ? shuffled(base, now) : base;
+    const ordered = on ? shuffled(base, now) : backInOrder(base, now);
     const at = ordered.indexOf(now);
     queueRef.current = ordered;
     setQueue(ordered);
@@ -620,8 +621,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const saveSpot = useCallback(() => {
     const id = owner.current;
     if (id === undefined || !queueRef.current.length) return;
+    const spot = keptSpot(queueRef.current, indexRef.current);
     AsyncStorage.setItem('luka.play.' + id, JSON.stringify({
-      ids: queueRef.current.slice(0, 300).map((x) => x.id), index: indexRef.current, at: positionRef.current, history: mine.current.history, recents: mine.current.recents,
+      ids: spot.list.map((x) => x.id), index: spot.index, at: positionRef.current, history: mine.current.history, recents: mine.current.recents,
     })).catch(() => {});
   }, []);
   const restored = useRef(false);
@@ -631,14 +633,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     try { saved = JSON.parse(raw || '{}'); } catch { /* nothing saved */ }
     const byId = new Map(prefs.current.allTracks.map((x) => [x.id, x]));
     const list = (saved.ids || []).map((x) => byId.get(x)).filter((x): x is Track => Boolean(x));
-    const at = Math.min(Math.max(0, saved.index || 0), list.length - 1);
+    const at = placeAgain(saved.ids || [], saved.index || 0, list.map((x) => x.id));
     if (!list.length || at < 0) return;
     queueRef.current = list; setQueue(list); setBase(list);
     // Just switched to new code while a song played: it plays on from the same second.
     const playOn = Date.now() - Number(readNow(PLAY_ON) || 0) < 90000;
     if (readNow(PLAY_ON)) AsyncStorage.removeItem(PLAY_ON).catch(() => {});
     startAt(at, playOn);
-    if ((saved.at || 0) > 1) pendingSeek(list[at].id, saved.at || 0);
+    if ((saved.at || 0) > 1 && list[at].id === saved.ids?.[saved.index || 0]) pendingSeek(list[at].id, saved.at || 0);
   }).catch(() => {}); };
   // Before switching to new code: the song and its second are kept, and whether it was playing.
   useEffect(() => onBeforeRestart(async () => {
@@ -707,11 +709,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       AsyncStorage.setItem(RECENTS_KEY, JSON.stringify(saved.recents || [])).catch(() => {});
       const byId = new Map(prefs.current.allTracks.map((x) => [x.id, x]));
       const list = (saved.ids || []).map((x) => byId.get(x)).filter((x): x is Track => Boolean(x));
-      const at = Math.min(Math.max(0, saved.index || 0), list.length - 1);
+      const at = placeAgain(saved.ids || [], saved.index || 0, list.map((x) => x.id));
       if (!list.length || at < 0) return;
       queueRef.current = list; setQueue(list); setBase(list);
       startAt(at, false);
-      if ((saved.at || 0) > 1) pendingSeek(list[at].id, saved.at || 0);
+      if ((saved.at || 0) > 1 && list[at].id === saved.ids?.[saved.index || 0]) pendingSeek(list[at].id, saved.at || 0);
     }).catch(() => {});
   }, [ready, listener?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
