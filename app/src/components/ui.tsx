@@ -157,7 +157,9 @@ export function lighter(uri: string | undefined, on: boolean) {
 /** The small copy of a YouTube cover (a tenth of the size), for rows and tiles: lists fill in at once. */
 export const smallCover = (uri: string | undefined) => uri?.replace(/(i\.ytimg\.com\/vi\/[\w-]+\/)(?:maxres|sd|hq)default\.jpg/, '$1mqdefault.jpg');
 
-export function Cover({ uri: original, size, radius = 6, style, natural = false, maxHeight, ratio, square }: { /** Fills the square whatever its shape. */ square?: boolean; uri?: string; size: number; radius?: number; style?: StyleProp<ViewStyle>; natural?: boolean; maxHeight?: number; ratio?: number | null }) {
+/** How much wider than high a song's picture is shown whole: 1 for square and upright ones, a video's 16:9 at most. */
+export const shapeOf = (x: { cover?: string; coverRatio?: number | null }) => { const r = x.coverRatio || (fromYouTube(x.cover) ? 16 / 9 : 1); return r > 1.12 ? Math.min(r, 16 / 9) : 1; };
+export function Cover({ uri: original, size, radius = 6, style, natural = false, maxHeight, ratio, square, width: across }: { /** With `square`: how wide the frame is, when it isn't one. */ width?: number; /** Fills the square whatever its shape. */ square?: boolean; uri?: string; size: number; radius?: number; style?: StyleProp<ViewStyle>; natural?: boolean; maxHeight?: number; ratio?: number | null }) {
   const { colors, font, flags } = useSettings();
   const small = smallCover(original);
   const uri = size <= 130 ? small : lighter(original, flags.dataSaver);
@@ -188,11 +190,11 @@ export function Cover({ uri: original, size, radius = 6, style, natural = false,
   // one keeps its own shape: the frame becomes that shape, the whole picture shows, never zoomed or cut.
   // The frame has the video's real shape, which drops YouTube's black bars exactly.
   const fits = square || (real > 0.9 && real < 1.12);
-  const fill = real >= 1 ? { height: size, width: size * real } : { width: size, height: size / real };
+  const w = across || size; const fill = real >= w / size ? { height: size, width: size * real } : { width: w, height: w / real };
   const whole = real >= 1 ? { width: size, height: Math.round(size / real) } : { height: size, width: Math.round(size * real) };
   if (fits) {
     return (
-      <View style={[{ width: size, height: size, borderRadius: radius, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }, style]}>
+      <View style={[{ width: w, height: size, borderRadius: radius, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }, style]}>
         <View style={[fill, { overflow: 'hidden' }]}>{image}</View>
       </View>
     );
