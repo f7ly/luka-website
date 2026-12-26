@@ -455,9 +455,10 @@ async function appApi(request, env, url, ctx) {
       // Alerts for everyone, plus this listener's own (replies to their support tickets).
       const me = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
       const whose = me ? '&or=(listener_id.is.null,listener_id.eq.' + Number(me.id) + ')' : '&listener_id=is.null';
-      const rows = (await db.select('app_alerts', 'select=id,title,body,item_id,ticket_id,link,note,created_at&id=gt.' + Math.floor(after) + whose + '&created_at=gt.' + new Date(Date.now() - 3 * 86400000).toISOString() + '&order=id.asc&limit=20')) || [];
-      // Where to start next time: the newest alert of all, so other people's alerts are skipped too.
+      // Where to start next time: the newest alert of all, so other people's alerts are skipped too. Asked first: one
+      // that comes in while this is answered is found the next time, never skipped.
       const newest = Number((await db.select('app_alerts', 'select=id&order=id.desc&limit=1'))?.[0]?.id || 0);
+      const rows = (await db.select('app_alerts', 'select=id,title,body,item_id,ticket_id,link,note,created_at&id=gt.' + Math.floor(after) + whose + '&created_at=gt.' + new Date(Date.now() - 3 * 86400000).toISOString() + '&order=id.asc&limit=20')) || [];
       const last = rows.length >= 20 ? rows[rows.length - 1].id : Math.max(after, newest);
       return new Response(JSON.stringify({ last: Number(last), alerts: rows }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
     }
@@ -1304,7 +1305,7 @@ async function appApi(request, env, url, ctx) {
       // Private, and you don't follow them: the name, the picture and the numbers.
       const lists = locked.size ? [] : playlists; const uploadsPage = locked.size ? null : uploads;
       const ids = lists.map((l) => l.id);
-      const items = ids.length ? (await db.select('app_playlist_items', 'select=playlist_id,item_id,position&playlist_id=in.(' + ids.join(',') + ')&order=position.asc')) || [] : [];
+      const items = ids.length ? (await pagesOf(db, 'app_playlist_items', 'select=playlist_id,item_id,position&playlist_id=in.(' + ids.join(',') + ')&order=playlist_id.asc,position.asc,item_id.asc')) || [] : [];
       return reply({
         person: { id: person.id, name: person.name, username: person.username || '', avatar: person.avatar_url || '', verified: badge(person), labels, followers: Number(real?.followers) || 0, following: Number(real?.following) || 0, isFollowing: mine, uploadsPage: uploadsPage ? Number(uploadsPage.id) : 0 },
         playlists: lists.map((l) => ({ id: l.id, name: l.name, items: items.filter((x) => x.playlist_id === l.id).map((x) => x.item_id) })),
@@ -1326,7 +1327,7 @@ async function appApi(request, env, url, ctx) {
       const hits = found.filter((r) => !shut.has(Number(r.listener_id)) && !gone.has(Number(r.listener_id))).slice(0, 10);
       if (!hits.length) return reply({ playlists: [] });
       const owners = (await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + [...new Set(hits.map((h) => h.listener_id))].join(',') + ')')) || [];
-      const items = (await db.select('app_playlist_items', 'select=playlist_id,item_id,position&playlist_id=in.(' + hits.map((h) => h.id).join(',') + ')&order=position.asc')) || [];
+      const items = (await pagesOf(db, 'app_playlist_items', 'select=playlist_id,item_id,position&playlist_id=in.(' + hits.map((h) => h.id).join(',') + ')&order=playlist_id.asc,position.asc,item_id.asc')) || [];
       const ownerOf = new Map(owners.map((o) => [Number(o.id), o]));
       return reply({ playlists: hits.map((h) => { const o = ownerOf.get(Number(h.listener_id)) || {}; return { id: h.id, name: h.name, owner: { id: h.listener_id, name: o.name || '', username: o.username || '', avatar: o.avatar_url || '', verified: badge(o) }, items: items.filter((x) => x.playlist_id === h.id).map((x) => x.item_id) }; }) });
     }
@@ -1340,7 +1341,7 @@ async function appApi(request, env, url, ctx) {
       if (maker !== asker) { const [shut, gone] = await Promise.all([lockedOnes(db, asker, [maker]), blockersOf(db, asker, [maker])]); if (shut.size || gone.size) return fail('Not found.', 404); }
       const [o, items] = await Promise.all([
         db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=eq.' + Number(list.listener_id) + '&limit=1').then((r) => r?.[0] || {}),
-        db.select('app_playlist_items', 'select=item_id,position&playlist_id=eq.' + id + '&order=position.asc').then((r) => r || []),
+        pagesOf(db, 'app_playlist_items', 'select=item_id,position&playlist_id=eq.' + id + '&order=position.asc,item_id.asc'),
       ]);
       return reply({ playlist: { id: list.id, name: list.name, owner: { id: list.listener_id, name: o.name || '', username: o.username || '', avatar: o.avatar_url || '', verified: badge(o) }, items: items.map((x) => x.item_id) } });
     }
@@ -1447,7 +1448,7 @@ async function appApi(request, env, url, ctx) {
         const all = (await db.select('app_track_listens', 'select=track_id&limit=300000').catch(() => [])) || [];
         const ever = new Map();
         for (const r of all) ever.set(Number(r.track_id), (ever.get(Number(r.track_id)) || 0) + 1);
-        const live = (await db.select('app_tracks', 'select=id,artist_id&published=eq.1&media_url=neq.&order=released_at.desc.nullslast,id.desc&limit=3000').catch(() => [])) || [];
+        const live = await allRows(db, 'app_tracks', 'select=id,artist_id&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&order=released_at.desc.nullslast,id.desc');
         const playable = new Set(live.map((r) => Number(r.id)));
         for (const [id] of [...ever.entries()].sort((a, b) => b[1] - a[1])) {
           if (top.length >= 50) break;
@@ -1673,7 +1674,7 @@ async function appApi(request, env, url, ctx) {
       }
       // The artist's own frequencies and releases: rename, show or hide.
       if (studioMatch[1] === 'tracks' && !studioMatch[2] && method === 'GET') {
-        const rows = (await db.select('app_tracks', 'select=id,title,kind,from_release,published,artwork_url,artwork_ratio,released_at,created_at,youtube_id,media_url,canvas_url,file_state,file_note,publish_at,private&artist_id=eq.' + aid + '&order=released_at.desc.nullslast,created_at.desc&limit=1000')) || [];
+        const rows = await allRows(db, 'app_tracks', 'select=id,title,kind,from_release,published,artwork_url,artwork_ratio,released_at,created_at,youtube_id,media_url,canvas_url,file_state,file_note,publish_at,private&artist_id=eq.' + aid + '&order=released_at.desc.nullslast,created_at.desc,id.desc');
         const ids = rows.map((r) => r.id);
         // Counted in the database (exact however many listens there are).
         const counted = ids.length ? await db.rpc('app_studio_track_stats', { p_artist: aid }).catch(() => null) : [];
@@ -1801,12 +1802,12 @@ async function appApi(request, env, url, ctx) {
       if (!studioMatch[1] && method === 'GET') {
         const counted = await db.rpc('app_studio_stats', { p_artist: aid }).catch(() => null);
         if (counted && Array.isArray(counted.daily)) {
-          const tracks = (await db.select('app_tracks', 'select=id&artist_id=eq.' + aid + '&published=eq.1').catch(() => [])) || [];
+          const songs = await db.count('app_tracks', 'select=id&artist_id=eq.' + aid + '&published=eq.1').catch(() => 0);
           const monthly = await db.select('app_artist_listeners', 'select=listeners&artist_id=eq.' + aid + '&limit=1').then((r) => Number(r?.[0]?.listeners) || 0).catch(() => 0);
           const daily = counted.daily.map((d) => ({ day: String(d.day).slice(0, 10), listeners: Number(d.listeners) || 0 }));
           return reply({
             artist: { id: aid, name: artist.name, username: artist.username || '', bio: artist.bio || '', avatar: mediaUrl(env, url, artist.avatar_url), cover: mediaUrl(env, url, artist.cover_url), verified: badge(artist), owner: Boolean(Number(artist.owner)), audioOk: Boolean(Number(artist.audio_ok)) },
-            stats: { followers: Number(counted.followers) || 0, monthly: Math.max(monthly, Number(counted.everyone) || 0), subscribers: Number(artist.subscribers) || 0, frequencies: tracks.length, today: daily[daily.length - 1]?.listeners || 0 },
+            stats: { followers: Number(counted.followers) || 0, monthly: Math.max(monthly, Number(counted.everyone) || 0), subscribers: Number(artist.subscribers) || 0, frequencies: songs, today: daily[daily.length - 1]?.listeners || 0 },
             daily,
           });
         }
@@ -1815,7 +1816,7 @@ async function appApi(request, env, url, ctx) {
           db.select('app_follows', 'select=listener_id&artist_id=eq.' + aid).then((r) => (r || []).length).catch(() => 0),
           db.select('app_artist_listeners', 'select=listeners&artist_id=eq.' + aid + '&limit=1').then((r) => Number(r?.[0]?.listeners) || 0).catch(() => 0),
           db.select('app_plays', 'select=day,device_hash&artist_id=eq.' + aid + '&day=gte.' + since + '&limit=50000').then((r) => r || []).catch(() => []),
-          db.select('app_tracks', 'select=id,kind&artist_id=eq.' + aid + '&published=eq.1').then((r) => r || []).catch(() => []),
+          db.count('app_tracks', 'select=id&artist_id=eq.' + aid + '&published=eq.1').catch(() => 0),
         ]);
         // Listeners per day over the last 4 weeks (one phone counts once a day).
         const days = [];
@@ -1825,7 +1826,7 @@ async function appApi(request, env, url, ctx) {
         for (const p of plays) { perDay[p.day]?.add(p.device_hash); everyone.add(p.device_hash); }
         return reply({
           artist: { id: aid, name: artist.name, username: artist.username || '', bio: artist.bio || '', avatar: mediaUrl(env, url, artist.avatar_url), cover: mediaUrl(env, url, artist.cover_url), verified: badge(artist), owner: Boolean(Number(artist.owner)), audioOk: Boolean(Number(artist.audio_ok)) },
-          stats: { followers, monthly: Math.max(monthly, everyone.size), subscribers: Number(artist.subscribers) || 0, frequencies: tracks.length, today: perDay[days[27]].size },
+          stats: { followers, monthly: Math.max(monthly, everyone.size), subscribers: Number(artist.subscribers) || 0, frequencies: tracks, today: perDay[days[27]].size },
           daily: days.map((d) => ({ day: d, listeners: perDay[d].size })),
         });
       }
@@ -1961,7 +1962,7 @@ async function appApi(request, env, url, ctx) {
 
     // Liked songs.
     if (path === '/api/app/likes' && method === 'GET') {
-      const rows = await db.select('app_likes', 'select=item_id,created_at&listener_id=eq.' + me + '&order=created_at.desc');
+      const rows = await pagesOf(db, 'app_likes', 'select=item_id,created_at&listener_id=eq.' + me + '&order=created_at.desc,item_id.desc');
       return reply({ likes: (rows || []).map((row) => row.item_id) });
     }
     const likeMatch = path.match(/^\/api\/app\/likes\/(\d+)$/);
@@ -2034,12 +2035,14 @@ async function appApi(request, env, url, ctx) {
       const data = await body(request);
       const itemId = Number(data.item_id);
       const note = text(data.note, 140);
-      const track = itemId ? (await db.select('app_tracks', 'select=id,title&published=eq.1&id=eq.' + itemId + '&limit=1'))?.[0] : null;
+      const track = itemId ? (await db.select('app_tracks', 'select=id,title&published=eq.1&private=eq.0&publish_at=is.null&id=eq.' + itemId + '&limit=1'))?.[0] : null;
       if (!track) return fail('Pick a song.');
       const toId = Number(data.to_id) || 0;
       const to = toId ? (await db.select('app_listeners', 'select=id,name&id=eq.' + toId + '&limit=1'))?.[0] : null;
       if (!to) return fail('Pick someone to send it to.');
       if (Number(to.id) === me) return fail("You can't send a song to yourself.");
+      const shut = (await sure(() => db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + toId + '),and(blocker_id.eq.' + toId + ',blocked_id.eq.' + me + '))&limit=1'))) || [];
+      if (shut.length) return fail('You can\'t send messages to this account.', 403);
       const since = new Date(Date.now() - 864e5).toISOString();
       const sent = (await db.select('app_gifts', 'select=id&from_id=eq.' + me + '&created_at=gte.' + since + '&limit=40').catch(() => [])) || [];
       if (sent.length >= 30) return fail('That is a lot of gifts for one day. Try again tomorrow.', 429);
@@ -2088,7 +2091,7 @@ async function appApi(request, env, url, ctx) {
         return { aid, close: [...near.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id]) => id) };
       });
       const everyone = [...new Set(plan.flatMap((p) => [p.aid, ...p.close]))].filter(Boolean);
-      const pools = new Map(await Promise.all(everyone.map(async (a) => [a, ((await db.select('app_tracks', 'select=id&published=eq.1&media_url=neq.&artist_id=eq.' + a + '&order=id.desc&limit=200').catch(() => [])) || []).map((x) => Number(x.id))])));
+      const pools = new Map(await Promise.all(everyone.map(async (a) => [a, ((await db.select('app_tracks', 'select=id&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&artist_id=eq.' + a + '&order=id.desc&limit=200').catch(() => [])) || []).map((x) => Number(x.id))])));
       const pull = new Map(); for (const r of nearRows) pull.set(Number(r.near_id), (pull.get(Number(r.near_id)) || 0) + Number(r.score));
       // Shuffled, with the ones that go with what you play brought forward.
       const mix = (arr) => arr.map((x) => [Math.random() + Math.min(1.5, pull.get(x) || 0), x]).sort((a, b) => b[0] - a[0]).map(([, x]) => x);
@@ -2193,7 +2196,7 @@ async function appApi(request, env, url, ctx) {
       const ids = lists.map((list) => list.id);
       const ownerIds = [...new Set(joined.map((l) => Number(l.listener_id)))];
       const [items, members, owners] = await Promise.all([
-        ids.length ? db.select('app_playlist_items', 'select=playlist_id,item_id,position&playlist_id=in.(' + ids.join(',') + ')&order=position.asc') : [],
+        ids.length ? pagesOf(db, 'app_playlist_items', 'select=playlist_id,item_id,position&playlist_id=in.(' + ids.join(',') + ')&order=playlist_id.asc,position.asc,item_id.asc') : [],
         ids.length ? db.select('app_playlist_members', 'select=playlist_id,listener_id&playlist_id=in.(' + ids.join(',') + ')').then((r) => r || []).catch(() => []) : [],
         ownerIds.length ? db.select('app_listeners', 'select=id,name,username&id=in.(' + ownerIds.join(',') + ')').then((r) => r || []).catch(() => []) : [],
       ]);
@@ -2422,7 +2425,7 @@ export async function artistSharePage(env, url, id) {
   const db = createSupabase(env);
   const page = (await db.select('app_artists', 'select=id,name,avatar_url,bio,account_id&published=eq.1&id=eq.' + Number(id) + '&limit=1'))?.[0];
   const artist = page?.account_id && (await bannedOnes(db)).has(Number(page.account_id)) ? null : page;
-  const songs = artist ? (await db.select('app_tracks', 'select=id,title&artist_id=eq.' + Number(id) + '&published=eq.1&media_url=like./media/*&order=released_at.desc.nullslast,id.desc&limit=30')) || [] : [];
+  const songs = artist ? (await db.select('app_tracks', 'select=id,title&artist_id=eq.' + Number(id) + '&published=eq.1&private=eq.0&publish_at=is.null&media_url=like./media/*&order=released_at.desc.nullslast,id.desc&limit=30')) || [] : [];
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const image = mediaUrl(env, url, artist?.avatar_url);
   const deep = artist ? 'luka://artist?id=' + Number(artist.id) : '';
@@ -2477,7 +2480,7 @@ export function appRobots(url) {
 }
 export async function appSitemap(env, url) {
   const db = createSupabase(env);
-  const trackPage = (o) => db.select('app_tracks', 'select=id,released_at,created_at&published=eq.1&media_url=like./media/*&early_until=is.null&order=id.asc&limit=1000&offset=' + o).catch(() => []);
+  const trackPage = (o) => db.select('app_tracks', 'select=id,released_at,created_at&published=eq.1&private=eq.0&publish_at=is.null&media_url=like./media/*&early_until=is.null&order=id.asc&limit=1000&offset=' + o).catch(() => []);
   const [artists, people, ...trackPages] = await Promise.all([
     db.select('app_artists', 'select=id,synced_at,account_id&published=eq.1&order=id.asc&limit=1000').then((r) => notBanned(db, r, 'account_id')).catch(() => []),
     db.select('app_listeners', 'select=id&name=neq.&order=id.asc&limit=5000').then((r) => notBanned(db, r, 'id')).catch(() => []),
@@ -2602,7 +2605,7 @@ export async function sharePage(env, url, id) {
   // ?t=83: start from that second (a moment of the song shared from the player).
   const at = Math.max(0, Math.min(36000, Math.floor(Number(url.searchParams.get('t')) || 0)));
   const db = createSupabase(env);
-  const rows = await db.select('app_tracks', 'select=id,title,artwork_url,media_url,artist_id,color,youtube_id,private,private_code&published=eq.1&id=eq.' + Number(id) + '&limit=1');
+  const rows = await db.select('app_tracks', 'select=id,title,artwork_url,media_url,artist_id,color,youtube_id,private,private_code&published=eq.1&publish_at=is.null&id=eq.' + Number(id) + '&limit=1');
   // A private song opens only with its own link (?k=).
   const key = String(url.searchParams.get('k') || '').slice(0, 40);
   const by = rows?.[0] ? ((await db.select('app_artists', 'select=account_id&id=eq.' + Number(rows[0].artist_id) + '&limit=1').catch(() => [])) || [])[0] : null;
@@ -3400,6 +3403,13 @@ async function pullSoon(env, db, trackId, artistId) {
 async function kickPuller(env) { return kickWorkflow(env, 'pull-audio.yml'); }
 /** Starts one of the repository's workflows on GitHub (needs GITHUB_DISPATCH_TOKEN). */
 /** All rows of a query, 1000 at a time, read side by side (up to 30,000). */
+/** One after another, a thousand at a time (the database gives no more): the first page alone for nearly everyone. A page
+ *  that couldn't be read is a failure, never a shorter list. */
+async function pagesOf(db, table, query) {
+  const out = [];
+  for (let from = 0; from < 50000; from += 1000) { const rows = (await db.select(table, query + '&limit=1000' + (from ? '&offset=' + from : ''))) || []; out.push(...rows); if (rows.length < 1000) break; }
+  return out;
+}
 async function allRows(db, table, query) {
   const out = [];
   for (let start = 0; start < 30000; start += 5000) {

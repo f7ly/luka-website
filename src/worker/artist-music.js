@@ -16,14 +16,16 @@ export async function handleArtistMusic({ db, me, path, method, request, reply, 
   const mine = me === account;
   // Waves by others with one of the artist's trdds, and open to everyone.
   const fansOf = async (only) => {
-    const songs = ids(await db.select('app_tracks', 'select=id&artist_id=eq.' + id + '&published=eq.1&limit=5000'), 'id');
-    const from = new Set(songs); const list = [];
+    const list = [];
     if (only) list.push(...((await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + shownToAll + '&id=in.(' + only.join(',') + ')')) || []));
     else {
       const uses = (await db.rpc('app_music_uses', { p_artist: id, p_account: 0 })) || [];
       const used = uses.filter((u) => Number(u.uses) > 0).map((u) => Number(u.track_id));
       if (used.length) list.push(...((await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + shownToAll + '&or=(track_id.in.(' + used.join(',') + '),matched_track_id.in.(' + used.join(',') + '))&account_id=neq.' + account + '&order=views.desc,id.desc&limit=120')) || []));
     }
+    // Asked of these waves' songs only: an artist can have more than one answer holds.
+    const heard = [...new Set([...ids(list, 'track_id'), ...ids(list, 'matched_track_id')])];
+    const from = new Set(heard.length ? ids(await db.select('app_tracks', 'select=id&artist_id=eq.' + id + '&published=eq.1&id=in.(' + heard.join(',') + ')'), 'id') : []);
     return list.filter((w) => Number(w.account_id) !== account && (from.has(Number(w.track_id)) || from.has(Number(w.matched_track_id))));
   };
   if (!part && method === 'GET') {
@@ -35,7 +37,7 @@ export async function handleArtistMusic({ db, me, path, method, request, reply, 
     const [pins, uses, lengths, picked] = await Promise.all([
       db.select('app_music_pins', 'select=track_id&artist_id=eq.' + id + '&order=created_at.desc&limit=' + PINS),
       db.rpc('app_music_uses', { p_artist: id, p_account: mine ? account : 0 }),
-      db.select('app_tracks', 'select=id,duration_ms&artist_id=eq.' + id + '&published=eq.1&duration_ms=gt.0&limit=5000'),
+      Promise.all([0, 1000, 2000].map((o) => db.select('app_tracks', 'select=id,duration_ms&artist_id=eq.' + id + '&published=eq.1&duration_ms=gt.0&order=id.asc&limit=1000&offset=' + o))).then((p) => p.flatMap((r) => r || [])),
       db.select('app_fan_spotlight', 'select=wave_id&artist_id=eq.' + id + '&order=place.asc&limit=' + FANS),
     ]);
     const used = (uses || []).map((u) => Number(u.track_id));

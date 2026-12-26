@@ -124,7 +124,8 @@ export function createFake() {
     const offset = Number(params.find(([k]) => k === 'offset')?.[1]) || 0;
     if (offset) out = out.slice(offset);
     const limit = Number(params.find(([k]) => k === 'limit')?.[1]);
-    if (limit) out = out.slice(0, limit);
+    // As the real one: never more than a thousand rows at a time.
+    out = out.slice(0, Math.min(limit || 1000, 1000));
     const select = decodeURIComponent(params.find(([k]) => k === 'select')?.[1] || '*');
     if (select !== '*') {
       const cols = splitTop(select).filter((c) => !c.includes('('));

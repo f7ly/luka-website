@@ -53,3 +53,42 @@ test('a comment or a repost needs a song that is there', async () => {
   assert.equal((await s.call('POST', '/api/app/s/comments/99', { token: t, body: { body: 'x' } })).status, 404);
   assert.equal((await s.call('POST', '/api/app/s/reposts/99', { token: t })).status, 404);
 });
+
+const song = (id, artist, more = {}) => ({ id, artist_id: artist, title: 'song ' + id, kind: 'frequency', published: 1, private: 0, media_url: '/media/audio/' + id + '.m4a', artwork_url: '', created_at: ago(id), released_at: ago(id), sort_order: 0, publish_at: null, early_until: null, allow_comments: 1, from_release: 0, youtube_id: '', ...more });
+
+test('a private or a waiting song is nowhere for others: the artist’s page, the site map, gifts and the song of the day', async () => {
+  const { artistSharePage, appSitemap } = await import('../src/worker/app-api.js');
+  const s = setup(); const t = await s.person(7); await s.person(8); await s.person(9);
+  s.db.seed('app_artists', [{ id: 3, name: 'A', published: 1, account_id: 9, listener_page: 0 }]);
+  s.db.seed('app_tracks', [song(1, 3), song(2, 3, { title: 'SECRET', private: 1, private_code: 'x' }), song(4, 3, { title: 'SECRET', publish_at: new Date(Date.now() + 864e5).toISOString() })]);
+  s.db.seed('app_track_listens', [2, 2, 4].map((track_id, i) => ({ track_id, device_hash: 'd' + i, day: new Date().toISOString().slice(0, 10) })));
+  const url = new URL('https://app.lukahere.com/a/3');
+  assert.doesNotMatch(await (await artistSharePage(s.env, url, 3)).text(), /SECRET/);
+  assert.doesNotMatch(await (await appSitemap(s.env, url)).text(), /\/f\/[24]</);
+  for (const item_id of [2, 4]) assert.equal((await s.call('POST', '/api/app/gifts', { token: t, body: { item_id, to_id: 8 } })).status, 400);
+  assert.equal((await s.call('GET', '/api/app/x/widget')).data.id, 1);
+});
+
+test('no gift, and no word about a comment, across a block', async () => {
+  const s = setup(); const t = await s.person(7); await s.person(8);
+  s.db.seed('app_artists', [{ id: 3, name: 'A', published: 1, account_id: 8, listener_page: 0 }]); s.db.seed('app_tracks', [song(1, 3)]);
+  s.db.seed('app_message_blocks', [{ blocker_id: 8, blocked_id: 7 }]);
+  assert.equal((await s.call('POST', '/api/app/gifts', { token: t, body: { item_id: 1, to_id: 8, note: 'hey' } })).status, 403);
+  await s.call('POST', '/api/app/s/comments/1', { token: t, body: { body: 'hey' } });
+  assert.equal(s.db.rows('app_alerts').filter((a) => Number(a.listener_id) === 8).length, 0);
+});
+
+test('more than a thousand: every song in the studio, every like, every song of every playlist, and old songs in the top', async () => {
+  const s = setup(); const t = await s.person(9);
+  s.db.seed('app_artists', [{ id: 3, name: 'A', published: 1, account_id: 9, listener_page: 0 }]);
+  s.db.seed('app_tracks', Array.from({ length: 1065 }, (_, i) => song(i + 1, 3)));
+  s.db.seed('app_likes', Array.from({ length: 1040 }, (_, i) => ({ listener_id: 9, item_id: i + 1, created_at: ago(i) })));
+  s.db.seed('app_playlists', [1, 2].map((id) => ({ id, name: 'l' + id, listener_id: 9, on_profile: 1, collab: 0, created_at: ago(id) })));
+  s.db.seed('app_playlist_items', [1, 2].flatMap((playlist_id) => Array.from({ length: 600 }, (_, i) => ({ playlist_id, item_id: i + 1, position: i }))));
+  s.db.seed('app_track_listens', [{ track_id: 1065, device_hash: 'd', day: '2020-01-01' }]);
+  assert.equal((await s.call('GET', '/api/app/artist/studio/tracks', { token: t })).data.tracks.length, 1065);
+  assert.equal((await s.call('GET', '/api/app/artist/studio', { token: t })).data.stats.frequencies, 1065);
+  assert.equal((await s.call('GET', '/api/app/likes', { token: t })).data.likes.length, 1040);
+  assert.deepEqual((await s.call('GET', '/api/app/playlists', { token: t })).data.playlists.map((l) => l.items.length), [600, 600]);
+  assert.equal((await s.call('GET', '/api/app/charts/top')).data.tracks[0].id, 1065);
+});

@@ -64,7 +64,7 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
       db.select('app_presave_users', 'select=presave_id&presave_id=in.(' + pIds.join(',') + ')&limit=100000').catch(() => []),
       me ? db.select('app_presave_users', 'select=presave_id&listener_id=eq.' + me + '&presave_id=in.(' + pIds.join(',') + ')').catch(() => []) : Promise.resolve([]),
     ]) : [[], []];
-    const early = follow ? (await db.select('app_tracks', 'select=' + TRACK_COLUMNS + ',early_until&artist_id=eq.' + aid + '&published=eq.1&media_url=neq.&early_until=gt.' + encodeURIComponent(now) + '&order=released_at.desc&limit=20').catch(() => [])) || [] : [];
+    const early = follow ? (await db.select('app_tracks', 'select=' + TRACK_COLUMNS + ',early_until&artist_id=eq.' + aid + '&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&early_until=gt.' + encodeURIComponent(now) + '&order=released_at.desc&limit=20').catch(() => [])) || [] : [];
     const askers = ids(questions, 'listener_id');
     const names = askers.length ? new Map(((await db.select('app_listeners', 'select=id,name,username&id=in.(' + askers.join(',') + ')').catch(() => [])) || []).map((p) => [Number(p.id), p.username ? '@' + p.username : p.name])) : new Map();
     return reply({
@@ -400,18 +400,20 @@ async function songOfDay(db, me) {
   const listens = (await db.select('app_track_listens', 'select=track_id&day=gte.' + since + '&limit=50000').catch(() => [])) || [];
   const counts = new Map();
   for (const l of listens) counts.set(Number(l.track_id), (counts.get(Number(l.track_id)) || 0) + 1);
-  let pool = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([id]) => id);
+  let pool = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([id]) => id);
+  // Only what everyone can play.
+  if (pool.length) { const out = new Set(ids(await db.select('app_tracks', 'select=id&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&id=in.(' + pool.join(',') + ')').catch(() => []), 'id')); pool = pool.filter((id) => out.has(id)).slice(0, 40); }
   if (me) {
     const mine = (await db.select('app_listener_plays', 'select=artist_id&listener_id=eq.' + me + '&order=plays.desc&limit=30').catch(() => [])) || [];
     const artists = ids(mine, 'artist_id');
     if (artists.length) {
-      const theirs = (await db.select('app_tracks', 'select=id&published=eq.1&media_url=neq.&artist_id=in.(' + artists.join(',') + ')&limit=300').catch(() => [])) || [];
+      const theirs = (await db.select('app_tracks', 'select=id&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&artist_id=in.(' + artists.join(',') + ')&limit=300').catch(() => [])) || [];
       const heard = new Set(((await db.select('app_listener_plays', 'select=track_id&listener_id=eq.' + me + '&limit=2000').catch(() => [])) || []).map((r) => Number(r.track_id)));
       const fresh = theirs.map((r) => Number(r.id)).filter((id) => !heard.has(id));
       if (fresh.length) pool = fresh;
     }
   }
-  if (!pool.length) pool = ((await db.select('app_tracks', 'select=id&published=eq.1&media_url=neq.&order=released_at.desc&limit=40').catch(() => [])) || []).map((r) => Number(r.id));
+  if (!pool.length) pool = ((await db.select('app_tracks', 'select=id&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&order=released_at.desc&limit=40').catch(() => [])) || []).map((r) => Number(r.id));
   const seed = [...(dayOf(0) + ':' + me)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
   return { trackId: pool.length ? pool[seed % pool.length] : null, day: dayOf(0) };
 }
@@ -424,7 +426,7 @@ export async function extrasRound(env, db) {
     let tid = p.track_id ? Number(p.track_id) : 0;
     if (!tid) {
       const fold = (v) => String(v || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-      const rows = (await db.select('app_tracks', 'select=id,title&artist_id=eq.' + Number(p.artist_id) + '&published=eq.1&media_url=neq.&order=created_at.desc&limit=200').catch(() => [])) || [];
+      const rows = (await db.select('app_tracks', 'select=id,title&artist_id=eq.' + Number(p.artist_id) + '&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&order=created_at.desc&limit=200').catch(() => [])) || [];
       tid = Number(rows.find((r) => fold(r.title).includes(fold(p.title)) || fold(p.title).includes(fold(r.title)))?.id) || 0;
     }
     // Not out in the app yet: try again next hour (for up to three days).

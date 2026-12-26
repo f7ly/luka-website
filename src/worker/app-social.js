@@ -26,6 +26,9 @@ async function body(request) { try { return (await request.json()) ?? {}; } catc
 const dayOf = (offset = 0) => new Date(Date.now() - offset * 864e5).toISOString().slice(0, 10);
 const nums = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
 
+/** A block between these two, either way. */
+const blocksWith = async (db, a, b) => ((await sure(() => db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + a + ',blocked_id.eq.' + b + '),and(blocker_id.eq.' + b + ',blocked_id.eq.' + a + '))&limit=1'))) || []).length > 0;
+
 // Days in a row two people have both written to each other (see app_streaks).
 async function streaksOf(db, me, people = null) {
   const rows = (await db.rpc('app_streaks', { p_me: me, p_people: people }).catch(() => [])) || [];
@@ -128,7 +131,8 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     // The song's owner hears about it (a listener's upload, or the artist's account).
     const owner = (await db.select('app_tracks', 'select=title,artist_id&id=eq.' + tid + '&limit=1').catch(() => []))?.[0];
     const page = owner ? (await db.select('app_artists', 'select=account_id&id=eq.' + Number(owner.artist_id) + '&limit=1').catch(() => []))?.[0] : null;
-    await alert(Number(page?.account_id), viewer.name, '💬 ' + message);
+    const to = Number(page?.account_id) || 0;
+    if (to && to !== me && !(await blocksWith(db, me, to))) await alert(to, viewer.name, '💬 ' + message);
     return reply({ ok: true });
   }
   const commentDel = path.match(/^\/api\/app\/s\/comments\/c\/(\d+)$/);

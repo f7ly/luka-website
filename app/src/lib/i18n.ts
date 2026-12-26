@@ -2613,7 +2613,8 @@ const words = {
 export type WordKey = keyof typeof words;
 
 export function translate(lang: Lang, key: WordKey, vars: Record<string, string | number> = {}) {
-  const entry = words[key];
+  // (A word that isn't there, from an address typed by hand: nothing, never a broken page.)
+  const entry = words[key]; if (!entry) return '';
   let out: string = lang === 'ar' ? entry[1] : entry[0];
   // An Arabic line that starts with someone's name stays right to left when the name is in English.
   if (lang === 'ar' && out.startsWith('{')) out = '\u200f' + out;

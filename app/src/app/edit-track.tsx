@@ -24,10 +24,11 @@ export default function EditTrack() {
   const [when, setWhen] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
   useEffect(() => {
     api<{ track: Edit }>(`/api/app/s/edit/${Number(id)}`, { token: account.token })
       .then((r) => { setData(r.track); if (r.track.publish_at) { const d = new Date(r.track.publish_at); setWhen(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`); } })
-      .catch((e) => { Alert.alert(e?.message || t('somethingWrong')); router.back(); });
+      .catch((e) => { Alert.alert(e?.message || t('somethingWrong')); leave(); });
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!data) return <View style={{ flex: 1, backgroundColor: colors.page, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={colors.muted} /></View>;
@@ -49,7 +50,7 @@ export default function EditTrack() {
         explicit: Boolean(data.explicit), allow_comments: Boolean(data.allow_comments), allow_downloads: Boolean(data.allow_downloads),
         private: Boolean(data.private), publish_at: publishAt, released_at: data.released_at,
       } });
-      router.back();
+      leave();
     } catch (e: any) { Alert.alert(e?.message || t('somethingWrong')); }
     finally { setBusy(false); }
   };
@@ -78,7 +79,7 @@ export default function EditTrack() {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 10, paddingHorizontal: 16, paddingBottom: 10, flexDirection: dir, alignItems: 'center', justifyContent: 'space-between' }}>
-        <Press onPress={() => router.back()} hitSlop={10}><T size={16}>{t('cancel')}</T></Press>
+        <Press onPress={() => leave()} hitSlop={10}><T size={16}>{t('cancel')}</T></Press>
         <T weight="bold" size={17}>{t('editTrack')}</T>
         <View style={{ width: 50 }} />
       </View>
