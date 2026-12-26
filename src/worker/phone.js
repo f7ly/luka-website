@@ -32,20 +32,16 @@ const sixDigits = () => { let s = ''; while (s.length < 6) for (const b of crypt
 const codeHash = (ticket, code) => hashOf('phone:' + ticket + ':' + code);
 
 /** Sends one of them: the message's own number at WhatsApp, or null. `button`: what goes in its first button. */
-async function send(env, phone, name, said, button, lang) {
-  const one = async (language) => {
+async function send(env, phone, name, said, button) {
+  try {
+    // The templates are kept in Arabic only.
     const answer = await fetch(GRAPH + encodeURIComponent(val(env, 'WHATSAPP_PHONE_ID')) + '/messages', {
       method: 'POST', signal: AbortSignal.timeout(12000), headers: { authorization: 'Bearer ' + val(env, 'WHATSAPP_TOKEN'), 'content-type': 'application/json' },
-      body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to: phone, type: 'template', template: { name, language: { code: language },
+      body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to: phone, type: 'template', template: { name, language: { code: 'ar' },
         components: [{ type: 'body', parameters: [{ type: 'text', text: said }] }, { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: button }] }] } }),
     });
     const told = await answer.json().catch(() => null);
-    return answer.ok && told?.messages?.[0]?.id ? { id: String(told.messages[0].id) } : { no: Number(told?.error?.code) || answer.status };
-  };
-  try {
-    let r = await one(lang === 'ar' ? 'ar' : 'en');
-    // Kept there as "English (US)".
-    if (r.no === 132001 && lang !== 'ar') r = await one('en_US');
+    const r = answer.ok && told?.messages?.[0]?.id ? { id: String(told.messages[0].id) } : { no: Number(told?.error?.code) || answer.status };
     // Only the kind of error: never the number or the code.
     if (!r.id) console.error('whatsapp not sent', name, r.no);
     return r.id || null;
@@ -67,7 +63,7 @@ export async function askCode({ db, env, request, data, fail, reply, listener = 
   if (room === 'wait') return fail('Wait a minute, then ask for another code.', 429);
   if (room === 'many') return fail('Too many codes for now. Try later, or sign in another way.', 429);
   if (room !== 'ok') return fail('We couldn’t send the code on WhatsApp. Try again later, or sign in another way.', 502);
-  const id = await send(env, phone, CODE, code, code, data.lang);
+  const id = await send(env, phone, CODE, code, code);
   const at = 'ticket_hash=eq.' + key;
   if (!id) { await db.update('app_phone_codes', at, { used: true, counted: false, state: 'failed' }, { returning: false }).catch(() => {}); return fail('We couldn’t send the code on WhatsApp. Try again later, or sign in another way.', 502); }
   await db.update('app_phone_codes', at, { message_hash: await hashOf(id) }, { returning: false }).catch(() => {});
@@ -75,8 +71,8 @@ export async function askCode({ db, env, request, data, fail, reply, listener = 
 }
 
 /** LuKa Studio answered a ticket: its person is told on WhatsApp too, when their number is on their account. Once in ten
- *  minutes for a ticket however many replies, and no more in a day than the codes. In the language they wrote in. */
-export async function tellTicket({ db, env, ticket, account, wrote }) {
+ *  minutes for a ticket however many replies, and no more in a day than the codes. */
+export async function tellTicket({ db, env, ticket, account }) {
   if (!phoneReady(env)) return false;
   const phone = ((await db.select('app_sign_ins', 'select=sub&listener_id=eq.' + Number(account) + '&way=eq.phone&limit=1').catch(() => [])) || [])[0]?.sub;
   if (!phone || gulf('+' + phone) !== phone || !allowed(env, phone)) return false;
@@ -84,7 +80,7 @@ export async function tellTicket({ db, env, ticket, account, wrote }) {
   const had = async (more, most) => ((await db.select('app_action_marks', 'select=id&kind=eq.ticket-told' + more + '&limit=' + most).catch(() => null)) || { length: most }).length >= most;
   if (await had('&who=eq.ticket' + Number(ticket) + since(10), 1) || await had(since(1440), Math.max(1, mostOf(env))) || !mostOf(env)) return false;
   await db.insert('app_action_marks', { who: 'ticket' + Number(ticket), kind: 'ticket-told' }, { returning: false });
-  return Boolean(await send(env, phone, TICKET, String(ticket), String(ticket), /[\u0600-\u06ff]/.test(String(wrote || '')) ? 'ar' : 'en'));
+  return Boolean(await send(env, phone, TICKET, String(ticket), String(ticket)));
 }
 
 /** Answers null when it isn't one of these. `goOn`: the rest of coming in, once the number is theirs. */

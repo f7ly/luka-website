@@ -95,7 +95,7 @@ run('WhatsApp refuses it: said, not counted, and the ticket is no good', async (
   wa.no = 131000; const r = await s.ask(); assert.equal(r.status, 502); assert.equal(r.data.ticket, undefined); assert.deepEqual([rows[0].counted, rows[0].used, rows[0].state], [false, true, 'failed']);
   wa.no = 0; assert.equal((await s.ask()).status, 200, 'and it can be tried again');
 });
-run('English, and the template kept as English (US)', async (s, wa) => { wa.no = 132001; await s.ask(ONE, { lang: 'en' }); assert.deepEqual(wa.sent.map((m) => m.template.language.code), ['en', 'en_US']); });
+run('the Arabic template goes to everyone, in English too, and once', async (s, wa) => { assert.equal((await s.ask(ONE, { lang: 'en' })).status, 200); assert.deepEqual(wa.sent.map((m) => m.template.language.code), ['ar']); });
 run('only the numbers allowed, only Gulf mobiles, and nobody when none are written', async (s, wa, rows) => {
   assert.equal((await s.ask('0500000009')).status, 403); for (const bad of ['+14155550100', '0112345678', '05000', '', '+97150000001']) assert.equal((await s.ask(bad)).status, 400, bad); assert.equal(rows.length, 0);
   delete s.env.WHATSAPP_TEST_NUMBERS; assert.equal((await s.ask()).status, 403); assert.equal(wa.sent.length, 0);
@@ -147,11 +147,11 @@ run('the number said with the code has to be the one it was sent to; what’s ol
   const a = await s.ask(); s.use(TWO); assert.equal((await s.check(a.data.ticket)).status, 410); assert.equal(s.db.rows('app_sign_in_tries').length, 0);
   rows[0].created_at = new Date(Date.now() - 3 * 864e5).toISOString(); await watchSignIns(createSupabase(s.env)); assert.equal(s.db.rows('app_phone_codes').length, 0);
 });
-run('a reply on a ticket: told to whoever has a number, in the language they wrote in, not twice in a row', async (s, wa) => {
-  const db = createSupabase(s.env); const tell = (account, ticket = 55, wrote = 'عندي مشكلة') => tellTicket({ db, env: s.env, ticket, account, wrote });
+run('a reply on a ticket: told to whoever has a number, not twice in a row', async (s, wa) => {
+  const db = createSupabase(s.env); const tell = (account, ticket = 55) => tellTicket({ db, env: s.env, ticket, account });
   await s.person(7); await s.person(8); assert.equal(await tell(8), false); s.link(7); assert.equal(await tell(7), true);
   const { to, template: m } = wa.sent[0]; assert.deepEqual([to, m.name, m.language.code], ['966500000001', 'ticket_reply', 'ar']); assert.deepEqual(m.components.map((c) => [c.type, c.sub_type, c.index, c.parameters[0].text]), [['body', undefined, undefined, '55'], ['button', 'url', '0', '55']]);
-  assert.equal(await tell(7), false); assert.equal(await tell(7, 56, 'Hi'), true); assert.equal(wa.sent[1].template.language.code, 'en');
+  assert.equal(await tell(7), false); assert.equal(await tell(7, 56), true); assert.equal(wa.sent[1].template.language.code, 'ar');
   s.env.WHATSAPP_DAILY_LIMIT = '2'; assert.equal(await tell(7, 57), false); delete s.env.WHATSAPP_DAILY_LIMIT; s.env.WHATSAPP_TEST_NUMBERS = ''; assert.equal(await tell(7, 58), false); assert.equal(wa.sent.length, 2);
 });
 run('no new account over a VPN', async (s) => {

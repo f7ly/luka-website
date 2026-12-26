@@ -1884,7 +1884,7 @@ export default {
             const body = await request.json();
             const id = Number(ticketMatch[1]);
             const supabase = createSupabase(env);
-            const existing = await supabase.select('tickets','select=id,status,message,user_replies,listener_id&id=eq.'+id+'&limit=1');
+            const existing = await supabase.select('tickets','select=id,status,user_replies,listener_id&id=eq.'+id+'&limit=1');
             const ticket = existing?.[0];
             if (!ticket) return json({ error:'التذكرة غير موجودة' },404);
 
@@ -1929,7 +1929,7 @@ export default {
             if (ticket.listener_id && values.admin_reply_at) {
               const preview = String(values.admin_reply || 'صورة').replace(/\s+/g, ' ').slice(0, 140);
               await supabase.insert('app_alerts', { title: 'رد عليك LuKa Studio', body: 'تذكرة #' + id + ': ' + preview, listener_id: Number(ticket.listener_id), ticket_id: id }, { returning: false }).catch(() => {});
-              ctx.waitUntil(tellTicket({ db: supabase, env, ticket: id, account: ticket.listener_id, wrote: ticket.message }).catch(() => {}));
+              ctx.waitUntil(tellTicket({ db: supabase, env, ticket: id, account: ticket.listener_id }).catch(() => {}));
               // Their open ticket shows the reply at once.
               await tellLive(env, null, ticket.listener_id, { t: 'ticket', id: Number(id) });
             }
