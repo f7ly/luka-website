@@ -13,6 +13,7 @@ import { ICON_FONTS } from '../components/icons';
 import { WEB_FONTS } from '../lib/webFonts';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, useGlobalSearchParams, usePathname, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useClockGround } from '../lib/clock';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
@@ -127,9 +128,10 @@ const making = (animation: 'slide_from_right' | 'slide_from_bottom') => ({ route
 };
 const BLACK = /^\/(wave|story|story-create|wave-post|wave-create|wave-stitch|wave-text|wave-layout|wave-more|wrapped)$/;
 function Bar({ clear }: { clear: boolean }) {
-  const { colors } = useSettings(); const at = usePathname(); const place = useWavesPlace();
+  const { colors } = useSettings(); const at = usePathname(); const place = useWavesPlace(); const over = useClockGround();
   // (Under the opening it's the opening's own.)
   if (!clear) return null;
+  if (over !== undefined) return <StatusBar style={over ? 'light' : 'dark'} />;
   return <StatusBar style={colors.dark || BLACK.test(at) || (at === '/waves' && place === 'feed') ? 'light' : 'dark'} />;
 }
 

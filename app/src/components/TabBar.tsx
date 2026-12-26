@@ -20,11 +20,11 @@ import { Icon, Press, T } from './ui';
 import { clear } from '../lib/themes';
 
 const ICONS: Record<string, [IconName, IconName]> = {
-  index: ['w-home', 'w-home-on'],
+  index: ['w-home-on', 'w-home-on'],
   search: ['w-search', 'w-search-b'],
-  library: ['library-outline', 'library'],
+  library: ['w-books', 'w-books'],
   create: ['w-plus', 'w-plus'],
-  waves: ['pulse-outline', 'pulse'],
+  waves: ['w-pulse', 'w-pulse'],
 };
 
 // LuKa Waves: on the phones and the web.
@@ -84,7 +84,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
       </Modal>
       <LinearGradient pointerEvents="none" colors={[clear(colors.bg, 0), clear(colors.bg, 0.9), colors.bg]} locations={[0, 0.45, 1]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: -30 }} />
       <MiniPlayer />
-      <BottomBar inset={insets.bottom} items={[
+      <BottomBar dark={!colors.theme} inset={insets.bottom} items={[
         // Settings › Content and display can hide the Create button, like Spotify.
         ...state.routes.filter((r) => !(r.name === 'create' && (!flags.createButton || wavesOn)) && !(r.name === 'waves' && !wavesOn)).map((route) => {
           const focused = state.routes[state.index]?.key === route.key; const [icon, iconOn] = ICONS[route.name] ?? ['w-circle', 'w-dot-on'];
