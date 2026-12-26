@@ -102,6 +102,9 @@ export default function StoryScreen() {
 
   const [held, setHeld] = useState(false);
   const [typing, setTyping] = useState(false);
+  // The keyboard is on screen until it has gone all the way down, a moment after the field is left.
+  const [keys, setKeys] = useState(false); const writing = typing || keys;
+  useEffect(() => { const on = () => setKeys(true); const subs = [Keyboard.addListener('keyboardWillShow', on), Keyboard.addListener('keyboardDidShow', on), Keyboard.addListener('keyboardDidHide', () => setKeys(false))]; return () => subs.forEach((s) => s.remove()); }, []);
   const [ready, setReady] = useState(false);
   const [viewersOpen, setViewersOpen] = useState(false);
   const [highlightsOpen, setHighlightsOpen] = useState(false);
@@ -244,7 +247,7 @@ export default function StoryScreen() {
   // A video that stops to load mid-way holds the bar too (it carries on when it can play again).
   const buffering = story?.kind === 'video' && ready && status.status === 'loading';
   // Stopped by you, or by something open over it.
-  const paused = held || typing || viewersOpen || highlightsOpen || sendOpen || ownMenu || mentionOpen || Boolean(asking) || menu || fullMenu.open;
+  const paused = held || writing || viewersOpen || highlightsOpen || sendOpen || ownMenu || mentionOpen || Boolean(asking) || menu || fullMenu.open;
   const stopped = paused || buffering || !ready;
   // The video plays from the start, without waiting to be ready: some only say they are once they're asked to play.
   useEffect(() => { if (story?.kind !== 'video') return; try { if (paused) video.pause(); else video.play(); } catch { /* being swapped */ } }, [paused, video]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -316,7 +319,14 @@ export default function StoryScreen() {
   const turnTo = (next: boolean) => { if (next) nextGroup(); else prevGroup(); };
   const swipeUp = () => { if (story?.mine) openViewers(); else if (story && story.replies !== false) input.current?.focus(); };
   const W = width;
-  const pan = Gesture.Pan().activeOffsetX([-12, 12]).activeOffsetY([-12, 12])
+  // With the keyboard up, or anything open over the story, a finger that lands on it does nothing to the story itself.
+  const free = !(writing || viewersOpen || highlightsOpen || sendOpen || ownMenu || mentionOpen || asking || menu || fullMenu.open);
+  // A keyboard that went without saying so (the app was left) doesn't keep the story still.
+  useEffect(() => { if (!keys || typing || asking || sendOpen || mentionOpen) return; const id = setTimeout(() => setKeys(false), 900); return () => clearTimeout(id); }, [keys, typing, asking, sendOpen, mentionOpen]);
+  const putAway = () => Keyboard.dismiss();
+  const tapAway = Gesture.Tap().maxDuration(450).maxDistance(12).onEnd((_e, ok) => { if (ok) runOnJS(putAway)(); });
+  const pullAway = Gesture.Pan().activeOffsetY([-9999, 12]).failOffsetX([-24, 24]).onStart(() => { runOnJS(putAway)(); });
+  const pan = Gesture.Pan().enabled(free).activeOffsetX([-12, 12]).activeOffsetY([-12, 12])
     // A finger that began on the emoji slider moves only the slider.
     .onStart(() => { axis.value = sliding.value ? 3 : 0; })
     .onUpdate((e) => {
@@ -346,8 +356,8 @@ export default function StoryScreen() {
       if (e.translationY < -50 || e.velocityY < -700) runOnJS(swipeUp)();
       drop.value = withTiming(0, { duration: 180 });
     });
-  const tap = Gesture.Tap().maxDuration(200).maxDistance(10).onEnd((e, ok) => { if (ok) runOnJS(tapAt)(e.absoluteX); });
-  const hold = Gesture.LongPress().minDuration(200).maxDistance(4000)
+  const tap = Gesture.Tap().enabled(free).maxDuration(200).maxDistance(10).onEnd((e, ok) => { if (ok) runOnJS(tapAt)(e.absoluteX); });
+  const hold = Gesture.LongPress().enabled(free).minDuration(200).maxDistance(4000)
     .onStart(() => { runOnJS(setHeld)(true); })
     .onFinalize(() => { runOnJS(setHeld)(false); });
   // Anywhere on the story, stickers too; a tap that lands on a sticker opens the sticker instead.
@@ -682,13 +692,8 @@ export default function StoryScreen() {
               </Press>
             </Animated.View>
           ) : null}
-          {/* Quick reactions while the reply box is open and empty. */}
-          {typing && !reply.trim() ? (
-            <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(120)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.45)', paddingTop: Math.max(insets.top + 80, height * 0.317), paddingHorizontal: 26 }}>
-              <Press onPress={() => Keyboard.dismiss()} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} accessibilityLabel={t('closeWord')}><View /></Press>
-              {[QUICK.slice(0, 4), QUICK.slice(4)].map((line, i) => <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-around', marginBottom: 22 }}>{line.map((e) => <Press key={e} onPress={() => react(e)} scaleTo={0.8} accessibilityLabel={e} style={{ width: 64, alignItems: 'center' }}><T maxFontSizeMultiplier={1} style={{ fontSize: height < 700 ? 40 : 48, lineHeight: height < 700 ? 48 : 58 }}>{e}</T></Press>)}</View>)}
-            </Animated.View>
-          ) : null}
+          {/* Dark under the quick reactions, while the reply box is open and empty. */}
+          {typing && !reply.trim() ? <Animated.View pointerEvents="none" entering={FadeIn.duration(150)} exiting={FadeOut.duration(120)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.45)' }} /> : null}
           {burst ? (
             <Animated.View key={burst.n} entering={ZoomIn.springify()} exiting={FadeOut.duration(300)} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: '36%', alignItems: 'center' }}>
               <T size={96}>{burst.emoji}</T>
@@ -739,6 +744,22 @@ export default function StoryScreen() {
         </Animated.View>
 
         </OverPicture>
+
+        {/* While the keyboard is up this lies over the story: a tap or a pull down only puts it away. */}
+        {writing ? (
+          <GestureDetector gesture={pullAway}>
+            {/* (In a browser the press itself would take the field's focus, and the reactions with it, before it lands.) */}
+            <View collapsable={false} {...(Platform.OS === 'web' ? { onMouseDown: (e: any) => e.preventDefault() } as any : {})} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+              <GestureDetector gesture={tapAway}><View collapsable={false} accessible accessibilityRole="button" accessibilityLabel={t('closeWord')} onAccessibilityTap={putAway} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} /></GestureDetector>
+              {/* Quick reactions while the reply box is open and empty. */}
+              {typing && !reply.trim() ? (
+                <Animated.View pointerEvents="box-none" entering={FadeIn.duration(150)} exiting={FadeOut.duration(120)} style={{ paddingTop: Math.max(insets.top + 80, height * 0.317), paddingHorizontal: 26 }}>
+                  {[QUICK.slice(0, 4), QUICK.slice(4)].map((line, i) => <View key={i} pointerEvents="box-none" style={{ flexDirection: 'row', justifyContent: 'space-around', marginBottom: 22 }}>{line.map((e) => <Press key={e} onPress={() => react(e)} scaleTo={0.8} accessibilityLabel={e} style={{ width: 64, alignItems: 'center' }}><T maxFontSizeMultiplier={1} style={{ fontSize: height < 700 ? 40 : 48, lineHeight: height < 700 ? 48 : 58 }}>{e}</T></Press>)}</View>)}
+                </Animated.View>
+              ) : null}
+            </View>
+          </GestureDetector>
+        ) : null}
 
         {/* Under the story: a reply, a heart, and reactions; on yours, who saw it. */}
         <OverPicture value>
