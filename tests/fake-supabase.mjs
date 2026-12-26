@@ -219,6 +219,16 @@ const followed = (db, me) => { const off = blockedOf(db, me); const runs = new S
 const faceOf = (db, id) => { const l = db.rowsOf('app_listeners').find((x) => Number(x.id) === Number(id)); const a = db.rowsOf('app_artists').find((x) => Number(x.account_id) === Number(id) && !Number(x.listener_page));
   return l ? { id: Number(id), ...(a ? { artistId: Number(a.id) } : {}), name: a ? a.wave_name || a.name : l.name || '', username: (a ? a.wave_username || a.username : l.username) || '', avatar: (a ? a.wave_avatar || a.avatar_url : l.avatar_url) || '', verified: Boolean(Number((a || l).verified)) } : null; };
 const BUILTIN_RPCS = {
+  app_ticket_say: ({ p_id, p_say }, db) => { const t = db.rowsOf('tickets').find((r) => Number(r.id) === Number(p_id)); if (t) t.user_replies = JSON.stringify([...JSON.parse(t.user_replies || '[]'), p_say]); },
+  // As supabase/migrations/20270122_song_gates.sql has it.
+  app_chart_songs: ({ p_since, p_limit }, db) => {
+    const artist = new Map(db.rowsOf('app_artists').map((a) => [Number(a.id), a])); const banned = new Set(db.rowsOf('app_listeners').filter((l) => l.locked === 'ban').map((l) => Number(l.id)));
+    const songs = db.rowsOf('app_tracks').filter((t) => { const a = artist.get(Number(t.artist_id)); return Number(t.published) === 1 && !Number(t.private) && t.media_url && !(Date.parse(t.publish_at || 0) > Date.now()) && !(Date.parse(t.early_until || 0) > Date.now()) && (!a || (Number(a.published) !== 0 && !banned.has(Number(a.account_id)))); });
+    const count = (from) => { const m = new Map(); for (const l of db.rowsOf('app_track_listens')) if (l.day >= from) m.set(Number(l.track_id), (m.get(Number(l.track_id)) || 0) + 1); return m; };
+    const week = count(p_since); const ever = count(''); const turn = new Map();
+    const list = [...songs].sort((a, b) => String(b.released_at || '').localeCompare(String(a.released_at || '')) || b.id - a.id).map((t) => { const n = (turn.get(t.artist_id) || 0) + 1; turn.set(t.artist_id, n); return { id: Number(t.id), n }; });
+    return list.sort((a, b) => (week.get(b.id) || 0) - (week.get(a.id) || 0) || (ever.get(b.id) || 0) - (ever.get(a.id) || 0) || a.n - b.n || b.id - a.id).slice(0, p_limit).map((x) => ({ track_id: x.id, listeners: week.get(x.id) || 0 }));
+  },
   app_music_uses: ({ p_artist, p_account }, db) => db.rowsOf('app_tracks').filter((t) => Number(t.artist_id) === Number(p_artist)).map((t) => {
     const used = db.rowsOf('app_waves').filter((w) => w.status === 'live' && [w.track_id, w.matched_track_id].some((x) => Number(x) === Number(t.id)));
     return { track_id: t.id, uses: used.filter((w) => w.explore).length, made: Boolean(p_account) && used.some((w) => Number(w.account_id) === Number(p_account)) };

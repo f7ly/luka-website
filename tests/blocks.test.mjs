@@ -7,6 +7,7 @@ test('blocked: nobody there for the one blocked; the blocker still sees who it w
   try {
     const a = await s.person(1, { name: 'Sara', username: 'sara' }); const b = await s.person(2, { name: 'Omar', username: 'omar' });
     s.db.seed('app_messages', [{ id: 1, from_id: 1, to_id: 2, body: 'هلا', gone_at: null, created_at: new Date().toISOString() }, { id: 2, from_id: 2, to_id: 1, body: 'هلا فيك', gone_at: null, created_at: new Date().toISOString() }]);
+    s.db.seed('app_tracks', [{ id: 9, artist_id: null, published: 1, private: 0 }]);
     s.db.seed('app_comments', [{ id: 1, track_id: 9, listener_id: 1, body: 'x', created_at: new Date().toISOString() }]);
     const get = (p, token) => s.call('GET', p, { token });
     assert.equal((await get('/api/app/w/profile/user/sara', b)).status, 200);
