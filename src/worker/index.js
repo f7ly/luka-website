@@ -1,4 +1,3 @@
-import { clearFiles } from './clear-files.js';
 import { legalPage } from './legal-pages.js';
 import { badge } from './badge.js';
 import { watchMilestones } from './milestones.js';
@@ -1973,7 +1972,7 @@ export default {
   // Run ticket cleanup on the configured Cron Trigger, not on every request.
   async scheduled(controller, env, ctx) {
     // Files that came or changed, looked at from the inside: a round of its own, since one run may only make so many calls.
-    if (controller.cron === WATCH) { ctx.waitUntil(clearFiles(createSupabase(env), createSupabaseStorage(env)).catch((e) => { console.error('clear files: ' + (e?.message || e)); return true; }).then((busy) => (busy ? null : watchFiles(createSupabase(env), env))).catch((e) => console.error('watch files: ' + (e?.message || e)))); return; }
+    if (controller.cron === WATCH) { ctx.waitUntil(watchFiles(createSupabase(env), env).catch((e) => console.error('watch files: ' + (e?.message || e)))); return; }
     // Every 5 minutes: scheduled waves whose time has come go live. Nothing else runs that often.
     if (controller.cron === '*/5 * * * *') {
       // Once an hour, here and not with the hourly work: one run may only make so many calls, and that one uses them up.
