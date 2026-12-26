@@ -2,6 +2,7 @@
 // password, or a code sent to the account's email, so a phone left open can't give the account away.
 import { codeDigits, maySendCode, noteSecurity, tries, whoIsAsking } from './account-guard.js';
 import { systemNote } from './system-notes.js';
+import { noMail, shownMail } from './telegram.js';
 
 const HOW_MANY = 8;
 const list = (p) => p.then((r) => r || []);
@@ -44,6 +45,13 @@ export async function handleSecurity({ path, method, request, db, env, later, li
   const notYou = async (data, codeOnly = false) => {
     const password = codeOnly ? '' : String(data.password || '').slice(0, 200);
     const code = String(data.code || '').replace(/\D/g, '').slice(0, 10);
+    // No email yet (opened with Telegram): coming in with Telegram just now is the proof.
+    if (!password && noMail(listener.email)) {
+      if (codeOnly) return fail('Add an email first.', 409);
+      const mine = await sha256((request.headers.get('authorization') || '').slice(7).trim());
+      const session = ((await db.select('app_sessions', 'select=made_by,created_at&token_hash=eq.' + encodeURIComponent(mine) + '&limit=1')) || [])[0];
+      return session?.made_by === 'telegram' && Date.now() - Date.parse(session.created_at) < 30 * 60e3 ? null : fail('Log out, continue with Telegram again, then try.', 403);
+    }
     if (!password && code.length < 6) return fail('Confirm it’s you first.', 403);
     if (await guard.spent()) return fail('Too many tries. Wait 15 minutes and try again.', 429);
     if (password) {
@@ -69,10 +77,11 @@ export async function handleSecurity({ path, method, request, db, env, later, li
       list(db.select('app_backup_codes', 'select=code_hash&account_id=eq.' + me + '&used_at=is.null&limit=20')),
       list(db.select('app_sessions', 'select=token_hash&listener_id=eq.' + me + '&expires_at=gt.' + encodeURIComponent(new Date().toISOString()) + '&limit=50')),
       list(db.select('app_security_log', 'select=id,kind,place,created_at&account_id=eq.' + me + '&order=id.desc&limit=60'))]);
-    return reply({ email: listener.email, hasPassword: hasPassword(h), twoStep: on, backupLeft: codes.length, devices: phones.length, log: log.map((r) => ({ id: Number(r.id), kind: r.kind, place: r.place || '', at: r.created_at })) });
+    return reply({ email: shownMail(listener.email), hasPassword: hasPassword(h), twoStep: on, backupLeft: codes.length, devices: phones.length, log: log.map((r) => ({ id: Number(r.id), kind: r.kind, place: r.place || '', at: r.created_at })) });
   }
   if (method !== 'POST') return null;
   if (path === '/api/app/me/prove-code') {
+    if (noMail(listener.email)) return fail('Add an email first.', 409);
     return (await send(listener.email)) || reply({ sentTo: maskEmail(listener.email), digits: await codeDigits(db) });
   }
   const data = await body(request);

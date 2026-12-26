@@ -6,6 +6,7 @@ import { Alert, ScrollView, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Icon, Press, T, VerifiedBadge, useRow } from '../components/ui';
+import { Logo } from '../components/Logo';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
 
@@ -28,9 +29,10 @@ export default function Who() {
   ]);
 
   return (
-    <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1, backgroundColor: colors.page }} contentContainerStyle={{ paddingTop: insets.top + 130, paddingHorizontal: 28, paddingBottom: 40, gap: 22 }}>
-      <View style={{ gap: 12, marginBottom: 26 }}>
-        <T weight="bold" size={34} style={{ textAlign: 'center' }}>{t('whoListening')}</T>
+    <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1, backgroundColor: colors.page }} contentContainerStyle={{ paddingTop: insets.top + 70, paddingHorizontal: 22, paddingBottom: 40, gap: 22 }}>
+      <View style={{ alignItems: 'center' }}><Logo size={62} /></View>
+      <View style={{ gap: 10, marginBottom: 20 }}>
+        <T weight="bold" size={30} style={{ textAlign: 'center' }}>{t('whoListening')}</T>
         <T muted size={15} style={{ textAlign: 'center' }}>{t('whoHint')}</T>
       </View>
       {account.saved.map((entry, i) => (
@@ -41,7 +43,7 @@ export default function Who() {
               <Avatar name={entry.listener.artist.name} uri={entry.listener.artist.avatar || undefined} size={64} />
               <View style={{ flexShrink: 1, gap: 2 }}>
                 <View style={[row, { gap: 6, alignItems: 'center' }]}>
-                  <T weight="medium" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{entry.listener.artist.name}</T>
+                  <T weight="semi" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{entry.listener.artist.name}</T>
                   {entry.listener.artist.verified ? <VerifiedBadge page={entry.listener.artist} tone={entry.listener.artist.verified} size={15} owner={entry.listener.artist.owner} /> : null}
                 </View>
                 <T muted size={13}>{t('artistAccount')}</T>
@@ -51,7 +53,7 @@ export default function Who() {
             <Press haptic onPress={() => open(entry.token, entry.listener.email)} onLongPress={() => remove(entry.listener.id, entry.listener.name)} scaleTo={0.97} style={[row, { gap: 18, alignItems: 'center' }]}>
               <Avatar name={entry.listener.name} uri={entry.listener.avatar} size={64} />
               <View style={[row, { gap: 6, alignItems: 'center', flexShrink: 1 }]}>
-                <T weight="medium" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{entry.listener.name}</T>
+                <T weight="semi" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{entry.listener.name}</T>
                 {entry.listener.verified ? <VerifiedBadge of={entry.listener} tone={entry.listener.verified} size={15} /> : null}
               </View>
             </Press>
@@ -60,9 +62,9 @@ export default function Who() {
       ))}
       <Press haptic onPress={() => router.push('/welcome')} scaleTo={0.97} style={[row, { gap: 18, alignItems: 'center' }]}>
         <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name="add" size={30} color={colors.muted} />
+          <Icon name="w-plus-b" size={24} />
         </View>
-        <T weight="medium" size={18} muted>{t('addAccount')}</T>
+        <T weight="semi" size={18}>{t('addAccount')}</T>
       </Press>
     </ScrollView>
   );

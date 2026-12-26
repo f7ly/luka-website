@@ -98,6 +98,8 @@ const AR: Record<string, string> = {
   'This wave is not waiting to be posted.': 'هالموجة مو مجدولة.',
   'You can pin up to 3 trdds.': 'تقدر تثبّت 3 ترددات بس.', 'Pick up to 5 waves.': 'اختر 5 موجات بس.',
   'Confirm it’s you first.': 'أكّد إنه أنت أول.', 'That’s your email already.': 'هذا إيميلك الحين.', 'Set a password first.': 'حط كلمة سر أول.',
+  'Telegram sign-in isn’t available right now.': 'الدخول بتيليجرام مو متاح الحين.', 'This account has no email. Continue with Telegram.': 'هالحساب بدون إيميل. ادخل بتيليجرام.',
+  'Add an email first.': 'أضف إيميل أول.', 'Log out, continue with Telegram again, then try.': 'سجّل خروج، وادخل بتيليجرام مرة ثانية، وبعدها جرّب.',
   'Turn on 2-step verification first.': 'شغّل التحقق بخطوتين أول.', 'That took too long. Start again.': 'طوّلت شوي. ابدأ من جديد.',
   'Too many codes. Wait 15 minutes and try again.': 'طلبت رموز كثيرة. انتظر ربع ساعة وجرّب.',
   'Too many messages, try again in a few minutes.': 'رسايل كثيرة. انتظر كم دقيقة.',

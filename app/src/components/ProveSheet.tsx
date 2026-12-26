@@ -24,6 +24,8 @@ export function ProveSheet({ open, title, note, action, danger, codeOnly, onClos
   const [error, setError] = useState('');
   const [wrong, setWrong] = useState(0);
   const now = useRef(false);
+  // Opened with Telegram, no email yet: nothing to type, the server knows how they came in.
+  const [bare, setBare] = useState(false); const noMail = Boolean(account.listener) && !account.listener?.email;
   const send = async () => {
     setError(''); setCode(''); setBusy(true);
     try { setSent(await api('/api/app/me/prove-code', { method: 'POST', token: account.token })); } catch (e: any) { setError(e?.message || t('somethingWrong')); } finally { setBusy(false); }
@@ -34,9 +36,9 @@ export function ProveSheet({ open, title, note, action, danger, codeOnly, onClos
     setPassword(''); setCode(''); setSent(null); setError(''); setBusy(false);
     const known = peek<Security>(SECURITY, account.token);
     const none = codeOnly || known?.hasPassword === false;
-    setByCode(none);
+    setByCode(none); setBare(noMail && known?.hasPassword === false);
     // Not known yet (Security was never opened): asked, and only then shown as an account with no password.
-    if (!known && !codeOnly) api<Security>(SECURITY, { token: account.token }).then((s) => { if (now.current && !s.hasPassword) setByCode(true); }).catch(() => {});
+    if (!known && !codeOnly) api<Security>(SECURITY, { token: account.token }).then((s) => { if (now.current && !s.hasPassword) { setByCode(true); setBare(noMail); } }).catch(() => {});
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const go = async (proof: Proof) => {
     if (busy) return;
@@ -44,14 +46,14 @@ export function ProveSheet({ open, title, note, action, danger, codeOnly, onClos
     try { await onProof(proof); } catch (e: any) { setError(e?.message || t('somethingWrong')); setCode(''); setWrong((n) => n + 1); } finally { setBusy(false); }
   };
   const start = rtl ? 'right' as const : 'left' as const;
-  const ready = byCode ? !sent || code.length === sent.digits : password.length > 0;
-  const button = byCode && !sent ? t('sendCode') : action;
+  const ready = bare || (byCode ? !sent || code.length === sent.digits : password.length > 0);
+  const button = byCode && !sent && !bare ? t('sendCode') : action;
   return (
     <Panel open={open} onClose={() => { if (!busy) onClose(); }}>
         <View style={{ paddingHorizontal: 20, gap: 14 }}>
           <T weight="bold" size={20} style={{ textAlign: start }}>{title}</T>
           {note ? <T muted size={14} style={{ textAlign: start, lineHeight: 20 }}>{note}</T> : null}
-          {byCode ? (sent ? <>
+          {bare ? null : byCode ? (sent ? <>
             <T muted size={13.5} style={{ textAlign: start }}>{t('codeSent', { email: sent.sentTo })}</T>
             <CodeBoxes value={code} onChange={setCode} digits={sent.digits} onFull={(v) => { if (!danger) go({ code: v }); }} busy={busy} wrong={wrong} />
           </> : <T muted size={13.5} style={{ textAlign: start }}>{t('proveByCode')}</T>) : (
@@ -59,11 +61,11 @@ export function ProveSheet({ open, title, note, action, danger, codeOnly, onClos
               style={{ height: 50, borderRadius: 25, paddingHorizontal: 18, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 16, textAlign: start, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
           )}
           {error ? <T size={14} style={{ color: colors.danger, textAlign: start }}>{error}</T> : null}
-          <MainButton label={button} onPress={() => (byCode ? (sent ? go({ code }) : send()) : go({ password }))} busy={busy} disabled={!ready} />
+          <MainButton label={button} onPress={() => (bare ? go({}) : byCode ? (sent ? go({ code }) : send()) : go({ password }))} busy={busy} disabled={!ready} />
           <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', justifyContent: 'space-between' }}>
             <Press onPress={onClose} disabled={busy} hitSlop={8} style={{ paddingVertical: 6 }}><T weight="bold" size={14}>{t('cancel')}</T></Press>
             {byCode && sent ? <Press onPress={send} disabled={busy} hitSlop={8} style={{ paddingVertical: 6 }}><T weight="bold" size={14}>{t('resend')}</T></Press>
-              : !byCode ? <Press onPress={() => { setByCode(true); send(); }} disabled={busy} hitSlop={8} style={{ paddingVertical: 6 }}><T weight="bold" size={14}>{t('codeInstead')}</T></Press> : null}
+              : !byCode && !noMail ? <Press onPress={() => { setByCode(true); send(); }} disabled={busy} hitSlop={8} style={{ paddingVertical: 6 }}><T weight="bold" size={14}>{t('codeInstead')}</T></Press> : null}
           </View>
         </View>
     </Panel>

@@ -1,19 +1,19 @@
 // Change password: current one (skipped by people who only used a code or Apple), the new one twice.
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, TextInput, View } from 'react-native';
+import { Alert, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { GlassIcon, Icon, Press, T, useRow } from '../components/ui';
+import { MainButton, PageHead } from '../components/kit';
+import { T } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
 
 export default function Password() {
-  const { t, colors, font } = useSettings();
+  const { t, colors, font, rtl } = useSettings();
   const account = useAccount();
   // Just signed in with a code after forgetting it: the old one isn't asked for.
   const fresh = Boolean(useLocalSearchParams<{ fresh?: string }>().fresh);
   const insets = useSafeAreaInsets();
-  const row = useRow();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [again, setAgain] = useState('');
@@ -36,28 +36,25 @@ export default function Password() {
     }
   };
 
+  const side = { textAlign: rtl ? 'right' as const : 'left' as const };
   const field = (label: string, value: string, onChange: (v: string) => void, hint?: string) => (
-    <View style={{ gap: 6 }}>
-      <T weight="bold" size={14}>{label}</T>
-      <TextInput value={value} onChangeText={onChange} secureTextEntry autoCapitalize="none" autoCorrect={false}
-        style={{ ...font.regular, fontSize: 16, color: colors.text, backgroundColor: colors.raised, borderRadius: 8, paddingHorizontal: 14, height: 50 }} />
-      {hint ? <T muted size={12}>{hint}</T> : null}
+    <View style={{ gap: 7 }}>
+      <T muted size={14.5} style={side}>{label}</T>
+      <TextInput value={value} onChangeText={onChange} secureTextEntry autoCapitalize="none" autoCorrect={false} accessibilityLabel={label}
+        style={{ ...font.medium, fontSize: 17, color: colors.text, backgroundColor: colors.raised, borderRadius: 27, paddingHorizontal: 20, height: 54, ...side, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+      {hint ? <T muted size={13.5} style={side}>{hint}</T> : null}
     </View>
   );
-
   return (
-    <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1, backgroundColor: colors.page }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: insets.bottom + 40, gap: 20 }}>
-      <View style={[row, { gap: 14 }]}>
-        <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
-        <T weight="bold" size={22}>{t('changePassword')}</T>
-      </View>
-      {fresh ? null : field(t('currentPassword'), current, setCurrent, t('currentPasswordHint'))}
-      {field(t('newPassword'), next, setNext)}
-      {field(t('confirmPassword'), again, setAgain)}
-      {error ? <T size={14} style={{ color: colors.danger }}>{error}</T> : null}
-      <Press onPress={save} disabled={busy} scaleTo={0.96} style={{ alignSelf: 'center', marginTop: 8, paddingHorizontal: 34, height: 48, borderRadius: 24, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
-        {busy ? <ActivityIndicator color={colors.accentText} /> : <T weight="bold" size={15} style={{ color: colors.accentText }}>{t('save')}</T>}
-      </Press>
-    </ScrollView>
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
+      <PageHead title={t('changePassword')} onBack={() => router.back()} />
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 16, paddingHorizontal: 14, paddingBottom: insets.bottom + 40, gap: 18 }}>
+        {fresh ? null : field(t('currentPassword'), current, setCurrent, t('currentPasswordHint'))}
+        {field(t('newPassword'), next, setNext)}
+        {field(t('confirmPassword'), again, setAgain)}
+        {error ? <T size={15} style={{ color: colors.danger, ...side }}>{error}</T> : null}
+        <MainButton label={t('save')} busy={busy} onPress={save} style={{ marginTop: 6 }} />
+      </ScrollView>
+    </View>
   );
 }
