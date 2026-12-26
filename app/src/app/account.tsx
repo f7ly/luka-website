@@ -22,7 +22,7 @@ export default function LogIn() {
   const { t, colors, rtl } = useSettings();
   const account = useAccount();
   const insets = useSafeAreaInsets();
-  const { mode, email: knownEmail, ticket: given, to: sentBefore, digits: givenDigits, home } = useLocalSearchParams<{ /** The code asked for after Telegram: then home. */ home?: string; mode?: string; email?: string; /** Already asked for (an artist's new account): straight to the code, then back. */ ticket?: string; to?: string; digits?: string }>();
+  const { mode, email: knownEmail, ticket: given, to: sentBefore, digits: givenDigits, home, forgot: lost } = useLocalSearchParams<{ /** The code asked for after Telegram: then home. */ home?: string; /** From the link in an email: a new password is set after the code. */ forgot?: string; mode?: string; email?: string; /** Already asked for (an artist's new account): straight to the code, then back. */ ticket?: string; to?: string; digits?: string }>();
   const [step, setStep] = useState<Step>(given ? 'code' : mode === 'signup' ? 'name' : 'email');
   const [email, setEmail] = useState(knownEmail || '');
   const [code, setCode] = useState('');
@@ -33,7 +33,7 @@ export default function LogIn() {
   const [sentTo, setSentTo] = useState(sentBefore || '');
   const [ticket, setTicket] = useState(given || '');
   // Forgot the password: after the code, a new one is set.
-  const forgot = useRef(false);
+  const forgot = useRef(Boolean(lost));
   // The first box takes an email or a @username.
   const login = email.trim();
   const loginOk = /\S+@\S+\.\S+/.test(login) || /^@?[a-z0-9._]{1,24}$/i.test(login);
@@ -83,7 +83,7 @@ export default function LogIn() {
   const next = () => {
     if (busy || !good) return;
     if (creating) { if (step === 'password') { withPassword(); return; } go(NEW[i + 1]); return; }
-    if (step === 'email') { forgot.current = false; setTicket(''); sendCode(); } else withPassword();
+    if (step === 'email') { forgot.current = Boolean(lost); setTicket(''); sendCode(); } else withPassword();
   };
   const mail: Omit<Partial<TextInputProps>, 'value' | 'onChange' | 'onChangeText' | 'style'> = { keyboardType: 'email-address', autoCapitalize: 'none' };
   // A hidden password shown and hidden again would be wiped by the phone on the next letter: what was there stays.
@@ -93,7 +93,7 @@ export default function LogIn() {
   const onIt: Record<Step, { title: string; value: string; set: (v: string) => void; hint?: string; latin?: boolean; extra?: Omit<Partial<TextInputProps>, 'value' | 'onChange' | 'onChangeText' | 'style'> }> = {
     name: { title: t('askName'), value: name, set: setName, hint: t('nameHint'), extra: { autoComplete: 'name', textContentType: 'name', autoCapitalize: 'words', maxLength: 60 } },
     username: { title: t('askUsername'), value: handle, set: (v) => setHandle(cleanUsername(v)), hint: '@luka', latin: true, extra: { autoCapitalize: 'none', textContentType: 'none', autoComplete: 'off', maxLength: 11, keyboardType: Platform.OS === 'ios' ? 'ascii-capable' : 'default' } },
-    email: { title: t(creating ? 'askEmail' : 'welcomeBack'), value: email, set: setEmail, hint: creating ? 'name@email.com' : t('emailOrUsername'), latin: true, extra: creating ? { ...mail, autoComplete: 'email', textContentType: 'emailAddress' } : { ...mail, autoComplete: 'username', textContentType: 'username' } },
+    email: { title: t(creating ? 'askEmail' : lost ? 'forgotPassword' : 'welcomeBack'), value: email, set: setEmail, hint: creating ? 'name@email.com' : t('emailOrUsername'), latin: true, extra: creating ? { ...mail, autoComplete: 'email', textContentType: 'emailAddress' } : { ...mail, autoComplete: 'username', textContentType: 'username' } },
     password: { title: t(creating ? 'askPassword' : 'yourPassword'), value: password, set: typed, latin: true, extra: { autoCapitalize: 'none', secureTextEntry: !seen, autoComplete: creating ? 'new-password' : 'current-password', textContentType: creating ? 'newPassword' : 'password' } },
     code: { title: t(backup ? 'backupType' : 'codeTitle'), value: code, set: (v) => setCode(digitsOf(v).slice(0, 12)), hint: '0000 0000 0000', latin: true, extra: { keyboardType: 'number-pad', textContentType: 'none', autoComplete: 'off' } },
   };
