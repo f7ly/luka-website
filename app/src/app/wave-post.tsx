@@ -37,7 +37,7 @@ import { lineFrames, useJoined } from '../lib/joinedPlayer';
 import { type Clip, clipSeconds, intoClip, noSteps, opened, packed, placeAt, startOf, stepBack, stepOn, stepped, totalSeconds } from '../lib/waveClips';
 import { MovingWords, OverlayText, showsAt, wordsRoom, waveWords } from '../components/WaveOverlays';
 import { TextTiming } from '../components/TextTiming';
-import { fitFor, MovingPhoto, type Edits } from '../components/WaveLook';
+import { fitFor, MovingPhoto, WholePhoto, type Edits } from '../components/WaveLook';
 import { PhotoStrip } from '../components/PhotoStrip';
 import { WaveCrop } from '../components/WaveCrop';
 import { AltWords, Choices, LocationPicker, nearFirst, PostAs, SheetRow, WhoTiles } from '../components/PublishSheets';
@@ -513,9 +513,9 @@ function WavePost({ phone }: { phone: Palette }) {
           // Several photos: swipe through them, like TikTok's editor.
           <ScrollView ref={photoPager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ position: 'absolute', top: 0, left: 0, width: screen.width, height: cardH }}
             onMomentumScrollEnd={(e) => setSlide(Math.round(e.nativeEvent.contentOffset.x / screen.width))}>
-            {photos.map((p, i) => <Pressable key={p.uri + i} onPress={() => (panel ? setPanel('') : setHeld((h) => !h))}><View style={{ width: screen.width, height: cardH, overflow: 'hidden' }}><MovingPhoto motion={edits.motion} on={playingNow && i === slide} show={i === slide} seconds={edits.pace || 6}><Image source={{ uri: p.uri }} style={{ width: '100%', height: '100%' }} contentFit={fitFor(p.width, p.height, screen.width, cardH)} /></MovingPhoto></View></Pressable>)}
+            {photos.map((p, i) => <Pressable key={p.uri + i} onPress={() => (panel ? setPanel('') : setHeld((h) => !h))}><View style={{ width: screen.width, height: cardH, overflow: 'hidden' }}><MovingPhoto motion={edits.motion} on={playingNow && i === slide} show={i === slide} seconds={edits.pace || 6}><WholePhoto uri={p.uri} width={screen.width} height={cardH} ratio={p.width && p.height ? p.height / p.width : undefined} /></MovingPhoto></View></Pressable>)}
           </ScrollView>
-        ) : <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' }}><MovingPhoto key={edits.motion || ''} motion={edits.motion} on={playingNow} seconds={6}><Image source={{ uri: photos[0].uri }} transition={250} style={{ width: '100%', height: '100%' }} contentFit={fit} /></MovingPhoto></View>}
+        ) : <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' }}><MovingPhoto key={edits.motion || ''} motion={edits.motion} on={playingNow} seconds={6}><WholePhoto uri={photos[0].uri} width={screen.width} height={cardH} ratio={photos[0].width && photos[0].height ? photos[0].height / photos[0].width : undefined} /></MovingPhoto></View>}
       {video ? <TuneLayers tune={edits.tune} area={pictureArea(screen.width, cardH, shape, fit === 'cover')} /> : null}
       {filtering ? <FilterCompare filter={edits.filter} width={screen.width} height={cardH} onPick={(k) => setEdits((e) => ({ ...e, filter: k || undefined }))} /> : <FilterSwipe filter={edits.filter} width={screen.width} off={photos.length > 1 || Boolean(panel) || last || timeline} onTap={() => setHeld((h) => !h)} onPick={(k) => setEdits((e) => ({ ...e, filter: k || undefined }))} />}
       {edits.voice ? <WaveVoice key={edits.voice.uri} voice={edits.voice} on={playingNow} at={video ? at : undefined} /> : null}

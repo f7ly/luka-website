@@ -22,12 +22,13 @@ export function fitFor(width: number, height: number, screenW: number, screenH: 
   return height / width >= UPRIGHT || screenH <= screenW * 1.1 && height >= width ? 'cover' : 'contain';
 }
 
-/** A wave's photo: one taller than it's wide fills the screen; a square or a wide one is whole, on plain black. */
+/** A wave's photo: whole, in its own shape, on plain black, nothing of it cut.
+ *  One nearly as tall as the screen stands on the bar under it, no gap there (what's left goes behind the clock). */
 export function WholePhoto({ uri, width, height, ratio }: { uri: string; width: number; height: number; /** Height over width, when known. */ ratio?: number }) {
-  const [r, setR] = useState(ratio || 0); const [, again] = useState(0);
+  const [r, setR] = useState(ratio || 0); const [, again] = useState(0); const tall = r > 0 && r * width >= height * 0.8;
   return (
     <View style={{ width, height, overflow: 'hidden', backgroundColor: '#000' }}>
-      <Image source={{ uri: posted(uri) }} onError={() => { if (isPosted(uri)) { dropPosted(uri); again((n) => n + 1); } }} style={{ width: '100%', height: '100%' }} contentFit={r ? fitFor(1, r, width, height) : 'cover'} cachePolicy="memory-disk" recyclingKey={uri}
+      <Image source={{ uri: posted(uri) }} onError={() => { if (isPosted(uri)) { dropPosted(uri); again((n) => n + 1); } }} style={{ width: '100%', height: '100%' }} contentFit="contain" contentPosition={tall ? 'bottom' : 'center'} cachePolicy="memory-disk" recyclingKey={uri}
         onLoad={(e) => { const s = e.source; if (s?.width && s?.height) setR(s.height / s.width); }} />
     </View>
   );
