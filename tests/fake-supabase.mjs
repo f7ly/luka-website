@@ -219,6 +219,7 @@ const followed = (db, me) => { const off = blockedOf(db, me); const runs = new S
 const faceOf = (db, id) => { const l = db.rowsOf('app_listeners').find((x) => Number(x.id) === Number(id)); const a = db.rowsOf('app_artists').find((x) => Number(x.account_id) === Number(id) && !Number(x.listener_page));
   return l ? { id: Number(id), ...(a ? { artistId: Number(a.id) } : {}), name: a ? a.wave_name || a.name : l.name || '', username: (a ? a.wave_username || a.username : l.username) || '', avatar: (a ? a.wave_avatar || a.avatar_url : l.avatar_url) || '', verified: Boolean(Number((a || l).verified)) } : null; };
 const BUILTIN_RPCS = {
+  app_ticket_say: ({ p_id, p_say }, db) => { const t = db.rowsOf('tickets').find((r) => Number(r.id) === Number(p_id)); if (t) t.user_replies = JSON.stringify([...JSON.parse(t.user_replies || '[]'), p_say]); },
   // As supabase/migrations/20270122_song_gates.sql has it.
   app_chart_songs: ({ p_since, p_limit }, db) => {
     const artist = new Map(db.rowsOf('app_artists').map((a) => [Number(a.id), a])); const banned = new Set(db.rowsOf('app_listeners').filter((l) => l.locked === 'ban').map((l) => Number(l.id)));

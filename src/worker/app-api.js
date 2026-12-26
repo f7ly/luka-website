@@ -598,9 +598,9 @@ async function appApi(request, env, url, ctx) {
         const isVideo = /\.(mp4|mov)$/.test(file);
         if (!message && !file) return fail('Write your message.', 400);
         if (list.filter((r) => r.sender === 'visitor' && Date.now() - new Date(r.at).getTime() < 600000).length >= 10) return fail('Too many messages, try again in a few minutes.', 429);
-        list.push({ sender: 'visitor', message, image_url: file && !isVideo ? file : '', video_url: isVideo ? file : '', at: new Date().toISOString() });
+        await db.rpc('app_ticket_say', { p_id: id, p_say: { sender: 'visitor', message, image_url: file && !isVideo ? file : '', video_url: isVideo ? file : '', at: new Date().toISOString() } });
         // While LuKa AI handles the ticket it stays "open" for it; once handed over it waits for the developer.
-        await db.update('tickets', 'id=eq.' + id, { user_replies: JSON.stringify(list), status: tk.ai_handoff ? 'in_progress' : 'open', user_typing_at: null, updated_at: new Date().toISOString() }, { returning: false });
+        await db.update('tickets', 'id=eq.' + id, { status: tk.ai_handoff ? 'in_progress' : 'open', user_typing_at: null, updated_at: new Date().toISOString() }, { returning: false });
         if (tk.ai_mode) later(ctx, aiReply(env, id));
         return reply({ ok: true });
       }

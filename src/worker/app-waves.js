@@ -35,6 +35,7 @@ import { cleanSteps, highlightSet, noteReshares, storySticker, storyViewers } fr
 import { chainSticker, joinChain, openChain } from './story-chains.js';
 import { bestTimes } from './best-times.js';
 import { handlePartners, invitePartners, partnersOf, sharedWaves } from './wave-partners.js';
+import { consumeRateLimit } from './rate-limit.js';
 import { songFor } from './song-gate.js';
 import { carried, dressed, extraEdits, FILTER_KEYS, handleWavesMore, TEXT_MOVES } from './waves-more.js';
 import { putTogether, qualityOf, tasteSay } from './waves-rank.js';
@@ -999,7 +1000,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const done = Boolean(data.done);
     if (!me && !device) return reply({ ok: true });
     // One count per person and wave in 15 seconds (a script can't pile them up), and only waves they can see.
-    if (!(await canSee(id)) || !(await allowed('view', 1, 0.25, id))) return reply({ ok: true });
+    // Watching again counts, up to a point: from one account, and from one place.
+    if (!(await canSee(id)) || !(await allowed('view', 1, 0.25, id)) || (me && await consumeRateLimit(request, 'view-' + id + '-' + me, 30, 86400)) || (await consumeRateLimit(request, 'view-' + id, 300, 86400))) return reply({ ok: true });
     ctx.waitUntil(Promise.all([
       db.insert('app_wave_views', { wave_id: id, account_id: me || null, device: device || null, seconds, done, ...(FEED_VERSIONS[data.feed] ? { algo: data.feed } : {}) }, { returning: false }).catch(() => {}),
       bump(id, 'views', 1),

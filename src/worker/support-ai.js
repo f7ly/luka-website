@@ -111,15 +111,12 @@ export async function aiReply(env, ticketId) {
     if (!text) return;
 
     // The developer may have answered meanwhile: then LuKa AI says nothing.
-    const now = (await db.select('tickets', 'select=user_replies,ai_mode,status&id=eq.' + ticket.id + '&limit=1'))?.[0];
+    const now = (await db.select('tickets', 'select=ai_mode,status&id=eq.' + ticket.id + '&limit=1'))?.[0];
     if (!now || !now.ai_mode || now.status === 'closed') return;
     const handoff = text.startsWith(HANDOFF);
     if (handoff) text = text.slice(HANDOFF.length).trim() || 'حولتك للمطور، بيرد عليك قريب.';
-    let list = [];
-    try { list = JSON.parse(now.user_replies || '[]'); } catch { /* none */ }
-    if (!Array.isArray(list)) list = [];
-    list.push({ sender: 'ai', message: text.slice(0, 3000), image_url: '', at: new Date().toISOString() });
-    const values = { user_replies: JSON.stringify(list), ai_thinking: false, updated_at: new Date().toISOString() };
+    await db.rpc('app_ticket_say', { p_id: Number(ticket.id), p_say: { sender: 'ai', message: text.slice(0, 3000), image_url: '', at: new Date().toISOString() } });
+    const values = { ai_thinking: false, updated_at: new Date().toISOString() };
     if (handoff) Object.assign(values, { ai_mode: false, ai_handoff: true, status: 'in_progress' });
     await db.update('tickets', 'id=eq.' + ticket.id, values, { returning: false });
     if (ticket.listener_id) {

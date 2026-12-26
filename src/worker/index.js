@@ -1238,7 +1238,7 @@ export default {
           if (!ticket) return json({ error: 'التذكرة غير موجودة' }, 404);
           const typing = (at) => Boolean(at && Date.now() - new Date(at).getTime() < 4000);
           const shown = { ...(await withListeners(supabase, [ticketShown(ticket)]))[0], user_typing: typing(ticket.user_typing_at), admin_typing: typing(ticket.admin_typing_at) || Boolean(ticket.ai_thinking) };
-          delete shown.user_typing_at; delete shown.admin_typing_at;
+          delete shown.user_typing_at; delete shown.admin_typing_at; delete shown.device_hash; delete shown.listener_id;
           return json({ ticket: shown });
         } catch (err) {
           console.error('Public ticket lookup failed:', String(err?.message || err).slice(0,180));
@@ -1263,12 +1263,9 @@ export default {
           const ticket = rows?.[0];
           if (!ticket) return json({ error: 'التذكرة غير موجودة' }, 404);
           if (ticket.status === 'closed') return json({ error: 'التذكرة مغلقة، لا يمكن الرد' }, 400);
-          let replies = [];
-          try { replies = JSON.parse(ticket.user_replies || '[]'); } catch {}
-          if (!Array.isArray(replies)) replies = [];
-          replies.push({ sender:'visitor', message, image_url, at:new Date().toISOString() });
+          await supabase.rpc('app_ticket_say', { p_id: id, p_say: { sender:'visitor', message, image_url, at:new Date().toISOString() } });
           await supabase.update('tickets','id=eq.'+id,{
-            user_replies:JSON.stringify(replies),status:'open',updated_at:new Date().toISOString()
+            status:'open',updated_at:new Date().toISOString()
           },{returning:false});
           return json({ ok: true });
         } catch (err) {
@@ -1919,12 +1916,8 @@ export default {
               const reply = cleanText(body.admin_reply,50000);
               const image = safeTicketImage(body.admin_image_url);
               if (reply || image) {
-                let replies=[];
-                try { replies=JSON.parse(ticket.user_replies||'[]'); } catch {}
-                if(!Array.isArray(replies))replies=[];
                 const at=new Date().toISOString();
-                replies.push({sender:'admin',message:reply,image_url:image,at});
-                values.user_replies=JSON.stringify(replies);
+                await supabase.rpc('app_ticket_say',{p_id:id,p_say:{sender:'admin',message:reply,image_url:image,at}});
                 values.admin_reply=reply;
                 values.admin_reply_at=at;
                 values.admin_typing_at=null;
