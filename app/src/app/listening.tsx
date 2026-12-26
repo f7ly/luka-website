@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { goBack } from '../lib/goBack';
 import { Badges } from '../components/Badges';
 import { Bars } from '../components/Bars';
 import { Count } from '../components/Count';
@@ -40,7 +41,7 @@ export default function Listening() {
   const card = { marginHorizontal: 16, padding: 16, borderRadius: 18, backgroundColor: colors.raised, gap: 10 } as const;
   return (
     <Page inTabs={false} top={false}>
-      <PageHead title={t('yourListening')} onBack={() => router.back()} />
+      <PageHead title={t('yourListening')} onBack={() => goBack()} />
       <View style={[row, { gap: 8, paddingHorizontal: 16, marginTop: 16, marginBottom: 14 }]}>
         {([[7, t('weekWord')], [30, t('monthWord')], [365, t('yearWord')]] as [number, string][]).map(([n, label]) => (
           <Press key={n} haptic onPress={() => setDays(n)} style={{ paddingHorizontal: 18, height: 36, borderRadius: 18, justifyContent: 'center', backgroundColor: days === n ? colors.accent : colors.raised }}>

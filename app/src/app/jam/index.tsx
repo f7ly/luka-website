@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, Share, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../../lib/goBack';
 import { Avatar, Cover, GlassIcon, Icon, Press, T, useRow } from '../../components/ui';
 import { useAccount } from '../../lib/account';
 import { API_BASE } from '../../lib/api';
@@ -40,7 +41,7 @@ export default function JamScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40, paddingHorizontal: 20, gap: 16 }}>
-        <GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} />
+        <GlassIcon icon="close" onPress={() => goBack()} label={t('cancel')} />
         <View style={{ alignItems: 'center', gap: 10, marginTop: 10 }}>
           <View style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="people" size={40} />
@@ -78,7 +79,7 @@ export default function JamScreen() {
               {!jam.mine ? <T muted size={13}>{t('jamGuestHint')}</T> : null}
             </View>
             {jam.mine ? button(t('jamInvite'), () => invite()) : null}
-            {button(jam.mine ? t('jamEnd') : t('jamLeave'), async () => { await leave(); router.back(); }, false)}
+            {button(jam.mine ? t('jamEnd') : t('jamLeave'), async () => { await leave(); goBack(); }, false)}
           </>
         )}
       </ScrollView>

@@ -3,6 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { goBack } from '../lib/goBack';
 import { Page } from '../components/Page';
 import { Avatar, GlassIcon, Icon, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
@@ -19,7 +20,7 @@ export default function Blends() {
   const order = { asks: 0, on: 1, asked: 2 } as const;
   return (
     <Page inTabs={false}>
-      <View style={[row, { paddingHorizontal: 12, gap: 10, marginBottom: 14 }]}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /><T weight="bold" size={22} style={{ flex: 1 }}>{t('blendsTitle')}</T></View>
+      <View style={[row, { paddingHorizontal: 12, gap: 10, marginBottom: 14 }]}><GlassIcon icon="chevron-back" flip onPress={() => goBack()} label={t('back')} /><T weight="bold" size={22} style={{ flex: 1 }}>{t('blendsTitle')}</T></View>
       {!list ? <ActivityIndicator color={colors.muted} /> : !list.length ? (
         <View style={{ alignItems: 'center', gap: 14, padding: 40 }}>
           <Icon name="git-merge-outline" size={50} color={colors.muted} /><T muted style={{ textAlign: 'center' }}>{t('blendsEmpty')}</T>

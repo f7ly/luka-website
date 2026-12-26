@@ -9,6 +9,7 @@
 import * as Updates from 'expo-updates';
 import { AppState, Keyboard, Platform } from 'react-native';
 import { onLive } from './live';
+import { baseOf, HOME, TABS, type Before } from './start';
 import Storage, { readNow } from './storage';
 
 let checking = false;
@@ -21,7 +22,9 @@ const SKIP_OPENING = 'luka.skipOpeningOnce';
 const BACK_TO = 'luka.update.backTo';
 const COVER = 'luka.update.cover';
 const before = new Set<() => Promise<unknown> | unknown>();
-let route: { path: string; params: Record<string, string> } = { path: '/', params: {} };
+let route: { path: string; params: Record<string, string> } = { path: HOME, params: {} };
+/** The tab last on screen: what's under the page you're on. */
+let base = HOME;
 // Screens where you're in the middle of making something: the switch waits until you leave them.
 const MAKING = /^\/(story-create|wave-create|wave-post|wave-camera|wave-gallery|wave-more|wave-edit-profile|edit-profile|studio|chat|ticket|new-message|support|account)/;
 // Chats keep what you were writing, so away from the app they don't hold it.
@@ -34,7 +37,10 @@ export function noteRoute(path: string, params: Record<string, string | string[]
   const flat: Record<string, string> = {};
   for (const [k, v] of Object.entries(params || {})) if (typeof v === 'string' && k !== 'screen' && k !== 'params') flat[k] = v;
   route = { path, params: flat };
+  if (TABS.includes(path)) base = path;
 }
+/** The page on screen. */
+export const routeNow = () => route.path;
 
 const holds = new Set<() => boolean>();
 /** While this says so, the switch waits (music playing with the app in the background). */
@@ -75,9 +81,10 @@ async function switchNow() {
   if (switching) return;
   switching = true;
   try {
+    try { require('./waves').keepOrder(false); } catch { /* not loaded */ }
     for (const f of before) { try { await f(); } catch { /* best effort */ } }
     await Storage.setItem(SKIP_OPENING, '1');
-    await Storage.setItem(BACK_TO, JSON.stringify({ ...route, waves: wavesNow() }));
+    await Storage.setItem(BACK_TO, JSON.stringify({ ...route, base, waves: wavesNow() }));
     const picture = await pictureNow();
     if (picture) await Storage.setItem(COVER, picture);
     await Updates.reloadAsync(covered(picture));
@@ -188,7 +195,6 @@ export function openingJustPlayed() {
 }
 
 /** Right after switching to new code: the screen you were on (once). */
-export type Before = { path: string; params: Record<string, string>; waves?: { place: 'feed' | 'inbox' | 'profile'; tab: 'foryou' | 'following' | 'friends' | 'community' | 'city'; wave: number } };
 /** The picture of the screen before the switch (once): it stands over the app until that screen is back. */
 export function coverBeforeUpdate(): string {
   const picture = readNow(COVER) || '';
@@ -199,9 +205,20 @@ const arrivedWatchers = new Set<() => void>();
 export const onBackInPlace = (f: () => void) => { arrivedWatchers.add(f); return () => { arrivedWatchers.delete(f); }; };
 /** The screen you were on is back under the picture. */
 export const backInPlace = () => arrivedWatchers.forEach((f) => f());
+let landed: Before | null | undefined;
+/** Where the app was when new code came in, if that's why it's starting. */
+function landing(): Before | null {
+  if (landed !== undefined) return landed;
+  try { const r = JSON.parse(readNow(BACK_TO) || 'null'); landed = r && typeof r.path === 'string' ? r : null; } catch { landed = null; }
+  return landed as Before | null;
+}
+/** The tab the app starts on. */
+export const startBase = () => baseOf(landing());
+/** That page is about to come over the tab: nothing on the tab is heard first. */
+export const passingBy = () => { const back = landing(); return Boolean(back && !returned && back.path !== startBase()); };
+let returned = false;
 export function screenBeforeUpdate(): Before | null {
-  const raw = readNow(BACK_TO);
-  if (!raw) return null;
-  Storage.removeItem(BACK_TO).catch(() => {});
-  try { const r = JSON.parse(raw); return r && typeof r.path === 'string' ? r : null; } catch { return null; }
+  const back = landing(); returned = true;
+  if (back) Storage.removeItem(BACK_TO).catch(() => {});
+  return back;
 }

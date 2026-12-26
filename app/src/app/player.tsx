@@ -1,5 +1,6 @@
 // Full-screen player: big cover, like, seek bar, shuffle / previous / play / next / repeat,
 // sleep timer, share, what plays next, and the artist card underneath.
+import { goBack } from '../lib/goBack';
 import { arrive, leave, reflow } from '../lib/motion';
 import { RowScroll } from '../components/WaveSheets';
 import { PlayIcon } from '../components/Moving';
@@ -107,7 +108,7 @@ function PlayerScreenScreen() {
   const tintStyle = useAnimatedStyle(() => ({ backgroundColor: tint.value }));
   // Pull the top of the player down to close it, like Spotify.
   const drag = useSharedValue(0);
-  const close = () => router.back();
+  const close = () => goBack();
   const pull = Gesture.Pan()
     .activeOffsetY(12)
     .failOffsetX([-20, 20])
@@ -183,7 +184,7 @@ function PlayerScreenScreen() {
         <GestureDetector gesture={Gesture.Race(sideways, pull)}>
         <View>
         <View style={[row, { justifyContent: 'space-between', height: 44 }]}>
-          <GlassIcon icon="chevron-down" size={40} iconSize={24} onPress={() => router.back()} label={t('cancel')} />
+          <GlassIcon icon="chevron-down" size={40} iconSize={24} onPress={() => goBack()} label={t('cancel')} />
           {jam.jam ? (
             <Press onPress={() => router.push('/jam')} scaleTo={0.96} style={{ flex: 1, alignItems: 'center' }}>
               <View style={[row, { gap: 6, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.14)' }]}>
@@ -294,7 +295,7 @@ function PlayerScreenScreen() {
           <Explore title={t('fromOthers')} items={fromOthers} onPick={(item) => player.playList(fromOthers, item.id)} showArtist />
         ) : null}
 
-        <Press onPress={() => { router.back(); router.push({ pathname: '/artist', params: { id: String(who.id) } }); }} scaleTo={0.98} style={{ marginTop: 26, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.raised }}>
+        <Press onPress={() => { goBack(); router.push({ pathname: '/artist', params: { id: String(who.id) } }); }} scaleTo={0.98} style={{ marginTop: 26, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.raised }}>
           {who.avatar || who.cover ? (
             <Image source={{ uri: who.avatar || who.cover }} style={{ width: '100%', height: 240 }} contentFit="cover" contentPosition="top" />
           ) : null}
@@ -356,7 +357,7 @@ function ArtistSheet({ artist, track, onClose }: { artist: Artist; track: Track;
   const growStyle = useAnimatedStyle(() => ({ height: contentH.value + Math.max(0, -drag.value) }));
   const following = account.isFollowing(artist.id);
   const liked = account.isLiked(track.id);
-  const needAccount = () => close(() => { router.back(); setTimeout(() => router.push('/account'), 250); });
+  const needAccount = () => close(() => { goBack(); setTimeout(() => router.push('/account'), 250); });
   return (
     <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 900 }}>
       <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.35)' }, dimStyle]}>
@@ -368,7 +369,7 @@ function ArtistSheet({ artist, track, onClose }: { artist: Artist; track: Track;
             <Glass radius={34} intensity={70} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
             <View onLayout={(e) => { contentH.value = e.nativeEvent.layout.height; top.value = -Math.max(0, screen.height - insets.top - insets.bottom - 70 - e.nativeEvent.layout.height); }} style={{ paddingTop: 10, paddingBottom: 14 }}>
               <View style={{ alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.35)', marginBottom: 6 }} />
-            <Press onPress={() => close(() => { router.back(); setTimeout(() => router.push({ pathname: '/artist', params: { id: String(artist.id) } }), 250); })} scaleTo={0.98} style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 10 }]}>
+            <Press onPress={() => close(() => { goBack(); setTimeout(() => router.push({ pathname: '/artist', params: { id: String(artist.id) } }), 250); })} scaleTo={0.98} style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 10 }]}>
               <Avatar name={artist.name} uri={artist.avatar || artist.cover} size={64} />
               <View style={{ flex: 1, gap: 3 }}>
                 <View style={[row, { gap: 6 }]}>

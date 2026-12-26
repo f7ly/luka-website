@@ -4,6 +4,7 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { goBack } from '../lib/goBack';
 import AsyncStorage from '../lib/storage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
@@ -203,7 +204,7 @@ export default function WaveSearch() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 14, flexDirection: dir, alignItems: 'center', gap: q ? 10 : 9 }}>
-        {q ? <Press onPress={() => router.back()} hitSlop={12} accessibilityLabel={t('back')}><Icon name="w-back" size={26} flip /></Press> : <GlassIcon icon="w-back" size={50} iconSize={22} flip onPress={() => router.back()} label={t('back')} />}
+        {q ? <Press onPress={() => goBack()} hitSlop={12} accessibilityLabel={t('back')}><Icon name="w-back" size={26} flip /></Press> : <GlassIcon icon="w-back" size={50} iconSize={22} flip onPress={() => goBack()} label={t('back')} />}
         <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 10, height: q ? 46 : 50, paddingHorizontal: 16, borderRadius: 25, backgroundColor: colors.raised }}>
           <Icon name="w-search" size={20} color={colors.muted} />
           <TextInput ref={box} value={q} onChangeText={setQ} onSubmitEditing={() => { if (q.trim()) search(q); }} autoFocus={!given} placeholder={t('search')} placeholderTextColor={colors.muted} accessibilityLabel={t('searchWaves')} autoCapitalize="none" returnKeyType="search"

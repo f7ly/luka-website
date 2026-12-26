@@ -1,9 +1,9 @@
 // LuKa Top 50: the songs most phones played in the app over the last 7 days, refreshed every 10 minutes.
-import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { Cover, GlassIcon, Icon, Press, T } from '../components/ui';
 import { useTrackMenu } from '../components/TrackMenu';
 import { arrive, reflow } from '../lib/motion';
@@ -47,7 +47,7 @@ export default function Top() {
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 120, paddingHorizontal: 16, gap: 6 }}>
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, marginBottom: 12 }}>
-          <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
+          <GlassIcon icon="chevron-back" flip onPress={() => goBack()} label={t('back')} />
         </View>
         <T weight="bold" size={32}>{t('top50')}</T>
         <T muted size={14} style={{ marginBottom: 12 }}>{t('top50Hint')}</T>

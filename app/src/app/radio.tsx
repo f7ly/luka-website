@@ -1,6 +1,7 @@
 // Radio, like Spotify's: from an artist or a song, a long mix of theirs and of the artists their
 // followers also follow. Three round pictures on the cover's colour, the title, who is in it,
 // then the songs.
+import { goBack } from '../lib/goBack';
 import { Logo } from '../components/Logo';
 import { PlayIcon } from '../components/Moving';
 import { Image } from 'expo-image';
@@ -61,7 +62,7 @@ function Stations() {
   return (
     <Page inTabs={false}>
       <View style={[row, { paddingHorizontal: 12, gap: 10 }]}>
-        <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
+        <GlassIcon icon="chevron-back" flip onPress={() => goBack()} label={t('back')} />
         <T weight="bold" size={24} style={{ flex: 1 }}>{t('stations')}</T>
       </View>
       {grid(t('stationsForYou'), mine)}
@@ -140,7 +141,7 @@ function Station() {
     <Page inTabs={false} top={false} pullColor={shade(tint, 0.05, '#ffffff')} onNearEnd={grow.more}>
       <LinearGradient colors={[shade(tint, 0.05, '#ffffff'), shade(tint, 0.35), colors.bg]} locations={[0, 0.7, 1]} style={{ paddingTop: insets.top + 8, paddingBottom: 18 }}>
         <View style={{ paddingHorizontal: 16, position: 'absolute', top: insets.top + 8, zIndex: 2, [rtl ? 'right' : 'left']: 0 }}>
-          <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
+          <GlassIcon icon="chevron-back" flip onPress={() => goBack()} label={t('back')} />
         </View>
         {/* Three round pictures: the song (or the artist) in the middle, artists close to it on the sides. */}
         <View style={{ height: mid + 12, marginTop: 56, alignItems: 'center', justifyContent: 'center' }}>

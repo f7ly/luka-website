@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { PageHead } from '../components/kit';
 import { Avatar, Cover, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
@@ -27,7 +28,7 @@ export default function Gifts() {
   const list = (gifts || []).filter((g) => catalog.byId(g.item_id));
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <PageHead title={t('gifts')} onBack={() => router.back()} />
+      <PageHead title={t('gifts')} onBack={() => goBack()} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 14, paddingBottom: insets.bottom + 120, paddingHorizontal: 16, gap: 14 }}>
         {gifts === null ? <ActivityIndicator color={colors.muted} /> : !list.length ? <T muted size={14}>{t('giftsEmpty')}</T> : null}
         {list.map((g) => {

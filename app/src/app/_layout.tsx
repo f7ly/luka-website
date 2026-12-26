@@ -1,4 +1,4 @@
-import '../lib/browser';
+import { cameHome } from '../lib/browser';
 import '../lib/screenFit';
 import { WideFrame } from '../components/WideFrame';
 import { Tour } from '../components/Tour';
@@ -38,7 +38,9 @@ import { onAlertOpened, startAlerts } from '../lib/notifications';
 import { askDeviceAccessOnce } from '../lib/permissions';
 import { Handover } from '../components/Handover';
 import { goWaves, setWavesTab, useWavesPlace } from '../lib/wavesNav';
-import { backInPlace, noteRoute, openingDone, screenBeforeUpdate, reopenFor, setUpdateBack, watchForUpdates } from '../lib/app-updates';
+import { backInPlace, noteRoute, openingDone, routeNow, startBase, screenBeforeUpdate, reopenFor, setUpdateBack, watchForUpdates } from '../lib/app-updates';
+import { cover } from '../lib/awake';
+import { HOME } from '../lib/start';
 import { endOpeningSound } from '../lib/openingSound';
 import { skipOpening } from '../lib/openingSkip';
 import { PlayerProvider, usePlayer } from '../lib/player';
@@ -80,7 +82,7 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
   const why = whyStopped(error, Platform.OS !== 'web' || navigator.onLine !== false);
   const [icon, title, hint] = ({ net: ['cloud-offline-outline', 'stoppedNet', 'stoppedNetHint'], update: ['sparkles-outline', 'stoppedUpdate', 'stoppedUpdateHint'], ours: ['cafe-outline', 'stoppedOurs', 'stoppedOursHint'] } as const)[why];
   const again = () => { if (why === 'update' && Platform.OS === 'web') { location.reload(); return; } retry().catch(() => {}); };
-  const home = () => { if (Platform.OS === 'web') { location.href = '/'; return; } try { router.replace('/'); } catch { /* not up yet */ } setTimeout(() => retry().catch(() => {}), 60); };
+  const home = () => { const stuck = routeNow() === HOME; if (Platform.OS === 'web') { location.href = stuck ? '/?music' : '/'; return; } try { router.replace(stuck ? '/' : HOME as any); } catch { /* not up yet */ } setTimeout(() => retry().catch(() => {}), 60); };
   const button = (label: string, onPress: () => void, filled: boolean) => (
     <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => ({ alignSelf: 'stretch', height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.75 : 1, backgroundColor: filled ? ink : dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)' })}>
       <Text style={{ color: filled ? (dark ? '#000' : '#fff') : ink, fontSize: 16, fontWeight: '700' }}>{label}</Text>
@@ -105,7 +107,7 @@ const ground = ({ children, route, options }: any) => <Ground own={route.name ==
 function webNext() {
   if (Platform.OS !== 'web') return '';
   const at = location.pathname + location.search;
-  if (location.pathname === '/') return '';
+  if (cameHome || location.pathname === '/' || location.pathname === HOME) return '';
   try { sessionStorage.setItem('luka.next', at); } catch { /* private mode */ }
   return at;
 }
@@ -123,7 +125,7 @@ const making = (animation: 'slide_from_right' | 'slide_from_bottom') => ({ route
   }
   return { presentation: over ? 'fullScreenModal' : 'card', animation, animationDuration: 300, gestureEnabled: false, contentStyle: { backgroundColor: '#000' } } as const;
 };
-const BLACK = /^\/(wave|story|story-create|wave-post|wave-create|wave-stitch|wave-text|wave-layout|wave-more|wrapped|welcome|signed)$/;
+const BLACK = /^\/(wave|story|story-create|wave-post|wave-create|wave-stitch|wave-text|wave-layout|wave-more|wrapped)$/;
 function Bar({ clear }: { clear: boolean }) {
   const { colors } = useSettings(); const at = usePathname(); const place = useWavesPlace();
   // (Under the opening it's the opening's own.)
@@ -181,7 +183,7 @@ function Shell({ clear }: { clear: boolean }) {
 
   useEffect(() => { if (ready && accountReady) markLaunched(); }, [ready, accountReady]);
   // Just switched to new code: back to the screen you were on.
-  const wentBack = useRef(false);
+  const wentBack = useRef(false); const [placed, setPlaced] = useState(false);
   useEffect(() => {
     if (!ready || !accountReady || wentBack.current) return;
     wentBack.current = true;
@@ -192,12 +194,14 @@ if (back?.waves) {
       const at = feedKept[tab]?.findIndex((w) => w.id === wave) ?? -1; if (at > 0) feedAt[tab] = at;
       setWavesTab(tab); goWaves(place);
     }
+    setPlaced(true);
     setTimeout(() => {
-      if (back && back.path && back.path !== '/') { try { router.push({ pathname: back.path as any, params: back.params }); } catch { /* that screen is gone */ } }
+      if (back && back.path && back.path !== startBase()) { try { router.push({ pathname: back.path as any, params: back.params }); } catch { /* that screen is gone */ } }
       backInPlace();
+      if (back) setTimeout(() => cover(false), 300);
     }, 50);
   }, [ready, accountReady]);
-  if (!ready || !accountReady) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+  if (!ready || !accountReady || !placed) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   return (
     <>
       <Bar clear={clear} />

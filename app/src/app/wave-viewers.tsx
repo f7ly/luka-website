@@ -2,6 +2,7 @@
 // and the switch behind the gear.
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, View } from 'react-native';
+import { goBack } from '../lib/goBack';
 import { Switch } from '../components/Switch';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -45,7 +46,7 @@ export default function WaveViewers() {
     api(`/api/app/s/messages/${p.id}`, { method: 'POST', body: { body: '👋' }, token: account.token }).catch((problem: any) => { nudged.delete(p.id); again((n) => n + 1); toast(problem?.message || t('somethingWrong')); });
   };
   const day = (at: string) => { const d = Math.floor((Date.now() - new Date(at).getTime()) / 864e5); return d < 1 ? t('todayPlain') : new Date(at).toLocaleDateString(lang === 'ar' ? 'ar-u-nu-latn-ca-gregory' : 'en-US', { month: 'short', day: 'numeric' }); };
-  const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  const back = () => goBack();
   const n = data?.count || 0; const came = n === 1 ? t('viewedOne') : t('viewedMany', { n: n.toLocaleString('en-US') });
   const line = (icon: any, text: string) => <View key={icon} style={{ flexDirection: dir, gap: 14, alignItems: 'flex-start' }}><Icon name={icon} size={22} color={colors.muted} /><T muted size={15} style={{ flex: 1, lineHeight: 21.5, textAlign: start }}>{text}</T></View>;
   return (

@@ -5,6 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { toast, ToastHost } from '../components/WaveSheets';
 import { GlassIcon, Icon, Press, T } from '../components/ui';
 import { useSettings } from '../lib/settings';
@@ -33,7 +34,7 @@ export default function WaveText() {
   };
   if (writing) return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: '#efeff1', paddingTop: insets.top + 13 }}>
-      <Press onPress={() => router.back()} hitSlop={12} accessibilityLabel={t('back')} style={{ width: 44, height: 44, marginLeft: 7, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={26} color="#111" /></Press>
+      <Press onPress={() => goBack()} hitSlop={12} accessibilityLabel={t('back')} style={{ width: 44, height: 44, marginLeft: 7, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={26} color="#111" /></Press>
       <T weight="bold" size={18} style={{ color: '#111', marginTop: 16, marginHorizontal: 24, textAlign: rtl ? 'right' : 'left', textTransform: 'uppercase' }}>{t('textImageTitle')}</T>
       <View style={{ flex: 1, maxHeight: 462, marginTop: 18, marginHorizontal: 24, marginBottom: Math.max(insets.bottom, 12), borderRadius: 16, backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } }}>
         <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 34, paddingBottom: 40 }}>

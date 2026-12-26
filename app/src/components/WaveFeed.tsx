@@ -2,6 +2,7 @@
 // likes (a heart pops where you tapped). On the right: who posted it (with a + to follow), like,
 // comments, save, share, and the trdd's spinning disc (opens the sound). Bottom left: the name, the
 // caption and the sound. The trdd plays from its own file in step with the video, never burnt in.
+import { goBack } from '../lib/goBack';
 import { apart } from '../lib/words';
 import { ClipFrame, useCuts } from './ClipPlayer';
 import { placeAt, totalSeconds } from '../lib/waveClips';
@@ -374,7 +375,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
   };
   const drop = async () => {
     try { await api(`/api/app/w/waves/${wave.id}`, { method: 'DELETE', token: account.token }); } catch (e: any) { if (![404, 410].includes(e?.status)) { toast(e?.message || t('somethingWrong')); return; } }
-    dropWave(wave.id); if (opened && router.canGoBack()) router.back(); };
+    dropWave(wave.id); if (opened && router.canGoBack()) goBack(); };
   const more = () => onMore(wave);
   const options = () => { if (!wave.mine) openMoreAt('options'); more(); };
   // Still being checked (nothing says so; only sending it to people waits): asked until it's through.

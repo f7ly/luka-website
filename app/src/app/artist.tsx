@@ -1,4 +1,5 @@
 // The artist page: big picture with the name, play button, popular songs, bio and accounts.
+import { goBack } from '../lib/goBack';
 import { PlayIcon } from '../components/Moving';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useEffect, useState } from 'react';
@@ -80,7 +81,7 @@ export default function Artist() {
   const official = useIsOfficial();
   const [dots, setDots] = useState(false); const [full, setFull] = useState<Full | null>(null);
   useEffect(() => { let on = true; setFull(null); if (official && artist.id) api<{ full: Full }>(`/api/app/w/full/artist/${artist.id}`, { token: account.token }).then((r) => on && setFull(r.full)).catch(() => {}); return () => { on = false; }; }, [official, artist.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const fullMenu = useFullMenu({ kind: 'artist', id: artist.id, name: artist.name, done: (gone, now) => { setFull(now); if (gone) { if (router.canGoBack()) router.back(); else router.replace('/'); } } });
+  const fullMenu = useFullMenu({ kind: 'artist', id: artist.id, name: artist.name, done: (gone, now) => { setFull(now); if (gone) { goBack(); } } });
   const subscribers = Math.max(live?.subscribers || 0, artist.subscribers || 0);
   const listeners = live?.listeners ?? artist.listeners;
   const audience = [
@@ -124,7 +125,7 @@ export default function Artist() {
             <T weight="bold" size={13} style={{ color: 'rgba(255,255,255,0.85)', textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 8 }}>{artist.owner ? t('ownerLabel') : t('verifiedByLuka')}</T>
           ) : null}
         </View>
-        <Press onPress={() => router.back()} style={{ position: 'absolute', top: insets.top + 8, ...(rtl ? { right: 14 } : { left: 14 }) }} hitSlop={10}>
+        <Press onPress={() => goBack()} style={{ position: 'absolute', top: insets.top + 8, ...(rtl ? { right: 14 } : { left: 14 }) }} hitSlop={10}>
           <Glass radius={22} interactive style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={22} color="#fff" flip /></Glass>
         </Press>
         <Press haptic onPress={() => shareArtist(artist)} style={{ position: 'absolute', top: insets.top + 8, ...(rtl ? { left: 14 } : { right: 14 }) }} hitSlop={10} accessibilityLabel={t('share')}>

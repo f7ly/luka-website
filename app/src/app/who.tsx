@@ -1,5 +1,6 @@
 // "Who's listening?" (like Spotify): accounts used on this phone, one tap opens it again.
 // Shown after signing out. Long-press an account to remove it from this phone.
+import { goHome } from '../lib/goBack';
 import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
@@ -20,7 +21,7 @@ export default function Who() {
 
   const open = async (token: string, email: string, asArtist = false) => {
     const ok = await account.switchTo(token, asArtist);
-    if (ok) router.replace('/');
+    if (ok) goHome();
     else router.push({ pathname: '/account', params: { email } });
   };
   const remove = (id: number, name: string) => Alert.alert(name, t('removeAccountAsk'), [

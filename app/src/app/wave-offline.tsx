@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { WaveTiles } from '../components/WaveGrid';
 import { MenuSheet, toast } from '../components/WaveSheets';
 import { GlassIcon, Icon, Press, T } from '../components/ui';
@@ -37,7 +38,7 @@ export default function WaveOffline() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, paddingBottom: 8, flexDirection: dir, alignItems: 'center' }}>
-        <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
+        <GlassIcon icon="chevron-back" flip onPress={() => goBack()} label={t('back')} />
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('offlineWaves')}</T>
         {list.length ? <GlassIcon icon="trash-outline" onPress={() => setSure(true)} label={t('delete')} /> : <View style={{ width: 44 }} />}
       </View>

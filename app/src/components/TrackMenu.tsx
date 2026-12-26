@@ -1,4 +1,5 @@
 // Long list of things to do with a song: like it, add it to a playlist, share it.
+import { goBack } from '../lib/goBack';
 import { remindSong } from '../lib/notifications';
 import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
@@ -95,11 +96,11 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
                   {first.map((x) => action(x.icon, x.label, () => { close(); setTimeout(x.onPress, 300); }))}
                   {/* Then share, liking and playlists, and the artist. */}
                   {action('share-outline', t('share'), () => { close(); setTimeout(() => shareTrack(track), 350); })}
-                  {track.kind !== 'video' && account.listener && action('add-circle-outline', t('addToStory'), () => { const id = String(track.id); close(); if (inPlayer) router.back(); setTimeout(() => router.push({ pathname: '/story-create', params: { song: id } }), inPlayer ? 300 : 50); })}
-                  {action('gift-outline', t('gift'), () => { if (!account.listener) { needAccount(); return; } const id = String(track.id); close(); if (inPlayer) router.back(); setTimeout(() => router.push({ pathname: '/gift', params: { id } }), inPlayer ? 300 : 50); })}
+                  {track.kind !== 'video' && account.listener && action('add-circle-outline', t('addToStory'), () => { const id = String(track.id); close(); if (inPlayer) goBack(); setTimeout(() => router.push({ pathname: '/story-create', params: { song: id } }), inPlayer ? 300 : 50); })}
+                  {action('gift-outline', t('gift'), () => { if (!account.listener) { needAccount(); return; } const id = String(track.id); close(); if (inPlayer) goBack(); setTimeout(() => router.push({ pathname: '/gift', params: { id } }), inPlayer ? 300 : 50); })}
                   {track.kind !== 'video' && action(account.isLiked(track.id) ? 'heart' : 'heart-outline', t('like'), () => { account.toggleLike(track.id); close(); })}
                   {/* Your own upload (or your artist page's song): edit it, like SoundCloud. */}
-                  {mine && action('create-outline', t('editTrack'), () => { const id = String(track.id); close(); if (inPlayer) router.back(); setTimeout(() => router.push({ pathname: '/edit-track', params: { id } }), inPlayer ? 300 : 50); })}
+                  {mine && action('create-outline', t('editTrack'), () => { const id = String(track.id); close(); if (inPlayer) goBack(); setTimeout(() => router.push({ pathname: '/edit-track', params: { id } }), inPlayer ? 300 : 50); })}
                   {mine && owner?.listenerPage && action('pin-outline', t('pinTrack'), async () => { close(); const on = await toggleSpotlight(Number(account.listener?.id), track.id, account.token).catch(() => null); if (on !== null) Alert.alert(on ? t('pinTrack') : t('unpinTrack')); })}
                   {track.kind !== 'video' && track.audioUrl && downloadsSupported && action(isDownloaded(track.audioUrl) ? 'arrow-down-circle' : 'arrow-down-circle-outline', isDownloaded(track.audioUrl) ? t('removeDownload') : t('download'), () => { const url = track.audioUrl; close(); if (isDownloaded(url)) removeDownloads([url]); else downloadSongs([url]).then((n) => { if (n) Alert.alert(t('downloaded')); else if (downloadProblem() === 'space') Alert.alert(t('noSpaceTitle'), t('noSpaceBody')); }); })}
                   {track.kind !== 'video' && track.audioUrl && action('play-forward-outline', t('playNext'), () => { player.addToQueue(track, true); close(); })}
@@ -117,7 +118,7 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
                   {action('radio-outline', t('songRadio'), () => {
                     const id = String(track.id);
                     close();
-                    if (inPlayer) router.back();
+                    if (inPlayer) goBack();
                     setTimeout(() => router.push({ pathname: '/radio', params: { track: id } }), inPlayer ? 250 : 0);
                   })}
                   {track.kind !== 'video' && action(lists.hidden.includes(track.id) ? 'eye-outline' : 'eye-off-outline', lists.hidden.includes(track.id) ? t('unhideSong') : t('hideSong'), () => {
@@ -130,10 +131,10 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
                   {action('person-outline', t('goToArtist'), () => {
                     const id = String(catalog.artistOf(track).id);
                     close();
-                    if (inPlayer) router.back();
+                    if (inPlayer) goBack();
                     setTimeout(() => router.push({ pathname: '/artist', params: { id } }), inPlayer ? 250 : 0);
                   })}
-                  {official && track.id > 0 ? fullMenu.items({ edit: true, hide: track.hidden === 'song' ? 'show' : track.hidden ? undefined : 'hide', delete: 'delete' }).map((x) => action(x.icon, x.label, () => { const away = inPlayer && x.icon === 'create-outline'; close(); if (away) router.back(); setTimeout(x.onPress, 350); }, x.danger)) : null}
+                  {official && track.id > 0 ? fullMenu.items({ edit: true, hide: track.hidden === 'song' ? 'show' : track.hidden ? undefined : 'hide', delete: 'delete' }).map((x) => action(x.icon, x.label, () => { const away = inPlayer && x.icon === 'create-outline'; close(); if (away) goBack(); setTimeout(x.onPress, 350); }, x.danger)) : null}
                 </>
               ) : (
                 <>

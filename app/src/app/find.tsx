@@ -1,5 +1,6 @@
 // Searching, like Spotify: the box at the top with Cancel, your recent searches while it is empty,
 // then word suggestions and results (artists first, then frequencies) as you type.
+import { goBack } from '../lib/goBack';
 import { warmPerson } from '../lib/social';
 import { keepMine, readMine } from '../lib/mine';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
@@ -257,7 +258,7 @@ export default function Find() {
           />
           {query ? <Press onPress={() => { setQuery(''); input.current?.focus(); }} hitSlop={10}><Icon name="close-circle" size={18} color={colors.muted} /></Press> : null}
         </View>
-        <Press onPress={() => { Keyboard.dismiss(); router.back(); }} hitSlop={8}>
+        <Press onPress={() => { Keyboard.dismiss(); goBack(); }} hitSlop={8}>
           <T weight="medium" size={15}>{t('cancel')}</T>
         </Press>
       </View>

@@ -1,5 +1,6 @@
 // The rest of a new account that came with Google, Telegram or Discord: its email's code when nobody vouches for it, then the
 // name and picture (filled in already), a username, and the birthday. Nothing is made until the last one.
+import { goHome } from '../lib/goBack';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -41,7 +42,7 @@ export default function Join() {
     if (asks?.locked) { leave(); Alert.alert(t('tooYoungTitle'), t('tooYoungBody')); return; }
     if (asks?.needCode) { setJoining(null); router.replace({ pathname: '/account', params: { email: asks.login, ticket: asks.ticket, to: asks.sentTo, digits: String(asks.digits), home: '1' } }); return; }
     if (asks?.needMore) { setName(asks.name || ''); setHandle(asks.username || ''); setPicture(asks.picture || ''); go('name'); return; }
-    setJoining(null); router.replace('/');
+    setJoining(null); goHome();
   };
   const run = async (task: () => Promise<void>) => {
     if (busy) return;

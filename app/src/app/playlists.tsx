@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { PlaylistArt } from '../components/PlaylistArt';
 import { GlassIcon, Icon, Press, T } from '../components/ui';
 import { useAccount } from '../lib/account';
@@ -44,7 +45,7 @@ export default function Playlists() {
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, gap: 14 }}>
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}>
-          <GlassIcon icon="chevron-back" flip onPress={() => router.back()} />
+          <GlassIcon icon="chevron-back" flip onPress={() => goBack()} />
           <TextInput value={q} onChangeText={setQ} placeholder={t('searchPlaylists', { n: account.playlists.length })} placeholderTextColor={colors.faint}
             style={{ flex: 1, height: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: colors.raised, color: colors.text, ...font.medium, fontSize: 14, writingDirection: 'auto' } as any} />
         </View>

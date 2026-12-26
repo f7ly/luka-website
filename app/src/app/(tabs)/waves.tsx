@@ -3,7 +3,8 @@
 // The song playing in the app stops while you watch, and picks up from the same place after.
 import { useResting, WaveRest } from '../../components/WaveRest';
 import { Image } from 'expo-image';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useNavigation } from 'expo-router';
+import { isCovered, useAwake } from '../../lib/awake';
 import { fitFor, WholePhoto } from '../../components/WaveLook';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, useWindowDimensions, View } from 'react-native';
@@ -16,17 +17,17 @@ import { CarryOnCard } from '../../components/CarryOnCard';
 import { PostedCard } from '../../components/PostedCard';
 import { onWaveUp, wakeUpload } from '../../lib/waveUpload';
 import { useAccount } from '../../lib/account';
-import { warm, warmNow } from '../../lib/api';
+import { ApiError, warm, warmNow } from '../../lib/api';
 import { settle } from '../../lib/motion';
 import { usePlayer } from '../../lib/player';
 import { OverPicture } from '../../lib/onPicture';
 import { SIDE_FROM, SIDE_LOST, setSideways, useBare, useLastPhoto, useSeeking } from '../../lib/seeking';
 import { useSettings } from '../../lib/settings';
-import { addPage, feed, feedAt, feedKept, fillFeeds, loadBadge, onFeedKept, pageAfter, tabIsFresh, takeFeed, pickRegion, useCity, useRegion, useViewing, type FeedTab, type Wave } from '../../lib/waves';
+import { addPage, feed, feedAt, feedKept, fillFeeds, keepOrder, loadBadge, onFeedKept, pageAfter, tabIsFresh, takeFeed, pickRegion, useCity, useRegion, useViewing, type FeedTab, type Wave } from '../../lib/waves';
 import { SuggestedPeople } from '../../components/SuggestedPeople';
 import { useFresh } from '../../lib/fresh';
 import { onLive } from '../../lib/live';
-import { goWaves, onWavesTap, sideAt, UNDER, setWavesTab, useWavesPlace, wavesTabNow } from '../../lib/wavesNav';
+import { goWaves, onFreshWaves, onWavesTap, sideAt, UNDER, setWavesTab, useWavesPlace, wavesTabNow } from '../../lib/wavesNav';
 import { loadStories, wakeStories } from '../../lib/stories';
 import { Place } from '../../components/Place';
 import { FriendStories } from '../../components/FriendStories';
@@ -97,7 +98,8 @@ export default function WavesTab() {
     return () => setFocused(false);
   }, []));
   // The music stops on the way in, and stays stopped wherever you go in Waves.
-  useEffect(() => { if (focused && player.playing) player.hush(); }, [focused, player.playing]); // eslint-disable-line react-hooks/exhaustive-deps
+  const awake = useAwake();
+  useEffect(() => { if (focused && player.playing && !isCovered()) player.hush(); }, [focused, player.playing, awake]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // More at the end, or a refresh (pull down, or tap the tab you're on): a refresh never waits for a
   // page that's still loading, skips what you've just seen so new waves come up (like TikTok), and
@@ -123,7 +125,13 @@ export default function WavesTab() {
         takeFeed(which, r.waves, account.token, quiet && Boolean(r.waves.length) && (!inColumns(which) || Boolean(stay))); if (stay) feedAt[which] = 0;
       }
       setLists((l) => ({ ...l, [which]: kept[which] }));
-    } catch { /* stays as it was */ }
+    } catch (e) {
+      // No connection as the app opens: the ones kept for that come first. Otherwise it stays as it was.
+      if (mine !== turn.current || which !== 'foryou' || more || e instanceof ApiError || tabIsFresh(which, account.token) || feedAt.foryou) return;
+      await loadOffline(account.token).catch(() => {}); const own = offlineWaves();
+      if (!own.length || mine !== turn.current || feedAt.foryou) return;
+      const have = new Set(own.map((w) => w.id)); kept.foryou = [...own, ...kept.foryou.filter((w) => !have.has(w.id))]; setLists((l) => ({ ...l, foryou: kept.foryou }));
+    }
     finally { if (mine === turn.current) { busy.current = false; setLoading(false); } }
   }, [account.token]);
   // Shown from the phone at once; brought up to date behind it the first time each tab is opened.
@@ -152,9 +160,14 @@ export default function WavesTab() {
     if (!account.token) return;
     if (tab !== 'foryou') load(tab, false, true);
     // For You: only after a while away, so what's next doesn't keep changing.
-    else if (Date.now() - looked.current > 5 * 6e4) load(tab, false, true);
+    else if (Date.now() - looked.current > 5 * 6e4 || !tabIsFresh(tab, account.token)) load(tab, false, true);
     looked.current = Date.now();
-  }, { on: onFeed, every: 60, mine: false, when: (c) => c.note?.what === 'waves' });
+  }, { on: onFeed, every: 60, mine: false, when: (c) => c.note?.what === 'waves' || (!c.mine && !c.note && !tabIsFresh(tab, account.token)) });
+  // Left: next time it opens on one you haven't come to yet.
+  useEffect(() => { if (!awake && !isCovered()) keepOrder(true); }, [awake]);
+  // The app opens here: the music is made ready behind it, so its button finds it there.
+  const tabs = useNavigation() as any;
+  useEffect(() => { if (!focused || !awake || !account.listener) return; const id = setTimeout(() => { try { tabs.preload('index'); } catch { /* made when it's opened */ } }, 2500); return () => clearTimeout(id); }, [focused, awake, account.listener?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Sideways: the page follows the finger, then the next tab slides in; past For You, the maker's profile.
   const { width } = useWindowDimensions();
@@ -189,6 +202,7 @@ export default function WavesTab() {
   // The bar under the waves: Home (again: new waves) and Friends.
   const tapped = useRef((_: Tab) => {});
   useEffect(() => onWavesTap((to) => tapped.current(to)), []);
+  useEffect(() => onFreshWaves(() => { clearTimeout(settling.current); setComing(null); setSideOpen(false); setChoosing(false); setTab('foryou'); slide.value = place0.value * width; }), [width]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setWavesTab(tab); }, [tab]);
   // Its picture stays over it for the moment the feed under it takes to come up.
   const [cover, setCover] = useState<number | null>(null);

@@ -241,6 +241,12 @@ export function takeFeed(tab: FeedTab, waves: Wave[], token: string | null, quie
   keepList(token, tab, quiet ? waves : feedKept[tab]);
   feedWatchers.forEach((f) => f(tab));
 }
+/** For You as the phone keeps it: from the first one not reached yet, so the app opens on something new. `onward` false: in its own order. */
+export function keepOrder(onward: boolean) {
+  const list = feedKept.foryou; if (!list.length || !tabIsFresh('foryou', lastToken)) return;
+  const from = onward ? (feedAt.foryou || 0) + 1 : 0;
+  keepList(lastToken, 'foryou', [...list.slice(from), ...list.slice(0, from)]);
+}
 const prefetchPictures = (list: Wave[]) => { try { require('expo-image').Image.prefetch(list.slice(0, 5).flatMap((w) => [w.poster || (w.kind === 'photo' ? w.video : ''), w.author?.avatar]).filter(Boolean)).catch?.(() => {}); } catch { /* fine */ } };
 export async function primeFeed(token: string | null) {
   fillFeeds(token);

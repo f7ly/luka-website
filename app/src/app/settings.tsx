@@ -7,6 +7,7 @@ import { clearVideoCacheAsync, getCurrentVideoCacheSize } from 'expo-video';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, Linking, Platform, ScrollView, Share, View } from 'react-native';
+import { goBack, goHome } from '../lib/goBack';
 import { Band, MenuRow, PageHead, Pills, SearchBox } from '../components/kit';
 import { Panel } from '../components/Panel';
 import { lockAvailable, useAppLockSetting } from '../components/AppLock';
@@ -248,10 +249,10 @@ export default function SettingsScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <PageHead title={current ? current.label : t('settingsTitle')} onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} end={current ? undefined : <GlassIcon icon={looking ? 'close' : 'w-search'} onPress={() => { setLooking(!looking); setQuery(''); }} label={t(looking ? 'closeWord' : 'searchSettings')} />} />
+      <PageHead title={current ? current.label : t('settingsTitle')} onBack={() => goBack()} end={current ? undefined : <GlassIcon icon={looking ? 'close' : 'w-search'} onPress={() => { setLooking(!looking); setQuery(''); }} label={t(looking ? 'closeWord' : 'searchSettings')} />} />
       {looking && !current ? <SearchBox autoFocus value={query} onChange={setQuery} placeholder={t('searchSettings')} style={{ marginHorizontal: 14, marginTop: 10 }} /> : null}
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingTop: 10, paddingBottom: insets.bottom + 48 }}>
-        <ProveSheet open={leaving} danger title={t('deleteAccount')} note={t('deleteAccountAsk')} action={t('deleteAccount')} onClose={() => setLeaving(false)} onProof={async (proof) => { await account.deleteAccount(proof); setLeaving(false); router.replace('/'); }} />
+        <ProveSheet open={leaving} danger title={t('deleteAccount')} note={t('deleteAccountAsk')} action={t('deleteAccount')} onClose={() => setLeaving(false)} onProof={async (proof) => { await account.deleteAccount(proof); setLeaving(false); goHome(); }} />
         {current ? body() : q ? (found.length ? found.map(rowView) : <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noSettingFound')}</T>) : (
           <>
             {me ? (

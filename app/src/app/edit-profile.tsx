@@ -1,9 +1,9 @@
 // Edit profile (the music's): the picture on top with "Change photo", then the name, @username, city and bio, and Save.
 import * as ImagePicker from 'expo-image-picker';
-import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { pickPicture } from '../lib/pictureFile';
 import { PhotoCropper, type Picked } from '../components/PhotoCropper';
 import { Avatar, GlassIcon, GlassText, Icon, Press, T, useRow } from '../components/ui';
@@ -87,7 +87,7 @@ export default function EditProfile() {
         bio !== null || city !== null ? api('/api/app/s/profile', { method: 'PATCH', body: { bio: bio ?? undefined, city: city ?? undefined }, token: account.token }) : null,
         wanted !== (me.username || '') ? account.setUsername(wanted) : null,
       ]);
-      router.back();
+      goBack();
     } catch (problem: any) {
       Alert.alert(problem?.message || t('somethingWrong'));
     } finally {
@@ -107,7 +107,7 @@ export default function EditProfile() {
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page }}>
       <PhotoCropper photo={fitting} onCancel={() => setFitting(null)} onDone={(uri) => { setFitting(null); setGif(false); setPhoto(uri); }} />
       <View style={[row, { justifyContent: 'space-between', alignItems: 'center', paddingTop: Platform.OS === 'ios' ? 14 : insets.top + 8, paddingHorizontal: 16, paddingBottom: 10 }]}>
-        <GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} />
+        <GlassIcon icon="close" onPress={() => goBack()} label={t('cancel')} />
         <T weight="bold" size={16}>{t('editProfile')}</T>
         <GlassText label={t('save')} onPress={save} busy={busy} />
       </View>

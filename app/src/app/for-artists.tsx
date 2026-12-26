@@ -1,5 +1,6 @@
 // LuKa for Artists: the artist enters the one-time code from LuKa Studio, sees their page,
 // then links it to their account (signed in already, or log in / sign up right here).
+import { goHome } from '../lib/goBack';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
@@ -41,8 +42,7 @@ export default function ForArtists() {
   const enter = () => {
     if (entered.current) return;
     entered.current = true;
-    if (router.canDismiss()) router.dismissAll();
-    router.replace('/');
+    goHome();
   };
   const claim = async (token: string) => {
     await api('/api/app/artist/claim', { method: 'POST', body: { code }, token });

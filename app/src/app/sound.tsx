@@ -7,6 +7,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { Extrapolation, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { shareTrack } from '../components/ShareSheet';
 import { useTrackMenu } from '../components/TrackMenu';
 import { usedAndLong } from '../components/ArtistMusic';
@@ -62,7 +63,7 @@ export default function SoundPage() {
   const stretch = useAnimatedStyle(() => ({ transform: [{ translateY: Math.min(0, y.value) }, { scale: y.value < 0 ? 1 - y.value / TALL : 1 }] as any }));
   const bar = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [TALL * 0.55, TALL * 0.68], [0, 1], Extrapolation.CLAMP) }));
   const round = (icon: any, label: string, onPress: () => void, flip?: boolean) => <Press onPress={onPress} hitSlop={6} scaleTo={0.9} accessibilityLabel={label} style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: colors.veil, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={22} flip={flip} /></Press>;
-  const back = round('w-back', t('back'), () => (router.canGoBack() ? router.back() : router.replace('/')), true);
+  const back = round('w-back', t('back'), () => goBack(), true);
   if (!track) return <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: top, paddingHorizontal: 14 }}><View style={{ flexDirection: dir }}>{back}</View>{data && !catalog.loading ? <T muted style={{ textAlign: 'center', marginTop: 120 }}>{t('noTrddsYet')}</T> : <ActivityIndicator color={colors.muted} style={{ marginTop: 120 }} />}</View>;
   const artist = catalog.artistOf(track); const title = own ? t('originalSound') : track.title;
   const state = hear.stateOf(track.id);
