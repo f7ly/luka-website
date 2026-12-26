@@ -157,7 +157,7 @@ export function lighter(uri: string | undefined, on: boolean) {
 /** The small copy of a YouTube cover (a tenth of the size), for rows and tiles: lists fill in at once. */
 export const smallCover = (uri: string | undefined) => uri?.replace(/(i\.ytimg\.com\/vi\/[\w-]+\/)(?:maxres|sd|hq)default\.jpg/, '$1mqdefault.jpg');
 
-export function Cover({ uri: original, size, radius = 6, style, natural = false, maxHeight, ratio }: { uri?: string; size: number; radius?: number; style?: StyleProp<ViewStyle>; natural?: boolean; maxHeight?: number; ratio?: number | null }) {
+export function Cover({ uri: original, size, radius = 6, style, natural = false, maxHeight, ratio, square }: { /** Fills the square whatever its shape. */ square?: boolean; uri?: string; size: number; radius?: number; style?: StyleProp<ViewStyle>; natural?: boolean; maxHeight?: number; ratio?: number | null }) {
   const { colors, font, flags } = useSettings();
   const small = smallCover(original);
   const uri = size <= 130 ? small : lighter(original, flags.dataSaver);
@@ -187,7 +187,7 @@ export function Cover({ uri: original, size, radius = 6, style, natural = false,
   // A square picture fills the square. A YouTube-size picture (16:9, like 1920x1080) or an upright
   // one keeps its own shape: the frame becomes that shape, the whole picture shows, never zoomed or cut.
   // The frame has the video's real shape, which drops YouTube's black bars exactly.
-  const fits = real > 0.9 && real < 1.12;
+  const fits = square || (real > 0.9 && real < 1.12);
   const fill = real >= 1 ? { height: size, width: size * real } : { width: size, height: size / real };
   const whole = real >= 1 ? { width: size, height: Math.round(size / real) } : { height: size, width: Math.round(size * real) };
   if (fits) {

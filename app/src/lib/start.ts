@@ -7,6 +7,6 @@ export const TABS = ['/', '/search', '/library', HOME];
 export const isBare = (url: string) => /^(?:[a-z][a-z0-9+.-]*:)?\/*(?:app\.lukahere\.com)?\/*(?:[?#].*)?$/i.test(url);
 /** The tab the app starts on. */
 export const baseOf = (back: Pick<Before, 'path' | 'base'> | null) => (!back ? HOME : back.base && TABS.includes(back.base) ? back.base : TABS.includes(back.path) ? back.path : '/');
-const MUSIC = /^\/(a|artist|blends?|collection|edit-track|equalizer|exclusives|f|find|following|gifts?|insights|jam|join|library|list|listening|new-playlist|person|player|playlists?|profile|profile-playlists|radio|search|shelf|studio|studio-track|top|track|u|uploads|wrapped)(\/|$)/;
+const MUSIC = /^\/(a|all|artist|blends?|collection|edit-track|equalizer|exclusives|f|find|following|gifts?|insights|jam|join|library|list|listening|new-playlist|person|player|playlists?|profile|profile-playlists|radio|search|shelf|studio|studio-track|top|track|u|uploads|wrapped)(\/|$)/;
 /** Where a page's back button goes when nothing is behind it: the music's pages to the music, all others to Waves. */
 export const behind = (path: string) => (MUSIC.test(path) ? '/' : HOME);

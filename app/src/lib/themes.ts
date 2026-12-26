@@ -104,6 +104,28 @@ export function ofSheet(c: Palette): Palette {
   return p;
 }
 
+/** The music's pages: the same colours, with the quiet words and the grounds of their own design. */
+const tunes = new Map<Palette, Palette>();
+export function ofMusic(c: Palette): Palette {
+  if (c.theme) return c;
+  let p = tunes.get(c); if (!p) tunes.set(c, p = { ...c, muted: c.dark ? '#9b9ea6' : '#6b6e76', raised: c.dark ? '#1c1d21' : '#eceef1' });
+  return p;
+}
+/** The other side of a music page: above its waves, and its band. White over black, black over white; in a theme, the theme's own colour. */
+const others = new Map<Palette, Palette>();
+export function opposite(c: Palette): Palette {
+  let p = others.get(c);
+  if (!p) {
+    if (!c.theme) p = { ...ofMusic(c.dark ? light : dark) };
+    else {
+      const bg = c.brand; const raised = mix(bg, '#000000', 0.2); const muted = readable(mix('#ffffff', bg, 0.22), [bg, raised]);
+      p = { ...dark, theme: c.theme, bg, page: bg, surface: raised, raised, text: '#ffffff', muted, faint: muted, line: 'rgba(255,255,255,0.18)', accentText: bg, solidText: bg, brandText: bg, onDot: bg, mineText: bg };
+    }
+    others.set(c, p);
+  }
+  return p;
+}
+
 /** The player keeps the app's own black or white; only its buttons wear the theme. */
 const stills = new Map<Palette, Palette>();
 export function still(c: Palette): Palette {
