@@ -103,11 +103,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // that only the progress bar and clock redraw as a song plays, not every screen that knows about
   // the player (that redraw, with long lists open, is what made the app stall).
   const [status, setStatusRaw] = useState({ playing: false, buffering: false });
+  // As it is this moment, before the page is drawn again: quick presses one after another each turn the last one over.
+  const nowPlaying = useRef(false); const statusNow = useRef({ playing: false, buffering: false });
   const setStatus = useCallback((next: { playing: boolean; buffering: boolean } | ((s: { playing: boolean; buffering: boolean }) => { playing: boolean; buffering: boolean })) => {
-    setStatusRaw((prev) => {
-      const value = typeof next === 'function' ? next(prev) : next;
-      return value.playing === prev.playing && value.buffering === prev.buffering ? prev : { playing: value.playing, buffering: value.buffering };
-    });
+    const prev = statusNow.current; const value = typeof next === 'function' ? next(prev) : next;
+    if (value.playing === prev.playing && value.buffering === prev.buffering) return;
+    statusNow.current = { playing: value.playing, buffering: value.buffering }; nowPlaying.current = value.playing;
+    setStatusRaw(statusNow.current);
   }, []);
   const [progress, setProgressRaw] = useState({ position: 0, duration: 0 });
   const positionRef = useRef(0);
@@ -244,6 +246,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // While a song is starting, the button already shows "playing" and the engine's first
   // "not playing yet" updates are ignored (they made the button flicker back to play).
   const startingUntil = useRef(0);
+  const pressedAt = useRef(0); const pausedByHand = useRef(false);
   const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Crossfade: near the end of a song the next one starts in a second player, the two cross over
   // (equal loudness all the way), and when the song ends the main player takes over the next one at
@@ -318,9 +321,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const playlist = createAudioPlaylist({ sources: [], updateInterval: 250, loop: 'none' });
     playlistRef.current = playlist;
     playlist.addListener('playlistStatusUpdate', (next: AudioPlaylistStatus) => {
-      if (next.playing) startingUntil.current = 0;
+      // Right after a press the engine still tells of the moment before it: the press is what counts.
+      if (next.playing && Date.now() > pressedAt.current + 700) startingUntil.current = 0;
       const starting = !next.playing && !next.didJustFinish && Date.now() < startingUntil.current;
-      setStatus({ playing: Boolean(next.playing) || starting, buffering: Boolean(next.isBuffering) || starting });
+      const stopping = pausedByHand.current && Date.now() < pressedAt.current + 700;
+      setStatus({ playing: (Boolean(next.playing) && !stopping) || starting, buffering: Boolean(next.isBuffering) || starting });
       setProgress(next.currentTime ?? 0, next.duration ?? 0);
       fadeTick(playlist, next);
       if (wantSeek && (next.duration ?? 0) > 0 && queueRef.current[indexRef.current]?.id === wantSeek.id) { const to = wantSeek.at; wantSeek = null; playlistRef.current?.seekTo(to); }
@@ -430,7 +435,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     modeRef.current = 'file';
     const playlist = ensurePlaylist();
     const run = runRef.current;
-    startingUntil.current = autoplay ? Date.now() + 6000 : 0;
+    startingUntil.current = autoplay ? Date.now() + 6000 : 0; pausedByHand.current = false;
     if (run && i >= run.start && i <= run.end && loadedRef.current === list) {
       quietUntil.current = Date.now() + 400;
       playlist.skipTo(i - run.start);
@@ -488,7 +493,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     // Tapping the song that is already loaded just resumes it.
     const now = queueRef.current[indexRef.current];
     if (now && now.id === start.id && modeRef.current && options?.shuffle === undefined) {
-      if (!status.playing) { if (modeRef.current === 'file') playlistRef.current?.play(); else ytRef.current?.play(); }
+      if (!nowPlaying.current) { pressedAt.current = Date.now(); pausedByHand.current = false; startingUntil.current = Date.now() + 6000; setStatus((s) => ({ ...s, playing: true })); if (modeRef.current === 'file') playlistRef.current?.play(); else ytRef.current?.play(); }
       return;
     }
     setBase(pool);
@@ -502,8 +507,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const toggle = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    const pause = status.playing;
-    startingUntil.current = 0;
+    const pause = nowPlaying.current;
+    pressedAt.current = Date.now(); pausedByHand.current = pause; startingUntil.current = pause ? 0 : Date.now() + 6000;
     // The button answers at once; the engine's own update follows.
     setStatus((s) => ({ ...s, playing: !pause }));
     if (pause) cancelFade();

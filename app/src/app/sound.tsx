@@ -8,6 +8,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { Extrapolation, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { goBack } from '../lib/goBack';
+import { PlayButton } from '../components/Moving';
 import { shareTrack } from '../components/ShareSheet';
 import { useTrackMenu } from '../components/TrackMenu';
 import { usedAndLong } from '../components/ArtistMusic';
@@ -93,7 +94,7 @@ export default function SoundPage() {
           <Press onPress={toArtist} scaleTo={0.99} style={{ flex: 1, minWidth: 0, flexDirection: dir, alignItems: 'center', gap: 7 }}>
             <Avatar name={own ? track.title : artist.name} uri={(own ? '' : artist.avatar) || undefined} size={24} /><T weight="semi" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{own ? track.title : artist.name}</T>{!own && artist.verified ? <VerifiedBadge page={artist} tone={artist.verified} size={17} owner={artist.owner} /> : null}
           </Press>
-          <Press haptic onPress={() => hear.toggle(track)} scaleTo={0.93} accessibilityLabel={t(state && state !== 'paused' ? 'pause' : 'play')} style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}>{state === 'loading' ? <ActivityIndicator color={colors.solidText} /> : <Icon name={state === 'playing' ? 'w-pause' : 'w-play'} size={31} color={colors.solidText} />}</Press>
+          <PlayButton playing={Boolean(state) && state !== 'paused'} size={31} color={colors.solidText} onPress={() => hear.toggle(track)} style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }} />
         </View>
         <View style={{ flexDirection: dir, flexWrap: 'wrap', alignItems: 'center', columnGap: 21, rowGap: 10, paddingHorizontal: 17, marginTop: 17, minHeight: 23 }}>
           {own ? null : word(saved ? 'w-save-on' : 'w-save', t(saved ? 'soundSaved' : 'saveShort'), signed(() => { setSaved(!saved); saveSound(track.id, !saved, account.token); }))}

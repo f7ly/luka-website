@@ -5,6 +5,7 @@ import { Image } from 'expo-image';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Share, TextInput, View } from 'react-native';
 import { useAccount } from '../lib/account';
+import { useSongText } from '../lib/songWords';
 import { api } from '../lib/api';
 import { MOODS, moodEmoji } from '../lib/extras';
 import { usePlayer, useProgress } from '../lib/player';
@@ -105,23 +106,7 @@ export function TrackExtras({ id }: { id: number }) {
   );
 }
 
-const wordsCache = new Map<number, { lyrics: string; story: string }>();
-const given = new Set<number>();
-/** A private song's words come with its link, and only there. */
-export function keepWords(id: number, words: { lyrics: string; story: string }) { wordsCache.set(id, words); given.add(id); }
 const { captureRef } = require('react-native-view-shot') as { captureRef: (ref: any, options: any) => Promise<string> };
-
-/** "[01:23.45] words" lines (synced lyrics); null when the words have no times. */
-export function syncedLines(text: string) {
-  const out: { at: number; line: string }[] = [];
-  for (const raw of text.split(/\r?\n/)) {
-    const times = [...raw.matchAll(/\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g)];
-    if (!times.length) continue;
-    const line = raw.replace(/\[[^\]]*\]/g, '').trim();
-    for (const m of times) out.push({ at: Number(m[1]) * 60 + Number(m[2]) + (m[3] ? Number('0.' + m[3]) : 0), line });
-  }
-  return out.length >= 3 ? out.sort((a, b) => a.at - b.at) : null;
-}
 
 /** In the player: the song's words (moving with the song when they have times) and the story behind it. */
 export function SongWords({ track, artist }: { track: { id: number; title: string; cover: string; color?: string }; artist: string }) {
@@ -129,17 +114,11 @@ export function SongWords({ track, artist }: { track: { id: number; title: strin
   const { t, colors } = useSettings();
   const player = usePlayer();
   const { position } = useProgress();
-  const [words, setWords] = useState(wordsCache.get(id) || null);
+  const { words, synced } = useSongText(id);
   const [open, setOpen] = useState(false);
   const [sharing, setSharing] = useState('');
   const cardRef = useRef<any>(null);
-  useEffect(() => {
-    setOpen(false);
-    setWords(wordsCache.get(id) || null);
-    if (given.has(id)) return;
-    api<{ lyrics: string; story: string }>(`/api/app/x/track/${id}`).then((d) => { wordsCache.set(id, d); setWords(d); }).catch(() => {});
-  }, [id]);
-  const synced = useMemo(() => (words?.lyrics ? syncedLines(words.lyrics) : null), [words?.lyrics]);
+  useEffect(() => { setOpen(false); }, [id]);
   useEffect(() => {
     if (!sharing) return;
     const go = setTimeout(async () => {

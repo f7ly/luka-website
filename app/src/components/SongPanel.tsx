@@ -8,6 +8,7 @@ import { View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useAccount } from '../lib/account';
+import { Sign } from './Moving';
 import { peek } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { originalOf, originalTrack } from '../lib/originals';
@@ -67,9 +68,9 @@ function Song({ waveId, track, face, close }: { waveId: number; track: any; face
   return (
     <>
       <View style={{ flexDirection: dir, alignItems: 'center', gap: 14 }}>
-        <Press onPress={toggle} disabled={!deck} scaleTo={0.95} accessibilityLabel={t(on ? 'pause' : 'play')} style={{ width: 78, height: 78, borderRadius: 24, overflow: 'hidden', backgroundColor: colors.inSheet, alignItems: 'center', justifyContent: 'center' }}>
+        <Press song onPress={toggle} disabled={!deck} accessibilityLabel={t(on ? 'pause' : 'play')} style={{ width: 78, height: 78, borderRadius: 24, overflow: 'hidden', backgroundColor: colors.inSheet, alignItems: 'center', justifyContent: 'center' }}>
           {cover ? <Image source={{ uri: cover }} style={{ position: 'absolute', width: 78, height: 78 }} contentFit="cover" /> : <Icon name="w-song" size={34} color={colors.muted} />}
-          {deck && !on ? <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' }}><Icon name="w-play" size={20} color="#fff" /></View> : null}
+          {deck && !on ? <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' }}><Sign name="play" size={20} color="#fff" /></View> : null}
         </Press>
         <Press onPress={page} scaleTo={0.98} accessibilityLabel={title + ', ' + by} style={{ flex: 1, minWidth: 0 }}>
           <T weight="bold" size={21} numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left', letterSpacing: tight(title, -0.6) }}>{title}</T>

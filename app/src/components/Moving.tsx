@@ -1,23 +1,57 @@
 // Small moving parts used across the app: play turning into pause, a title sliding over to the next song's.
-import { useEffect, useRef, type ReactNode } from 'react';
+import { Image } from 'expo-image';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { View } from 'react-native';
-import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, interpolate, runOnUI, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { pop, settle } from '../lib/motion';
+import { useSettings } from '../lib/settings';
 import type { IconName } from './icons';
-import { Icon } from './ui';
+import { Icon, Press } from './ui';
 
-/** Play and pause turning into each other. */
+const SIGNS = { play: require('../../assets/signs/play.svg'), pause: require('../../assets/signs/pause.svg'), next: require('../../assets/signs/next.svg') };
+/** Play, pause, next and previous are drawn, not written: a drawing keeps its edges sharp while it moves. */
+export function Sign({ name, size, color }: { name: 'play' | 'pause' | 'next' | 'previous'; size: number; color?: string }) {
+  const { colors } = useSettings();
+  return <Image source={SIGNS[name === 'previous' ? 'next' : name]} tintColor={color ?? colors.text} style={{ width: size, height: size, transform: name === 'previous' ? [{ scaleX: -1 }] : undefined }} contentFit="contain" priority="high" />;
+}
+
+const GOES = 70; const COMES = 90;
+/** Two signs in one place, one at a time: the old one goes, and only then the new one comes. Below nothing it's `off`, above it's `on`,
+ *  so the two can't be seen together however fast it's pressed. */
+export function Turn({ on, off, now }: { on: ReactNode; off: ReactNode; now: boolean }) {
+  const v = useSharedValue(now ? 1 : -1); const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    const to = now ? 1 : -1;
+    runOnUI(() => {
+      'worklet';
+      const come = withTiming(to, { duration: COMES, easing: Easing.linear });
+      v.value = v.value * to >= 0 ? come : withSequence(withTiming(0, { duration: GOES * Math.min(1, Math.abs(v.value)), easing: Easing.linear }), come);
+    })();
+  }, [now]); // eslint-disable-line react-hooks/exhaustive-deps
+  const up = useAnimatedStyle(() => ({ opacity: Math.max(0, v.value) })); const down = useAnimatedStyle(() => ({ opacity: Math.max(0, -v.value) }));
+  return <View testID="turn"><Animated.View style={down}>{off}</Animated.View><Animated.View style={[{ position: 'absolute', top: 0, left: 0 }, up]}>{on}</Animated.View></View>;
+}
+/** Play and pause, one in the other's place. */
 export function PlayIcon({ playing, size, color }: { playing: boolean; size: number; color?: string }) {
-  const p = useSharedValue(playing ? 1 : 0);
-  useEffect(() => { p.value = withSpring(playing ? 1 : 0, settle); }, [playing]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pause = useAnimatedStyle(() => ({ opacity: interpolate(p.value, [0.35, 0.75], [0, 1], 'clamp'), transform: [{ scale: interpolate(p.value, [0, 1], [0.5, 1]) }, { rotate: `${(1 - p.value) * -45}deg` }] as const }));
-  const play = useAnimatedStyle(() => ({ opacity: interpolate(p.value, [0.25, 0.65], [1, 0], 'clamp'), transform: [{ scale: interpolate(p.value, [0, 1], [1, 0.5]) }, { rotate: `${p.value * 45}deg` }] as const }));
+  return <Turn now={playing} off={<Sign name="play" size={size} color={color} />} on={<Sign name="pause" size={size} color={color} />} />;
+}
+
+/** The button that plays and pauses. Its sign turns as the finger lands, waits for nothing, and goes back only if the press didn't happen. */
+export function PlayButton({ playing, size, color, onPress, children, ...press }: { playing: boolean; size: number; color?: string; onPress: () => void; children?: ReactNode } & Omit<ComponentProps<typeof Press>, 'onPress' | 'children'>) {
+  const { t } = useSettings();
+  const [guess, setGuess] = useState<boolean | null>(null); const wait = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const later = (ms: number) => { if (wait.current) clearTimeout(wait.current); wait.current = setTimeout(() => setGuess(null), ms); };
+  useEffect(() => { if (guess === playing) setGuess(null); }, [playing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (wait.current) clearTimeout(wait.current); }, []);
   return (
-    <View style={{ width: size, height: size }}>
-      <Animated.View style={[{ position: 'absolute' }, pause]}><Icon name="w-t-pause" size={size} color={color} /></Animated.View>
-      <Animated.View style={[{ position: 'absolute' }, play]}><Icon name="w-t-play" size={size} color={color} /></Animated.View>
-    </View>
+    <Press haptic song accessibilityLabel={t(playing ? 'pause' : 'play')} {...press}
+      onPressIn={(e) => { if (wait.current) clearTimeout(wait.current); setGuess(!playing); press.onPressIn?.(e); }}
+      onPressOut={(e) => { later(120); press.onPressOut?.(e); }}
+      onPress={() => { later(700); onPress(); }}>
+      {children}<PlayIcon playing={guess ?? playing} size={size} color={color} />
+    </Press>
   );
 }
 

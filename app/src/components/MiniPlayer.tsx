@@ -9,7 +9,7 @@ import { settle } from '../lib/motion';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { opposite } from '../lib/themes';
-import { PlayIcon, Swap } from './Moving';
+import { PlayButton, Sign, Swap } from './Moving';
 import { useTrackMenu } from './TrackMenu';
 import { Cover, Icon, Press, T, tight, useRow } from './ui';
 
@@ -49,8 +49,8 @@ function Bar({ track }: { track: Track }) {
               </Swap>
             </Animated.View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8, direction: 'ltr' } as any}>
-              <Press haptic onPress={player.toggle} hitSlop={8} scaleTo={0.85} accessibilityLabel={player.playing ? t('pause') : t('play')}><PlayIcon playing={player.playing} size={26} color={other.text} /></Press>
-              <Press haptic onPress={player.next} hitSlop={8} scaleTo={0.85} accessibilityLabel={t('next')}><Icon name="w-t-next" size={26} color={other.text} /></Press>
+              <PlayButton playing={player.playing} size={26} color={other.text} onPress={player.toggle} hitSlop={8} />
+              <Press haptic song onPress={player.next} hitSlop={8} accessibilityLabel={t('next')}><Sign name="next" size={26} color={other.text} /></Press>
             </View>
           </Press>
         </View>

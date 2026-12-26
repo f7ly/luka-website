@@ -7,6 +7,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, Easing, runOnJS, type SharedValue, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useAccount } from '../lib/account';
+import { PlayButton, PlayIcon } from './Moving';
 import { api, keepAnswer, peek } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { useHear } from '../lib/hear';
@@ -63,9 +64,9 @@ function Song({ track, data, state, onHear, onMore }: { track: Track; data: Arti
   const dir = rtl ? 'row-reverse' as const : 'row' as const; const n = data.uses[track.id] || 0;
   return (
     <View style={{ flexDirection: dir, alignItems: 'center', gap: 13, minHeight: 76, paddingHorizontal: 14, paddingVertical: 6 }}>
-      <Press onPress={onHear} accessibilityLabel={track.title + ', ' + t(state && state !== 'paused' ? 'pause' : 'play')}>
+      <Press song onPress={onHear} accessibilityLabel={track.title + ', ' + t(state && state !== 'paused' ? 'pause' : 'play')}>
         <Cover uri={track.cover} size={58} radius={16} />
-        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.12)' }}>{state === 'loading' ? <ActivityIndicator color="#fff" /> : <Icon name={state === 'playing' ? 'w-pause' : 'w-play'} size={21} color="#fff" />}</View>
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.12)' }}><PlayIcon playing={Boolean(state) && state !== 'paused'} size={21} color="#fff" /></View>
       </Press>
       <Press onPress={() => router.push({ pathname: '/sound', params: { id: String(track.id) } })} onLongPress={onMore} scaleTo={0.99} style={{ flex: 1, minWidth: 0, gap: 3 }}>
         <T weight="semi" size={17} numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left' }}>{track.title}</T>
@@ -150,7 +151,7 @@ export function ArtistMusic({ id, rows }: { id: number; /** How many trdds are d
         </Press>
         {d.mine ? <Press onPress={() => pin(now.id, !pinned)} hitSlop={9} accessibilityLabel={t(pinned ? 'unpinTrdd' : 'pinTrdd')}><Icon name={pinned ? 'w-pin-on' : 'w-pin'} size={25} /></Press>
           : <Press onPress={() => more(now)} hitSlop={9} accessibilityLabel={t('more')}><Icon name="w-more" size={25} /></Press>}
-        <Press haptic onPress={() => hear.toggle(now)} scaleTo={0.93} accessibilityLabel={t(state && state !== 'paused' ? 'pause' : 'play')} style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}>{state === 'loading' ? <ActivityIndicator color={colors.solidText} /> : <Icon name={state === 'playing' ? 'w-pause' : 'w-play'} size={29} color={colors.solidText} />}</Press>
+        <PlayButton playing={Boolean(state) && state !== 'paused'} size={29} color={colors.solidText} onPress={() => hear.toggle(now)} style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }} />
       </View>
       {d.mine || d.fans.length ? (
         <View style={{ marginTop: 16, marginHorizontal: 14, marginBottom: 5, borderRadius: 21, backgroundColor: colors.raised, overflow: 'hidden' }}>

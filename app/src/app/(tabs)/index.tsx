@@ -8,12 +8,13 @@ import { Card } from '../../components/Card';
 import { Moods, OfflineRow, useDaySong } from '../../components/HomeExtras';
 import { HomeRows } from '../../components/HomeRows';
 import { Big, MixTile, PartTitle, Round, SIDE, SmallTitle, SongRow } from '../../components/MusicParts';
-import { PlayIcon } from '../../components/Moving';
+import { PlayButton } from '../../components/Moving';
 import { Page } from '../../components/Page';
 import { Shelf } from '../../components/Shelf';
 import { SideMenu } from '../../components/SideMenu';
 import { PostCard, type Post } from '../../components/Social';
 import { useTrackMenu } from '../../components/TrackMenu';
+import { SUNG_TALL, SungName } from '../../components/SungName';
 import { Avatar, Press, T, tight, useRow, WholeCover } from '../../components/ui';
 import { Band } from '../../components/Wave';
 import { useAccount } from '../../lib/account';
@@ -38,20 +39,19 @@ function DaySong() {
   const { day, settled } = useDaySong(); const wide = width - SIDE * 2 - 9;
   // A wide picture is wider and lower, so the name keeps its room.
   const room = { width: Math.min(188, wide * 0.53), height: 128 }; const across = useCoverSize({ cover: day?.cover, coverRatio: day?.coverRatio }, room).width;
-  if (!day) return <View style={{ minHeight: 137, justifyContent: 'center' }}>{settled && catalog.tracks.length ? <Big>{t('musicTitle')}</Big> : null}</View>;
+  const { bigger } = useSettings(); const high = (20 + SUNG_TALL + 24) * bigger + 4;
+  if (!day) return <View style={{ minHeight: high, justifyContent: 'center' }}>{settled && catalog.tracks.length ? <Big>{t('musicTitle')}</Big> : null}</View>;
   const on = player.current?.id === day.id; const play = () => (on ? player.toggle() : player.playList([day], day.id));
   return (
-    <View style={[row, { [rtl ? 'paddingLeft' : 'paddingRight']: 9, gap: 16, minHeight: 137, alignItems: 'center' }]}>
+    <View style={[row, { [rtl ? 'paddingLeft' : 'paddingRight']: 9, gap: 16, minHeight: high, alignItems: 'center' }]}>
       <Press onPress={play} scaleTo={0.98} style={{ flex: 1 }}>
-        <T weight="semi" muted size={14} style={{ marginBottom: 3 }}>{t('songOfDay')}</T>
-        <Big room={wide - across - 16}>{songName(day.title, catalog.artistOf(day).name, lang)}</Big>
-        <T muted size={15} style={{ marginTop: 4 }}>{catalog.artistOf(day).name}</T>
+        <T weight="semi" muted size={14} style={{ lineHeight: 20 }}>{t('songOfDay')}</T>
+        <SungName name={songName(day.title, catalog.artistOf(day).name, lang)} trackId={day.id} on={on} room={wide - across - 16} />
+        <T muted size={15} numberOfLines={1} style={{ marginTop: 4, lineHeight: 24 }}>{catalog.artistOf(day).name}</T>
       </Press>
       <View>
-        <Press onPress={play} scaleTo={0.97}><WholeCover track={day} room={room} radius={24} /></Press>
-        <Press haptic onPress={play} scaleTo={0.9} hitSlop={6} accessibilityLabel={t(on && player.playing ? 'pause' : 'play')} style={{ position: 'absolute', [rtl ? 'left' : 'right']: -9, bottom: -9, width: 54, height: 54, borderRadius: 27, borderWidth: 4, borderColor: colors.bg, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}>
-          <PlayIcon playing={on && player.playing} size={21} color={colors.solidText} />
-        </Press>
+        <Press song onPress={play}><WholeCover track={day} room={room} radius={24} /></Press>
+        <PlayButton playing={on && player.playing} size={21} color={colors.solidText} onPress={play} hitSlop={6} style={{ position: 'absolute', [rtl ? 'left' : 'right']: -9, bottom: -9, width: 54, height: 54, borderRadius: 27, borderWidth: 4, borderColor: colors.bg, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }} />
       </View>
     </View>
   );
