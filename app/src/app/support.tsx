@@ -63,7 +63,7 @@ export default function Support() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.page }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <PageHead title={t('helpCenter')} onBack={() => router.back()} />
+      <PageHead title={t('helpCenter')} onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 18, paddingHorizontal: 20, paddingBottom: insets.bottom + 40 }}>
 
 

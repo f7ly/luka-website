@@ -53,7 +53,7 @@ type Account = {
   signUp: (name: string, email: string, password: string, username?: string) => Promise<{ ticket: string; sentTo: string; digits: number }>;
   signInWithApple: (identityToken: string, name: string) => Promise<void>;
   /** Google, Telegram or Discord, step by step (lib/ways.ts): what's still asked, or nothing once they're in. */
-  withWay: (step: 'finish' | 'confirm' | 'complete', body: Record<string, unknown>, photo?: { uri: string; gif: boolean }) => Promise<Asks | void>;
+  withWay: (step: 'finish' | 'email' | 'confirm' | 'complete' | 'phone', body: Record<string, unknown>, photo?: { uri: string; gif: boolean }) => Promise<Asks | void>;
   sendCode: (email: string) => Promise<{ sentTo: string; digits: number }>;
   /** Gives a ticket when the password is needed too and one of the backup codes can stand in for it. */
   verifyCode: (email: string, code: string, ticket?: string) => Promise<{ ticket: string } | void>;
@@ -354,7 +354,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       emailChanged: (email) => { const next = listenerRef.current && { ...listenerRef.current, email }; if (!next) return; setListener(next); if (token) storeSaved(saved.map((x) => (x.token === token ? { ...x, listener: next } : x))); },
       signInWithApple: async (identityToken, name) => begin(await api('/api/app/apple', { method: 'POST', body: { identityToken, name } })),
       withWay: async (step, body, photo) => {
-        const r = await api<any>('/api/app/ways/' + step, { method: 'POST', token: token || undefined, body });
+        const r = await api<any>(step === 'phone' ? '/api/app/phone/check' : '/api/app/ways/' + step, { method: 'POST', token: token || undefined, body });
         if (!r?.token) return r;
         await begin(r);
         // The picture picked on the phone goes up behind, and shows meanwhile.

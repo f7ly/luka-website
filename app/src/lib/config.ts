@@ -26,7 +26,7 @@ function apply(next: Config) {
 export const flag = (name: string) => config.flags[name] !== false;
 export const useFlag = (name: string) => useSyncExternalStore((w) => { watchers.add(w); return () => { watchers.delete(w); }; }, () => flag(name), () => flag(name));
 
-/** Which of Google, Telegram and Discord are open right now. */
+/** Which of the number, Google, Telegram and Discord are open right now. */
 export const useWays = () => useSyncExternalStore((w) => { watchers.add(w); return () => { watchers.delete(w); }; }, () => config.ways, () => config.ways);
 
 /** A test: 'b' for its share of phones (the same phone always gets the same answer), else 'a'. */

@@ -10,6 +10,7 @@ import { ringCatalog } from './live-notes.js';
 import { byName, plain } from './find-names.js';
 import { countryOf, keepCountry } from './account-about.js';
 import { NO_VPN, overVpn } from './vpn.js';
+import { handlePhone, phoneOpen, whatsappHook } from './phone.js';
 import { handleOutside, nameOfWay, noMail, openWays, shownMail } from './outside.js';
 import { badge, markAs } from './badge.js';
 import { HANDLE_STYLE, handleLine, handleSpecialAccess, labelsOf, OFFICIAL_MARK } from './labels.js';
@@ -388,12 +389,14 @@ async function appApi(request, env, url, ctx) {
   const db = ringingAlerts(createSupabase(env), env, ctx);
 
   try {
+    // How the codes sent on WhatsApp went (see phone.js).
+    if (path === '/api/app/whatsapp/webhook') return whatsappHook({ request, url, db, env });
     // The app checks its own address is reachable before using it.
     if (path === '/api/app/ping') return reply({ ok: true });
     // App switches and tests (see app-config.js); phones ask on launch and now and then.
     if (path === '/api/app/config' && method === 'GET') {
       const config = await readConfig(db);
-      return new Response(JSON.stringify({ ...config, ways: openWays(env) }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60' } });
+      return new Response(JSON.stringify({ ...config, ways: [...(phoneOpen(env) ? ['phone'] : []), ...openWays(env)] }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60' } });
     }
     // Live: the signed-in phone's WebSocket, passed to its account's room.
     if (path === '/api/app/live') {
@@ -1111,10 +1114,10 @@ async function appApi(request, env, url, ctx) {
       return enter(listener, 'apple');
     }
 
-    // Google, Telegram and Discord (see outside.js).
-    if (/^\/api\/app\/(ways\/|(google|telegram|discord)\/back$)/.test(path)) {
-      const done = await handleOutside({ path, method, url, db, env, body: () => body(request), reply, fail, help: {
-        tooMany: (n) => consumeRateLimit(request, 'app-way' + path.slice(path.lastIndexOf('/')), n), freeUsername: (name) => freeUsername(db, name), country: countryOf(request), text, validEmail, cleanHandle, goodHandle: (h) => USERNAME.test(h), nameLook, bornOf, usernameTaken: (h) => usernameTaken(db, h),
+    // Google, Telegram and Discord (see outside.js), and a phone number (phone.js).
+    if (/^\/api\/app\/(ways\/|phone\/|(google|telegram|discord)\/back$)/.test(path)) {
+      const outside = (from) => handleOutside({ from, path, method, url, db, env, body: () => body(request), reply, fail, help: {
+        tooMany: (n) => consumeRateLimit(request, 'app-way' + path.slice(path.lastIndexOf('/')), n, 15 * 60), freeUsername: (name) => freeUsername(db, name), country: countryOf(request), text, validEmail, cleanHandle, goodHandle: (h) => USERNAME.test(h), nameLook, bornOf, usernameTaken: (h) => usernameTaken(db, h),
         closed: async () => (!(await switchOn(db, 'signups')) ? fail('New accounts are paused for a little while. Try again later.', 503) : overVpn(request) ? fail(NO_VPN, 403) : null),
         signedIn: () => listenerFrom(request, db), twoStep: twoStepOn,
         sentTo: async (email) => ({ sentTo: maskEmail(email), digits: await codeDigits(db) }),
@@ -1140,6 +1143,7 @@ async function appApi(request, env, url, ctx) {
         },
         enter,
       } });
+      const done = path.startsWith('/api/app/phone/') ? await handlePhone({ path, method, db, env, request, body: () => body(request), reply, fail, tooMany: (n) => consumeRateLimit(request, 'app-phone' + path.slice(path.lastIndexOf('/')), n, 15 * 60), goOn: outside }) : await outside();
       if (done) return done;
     }
 
@@ -1932,7 +1936,7 @@ async function appApi(request, env, url, ctx) {
         if (!(await passwordMatches(String(data.current || '').slice(0, 200), row.password_hash))) return fail('Your current password is wrong.', 403);
         await guard.right();
       }
-      if (!hasPassword && !(lately && ['code', 'apple', 'google', 'telegram', 'discord'].includes(session?.made_by))) { const no = await security({ prove: { code: data.code } }); if (no) return no; }
+      if (!hasPassword && !(lately && ['code', 'apple', 'google', 'telegram', 'discord', 'phone'].includes(session?.made_by))) { const no = await security({ prove: { code: data.code } }); if (no) return no; }
       await db.update('app_listeners', 'id=eq.' + me, { password_hash: await hashPassword(next) }, { returning: false });
       // What was half-way with the old one ends too.
       await Promise.all(['app_login_tickets', 'app_email_changes'].map((t) => db.remove(t, 'listener_id=eq.' + me, { returning: false }).catch(() => {})));

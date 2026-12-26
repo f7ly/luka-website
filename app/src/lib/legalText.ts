@@ -5,25 +5,25 @@ export type Doc = { title: string; updated: string; parts: [string, string][] };
 export const DOCS: Record<'privacy' | 'terms', Record<'en' | 'ar', Doc>> = {
   privacy: {
     en: {
-      title: 'Privacy Policy', updated: 'Last updated: December 25, 2026',
+      title: 'Privacy Policy', updated: 'Last updated: December 26, 2026',
       parts: [
-        ['What we collect', 'Your account details (email, name, username, photo, bio and links; if you use Google, Telegram or Discord to sign in, the name, username, email, photo and account number it gives us); the country your account was created in (shown on your account’s page); what you post (waves, photos, captions, comments, messages and playlists); and how you use LuKaWaves (what you play, watch, search for, like, save and follow), so we can run the app and suggest music and waves you may like.'],
-        ['How we use it', 'To sign you in, show your profile and posts to the people you choose, deliver messages, send the notifications you turn on, keep the app safe (spam, reports and blocked accounts) and improve recommendations. We do not sell your personal information.'],
-        ['Who can see what', 'Your settings decide it: a private account, who can watch each wave (everyone, followers, close friends or only you), who can comment, mention or message you, your following list, your liked waves and viewer history.'],
-        ['Where it is kept', 'Your data is stored with our service providers (Supabase for the database and files, Cloudflare for serving the app), who keep it for us and may not use it for anything else.'],
-        ['Your choices', 'You can edit your profile, change your privacy settings, delete waves (they stay in Recently deleted for 30 days), download a copy of your data, sign out of other devices, and delete your account from Settings and privacy → Account.'],
+        ['What we collect', 'Your account details (email, name, username, photo, bio and links; if you use Google, Telegram or Discord to sign in, the name, username, email, photo and account number it gives us; if you use your phone number, the number); the country your account was created in (shown on your account’s page); what you post (waves, photos, captions, comments, messages and playlists); and how you use LuKaWaves (what you play, watch, search for, like, save and follow), so we can run the app and suggest music and waves you may like.'],
+        ['How we use it', 'To sign you in (with a phone number, we send you a code on WhatsApp, and tell you there when we reply to your ticket), show your profile and posts to the people you choose, deliver messages, send the notifications you turn on, keep the app safe (spam, reports and blocked accounts) and improve recommendations. We do not sell your personal information.'],
+        ['Who can see what', 'Your settings decide it: a private account, who can watch each wave (everyone, followers, close friends or only you), who can comment, mention or message you, your following list, your liked waves and viewer history. Your phone number and email are never shown to anyone.'],
+        ['Where it is kept', 'Your data is stored with our service providers (Supabase for the database and files, Cloudflare for serving the app), who keep it for us and may not use it for anything else. If you use your phone number, it is given to WhatsApp (Meta) to deliver the code or the alert. A record of each code sent (the number, when, and whether it arrived) is deleted after about two days. Messages people send to our WhatsApp number are not kept.'],
+        ['Your choices', 'You can edit your profile, change your privacy settings, add, change or remove your phone number in Settings and privacy → Security, delete waves (they stay in Recently deleted for 30 days), download a copy of your data, sign out of other devices, and delete your account from Settings and privacy → Account.'],
         ['Children', 'LuKaWaves is not meant for children under 13, and we do not knowingly collect their information.'],
         ['Contact', 'Questions about your privacy: open a ticket in Settings and privacy → Help Center.'],
       ],
     },
     ar: {
-      title: 'سياسة الخصوصية', updated: 'آخر تحديث: 25 ديسمبر 2026',
+      title: 'سياسة الخصوصية', updated: 'آخر تحديث: 26 ديسمبر 2026',
       parts: [
-        ['وش نجمع', 'بيانات حسابك (الإيميل، الاسم، اسم المستخدم، الصورة، النبذة والروابط، وإذا دخلت بـ Google أو Telegram أو Discord: الاسم واسم المستخدم والإيميل والصورة ورقم الحساب اللي يعطونا إياها)، والدولة اللي انشئ فيها حسابك (تطلع بصفحة حسابك)، واللي تنشره (الموجات، الصور، الوصف، التعليقات، الرسائل والقوائم)، وطريقة استخدامك لـ LuKaWaves (وش تسمع وتشوف وتبحث عنه وتعجبك وتحفظ وتتابع)، عشان نشغّل التطبيق ونقترح لك أغاني وموجات تناسبك.'],
-        ['ليش نستخدمها', 'عشان تسجّل دخولك، ونعرض بروفايلك ومنشوراتك للي تختارهم، ونوصّل رسائلك، ونرسل الإشعارات اللي تفعّلها، ونحمي التطبيق (السبام والبلاغات والحظر)، ونحسّن الاقتراحات. ما نبيع بياناتك الشخصية.'],
-        ['مين يشوف وش', 'إعداداتك هي اللي تحدد: الحساب الخاص، مين يشوف كل موجة (الكل، المتابعين، المقربين، أو أنت بس)، مين يعلّق ويمنشنك ويراسلك، قائمة اللي تتابعهم، الموجات اللي عجبتك، وسجل المشاهدين.'],
-        ['وين تنحفظ', 'بياناتك محفوظة عند مزوّدي الخدمة اللي نتعامل معهم (Supabase لقاعدة البيانات والملفات، وCloudflare لتشغيل التطبيق)، يحفظونها لنا وما يستخدمونها لشي ثاني.'],
-        ['اختياراتك', 'تقدر تعدّل بروفايلك، وتغيّر إعدادات الخصوصية، وتحذف موجاتك (تبقى في المحذوفة مؤخرًا 30 يوم)، وتحمّل نسخة من بياناتك، وتطلع من الأجهزة الثانية، وتحذف حسابك من الإعدادات والخصوصية ← الحساب.'],
+        ['وش نجمع', 'بيانات حسابك (الإيميل، الاسم، اسم المستخدم، الصورة، النبذة والروابط، وإذا دخلت بـ Google أو Telegram أو Discord: الاسم واسم المستخدم والإيميل والصورة ورقم الحساب اللي يعطونا إياها، وإذا دخلت برقم جوالك: الرقم)، والدولة اللي انشئ فيها حسابك (تطلع بصفحة حسابك)، واللي تنشره (الموجات، الصور، الوصف، التعليقات، الرسائل والقوائم)، وطريقة استخدامك لـ LuKaWaves (وش تسمع وتشوف وتبحث عنه وتعجبك وتحفظ وتتابع)، عشان نشغّل التطبيق ونقترح لك أغاني وموجات تناسبك.'],
+        ['ليش نستخدمها', 'عشان تسجّل دخولك (وإذا كان برقم الجوال نرسل لك كود على واتساب، وننبهك فيه إذا رددنا على تذكرتك)، ونعرض بروفايلك ومنشوراتك للي تختارهم، ونوصّل رسائلك، ونرسل الإشعارات اللي تفعّلها، ونحمي التطبيق (السبام والبلاغات والحظر)، ونحسّن الاقتراحات. ما نبيع بياناتك الشخصية.'],
+        ['مين يشوف وش', 'إعداداتك هي اللي تحدد: الحساب الخاص، مين يشوف كل موجة (الكل، المتابعين، المقربين، أو أنت بس)، مين يعلّق ويمنشنك ويراسلك، قائمة اللي تتابعهم، الموجات اللي عجبتك، وسجل المشاهدين. رقم جوالك وإيميلك ما يظهرون لأحد.'],
+        ['وين تنحفظ', 'بياناتك محفوظة عند مزوّدي الخدمة اللي نتعامل معهم (Supabase لقاعدة البيانات والملفات، وCloudflare لتشغيل التطبيق)، يحفظونها لنا وما يستخدمونها لشي ثاني. إذا استخدمت رقم جوالك، ينعطى لواتساب (Meta) عشان يوصّل لك الكود أو التنبيه. وسجل كل كود انرسل (الرقم ووقته ووصل أو لا) ينحذف بعد يومين تقريبًا. والرسايل اللي يرسلها الناس لرقمنا على واتساب ما نحفظها.'],
+        ['اختياراتك', 'تقدر تعدّل بروفايلك، وتغيّر إعدادات الخصوصية، وتضيف رقم جوالك وتغيّره وتحذفه من الإعدادات والخصوصية ← الأمان، وتحذف موجاتك (تبقى في المحذوفة مؤخرًا 30 يوم)، وتحمّل نسخة من بياناتك، وتطلع من الأجهزة الثانية، وتحذف حسابك من الإعدادات والخصوصية ← الحساب.'],
         ['الأطفال', 'LuKaWaves مو موجّه للأطفال تحت 13 سنة، وما نجمع بياناتهم عن قصد.'],
         ['تواصل معنا', 'لأي سؤال عن خصوصيتك: افتح تذكرة من الإعدادات والخصوصية ← مركز المساعدة.'],
       ],

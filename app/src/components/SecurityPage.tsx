@@ -8,7 +8,7 @@ import { api, peek } from '../lib/api';
 import type { WordKey } from '../lib/i18n';
 import { useWays } from '../lib/config';
 import { useSettings } from '../lib/settings';
-import { askWay, WAY, WAYS, type Way } from '../lib/ways';
+import { askWay, isOutside, WAY, WAYS, type Way } from '../lib/ways';
 import { lockAvailable, useAppLockSetting } from './AppLock';
 import { ProveSheet, SECURITY, type Proof, type Security } from './ProveSheet';
 import { Icon, Press, T } from './ui';
@@ -33,6 +33,7 @@ export function SecurityPage({ part, when }: { part: 'security' | 'security-log'
   const [ask, setAsk] = useState<'' | 'on' | 'off' | 'codes'>('');
   // Google, Telegram and Discord: connected or not, one at a time.
   const open = useWays(); const [tie, setTie] = useState<Way | null>(null); const [tying, setTying] = useState(false); const tied = Boolean(tie && data?.ways?.includes(tie)); const wasTied = useRef(false); if (tying) wasTied.current = tied;
+  const [number, setNumber] = useState(false);
   const [codes, setCodes] = useState<string[]>([]);
   const [lock, setLock] = useAppLockSetting();
   const [phones, setPhones] = useState<Device[]>(peek<{ sessions: Device[] }>(DEVICES, account.token)?.sessions || []); const [one, setOne] = useState<Device | null>(null); const [others, setOthers] = useState(false);
@@ -64,9 +65,10 @@ export function SecurityPage({ part, when }: { part: 'security' | 'security-log'
   };
   const changeWay = async (proof: Proof) => {
     if (!tie) return;
-    if (tied) { const r = await api<{ ways: Way[] }>(`/api/app/me/ways/${tie}/off`, { method: 'POST', token: account.token, body: proof }); setTying(false); setData((d) => (d ? { ...d, ways: r.ways } : d)); toast(t('wayDisconnected', { way: WAY[tie].name })); } else { await askWay(tie, lang, { token: account.token || '', proof }); setTying(false); }
+    if (tied) { const r = await api<{ ways: Way[] }>(`/api/app/me/ways/${tie}/off`, { method: 'POST', token: account.token, body: proof }); setTying(false); setData((d) => (d ? { ...d, ways: r.ways } : d)); toast(t('wayDisconnected', { way: nameWay(tie) })); } else if (isOutside(tie)) { await askWay(tie, lang, { token: account.token || '', proof }); setTying(false); }
     load();
   };
+  const nameWay = (w: Way) => (isOutside(w) ? WAY[w].name : t('phoneNumber'));
   const live = phones.filter((x) => x.active).sort((a, b) => Number(b.current) - Number(a.current)); const nameOf = (x: Device) => (x.phone === 'Browser' ? t('browser') : x.current ? t(Platform.OS === 'ios' ? 'thisPhone' : 'thisDevice') : x.phone || t('signedInDevice'));
   const spaced = (c: string) => c.replace(/(\d{4})(?=\d)/g, '$1 ');
   const asText = codes.map(spaced).join('\n');
@@ -91,14 +93,16 @@ export function SecurityPage({ part, when }: { part: 'security' | 'security-log'
       {data.twoStep ? <MenuRow tall={64} icon="w-doc" label={t('backupCodes')} value={t('backupLeft', { n: data.backupLeft })} onPress={() => setAsk('codes')} /> : null}
       {lockAvailable() ? <MenuRow tall={64} icon="w-face-id" label={t('appLock')} on={lock} onSwitch={(v) => { setLock(v); }} /> : null}
       {open.length || data.ways?.length ? <Band /> : null}
-      {WAYS.filter((w) => open.includes(w) || data.ways?.includes(w)).map((w) => <MenuRow key={w} tall={64} image={WAY[w].logo} label={WAY[w].name} value={t(data.ways?.includes(w) ? 'connectedWord' : 'connectWord')} onPress={() => { setTie(w); setTying(true); }} />)}
+      {data.phone || data.phoneOn ? <>{open.length || data.ways?.length ? null : <Band />}<MenuRow tall={64} icon="w-phone" label={t('phoneNumber')} value={data.phone ? '\u2066' + data.phone + '\u2069' : t('addWord2')} onPress={() => (data.phone ? setNumber(true) : router.push({ pathname: '/phone', params: { link: '1' } } as any))} /></> : null}
+      {WAYS.filter(isOutside).filter((w) => open.includes(w) || data.ways?.includes(w)).map((w) => <MenuRow key={w} tall={64} image={WAY[w].logo} label={WAY[w].name} value={t(data.ways?.includes(w) ? 'connectedWord' : 'connectWord')} onPress={() => { setTie(w); setTying(true); }} />)}
       <Band />
       {live.map((x) => <MenuRow key={x.id} tall={64} icon={x.phone === 'Browser' ? 'w-globe' : 'w-phone'} label={nameOf(x)} value={x.current ? t('nowWord') : ago(x.at)} onPress={x.current ? undefined : () => setOne(x)} />)}
       <MenuRow tall={64} icon="w-history" label={t('securityLog')} onPress={() => router.push({ pathname: '/wave-settings', params: { page: 'security-log' } })} />
       {live.length > 1 ? <MainButton icon="w-sign-out" label={t('logOutOfOtherDevices')} onPress={() => setOthers(true)} style={{ marginHorizontal: 12, marginTop: 12 }} /> : null}
       <MenuSheet open={Boolean(one)} onClose={() => setOne(null)} title={one ? [nameOf(one), one.place, when(one.at), one.by === 'code' ? t('withACode') : one.by === 'password' ? t('withThePassword') : ''].filter(Boolean).map((v) => '\u2068' + v + '\u2069').join(' · ') : ''} items={one ? [{ icon: 'w-sign-out', label: t('signOut'), danger: true, onPress: () => out(one.id) }] : []} />
+      <MenuSheet open={number} onClose={() => setNumber(false)} title={'\u2066' + (data.phone || '') + '\u2069'} items={[...(data.phoneOn ? [{ icon: 'w-pen' as const, label: t('phoneChange'), onPress: () => router.push({ pathname: '/phone', params: { link: '1' } } as any) }] : []), { icon: 'w-trash' as const, label: t('phoneRemove'), danger: true, onPress: () => { setTie('phone'); setTying(true); } }]} />
       <MenuSheet open={others} onClose={() => setOthers(false)} title={t('logOutOfOtherDevices2')} items={[{ icon: 'w-sign-out', label: t('logOutOfOtherDevices'), danger: true, onPress: () => out() }]} />
-      <ProveSheet open={tying} onClose={() => setTying(false)} onProof={changeWay} danger={wasTied.current} title={t(wasTied.current ? 'wayDisconnect' : 'wayConnect', { way: tie ? WAY[tie].name : '' })} action={t(wasTied.current ? 'disconnectWord' : 'connectWord')} />
+      <ProveSheet open={tying} onClose={() => setTying(false)} onProof={changeWay} danger={wasTied.current} title={tie === 'phone' ? t('phoneRemove') : t(wasTied.current ? 'wayDisconnect' : 'wayConnect', { way: tie ? nameWay(tie) : '' })} action={t(tie === 'phone' ? 'removeWord' : wasTied.current ? 'disconnectWord' : 'connectWord')} />
       <ProveSheet open={Boolean(ask)} onClose={() => setAsk('')} onProof={proved} codeOnly={ask === 'on'} danger={ask === 'off'}
         title={t(ask === 'codes' ? 'backupNew' : ask === 'off' ? 'twoStepTurnOff' : 'twoStepTurnOn')} note={t(ask === 'codes' ? 'backupNewNote' : ask === 'off' ? 'twoStepOffNote' : 'twoStepOnNote')} action={t(ask === 'codes' ? 'backupNew' : ask === 'off' ? 'turnOffWord' : 'turnOnWord')} />
     </>
