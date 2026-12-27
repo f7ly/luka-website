@@ -540,6 +540,7 @@ function artistsTab(artistId) {
           <small class="muted">${artist.channel_url
             ? (artist.synced_at ? t('Channel checked {when}', { when: new Date(artist.synced_at).toLocaleString('ar-u-nu-latn') }) : t('Channel not checked yet'))
             : t('No YouTube channel')}</small>
+          <br><small class="muted" data-artist-sound>${soundLine(artist)}</small>
         </div>
         <div class="media-actions">
           ${artist.channel_url || artist.topic_url ? button(t('Check the channel now'), { action: 'sync', id: artist.id }) : ''}
@@ -588,6 +589,7 @@ function openArtistForm(artist = {}) {
         ${toggle('verified', t('Verified artist'), t('Shows the blue badge next to the name in the app.'), Number(artist.verified))}
         ${toggle('owner', t('Owner'), t('The app owner: a black badge with "Owner" instead of the blue one.'), Number(artist.owner))}
         ${toggle('audio_ok', t('The artist agreed to audio files'), t('Their sound is copied into the app so it keeps playing in the background. Only for your own channel or an artist who said yes.'), Number(artist.audio_ok))}
+        ${Number(artist.audio_ok) ? '' : input(t('How did they agree?'), 'agreed', '', { placeholder: t('WhatsApp message, call, my own channel…'), hint: t('Needed when the option above is on. Kept in the consent log.') })}
         ${toggle('auto_publish', t('Publish new videos on their own'), t('New videos from the links go live in the app right away. Turn off to get them as drafts.'), Number(artist.auto_publish ?? 1))}
       </div>
       ${artist.id ? artistAccessHtml(artist) : ''}
@@ -650,11 +652,12 @@ async function saveLink(form) {
 async function saveArtist(form) {
   const status = form.querySelector('[data-status]');
   const values = formValues(form);
-  const record = { username: form.elements.username ? String(values.username || '') : undefined, audio_ok: form.elements.audio_ok?.checked ? 1 : 0, owner: form.elements.owner?.checked ? 1 : 0, verified: form.elements.verified?.checked ? 1 : 0, auto_publish: form.elements.auto_publish?.checked ? 1 : 0, name: String(values.name || '').trim(), channel_url: String(values.channel_url || '').trim(), topic_url: String(values.topic_url || '').trim(), spotify_url: String(values.spotify_url || '').trim(), bio: values.bio, avatar_url: values.avatar_url, cover_url: values.cover_url, sort_order: Number(values.sort_order) || 0, published: Number(values.published) ? 1 : 0 };
+  const record = { username: form.elements.username ? String(values.username || '') : undefined, audio_ok: form.elements.audio_ok?.checked ? 1 : 0, owner: form.elements.owner?.checked ? 1 : 0, verified: form.elements.verified?.checked ? 1 : 0, auto_publish: form.elements.auto_publish?.checked ? 1 : 0, agreed: String(values.agreed || '').trim(), name: String(values.name || '').trim(), channel_url: String(values.channel_url || '').trim(), topic_url: String(values.topic_url || '').trim(), spotify_url: String(values.spotify_url || '').trim(), bio: values.bio, avatar_url: values.avatar_url, cover_url: values.cover_url, sort_order: Number(values.sort_order) || 0, published: Number(values.published) ? 1 : 0 };
   if (!record.channel_url && !record.topic_url && !record.spotify_url) throw new Error(t('Add a YouTube channel, a YouTube Music (Topic) link or a Spotify link.'));
   const links = sortArtistLinks(record);
   if (links.bad === 'music') throw new Error(t('Use the artist\'s Spotify, Apple Music or Deezer link.'));
   if (links.bad) throw new Error(t('Use youtube.com links, one per line.'));
+  if (record.audio_ok && form.elements.agreed && !record.agreed) throw new Error(t('Write how the artist agreed.'));
   Object.assign(record, { channel_url: links.channel.join('\n'), topic_url: links.topic.join('\n'), spotify_url: links.music[0] || '' });
   const photo = fileOf(form, 'avatar_file');
   if (photo) { status.textContent = t('Uploading photo…'); record.avatar_url = (await uploadFile(photo)).url; }
@@ -662,7 +665,21 @@ async function saveArtist(form) {
   if (cover) { status.textContent = t('Uploading cover…'); record.cover_url = (await uploadFile(cover)).url; }
   status.textContent = record.channel_url || record.topic_url ? t('Saving and reading the channel…') : t('Saving…');
   const id = form.dataset.id;
-  const result = await api('/api/admin/app/artists' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body: record, timeout: 90_000 });
+  const send = () => api('/api/admin/app/artists' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body: record, timeout: 90_000 })
+    .catch((e) => { const [, said, who] = String(e.message).match(/^(That channel already belongs to another artist): (.*)$/) || []; e.message = said ? t(said) + ': ' + who : t(e.message); throw e; });
+  let result = await send();
+  // A video's link: its channel is shown first, and saved only if it's the right one.
+  if (result.confirm) {
+    if (!(await confirmAction(t('That is a video by {who}. Use their channel?', { who: result.confirm.name }), { label: t('Use it') }))) { status.textContent = ''; return; }
+    Object.assign(record, { channel_url: result.confirm.channel_url, topic_url: result.confirm.topic_url, sure: 1 });
+    result = await send();
+  }
+  if (result.exists) { closeModal(); toast(t('{who} is already here.', { who: result.exists.name })); go('app', { tab: 'artists', artist: result.exists.id }); return; }
+  if (result.gone) {
+    if (!(await confirmAction(t('{who} was removed before. Bring the page back with its songs?', { who: result.gone.name }), { label: t('Bring back') }))) { status.textContent = ''; return; }
+    const back = await api(`/api/admin/app/artists/${result.gone.id}/back`, { method: 'POST' });
+    closeModal(); toast(t('{who} is back with {n} songs.', { who: result.gone.name, n: back.songs })); go('app', { tab: 'artists', artist: result.gone.id }); return;
+  }
   // The @username went with the save (no app rules from here). Someone else has it: ask, then take it.
   if (id && result.taken) {
     const who = result.taken.name + ' (@' + result.taken.username + ')';
@@ -680,6 +697,30 @@ async function saveArtist(form) {
 
 let currentTab = 'preview';
 let currentArtist = '';
+let signInOut = null;
+let soundTimer = 0;
+
+/** How far an artist's songs are, and why it's standing still when it is. */
+function soundLine(artist) {
+  const s = artist.sound; if (!s || !(s.ready + s.waiting + s.failed)) return '';
+  const parts = [t('{n} of {m} songs have their sound', { n: s.ready, m: s.ready + s.waiting + s.failed })];
+  if (s.waiting) parts.push(!Number(artist.audio_ok) ? t('Pulling is off for this artist') : signInOut ? t('Pulling is stopped: the YouTube sign-in ran out') : t('Pulling the sound now'));
+  if (s.failed) parts.push(t('{n} could not be pulled', { n: s.failed }));
+  if (!s.ready) parts.push(t('The page shows in the app once one song is ready'));
+  return parts.join(' · ');
+}
+/** The line keeps itself fresh while songs are still coming. */
+function watchSound() {
+  clearTimeout(soundTimer);
+  const id = currentArtist; const now = artists.find((a) => String(a.id) === id);
+  if (!id || !now?.sound?.waiting || !Number(now.audio_ok) || signInOut) return;
+  soundTimer = setTimeout(async () => {
+    if (currentArtist !== id || !document.querySelector('[data-artist-sound]')) return;
+    const got = await api('/api/admin/app/artists').catch(() => null);
+    if (got && currentArtist === id) { artists = got.artists; signInOut = got.signInExpiredAt; const line = document.querySelector('[data-artist-sound]'); const a = artists.find((x) => String(x.id) === id); if (line && a) line.textContent = soundLine(a); }
+    watchSound();
+  }, 15000);
+}
 
 async function load(view, params = {}) {
   currentTab = TABS.some(([key]) => key === params.tab) ? params.tab : 'preview';
@@ -687,7 +728,8 @@ async function load(view, params = {}) {
   ({ settings = {} } = await api('/api/admin/settings'));
   readConfig();
   if (currentTab !== 'preview') await loadCatalog(currentArtist);
-  if (currentArtist && !missingTables) ({ artists = [] } = await api('/api/admin/app/artists'));
+  if (currentArtist && !missingTables) { const got = await api('/api/admin/app/artists'); artists = got.artists || []; signInOut = got.signInExpiredAt || null; }
+  watchSound();
   const body = currentTab === 'home' ? await homeTab()
     : currentTab === 'content' ? contentTab()
     : currentTab === 'artists' ? artistsTab(currentArtist)
