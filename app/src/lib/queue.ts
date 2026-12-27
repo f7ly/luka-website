@@ -26,3 +26,9 @@ export function placeAgain(was: number[], index: number, now: number[]): number 
   for (let i = Math.max(0, index); i < was.length; i++) { const at = here.get(was[i]); if (at !== undefined) return at; }
   return now.length - 1;
 }
+/** Puts a song among the coming ones in the phone's player. Its own `insert` starts the song that's on from the beginning,
+ *  so what comes after the place is taken off and put back: neither touches what's playing. `at`: its place there; `after`: what follows it. */
+export function slipIn<S>(player: { add: (s: S) => void; remove: (i: number) => void }, at: number, count: number, song: S, after: S[]) {
+  for (let i = count - 1; i >= at; i--) player.remove(i);
+  player.add(song); after.forEach((x) => player.add(x));
+}
