@@ -200,7 +200,8 @@ async function freeUsername(db, name, fallback = 'listener') {
   if (!base) base = fallback;
   // The name belongs to an artist: a listener doesn't get it with a number after it.
   if (fallback !== 'artist' && (await db.select('app_artists', 'select=id&username=ilike.' + likeHandle(base) + '&limit=1').catch(() => []))?.length) base = fallback;
-  for (let i = 0; i < 50; i++) {
+  // A few tries only: each asks the database, and beside an artist's own @name every number is refused (artist, artist1, artist2…).
+  for (let i = 0; i < 6; i++) {
     const tail = i ? String(i) : '';
     const candidate = base.slice(0, USERNAME_MAX - tail.length).replace(/[._]+$/, '') + tail;
     if (!(await usernameTaken(db, candidate))) return candidate;
@@ -2993,18 +2994,17 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
       if (read.videos && !Number(data.sure)) return json({ confirm: { name: read.name, avatar: read.avatar, channel_url: row.channel_url, topic_url: row.topic_url } });
       row.name ||= read.name || '';
       if (!row.name) return json({ error: 'The artist’s name could not be read. Try again in a minute.' }, 400);
-      if (!row.username) row.username = await freeUsername(db, row.name, 'artist');
+      // The channel's own @handle is the first choice.
+      if (!row.username) row.username = await freeUsername(db, String(read.handle || '').replace(/^@/, '') || row.name, 'artist');
       const created = await db.insert('app_artists', row);
       const artist = created[0];
       if (row.audio_ok) await db.insert('app_artist_permits', { artist_id: artist.id, ok: true, by_artist: false, who: 'LuKa Studio', note: clean(data.agreed, 300) }, { returning: false });
       let added = 0;
-      // (If this first read stops half way, the full one below brings the songs.)
-      if (artist.channel_url || artist.topic_url) added = await syncArtist(env, artist, 22).catch(() => 0);
-      // The full read (every video, without the YouTube API limit) runs on GitHub right after.
-      if (artist.channel_url || artist.topic_url) await kickWorkflow(env, 'channels.yml', { artist: String(artist.id) });
+      // The full read (every video, without the YouTube API limit) runs on GitHub; asked for first, so it comes even if the quick one here stops half way.
+      if (artist.channel_url || artist.topic_url) { await kickWorkflow(env, 'channels.yml', { artist: String(artist.id) }); added = await syncArtist(env, artist, 14).catch(() => 0); }
       let spotify = null;
       if (artist.spotify_id) { spotify = await syncSpotify(env, db, artist).catch((e) => ({ error: e.message })); if (spotify?.added) await kickWorkflow(env, 'spotify-match.yml'); }
-      const fresh = (await db.select('app_artists', 'select=*&id=eq.' + artist.id + '&limit=1'))?.[0] || artist;
+      const fresh = (await db.select('app_artists', 'select=*&id=eq.' + artist.id + '&limit=1').catch(() => null))?.[0] || artist;
       return json({ artist: fresh, added, spotify });
     }
     // A removed artist, added again: the same page comes back with its songs.
@@ -3348,7 +3348,7 @@ async function readArtistLinks(env, row) {
     const info = await channelInfo(env, '', from);
     if (!info.name) throw new Error('YouTube did not answer.');
     if (ids.length && info.handle) ids.push('youtube.com/' + info.handle);
-    return { ids, videos, name: info.name.slice(0, 80), avatar: info.avatar };
+    return { ids, videos, handle: info.handle || '', name: info.name.slice(0, 80), avatar: info.avatar };
   } catch { return { error: 'YouTube didn’t answer. Nothing was saved; try again in a minute.' }; }
 }
 

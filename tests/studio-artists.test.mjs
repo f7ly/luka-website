@@ -103,3 +103,17 @@ test('which video a link opens', () => {
   for (const x of ['https://www.youtube.com/watch?v=abcdefghijk&t=3', 'https://youtu.be/abcdefghijk?si=1', 'https://m.youtube.com/shorts/abcdefghijk']) assert.equal(videoOf(x), 'abcdefghijk');
   for (const x of ['https://www.youtube.com/@abc', 'https://www.youtube.com/watch?v=abcdefghijk&list=PL1', 'nonsense']) assert.equal(videoOf(x), '');
 });
+
+test('an artist called @Artist does not stop the next ones from being added', async () => {
+  const s = setup();
+  try {
+    youtube(s);
+    s.db.seed('app_artists', [{ id: 42, name: 'Rakan', username: 'Artist', published: 1, removed: false, channel_id: '', channel_url: '', topic_url: '', spotify_id: '' }]);
+    const real = globalThis.fetch; let asked = 0; globalThis.fetch = (...a) => { asked++; return real(...a); };
+    // A name with no Latin letters has nothing to make an @name from.
+    const inner = globalThis.fetch; globalThis.fetch = async (input, init) => { const res = await inner(input, init); const u = String(input?.url || input); return /youtube\.com\/(@|channel)/.test(u) ? new Response((await res.text()).replace('Singer', 'ӠӀට')) : res; };
+    const made = await ask(s, 'POST', 'artists', { channel_url: 'https://youtube.com/channel/' + UC + '?si=abc' });
+    assert.equal(made.status, 200); assert.ok(made.data.artist.username); assert.notEqual(made.data.artist.username.toLowerCase(), 'artist');
+    assert.ok(asked < 45, 'asked ' + asked + ' times');
+  } finally { s.done(); }
+});
