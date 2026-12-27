@@ -1394,7 +1394,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       else if (k?.type === 'mention') {
         const handle = text(k.username, 30).replace(/^@/, '');
         const who = handle ? await namedBy(handle) : null;
-        if (who) out.push({ ...base, type: 'mention', ...who });
+        if (who && !(await blockedWith()).has(who.id)) out.push({ ...base, type: 'mention', ...who });
       } else if (k?.type === 'link') {
         const u = text(k.url, 300);
         if (/^https?:\/\/[^\s]+\.[^\s]+/i.test(u)) out.push({ ...base, type: 'link', url: u, label: text(k.label, 40) });
@@ -1787,7 +1787,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         const list = Array.isArray(s.stickers) ? s.stickers : [];
         if (!list.some((k) => k.type === 'mention' && Number(k.id) === who) && list.length < 10) {
           const username = (await faces([who]))(who)?.username;
-          if (!username) return fail('Not found.', 404);
+          if (!username || (await blockedWith()).has(who)) return fail('Not found.', 404);
           change.stickers = [...list, { type: 'mention', username, id: who, x: 0.5, y: Math.min(0.9, 0.78 + list.filter((k) => k.type === 'mention').length * 0.06), scale: 0.9 }];
           if ((await mayMention([who])).length) await db.insert('app_alerts', { title: 'You were mentioned', body: ((viewer?.name || 'Someone') + ' mentioned you in their story').slice(0, 140), listener_id: who, link: '/wave-profile?kind=person&id=' + me }, { returning: false }).catch(() => {});
         }

@@ -221,3 +221,12 @@ run('a story for followers is seen by followers only', async (s) => {
   assert.deepEqual([await see(fan), await see(other), await see(me)], [1, 0, 1]);
   assert.deepEqual(s.db.rows('app_alerts').map((a) => a.listener_id), [11]);
 });
+
+run('someone blocked, either way, can’t be put on a story: not when it’s posted, nor from its menu after', async (s) => {
+  const me = await s.person(10, { name: 'Me', username: 'p10' }); await s.person(11, { name: 'A', username: 'p11' }); await s.person(12, { name: 'B', username: 'p12' }); await s.person(13, { name: 'C', username: 'p13' });
+  s.db.seed('app_message_blocks', [{ blocker_id: 11, blocked_id: 10 }, { blocker_id: 10, blocked_id: 12 }]);
+  const r = await s.call('POST', '/api/app/w/stories', { token: me, body: { media: 'waves/10/a.jpg', stickers: [11, 12, 13].map((n) => ({ type: 'mention', username: 'p' + n, x: 0.5, y: 0.5 })) } });
+  assert.equal(r.status < 300, true); const story = () => s.db.rows('app_stories')[0]; const on = () => (story().stickers || []).filter((k) => k.type === 'mention').map((k) => k.id);
+  assert.deepEqual(on(), [13]);
+  assert.equal((await s.call('PATCH', '/api/app/w/stories/' + story().id, { token: me, body: { mention: { id: 11 } } })).status, 404); assert.deepEqual(on(), [13]);
+});
