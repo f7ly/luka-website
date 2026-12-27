@@ -61,15 +61,14 @@ test('a link that cannot be read saves nothing', async () => {
   try { youtube(b, { down: true }); const r = await ask(b, 'POST', 'artists', { channel_url: 'https://www.youtube.com/@singer' }); assert.equal(r.status, 400); assert.match(r.data.error, /didn’t answer/); assert.equal(b.db.rows('app_artists').length, 0); } finally { b.done(); }
 });
 
-test('a new artist has its name at once, a video asks about its channel, and the agreement is written down', async () => {
+test('a new artist has its name at once, a video asks about its channel', async () => {
   const s = setup();
   try {
     youtube(s);
     const video = await ask(s, 'POST', 'artists', { channel_url: 'https://www.youtube.com/watch?v=vvvvvvvvvvv' });
     assert.equal(video.data.confirm.name, 'Singer'); assert.match(video.data.confirm.channel_url, new RegExp(UC)); assert.equal(s.db.rows('app_artists').length, 0);
-    assert.equal((await ask(s, 'POST', 'artists', { channel_url: 'https://www.youtube.com/@singer', audio_ok: 1 })).status, 400);
-    const made = await ask(s, 'POST', 'artists', { channel_url: 'https://youtube.com/@singer?si=abc', audio_ok: 1, agreed: 'On WhatsApp' });
-    assert.equal(made.status, 200); assert.equal(made.data.artist.name, 'Singer'); assert.equal(s.db.rows('app_artist_permits')[0].note, 'On WhatsApp');
+    const made = await ask(s, 'POST', 'artists', { channel_url: 'https://youtube.com/@singer?si=abc', audio_ok: 1 });
+    assert.equal(made.status, 200); assert.equal(made.data.artist.name, 'Singer'); assert.equal(made.data.artist.audio_ok, 1);
     const again = await ask(s, 'POST', 'artists', { channel_url: 'https://www.youtube.com/channel/' + UC });
     assert.equal(again.data.exists.name, 'Singer'); assert.equal(s.db.rows('app_artists').length, 1);
   } finally { s.done(); }

@@ -2985,7 +2985,6 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
         else { const sp = await spotifyGet(env, '/artists/' + sid).catch(() => null); card = sp?.name ? { name: sp.name, picture: sp.images?.[0]?.url || '' } : await spotifyCard(sid); }
         if (card?.name) { row.name = String(card.name).slice(0, 80); if (!row.avatar_url && card.picture) row.avatar_url = card.picture; }
       }
-      if (row.audio_ok && !clean(data.agreed, 300)) return json({ error: 'Write how the artist agreed.' }, 400);
       // Read first, saved after: a link that doesn't work never leaves an empty page behind.
       const read = row.channel_url || row.topic_url ? await readArtistLinks(env, row) : { ids: [] };
       if (read.error) return json({ error: read.error }, 400);
@@ -2998,7 +2997,7 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
       if (!row.username) row.username = await freeUsername(db, String(read.handle || '').replace(/^@/, '') || row.name, 'artist');
       const created = await db.insert('app_artists', row);
       const artist = created[0];
-      if (row.audio_ok) await db.insert('app_artist_permits', { artist_id: artist.id, ok: true, by_artist: false, who: 'LuKa Studio', note: clean(data.agreed, 300) }, { returning: false });
+      if (row.audio_ok) await db.insert('app_artist_permits', { artist_id: artist.id, ok: true, by_artist: false, who: 'LuKa Studio', note: '' }, { returning: false });
       let added = 0;
       // The full read (every video, without the YouTube API limit) runs on GitHub; asked for first, so it comes even if the quick one here stops half way.
       if (artist.channel_url || artist.topic_url) { await kickWorkflow(env, 'channels.yml', { artist: String(artist.id) }); added = await syncArtist(env, artist, 14).catch(() => 0); }
@@ -3085,8 +3084,7 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
         const data = await body(request);
         const row = artistRow(data);
         const was = (await db.select('app_artists', 'select=channel_url,topic_url,spotify_id,audio_ok&id=eq.' + id + '&limit=1'))?.[0];
-        const agreed = row.audio_ok && !Number(was?.audio_ok) ? clean(data.agreed, 300) : '';
-        if (row.audio_ok && was && !Number(was.audio_ok) && !agreed) return json({ error: 'Write how the artist agreed.' }, 400);
+        const turnedOn = Boolean(row.audio_ok && was && !Number(was.audio_ok));
         // New links are read before they're saved, and can't be another artist's.
         if (was && ((row.channel_url && row.channel_url !== was.channel_url) || (row.topic_url && row.topic_url !== was.topic_url) || (row.spotify_id && row.spotify_id !== was.spotify_id))) {
           const read = row.channel_url || row.topic_url ? await readArtistLinks(env, row) : { ids: [] };
@@ -3105,7 +3103,7 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
         row.verified = markAs(row.verified, before?.verified); // still on, it stays the colour it was
         if (row.published) await letGo(db, 'artist', id);
         await db.update('app_artists', 'id=eq.' + id, row, { returning: false });
-        if (agreed) await db.insert('app_artist_permits', { artist_id: id, ok: true, by_artist: false, who: 'LuKa Studio', note: agreed }, { returning: false });
+        if (turnedOn) await db.insert('app_artist_permits', { artist_id: id, ok: true, by_artist: false, who: 'LuKa Studio', note: '' }, { returning: false });
         const { added, spotify } = await artistLinked(env, db, id, before, row);
         return json({ ok: true, added, spotify, username: handle?.username, taken: handle?.taken });
       }
