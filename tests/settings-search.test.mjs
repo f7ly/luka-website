@@ -27,3 +27,9 @@ test('typed either way it comes up, its own name first, and account things only 
   assert.equal(first('google'), 'signInWays'); assert.equal(first('الستيتش'), 'stitchWho'); assert.equal(first('duet'), undefined); assert.equal(first('الديويت'), undefined);
   assert.equal(findSettings('delete account', false).length, 0); assert.equal(first('delete account'), 'deleteAccount'); assert.equal(first('   '), undefined);
 });
+
+test('nothing is offered twice: a choice on the main list isn’t on the account page too, and the language isn’t part of the account', () => {
+  const page = (code, from, name) => code.slice(code.indexOf(`case '${name}':`, code.indexOf(from))).split(/\n {6,8}case '/)[0];
+  const mine = page(general, 'const body = ()', 'account'); for (const w of ['switchAccount', 'securityDevices']) { assert.ok(!mine.includes(`t('${w}')`), w); assert.ok(general.includes(`t('${w}')`), w); }
+  const theirs = page(waves, 'switch (page)', 'account'); for (const w of ['switchAccount', 'language']) { assert.ok(!theirs.includes(`t('${w}')`), w); assert.equal(waves.split(`t('${w}')`).length, 2, w); }
+});

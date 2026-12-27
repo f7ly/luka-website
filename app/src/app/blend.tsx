@@ -12,6 +12,7 @@ import { TrackRow } from '../components/TrackRow';
 import { MenuSheet, RowScroll, toast } from '../components/WaveSheets';
 import { Avatar, GlassIcon, Icon, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
+import { myPicture } from '../lib/myProfile';
 import { api, peek } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { arrive, part, settle } from '../lib/motion';
@@ -50,7 +51,7 @@ export default function BlendPage() {
         <View style={{ gap: 18 }}>
           <View style={{ alignItems: 'center', gap: 14, paddingHorizontal: 24, marginTop: 10 }}>
             <View style={{ flexDirection: 'row', gap: 6 }}>
-              <Animated.View style={left}><Avatar name={me?.name || ''} uri={me?.avatar || undefined} size={96} /></Animated.View>
+              <Animated.View style={left}><Avatar name={me?.name || ''} uri={myPicture(me)} size={96} /></Animated.View>
               <Animated.View style={[{ borderRadius: 52, borderWidth: 4, borderColor: colors.bg }, right]}><Avatar name={data.person.name} uri={data.person.avatar || undefined} size={96} /></Animated.View>
             </View>
             <T weight="bold" size={26} style={{ textAlign: 'center' }}>{t('blendWith', { name: data.person.name })}</T>
@@ -72,7 +73,7 @@ export default function BlendPage() {
                 <View style={[row, { alignItems: 'center' }]}>
                   <View style={{ flex: 1 }}><TrackRow track={x.track} list={list} onMenu={menu.open} /></View>
                   <View style={{ flexDirection: 'row', paddingHorizontal: 12, width: 52, justifyContent: 'center' }}>
-                    {x.by !== 'them' ? <Avatar name={me?.name || ''} uri={me?.avatar || undefined} size={20} /> : null}
+                    {x.by !== 'them' ? <Avatar name={me?.name || ''} uri={myPicture(me)} size={20} /> : null}
                     {x.by !== 'me' ? <View style={{ marginLeft: x.by === 'both' ? -6 : 0 }}><Avatar name={data.person.name} uri={data.person.avatar || undefined} size={20} /></View> : null}
                   </View>
                 </View>

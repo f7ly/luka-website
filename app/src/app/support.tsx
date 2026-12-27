@@ -9,6 +9,7 @@ import { MainButton, PageHead } from '../components/kit';
 import { Avatar, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { api } from '../lib/api';
 import { useAccount } from '../lib/account';
+import { myBadge, myPicture } from '../lib/myProfile';
 import { useSettings } from '../lib/settings';
 
 export default function Support() {
@@ -84,11 +85,11 @@ export default function Support() {
             <T muted size={14} style={{ marginTop: 8, marginBottom: 18 }}>{t('supportHint')}</T>
             {/* Who is writing: the signed-in listener, as LuKa Studio will see them. */}
             <View style={[row, { alignItems: 'center', gap: 12, paddingVertical: 12 }]}>
-              <Avatar name={me.name} uri={me.avatar} size={44} />
+              <Avatar name={me.name} uri={myPicture(me)} size={44} />
               <View style={{ flex: 1, gap: 2 }}>
                 <View style={[row, { alignItems: 'center', gap: 6 }]}>
                   <T weight="bold" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{me.name}</T>
-                  {me.verified ? <VerifiedBadge of={me} tone={me.verified} size={15} /> : null}
+                  {myBadge(me) ? <VerifiedBadge of={me} tone={myBadge(me)} size={15} /> : null}
                 </View>
                 <T muted size={13} numberOfLines={1}>{t('supportAs')}</T>
               </View>

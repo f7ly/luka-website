@@ -35,7 +35,7 @@ function todaysMix(list: Track[]) {
 
 /** Above the waves: today's song. Before it's known its place is kept, so the page doesn't move when it comes. */
 function DaySong() {
-  const { t, colors, rtl, lang, flags } = useSettings(); const row = useRow(); const player = usePlayer(); const catalog = useCatalog(); const { width } = useWindowDimensions();
+  const { t, colors, rtl, lang } = useSettings(); const row = useRow(); const player = usePlayer(); const catalog = useCatalog(); const { width } = useWindowDimensions();
   const { day } = useDaySong(); const wide = width - SIDE * 2 - 9;
   // A wide picture is wider and lower, so the name keeps its room.
   const room = { width: Math.min(188, wide * 0.53), height: 128 }; const across = useCoverSize({ cover: day?.cover, coverRatio: day?.coverRatio }, room).width;
@@ -46,7 +46,7 @@ function DaySong() {
     <View style={[row, { [rtl ? 'paddingLeft' : 'paddingRight']: 9, gap: 16, minHeight: high, alignItems: 'center' }]}>
       <Press onPress={play} scaleTo={0.98} style={{ flex: 1 }}>
         <T weight="semi" muted size={14} style={{ lineHeight: 20 }}>{t('songOfDay')}</T>
-        <SungName name={songName(day.title, catalog.artistOf(day).name, lang)} trackId={day.id} on={on && flags.dayWords} room={wide - across - 16} />
+        <SungName name={songName(day.title, catalog.artistOf(day).name, lang)} trackId={day.id} on={on} room={wide - across - 16} />
         <T muted size={15} numberOfLines={1} style={{ marginTop: 4, lineHeight: 24 }}>{catalog.artistOf(day).name}</T>
       </Press>
       <View>
@@ -58,7 +58,7 @@ function DaySong() {
 }
 
 export default function Home() {
-  const { t, flags } = useSettings();
+  const { t } = useSettings();
   const catalog = useCatalog();
   const account = useAccount();
   const player = usePlayer();
@@ -109,7 +109,7 @@ export default function Home() {
       case 'today': return row(id, t('today'), today);
       case 'frequency': return row(id, t('frequencies'), frequencies, all('frequency'));
       case 'audio': return row(id, t('songs'), songs, all('audio'));
-      case 'exclusives': return flags.homeExclusives && catalog.videos.length ? (
+      case 'exclusives': return catalog.videos.length ? (
         <Shelf key={id} title={t('exclusives')} onShowAll={() => router.push('/exclusives')}>
           {catalog.videos.slice(0, 20).map((item) => (
             <Press key={item.id} onPress={() => router.push({ pathname: '/exclusives', params: { id: String(item.id) } })} scaleTo={0.95} style={{ width: cardWidth(item) }}>

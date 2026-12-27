@@ -1,4 +1,5 @@
 import { legalPage } from './legal-pages.js';
+import { withListeners } from './faces.js';
 import { badge } from './badge.js';
 import { watchMilestones } from './milestones.js';
 import { chatClock } from './chat-more.js';
@@ -759,15 +760,6 @@ async function startAudioPuller(env) {
   } catch (error) {
     console.error('Audio puller start failed:', error?.message || error);
   }
-}
-
-// Tickets sent from the app carry the listener's account: their picture, name and badge.
-async function withListeners(supabase, tickets) {
-  const ids = [...new Set((tickets || []).map((tk) => Number(tk.listener_id)).filter(Boolean))];
-  if (!ids.length) return tickets || [];
-  const people = await supabase.select('app_listeners', 'select=id,name,avatar_url,verified&id=in.(' + ids.join(',') + ')').catch(() => []);
-  const byId = new Map((people || []).map((p) => [Number(p.id), { id: p.id, name: p.name || '', avatar: p.avatar_url || '', verified: badge(p) }]));
-  return tickets.map((tk) => (tk.listener_id && byId.has(Number(tk.listener_id)) ? { ...tk, listener: byId.get(Number(tk.listener_id)) } : tk));
 }
 
 export default {

@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Icon, Press, T } from '../components/ui';
 import { SwitchAccount } from '../components/SwitchAccount';
 import { inWaves, useAccount } from '../lib/account';
+import { myBadge } from '../lib/myProfile';
 import { api, making, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { forgetTaste } from '../lib/waves';
@@ -283,7 +284,6 @@ export default function WaveSettings() {
         case 'story': return <>
           {group(t('viewingWord'), <>
             {row('w-eye-off', t('hideStoryFrom'), () => open('story-hide'))}
-            {row('w-star', t('closeFriends'), () => open('close'))}
           </>, t('hideStoryFromHint'))}
           {choices(t('allowRepliesFrom'), s.story_replies || 'everyone', [['everyone', t('everyone')], ['followers', t('peopleYouFollowOnly')], ['off', t('noOne')]], (k) => save({ story_replies: k }))}
         </>;
@@ -340,9 +340,7 @@ export default function WaveSettings() {
             {row('w-person', t('name'), () => router.push({ pathname: '/wave-edit-profile', params: { what: 'name' } }), mine?.name || '')}
             {row('w-at', t('usernameLabel'), () => router.push({ pathname: '/wave-edit-profile', params: { what: 'username' } }), mine?.username ? '@' + mine.username : '')}
             {row('w-mail', t('emailLabel'), () => router.push('/change-email' as any), account.listener?.email || '')}
-            {row('w-check', t('verification'), () => Alert.alert(t('verification'), account.listener?.verified ? t('verifiedByLuka') : t('yourAccountIsNotVerified')), t(account.listener?.verified ? 'verifiedWord' : 'notVerified'))}
-            {row('w-globe', t('language'), () => setTongue(true), lang === 'ar' ? 'العربية' : 'English')}
-            {row('w-swap', t('switchAccount'), () => setSwitcher(true))}
+            {row('w-check', t('verification'), () => Alert.alert(t('verification'), myBadge(account.listener) ? t('verifiedByLuka') : t('yourAccountIsNotVerified')), t(myBadge(account.listener) ? 'verifiedWord' : 'notVerified'))}
           </>)}
           {group('', <>
             {row('w-download', t('downloadYourData'), async () => {
@@ -388,8 +386,6 @@ export default function WaveSettings() {
       <View style={{ flex: 1, backgroundColor: colors.page }}>
         {header(titles[page])}
         <SeekScroll label={at ? t(at) : undefined} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 10, paddingBottom: insets.bottom + 60 }}>{body}</SeekScroll>
-        <SwitchAccount open={switcher} onClose={() => setSwitcher(false)} />
-        <MenuSheet open={tongue} radio onClose={() => setTongue(false)} items={[{ label: 'العربية', on: lang === 'ar', onPress: () => settings.setLang('ar') }, { label: 'English', on: lang !== 'ar', onPress: () => settings.setLang('en') }]} />
         {offSheet}
         <ProveSheet open={leaving} danger title={t('deleteAccount')} note={t('deleteAccountAsk')} action={t('deleteAccount')} onClose={() => setLeaving(false)} onProof={async (proof) => { await account.deleteAccount(proof); setLeaving(false); goHome(); }} />
         <MenuSheet open={ask} onClose={() => setAsk(false)} title={t('refreshFeedHint')} items={[{ icon: 'w-reload', label: t('refreshFeed'), danger: true, onPress: () => { api('/api/app/w/settings', { method: 'PATCH', body: { feed_reset: true }, token: account.token }).then(() => { forgetTaste(); toast(t('refreshFeedDone')); }).catch(() => toast(t('somethingWrong'))); } }]} />
@@ -404,8 +400,7 @@ export default function WaveSettings() {
     [
       row('w-person', t('account'), () => open('account'), mine?.username ? '@' + mine.username : ''),
       row('w-shield', t('securityTitle'), () => open('security'), more.safe),
-      row('w-bell', t('notifications2'), () => router.push({ pathname: '/settings', params: { part: 'notifications', of: 'waves' } })),
-      row('w-heart', t('activity'), () => router.push({ pathname: '/wave-activity', params: { time: '1' } }), '', more.news ? <Count n={more.news} size={25} /> : undefined),
+      row('w-bell', t('notificationsWord'), () => router.push({ pathname: '/settings', params: { part: 'notifications', of: 'waves' } })),
     ],
     [
       toggleRow(t('privateAccount'), '', s.private, (v) => (v ? save({ private: true }) : setPublic(true)), 'w-lock'),
@@ -414,12 +409,18 @@ export default function WaveSettings() {
       ...shut,
     ],
     [
+      row('w-heart', t('activity'), () => router.push({ pathname: '/wave-activity', params: { time: '1' } }), '', more.news ? <Count n={more.news} size={25} /> : undefined),
       row('w-sliders', t('contentPrefs'), () => open('content')),
       row('w-timer', t('screenTime'), () => router.push('/wave-time' as any), more.minutes ? t('minutesN', { n: more.minutes }) : ''),
+      row('w-globe', t('language'), () => setTongue(true), lang === 'ar' ? 'العربية' : 'English'),
+    ],
+    [
       row('w-help', t('helpWord'), () => open('help')),
+      row('w-swap', t('switchAccount'), () => setSwitcher(true)),
       <MenuRow key={t('signOut')} tall={page ? 64 : 56} icon="w-sign-out" label={t('signOut')} arrow={false} onPress={signOut} />,
     ],
   ];
+  const tongues = <MenuSheet open={tongue} radio onClose={() => setTongue(false)} items={[{ label: 'العربية', on: lang === 'ar', onPress: () => settings.setLang('ar') }, { label: 'English', on: lang !== 'ar', onPress: () => settings.setLang('en') }]} />;
   // Looked for by name: every setting, wherever it is.
   const q = word.trim(); const found = findSettings(q, true);
   return (
@@ -432,6 +433,7 @@ export default function WaveSettings() {
       </ScrollView>
       <SwitchAccount open={switcher} onClose={() => setSwitcher(false)} />
       {offSheet}
+      {tongues}
     </View>
   );
 }

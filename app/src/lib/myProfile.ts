@@ -6,6 +6,10 @@ import { api, keepAnswer, peek } from './api';
 type Account = ReturnType<typeof useAccount>;
 /** The artist whose Waves profile is this account's own (not one it only helps with). */
 export const myArtist = (me?: Listener | null) => (me?.artist && !(me.artist as any).team ? inWaves(me.artist) : null);
+/** Your picture: your own, or your artist page's when the picture is kept there (an account that runs a page has none itself). */
+export const myPicture = (me?: Listener | null) => me?.avatar || myArtist(me)?.avatar || undefined;
+/** Verified or not: your own mark, or the one on your artist page. */
+export const myBadge = (me?: Listener | null) => me?.verified || myArtist(me)?.verified || false;
 export const myPath = (me: Listener) => { const a = me.artist; return '/api/app/w/profile/' + (a ? 'artist/' + Number(a.id) : 'person/' + Number(me.id)); };
 export type Mine = { author: { bio?: string }; links?: string[]; background?: string; private?: boolean };
 export const mineNow = (account: Account) => (account.listener ? peek<Mine>(myPath(account.listener), account.token) || null : null);
