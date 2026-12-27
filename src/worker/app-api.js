@@ -2672,7 +2672,7 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
       // once there were more than 5000.
       const [signIn, people, secret, all] = await Promise.all([
         signInState(db),
-        db.select('app_artists', 'select=id,name,avatar_url,published,audio_ok,audio_priority,synced_at,channel_url,topic_url&removed=not.is.true&order=sort_order.asc,id.asc'),
+        db.select('app_artists', 'select=id,name,avatar_url,published,audio_ok,audio_priority,synced_at,channel_url,topic_url&removed=not.is.true&or=(listener_page.is.null,listener_page.eq.0)&order=sort_order.asc,id.asc'),
         db.select('app_private', 'select=updated_at,value&key=eq.youtube_cookies&limit=1'),
         allRows(db, 'app_tracks', 'select=artist_id,media_url,audio_tries,youtube_id,published&order=id.asc'),
       ]);

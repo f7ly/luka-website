@@ -554,9 +554,11 @@ function artistsTab(artistId) {
       ${drafts.length ? html`<p class="muted list-note">${t('{n} drafts are waiting. Publish them all, or open one to edit it first.', { n: drafts.length })}</p>` : ''}
       ${tracks.length ? html`<ul class="media-list">${tracks.map((item) => trackRow(item, { showArtist: false }))}</ul>` : empty(artist.channel_url ? t('No videos yet. Check the channel.') : t('Nothing here yet'))}`;
   }
+  // Users who sent up a song have a page for it too: they're with the users, not here.
+  const pages = artists.filter((a) => !Number(a.listener_page));
   return html`
     <p class="muted list-note">${t('Each artist has a page in the app. Add a YouTube channel and new videos come here as drafts every hour.')}</p>
-    ${artists.length ? html`<ul class="media-list">${artists.map((a) => html`
+    ${pages.length ? html`<ul class="media-list">${pages.map((a) => html`
       <li class="media-row">
         ${a.avatar_url ? html`<img class="art-thumb" src="${a.avatar_url}" alt="" style="border-radius:50%">` : html`<div class="art-thumb" style="border-radius:50%">${a.name.slice(0, 1)}</div>`}
         <div class="media-info">

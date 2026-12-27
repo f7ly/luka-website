@@ -117,3 +117,15 @@ test('an artist called @Artist does not stop the next ones from being added', as
     assert.ok(asked < 45, 'asked ' + asked + ' times');
   } finally { s.done(); }
 });
+
+test('users who sent up a song are not among the artists whose sound is pulled', async () => {
+  const s = setup();
+  try {
+    s.db.seed('app_artists', [{ id: 1, name: 'Artist', published: 1, removed: false, listener_page: 0 }, { id: 2, name: 'A user', published: 1, removed: false, listener_page: 1, account_id: 9 }]);
+    s.db.seed('app_tracks', [1, 2].map((a) => ({ id: a, artist_id: a, title: 't', kind: 'audio', published: 1, media_url: '/media/a.m4a' })));
+    const r = (await ask(s, 'GET', 'audio')).data;
+    assert.deepEqual(r.artists.map((a) => a.id), [1]); assert.equal(r.total, 1);
+    // Still known to the forms, so their songs keep their owner when edited.
+    assert.equal((await ask(s, 'GET', 'artists')).data.artists.length, 2);
+  } finally { s.done(); }
+});
