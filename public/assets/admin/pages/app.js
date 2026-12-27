@@ -579,7 +579,7 @@ function openArtistForm(artist = {}) {
       <div class="form-grid">
         <input type="hidden" name="name" value="${artist.name && artist.name !== '…' ? artist.name : ''}">
         ${artist.id ? input(t('Username'), 'username', artist.username || '', { placeholder: '@username', hint: t('The artist\'s @username in the app. Anything you write is allowed here; if someone else has it, you\'re asked first.') }) : ''}
-        ${textarea(t('YouTube channel (optional)'), 'channel_url', artist.channel_url || '', { rows: 2, placeholder: 'https://www.youtube.com/@…', hint: t('The artist\'s YouTube channel. Only your own or an artist who agreed to it.') })}
+        ${textarea(t('YouTube channel (optional)'), 'channel_url', artist.channel_url || '', { rows: 2, placeholder: 'https://www.youtube.com/@…', hint: t('The artist\'s YouTube channel.') })}
         ${textarea(t('YouTube Music (Topic)'), 'topic_url', artist.topic_url || '', { rows: 2, placeholder: 'https://music.youtube.com/channel/…', hint: t('From YouTube Music: the artist page, or a playlist such as Music videos or an album. One link per line.') })}
         ${input(t('Spotify, Apple Music or Deezer (optional)'), 'spotify_url', artist.spotify_url || '', { placeholder: 'https://open.spotify.com/artist/…', hint: t('The artist page on Spotify: every album and single comes in with its real name, cover and date. The sound is then found on the artist\'s YouTube and pulled for artists who agreed.') })}
         ${textarea(t('About'), 'bio', artist.bio || '', { rows: 4, hint: t('The name, photo, cover and about come from the links by themselves.') })}
@@ -590,8 +590,7 @@ function openArtistForm(artist = {}) {
         ${segmented(t('Visibility'), 'published', String(artist.published ?? 1), [['1', t('Published')], ['0', t('Hidden')]])}
         ${toggle('verified', t('Verified artist'), t('Shows the blue badge next to the name in the app.'), Number(artist.verified))}
         ${toggle('owner', t('Owner'), t('The app owner: a black badge with "Owner" instead of the blue one.'), Number(artist.owner))}
-        ${toggle('audio_ok', t('The artist agreed to audio files'), t('Their sound is copied into the app so it keeps playing in the background. Only for your own channel or an artist who said yes.'), Number(artist.audio_ok))}
-        ${Number(artist.audio_ok) ? '' : input(t('How did they agree?'), 'agreed', '', { placeholder: t('WhatsApp message, call, my own channel…'), hint: t('Needed when the option above is on. Kept in the consent log.') })}
+        ${toggle('audio_ok', t('Pull the sound files'), t('Their sound is copied into the app, so it keeps playing in the background.'), Number(artist.audio_ok))}
         ${toggle('auto_publish', t('Publish new videos on their own'), t('New videos from the links go live in the app right away. Turn off to get them as drafts.'), Number(artist.auto_publish ?? 1))}
       </div>
       ${artist.id ? artistAccessHtml(artist) : ''}
@@ -654,12 +653,11 @@ async function saveLink(form) {
 async function saveArtist(form) {
   const status = form.querySelector('[data-status]');
   const values = formValues(form);
-  const record = { username: form.elements.username ? String(values.username || '') : undefined, audio_ok: form.elements.audio_ok?.checked ? 1 : 0, owner: form.elements.owner?.checked ? 1 : 0, verified: form.elements.verified?.checked ? 1 : 0, auto_publish: form.elements.auto_publish?.checked ? 1 : 0, agreed: String(values.agreed || '').trim(), name: String(values.name || '').trim(), channel_url: String(values.channel_url || '').trim(), topic_url: String(values.topic_url || '').trim(), spotify_url: String(values.spotify_url || '').trim(), bio: values.bio, avatar_url: values.avatar_url, cover_url: values.cover_url, sort_order: Number(values.sort_order) || 0, published: Number(values.published) ? 1 : 0 };
+  const record = { username: form.elements.username ? String(values.username || '') : undefined, audio_ok: form.elements.audio_ok?.checked ? 1 : 0, owner: form.elements.owner?.checked ? 1 : 0, verified: form.elements.verified?.checked ? 1 : 0, auto_publish: form.elements.auto_publish?.checked ? 1 : 0, name: String(values.name || '').trim(), channel_url: String(values.channel_url || '').trim(), topic_url: String(values.topic_url || '').trim(), spotify_url: String(values.spotify_url || '').trim(), bio: values.bio, avatar_url: values.avatar_url, cover_url: values.cover_url, sort_order: Number(values.sort_order) || 0, published: Number(values.published) ? 1 : 0 };
   if (!record.channel_url && !record.topic_url && !record.spotify_url) throw new Error(t('Add a YouTube channel, a YouTube Music (Topic) link or a Spotify link.'));
   const links = sortArtistLinks(record);
   if (links.bad === 'music') throw new Error(t('Use the artist\'s Spotify, Apple Music or Deezer link.'));
   if (links.bad) throw new Error(t('Use youtube.com links, one per line.'));
-  if (record.audio_ok && form.elements.agreed && !record.agreed) throw new Error(t('Write how the artist agreed.'));
   Object.assign(record, { channel_url: links.channel.join('\n'), topic_url: links.topic.join('\n'), spotify_url: links.music[0] || '' });
   const photo = fileOf(form, 'avatar_file');
   if (photo) { status.textContent = t('Uploading photo…'); record.avatar_url = (await uploadFile(photo)).url; }
@@ -877,7 +875,7 @@ export default {
     },
     'audio-toggle': async (id) => {
       const a = audioArtists.find((x) => String(x.id) === String(id));
-      if (!Number(a?.audio_ok) && !(await confirmAction(t('Pull audio for this artist? Only for your own channel or artists who agreed.'), { label: t('Turn pulling on') }))) return;
+      if (!Number(a?.audio_ok) && !(await confirmAction(t('Pull the sound files for this artist?'), { label: t('Turn pulling on') }))) return;
       await api(`/api/admin/app/audio/artists/${id}/settings`, { method: 'PATCH', body: { audio_ok: !Number(a?.audio_ok) } });
       await refreshAudio();
     },
