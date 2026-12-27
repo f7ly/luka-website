@@ -27,3 +27,16 @@ export function cardsOf(db, mediaUrl) {
     }));
   };
 }
+
+// Tickets sent from the app carry the listener's account: their picture, name and badge.
+export async function withListeners(supabase, tickets) {
+  const ids = [...new Set((tickets || []).map((tk) => Number(tk.listener_id)).filter(Boolean))];
+  if (!ids.length) return tickets || [];
+  const people = await supabase.select('app_listeners', 'select=id,name,avatar_url,verified&id=in.(' + ids.join(',') + ')').catch(() => []);
+  // An account that runs an artist page keeps its picture there.
+  const bare = (people || []).filter((p) => !p.avatar_url).map((p) => Number(p.id));
+  const pages = bare.length ? (await supabase.select('app_artists', 'select=account_id,avatar_url,wave_avatar&listener_page=eq.0&account_id=in.(' + bare.join(',') + ')').catch(() => [])) || [] : [];
+  const theirs = new Map(pages.map((a) => [Number(a.account_id), a.wave_avatar || a.avatar_url || '']));
+  const byId = new Map((people || []).map((p) => [Number(p.id), { id: p.id, name: p.name || '', avatar: p.avatar_url || theirs.get(Number(p.id)) || '', verified: badge(p) }]));
+  return tickets.map((tk) => (tk.listener_id && byId.has(Number(tk.listener_id)) ? { ...tk, listener: byId.get(Number(tk.listener_id)) } : tk));
+}

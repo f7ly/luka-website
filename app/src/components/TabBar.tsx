@@ -36,7 +36,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
   const { width: across } = useWindowDimensions();
   const cut = useAnimatedStyle(() => ({ transform: [{ translateX: -sideAt.value * across }], overflow: sideAt.value > 0 ? 'hidden' : 'visible' }));
   const aside = useAnimatedStyle(() => ({ transform: [{ translateX: sideAt.value * across * (1 - UNDER) }] }));
-  const { colors, rtl, t, flags } = useSettings();
+  const { colors, rtl, t } = useSettings();
   const account = useAccount();
   const artistMode = account.asArtist && Boolean(account.listener?.artist);
   const unread = useUnread(); const fit = useFit();
@@ -86,7 +86,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
       <MiniPlayer />
       <BottomBar dark={!colors.theme} inset={insets.bottom} items={[
         // Settings › Content and display can hide the Create button, like Spotify.
-        ...state.routes.filter((r) => !(r.name === 'create' && (!flags.createButton || wavesOn)) && !(r.name === 'waves' && !wavesOn)).map((route) => {
+        ...state.routes.filter((r) => !(r.name === 'create' && wavesOn) && !(r.name === 'waves' && !wavesOn)).map((route) => {
           const focused = state.routes[state.index]?.key === route.key; const [icon, iconOn] = ICONS[route.name] ?? ['w-circle', 'w-dot-on'];
           // Messages live in Waves › Inbox: a dot when one is unread.
           return { key: route.key, icon, iconOn, label: String(descriptors[route.key].options.title ?? route.name), on: focused, dot: route.name === 'waves' && Boolean(unread), onPress: () => (route.name === 'create' ? create() : !focused && navigateToTab(route.key)) } as BarItem;

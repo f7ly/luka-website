@@ -16,6 +16,7 @@ import type { IconName } from '../components/icons';
 import { Avatar, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { ProveSheet } from '../components/ProveSheet';
 import { useAccount } from '../lib/account';
+import { myBadge, myPicture } from '../lib/myProfile';
 import { usePlayer } from '../lib/player';
 import { clearSongCache, downloadsSupported, removeAllDownloads, songSpace } from '../lib/songCache';
 import { baseOf } from '../lib/themes';
@@ -88,10 +89,8 @@ export default function SettingsScreen() {
     switch (part) {
       case 'account': return me ? (
         <>
-          {item({ icon: 'w-mail', label: t('emailLabel'), hint: me.email, onPress: () => router.push('/change-email' as any) })}
           {item({ icon: 'w-person', label: t('editProfile'), onPress: () => router.push('/edit-profile') })}
-          {item({ icon: 'w-swap', label: t('switchAccount'), onPress: () => router.push({ pathname: '/who', params: { from: 'music' } }) })}
-          {item({ icon: 'w-shield', label: t('securityDevices'), hint: t('securityDevicesHint'), onPress: () => router.push({ pathname: '/wave-settings', params: { page: 'security' } }) })}
+          {item({ icon: 'w-mail', label: t('emailLabel'), hint: me.email, onPress: () => router.push('/change-email' as any) })}
           {item({ icon: 'w-download', label: t('downloadYourData'), hint: t('downloadYourDataHint'), onPress: async () => {
             try { const r = await api('/api/app/w/export', { token: account.token }); await Share.share({ message: JSON.stringify(r, null, 2), title: t('lukaData') }); }
             catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
@@ -101,16 +100,11 @@ export default function SettingsScreen() {
       ) : null;
       case 'content': return (
         <>
-          {group(t('displayPrefs'), true)}
           {say(t('language'))}
           <Pills<'ar' | 'en'> pad={20} value={settings.lang} items={[{ key: 'ar', label: 'العربية' }, { key: 'en', label: 'English' }]} onPick={settings.setLang} style={{ marginBottom: 6 }} />
           {say(t('textSizeWord'))}
           <Pills<number> pad={20} value={settings.bigger} items={[{ key: 1, label: t('sizeNormal') }, { key: 1.12, label: t('sizeBig') }, { key: 1.25, label: t('sizeBigger') }]} onPick={settings.setBigger} style={{ marginBottom: 6 }} />
-          {switchRow(t('createButtonLabel'), t('createButtonHint'), settings.flags.createButton, (on) => settings.setFlag('createButton', on))}
           {switchRow(t('hapticsWord'), '', settings.flags.haptics, (on) => settings.setFlag('haptics', on))}
-          {group(t('videosGroup'))}
-          {switchRow(t('showExclusives'), t('showExclusivesHint'), settings.flags.homeExclusives, (on) => settings.setFlag('homeExclusives', on))}
-          {switchRow(t('dayWords'), '', settings.flags.dayWords, (on) => settings.setFlag('dayWords', on))}
         </>
       );
       case 'privacy': return (
@@ -137,6 +131,7 @@ export default function SettingsScreen() {
           {say(t('crossfade'))}
           <Pills<number> pad={20} value={player.crossfade} items={[0, 2, 4, 6, 8, 12].map((n) => ({ key: n, label: n ? t('secondsShort', { n }) : t('offWord') }))} onPick={player.setCrossfade} />
           {note(t('crossfadeHint'))}
+          {group(t('lookRow'))}
           {/* (The plain player and Data Saver leave it out as well.) */}
           <MenuRow tall={64} label={t('songVideo')} on={settings.flags.songVideo && !settings.flags.blackPlayer && !settings.flags.dataSaver} disabled={settings.flags.blackPlayer || settings.flags.dataSaver} onSwitch={(on) => settings.setFlag('songVideo', on)} />
           {switchRow(t('blackPlayer'), t('blackPlayerHint'), settings.flags.blackPlayer, (on) => settings.setFlag('blackPlayer', on))}
@@ -223,19 +218,18 @@ export default function SettingsScreen() {
     { title: t('account'), rows: [
       { key: 'account', icon: 'w-person', label: t('account'), value: me?.email, go: openPart('account'), account: true },
       { key: 'security', icon: 'w-shield', label: t('securityDevices'), go: wave('security'), account: true },
-      { key: 'switch', icon: 'w-swap', label: t('switchAccount'), go: () => router.push({ pathname: '/who', params: { from: 'music' } }), account: true },
+      { key: 'notifications', icon: 'w-bell', label: t('notificationsWord'), value: notifValue, go: openPart('notifications') },
     ] },
     { title: t('privacySafety'), rows: [
-      { key: 'listening', icon: 'w-eye-off', label: t('listeningPrivacy'), value: settings.privateSession ? t('privateSession') : undefined, go: openPart('privacy'), account: true },
       // (Signed in, it's with the rest on the Security page.)
       ...(!me && lockAvailable() ? [{ key: 'lock', icon: 'w-face-id' as IconName, label: t('appLock'), on: lockSetting[0], set: (on: boolean) => { lockSetting[1](on); } }] : []),
-    ] },
-    { title: t('notificationsWord'), rows: [
-      { key: 'notifications', icon: 'w-bell', label: t('notificationsWord'), value: notifValue, go: openPart('notifications') },
     ] },
     { title: t('musicWord'), rows: [
       { key: 'playback', icon: 'w-volume', label: t('playback'), value: player.crossfade ? t('crossfade') + ' · ' + t('secondsShort', { n: player.crossfade }) : undefined, go: openPart('playback') },
       { key: 'equalizer', icon: 'w-sliders', label: t('equalizer'), go: () => router.push('/equalizer') },
+      { key: 'listening', icon: 'w-eye-off', label: t('listeningPrivacy'), value: settings.privateSession ? t('privateSession') : undefined, go: openPart('privacy'), account: true },
+    ] },
+    { title: t('contentDisplay'), rows: [
       { key: 'look', icon: 'w-palette', label: t('lookRow'), value: themeWord, go: () => router.push('/app-themes' as any) },
       { key: 'content', icon: 'w-globe', label: t('contentDisplay'), value: (settings.lang === 'ar' ? 'العربية' : 'English'), go: openPart('content') },
       { key: 'storage', icon: 'w-download', label: t('dataStorage'), value: settings.flags.dataSaver ? t('dataSaver') : undefined, go: openPart('storage') },
@@ -261,15 +255,17 @@ export default function SettingsScreen() {
           <>
             {me ? (
               <Press onPress={() => router.push('/profile')} scaleTo={0.985} style={[row, { gap: 14, paddingHorizontal: 20, minHeight: 78 }]}>
-                <Avatar name={me.name} uri={me.avatar || me.artist?.avatar || undefined} size={60} />
+                <Avatar name={me.name} uri={myPicture(me)} size={60} />
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <View style={[row, { gap: 6 }]}><T weight="bold" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{me.name}</T>{me.verified ? <VerifiedBadge of={me} tone={me.verified} size={14} /> : null}</View>
+                  <View style={[row, { gap: 6 }]}><T weight="bold" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{me.name}</T>{myBadge(me) ? <VerifiedBadge of={me} tone={myBadge(me)} size={14} /> : null}</View>
                   <T muted size={14} numberOfLines={1} style={side}>{me.username ? '@' + me.username : ''}</T>
                 </View>
                 <Icon name="w-next-b" size={17} color={colors.muted} flip />
               </Press>
             ) : null}
             {sections.map((x) => visibleRows(x.rows)).filter((rows) => rows.length).map((rows, i) => <View key={rows[0].key}>{i || me ? <Band /> : null}{rows.map(rowView)}</View>)}
+            <Band />
+            {me ? <MenuRow tall={64} icon="w-swap" label={t('switchAccount')} onPress={() => router.push({ pathname: '/who', params: { from: 'music' } })} /> : null}
             <MenuRow tall={64} icon={me ? 'w-sign-out' : 'w-person'} label={t(me ? 'signOut' : 'signIn')} arrow={!me} onPress={() => (me ? Alert.alert(t('signOut'), undefined, [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'default', onPress: () => account.signOut() }]) : router.push('/account'))} />
             <T muted size={13} style={{ textAlign: 'center', marginTop: 14 }}>LuKaWaves {Constants.expoConfig?.version || ''}</T>
           </>
