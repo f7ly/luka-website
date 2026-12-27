@@ -10,6 +10,8 @@ const MUSIC = /(open\.spotify\.com\/(intl-[a-z]{2}\/)?artist\/[A-Za-z0-9]{22})|(
 function fullLink(word) {
   if (/^@[^\s/@]{2,}$/.test(word)) return 'https://www.youtube.com/' + word;
   if (/^UC[\w-]{22}$/.test(word)) return 'https://www.youtube.com/channel/' + word;
+  const video = word.match(/^(?:https?:\/\/)?(?:www\.)?youtu\.be\/([\w-]{11})(?:[?&#/]|$)/i); // a video's link stands for its channel
+  if (video) return 'https://www.youtube.com/watch?v=' + video[1];
   if (/^http:\/\//i.test(word)) return word.replace(/^http/i, 'https');
   if (/^((www|m|music)\.)?youtube\.com\/|^(open\.spotify|music\.apple|(www\.)?deezer)\.com\//i.test(word)) return 'https://' + word;
   return word.replace(/^https/i, 'https');

@@ -1,5 +1,6 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
+import { sameArtist, videoOf } from './artist-add.js';
 import { fileLink, isClosed, savedLink, shownLink, useFileKey } from './closed-files.js';
 import { presenceOf } from './message-actions.js';
 import { joinPaths, joinPlan } from './join-files.js';
@@ -315,7 +316,9 @@ async function readCatalog(db, lean) {
   const nowIso = new Date().toISOString();
   // A banned account's page and songs aren't there at all, and are back as they were once it isn't.
   const gone = new Set((everyArtist || []).filter((a) => banned.has(Number(a.account_id))).map((a) => Number(a.id)));
-  const artistRows = (everyArtist || []).filter((a) => !gone.has(Number(a.id)));
+  // An artist added from LuKa Studio shows once a song of theirs can be played, not as an empty page before that.
+  const heardFrom = new Set(songs.map((t) => Number(t.artist_id)));
+  const artistRows = (everyArtist || []).filter((a) => !gone.has(Number(a.id)) && (a.account_id || heardFrom.has(Number(a.id))));
   const tracks = songs.filter((t) => !gone.has(Number(t.artist_id)) && (!t.early_until || t.early_until < nowIso) && !Number(t.private) && (!t.publish_at || t.publish_at < nowIso));
   // Monthly listeners in the app (phones that played the artist in the last 28 days).
   const heard = new Map((listenerRows || []).map((r) => [Number(r.artist_id), Number(r.listeners)]));
@@ -2954,13 +2957,19 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
     }
     // Artists.
     if (path === '/api/admin/app/artists' && request.method === 'GET') {
-      const [artists, tracks] = await Promise.all([
+      const [artists, tracks, signIn] = await Promise.all([
         db.select('app_artists', 'select=*&removed=not.is.true&order=sort_order.asc,created_at.asc'),
-        allRows(db, 'app_tracks', 'select=artist_id,published&order=id.asc'),
+        allRows(db, 'app_tracks', 'select=artist_id,published,media_url,audio_tries&order=id.asc'),
+        signInState(db).catch(() => ({})),
       ]);
+      // How far each artist's songs are: with their sound, still to be pulled, and the ones that couldn't be.
+      const sound = (id) => {
+        const mine = (tracks || []).filter((t) => t.artist_id === id && Number(t.published)); const left = mine.filter((t) => !t.media_url);
+        const failed = left.filter((t) => Number(t.audio_tries) >= 3).length; return { ready: mine.length - left.length, waiting: left.length - failed, failed };
+      };
       const accountIds = [...new Set((artists || []).map((a) => Number(a.account_id)).filter(Boolean))];
       const accounts = accountIds.length ? (await db.select('app_listeners', 'select=id,name,username&id=in.(' + accountIds.join(',') + ')').catch(() => [])) || [] : [];
-      return json({ artists: (artists || []).map((a) => ({ ...a, account: accounts.find((x) => Number(x.id) === Number(a.account_id)) || null, tracks: (tracks || []).filter((t) => t.artist_id === a.id).length, live: (tracks || []).filter((t) => t.artist_id === a.id && Number(t.published)).length })) });
+      return json({ signInExpiredAt: signIn?.expiredAt || null, artists: (artists || []).map((a) => ({ ...a, sound: sound(a.id), account: accounts.find((x) => Number(x.id) === Number(a.account_id)) || null, tracks: (tracks || []).filter((t) => t.artist_id === a.id).length, live: (tracks || []).filter((t) => t.artist_id === a.id && Number(t.published)).length })) });
     }
     if (path === '/api/admin/app/artists' && request.method === 'POST') {
       const data = await body(request);
@@ -2975,18 +2984,39 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
         else { const sp = await spotifyGet(env, '/artists/' + sid).catch(() => null); card = sp?.name ? { name: sp.name, picture: sp.images?.[0]?.url || '' } : await spotifyCard(sid); }
         if (card?.name) { row.name = String(card.name).slice(0, 80); if (!row.avatar_url && card.picture) row.avatar_url = card.picture; }
       }
-      if (!row.name) row.name = '…'; // filled from the channel right after
+      if (row.audio_ok && !clean(data.agreed, 300)) return json({ error: 'Write how the artist agreed.' }, 400);
+      // Read first, saved after: a link that doesn't work never leaves an empty page behind.
+      const read = row.channel_url || row.topic_url ? await readArtistLinks(env, row) : { ids: [] };
+      if (read.error) return json({ error: read.error }, 400);
+      const same = await sameArtist(db, { ids: read.ids, row });
+      if (same) return json({ [same.removed ? 'gone' : 'exists']: { id: same.id, name: same.name } });
+      if (read.videos && !Number(data.sure)) return json({ confirm: { name: read.name, avatar: read.avatar, channel_url: row.channel_url, topic_url: row.topic_url } });
+      row.name ||= read.name || '';
+      if (!row.name) return json({ error: 'The artist’s name could not be read. Try again in a minute.' }, 400);
       if (!row.username) row.username = await freeUsername(db, row.name, 'artist');
       const created = await db.insert('app_artists', row);
       const artist = created[0];
+      if (row.audio_ok) await db.insert('app_artist_permits', { artist_id: artist.id, ok: true, by_artist: false, who: 'LuKa Studio', note: clean(data.agreed, 300) }, { returning: false });
       let added = 0;
-      if (artist.channel_url || artist.topic_url) added = await syncArtist(env, artist).catch(() => 0);
+      // (If this first read stops half way, the full one below brings the songs.)
+      if (artist.channel_url || artist.topic_url) added = await syncArtist(env, artist, 22).catch(() => 0);
       // The full read (every video, without the YouTube API limit) runs on GitHub right after.
       if (artist.channel_url || artist.topic_url) await kickWorkflow(env, 'channels.yml', { artist: String(artist.id) });
       let spotify = null;
       if (artist.spotify_id) { spotify = await syncSpotify(env, db, artist).catch((e) => ({ error: e.message })); if (spotify?.added) await kickWorkflow(env, 'spotify-match.yml'); }
       const fresh = (await db.select('app_artists', 'select=*&id=eq.' + artist.id + '&limit=1'))?.[0] || artist;
       return json({ artist: fresh, added, spotify });
+    }
+    // A removed artist, added again: the same page comes back with its songs.
+    const backMatch = path.match(/^\/api\/admin\/app\/artists\/(\d+)\/back$/);
+    if (backMatch && request.method === 'POST') {
+      if (!manager) return json({ error: 'Only the owner or an admin can do this.' }, 403);
+      const id = Number(backMatch[1]);
+      const songs = await db.rpc('app_artist_back', { p_id: id });
+      if (songs === null || songs === undefined) return json({ error: 'Not found.' }, 404);
+      await bumpCatalog(env);
+      await kickWorkflow(env, 'channels.yml', { artist: String(id) });
+      return json({ ok: true, songs: Number(songs) || 0 });
     }
     // Read the artist's Spotify page now: new releases come in, then their sound is looked for on YouTube.
     const spotifyMatch = path.match(/^\/api\/admin\/app\/artists\/(\d+)\/spotify$/);
@@ -3054,6 +3084,17 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
       if (request.method === 'PUT') {
         const data = await body(request);
         const row = artistRow(data);
+        const was = (await db.select('app_artists', 'select=channel_url,topic_url,spotify_id,audio_ok&id=eq.' + id + '&limit=1'))?.[0];
+        const agreed = row.audio_ok && !Number(was?.audio_ok) ? clean(data.agreed, 300) : '';
+        if (row.audio_ok && was && !Number(was.audio_ok) && !agreed) return json({ error: 'Write how the artist agreed.' }, 400);
+        // New links are read before they're saved, and can't be another artist's.
+        if (was && ((row.channel_url && row.channel_url !== was.channel_url) || (row.topic_url && row.topic_url !== was.topic_url) || (row.spotify_id && row.spotify_id !== was.spotify_id))) {
+          const read = row.channel_url || row.topic_url ? await readArtistLinks(env, row) : { ids: [] };
+          if (read.error) return json({ error: read.error }, 400);
+          const same = await sameArtist(db, { ids: read.ids, row, self: id });
+          if (same) return json({ error: 'That channel already belongs to another artist: ' + same.name }, 400);
+          if (read.videos && !Number(data.sure)) return json({ confirm: { name: read.name, avatar: read.avatar, channel_url: row.channel_url, topic_url: row.topic_url } });
+        }
         // The @username typed in the editor (no app rules here); someone else holding it is asked about first.
         const handle = String(data.username || '').trim() ? await setArtistHandle(db, id, data.username, false) : null;
         if (handle?.error) return json({ error: handle.error }, 400);
@@ -3064,6 +3105,7 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
         row.verified = markAs(row.verified, before?.verified); // still on, it stays the colour it was
         if (row.published) await letGo(db, 'artist', id);
         await db.update('app_artists', 'id=eq.' + id, row, { returning: false });
+        if (agreed) await db.insert('app_artist_permits', { artist_id: id, ok: true, by_artist: false, who: 'LuKa Studio', note: agreed }, { returning: false });
         const { added, spotify } = await artistLinked(env, db, id, before, row);
         return json({ ok: true, added, spotify, username: handle?.username, taken: handle?.taken });
       }
@@ -3162,6 +3204,7 @@ const safeLink = (value) => { const v = clean(value, 1000); return /^(https:\/\/
 function tidyLink(link) {
   try {
     const url = new URL(link.trim());
+    const video = videoOf(link.trim()); if (video) return 'https://www.youtube.com/watch?v=' + video;
     const list = url.searchParams.get('list');
     return url.origin + url.pathname.replace(/\/$/, '') + (list ? '?list=' + list : '');
   } catch { return ''; }
@@ -3256,8 +3299,57 @@ async function channelIdOf(env, link) {
     const found = await (await ytFetch('https://www.googleapis.com/youtube/v3/channels?' + new URLSearchParams({ part: 'id', key: env.YOUTUBE_API_KEY, ...target }))).json();
     if (found.items?.[0]?.id) return found.items[0].id;
   }
-  const page = await (await ytFetch('https://www.youtube.com' + url.pathname, { headers: { 'accept-language': 'en' } })).text();
-  return page.match(/"(?:channelId|externalId)":"(UC[\w-]{22})"/)?.[1] || page.match(/channel\/(UC[\w-]{22})/)?.[1] || '';
+  const answer = await ytFetch('https://www.youtube.com' + url.pathname, { headers: { 'accept-language': 'en' } });
+  if (!answer.ok && answer.status !== 404) throw new Error('YouTube did not answer.');
+  const page = await answer.text();
+  return page.match(/"externalId":"(UC[\w-]{22})"/)?.[1] || page.match(/"channelId":"(UC[\w-]{22})"/)?.[1] || page.match(/channel\/(UC[\w-]{22})/)?.[1] || '';
+}
+
+/** The channel a video is on. */
+async function channelOfVideo(env, id) {
+  if (env.YOUTUBE_API_KEY) {
+    const found = await (await ytFetch('https://www.googleapis.com/youtube/v3/videos?' + new URLSearchParams({ part: 'snippet', id, key: env.YOUTUBE_API_KEY }))).json().catch(() => ({}));
+    if (found.items?.[0]?.snippet?.channelId) return found.items[0].snippet.channelId;
+  }
+  const answer = await ytFetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id));
+  if ([400, 401, 403, 404].includes(answer.status)) return '';
+  if (!answer.ok) throw new Error('YouTube did not answer.');
+  const by = (await answer.json().catch(() => ({}))).author_url;
+  return by ? channelIdOf(env, by) : '';
+}
+
+/**
+ * Before an artist is saved: every link is read, a video's link becomes its channel's, and the name is known.
+ * Gives { error } or { ids, name, avatar, videos } and puts the channels' links in the row.
+ */
+async function readArtistLinks(env, row) {
+  ytLeft = 26;
+  const ids = []; let videos = false; let from = '';
+  try {
+    for (const box of ['channel_url', 'topic_url']) {
+      const links = [];
+      for (const link of splitLinks(row[box])) {
+        if (playlistOf(link)) { links.push(link); continue; }
+        const video = videoOf(link);
+        const id = video ? await channelOfVideo(env, video) : await channelIdOf(env, link);
+        if (!id) return { error: video ? 'That video isn’t on YouTube, or it’s private.' : 'There is no YouTube channel at that link.', link };
+        ids.push(id); if (video) videos = true;
+        const kept = video ? 'https://www.youtube.com/channel/' + id : link; if (!links.includes(kept)) links.push(kept);
+      }
+      row[box] = links.join('\n');
+    }
+    from = ids[0] || '';
+    if (!from) {
+      // Only playlists: the artist is whoever their first song is by.
+      const list = playlistOf(artistLinks(row)[0] || ''); const first = list ? (await listVideos(env, list))[0] : null;
+      from = first ? await channelOfVideo(env, first.id) : '';
+      if (!from) return { error: 'That playlist is empty, or it’s private.' };
+    }
+    const info = await channelInfo(env, '', from);
+    if (!info.name) throw new Error('YouTube did not answer.');
+    if (ids.length && info.handle) ids.push('youtube.com/' + info.handle);
+    return { ids, videos, name: info.name.slice(0, 80), avatar: info.avatar };
+  } catch { return { error: 'YouTube didn’t answer. Nothing was saved; try again in a minute.' }; }
 }
 
 /** The channel's name, picture, description and banner, to fill an artist's empty fields. */
@@ -3272,6 +3364,7 @@ async function channelInfo(env, link, channelId) {
         // YouTube Music artist channels are called "Name - Topic"; the app shows just the name.
         info.name = (ch.snippet?.title || '').replace(/\s*-\s*Topic$/i, '');
         info.bio = ch.snippet?.description || '';
+        info.handle = ch.snippet?.customUrl || '';
         info.avatar = (th.high || th.medium || th.default || {}).url || '';
         info.banner = ch.brandingSettings?.image?.bannerExternalUrl ? ch.brandingSettings.image.bannerExternalUrl + '=w2120-fcrop64=1,00005a57ffffa5a8-k-c0xffffffff-no-nd-rj' : '';
         if (info.name && info.avatar) return info;
