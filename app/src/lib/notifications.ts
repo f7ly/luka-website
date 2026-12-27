@@ -8,7 +8,9 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
 import { AppState, Platform } from 'react-native';
+import { alertKind, type AlertKind } from './alertKind';
 import { api } from './api';
+import { shownLang, translate } from './i18n';
 import { saidOutside } from './systemNotes';
 import { sayMessage } from './messageBanner';
 import { liveOn, onLive } from './live';
@@ -22,22 +24,8 @@ Notifications.setNotificationHandler({
 });
 
 type Alert = { id: number; title: string; body: string; item_id: number | null; ticket_id?: number | null; link?: string | null; /** From LuKaWaves itself: its kind and details, said in the app's language. */ note?: { kind: string; data: Record<string, any> } | null };
-export type AlertKind = 'support' | 'security' | 'messages' | 'likes' | 'comments' | 'mentions' | 'followers' | 'yours' | 'releases';
-/** What an alert is about, for the switches in Settings › Notifications. */
-export function alertKind(a: Alert): AlertKind {
-  const link = a.link || '';
-  if (a.ticket_id) return 'support';
-  if (link.startsWith('/wave-settings') || (link === '/system' && ['signIn', 'signInTries', 'passwordNew', 'emailNew', 'twoStepOff', 'wayOn', 'wayOff'].includes(a.note?.kind || ''))) return 'security';
-  if (link === '/system') return 'yours';
-  if (link.startsWith('/chat') || link === '/message-requests' || link.startsWith('/group')) return 'messages';
-  if ((a.title === 'You were mentioned' || a.title === 'You were tagged')) return 'mentions';
-  if (/👤/.test(a.body)) return 'followers';
-  if (link.startsWith('/wave?') && /❤️|🔁/.test(a.body)) return 'likes';
-  if (link.startsWith('/wave?') && /comment|reply/i.test(a.title)) return 'comments';
-  if (link) return 'yours';
-  return 'releases';
-}
-const FLAG_OF: Partial<Record<AlertKind, string>> = { messages: 'alertMessages', likes: 'alertLikes', comments: 'alertComments', mentions: 'alertMentions', followers: 'alertFollowers', releases: 'releaseAlerts' };
+export { alertKind, type AlertKind };
+const FLAG_OF: Partial<Record<AlertKind, string>> = { messages: 'alertMessages', likes: 'alertLikes', comments: 'alertComments', mentions: 'alertMentions', followers: 'alertFollowers', releases: 'releaseAlerts', stories: 'alertStories', groups: 'alertGroups' };
 // "Pause all", like Instagram: nothing shows on the phone until then (Activity still fills).
 const PAUSE = 'luka.alertsPausedUntil';
 export async function pausedUntil() { return Number(await AsyncStorage.getItem(PAUSE).catch(() => null)) || 0; }
@@ -46,7 +34,10 @@ export async function pauseAlerts(hours: number) { await AsyncStorage.setItem(PA
 const QUIET = 'luka.quietHours';
 export type Quiet = { from: number; to: number };
 export async function quietHours(): Promise<Quiet | null> { try { const q = JSON.parse((await AsyncStorage.getItem(QUIET)) || 'null'); return q && Number.isInteger(q.from) && Number.isInteger(q.to) && q.from !== q.to ? q : null; } catch { return null; } }
-export async function setQuietHours(q: Quiet | null) { await (q ? AsyncStorage.setItem(QUIET, JSON.stringify(q)) : AsyncStorage.removeItem(QUIET)).catch(() => {}); }
+export async function setQuietHours(q: Quiet | null) { await (q ? AsyncStorage.setItem(QUIET, JSON.stringify(q)) : AsyncStorage.removeItem(QUIET)).catch(() => {}); hears.forEach((f) => f()); }
+const hears = new Set<() => void>();
+/** Told when the quiet hours change. */
+export const onQuiet = (f: () => void) => { hears.add(f); return () => { hears.delete(f); }; };
 export const isQuiet = (q: Quiet | null, hour = new Date().getHours()) => Boolean(q && (q.from < q.to ? hour >= q.from && hour < q.to : hour >= q.from || hour < q.to));
 async function shownKinds() {
   let flags: Record<string, boolean> = {};
@@ -57,7 +48,7 @@ async function shownKinds() {
     if (kind === 'security' || kind === 'support') return true;
     if (paused) return false;
     const key = FLAG_OF[kind];
-    return key ? flags[key] !== false : true;
+    return key ? (key in flags ? flags[key] !== false : key !== 'alertGroups' || flags.alertMessages !== false) : true;
   };
 }
 
@@ -90,7 +81,7 @@ export function checkAlerts(): Promise<number> {
       let alerts = all.filter((a) => shows(alertKind(a)) && (a.ticket_id ? Number(a.ticket_id) !== openTicket : !a.link || a.link !== openLink));
       // The app is on screen: a message is said by our own banner (the newest one; the rest are in Inbox).
       if (AppState.currentState === 'active') {
-        const messages = alerts.filter((a) => alertKind(a) === 'messages' && !a.title.startsWith('🔥'));
+        const messages = alerts.filter((a) => ['messages', 'groups'].includes(alertKind(a)) && !a.title.startsWith('🔥'));
         if (messages.length && (await sayMessage(messages[messages.length - 1], token))) alerts = alerts.filter((a) => !messages.includes(a));
       }
       if (!alerts.length) return 0;
@@ -106,7 +97,7 @@ export function checkAlerts(): Promise<number> {
       }
       if (alerts.length > shown.length) {
         await Notifications.scheduleNotificationAsync({
-          content: { title: 'LuKaWaves', body: `+${alerts.length - shown.length} ترددات جديدة`, sound: undefined, data: {} },
+          content: { title: 'LuKaWaves', body: translate((await AsyncStorage.getItem('luka.lang')) === 'ar' ? 'ar' : shownLang(), 'moreAlerts', { n: alerts.length - shown.length }), sound: undefined, data: {} },
           trigger: null,
         });
       }

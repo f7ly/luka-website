@@ -48,7 +48,7 @@ export default function WaveEdit() {
   useEffect(() => {
     if (!wave || filled.current) return;
     filled.current = true;
-    setTagged(wave.people || []); setTitle(wave.title || ''); setCaption(wave.caption || ''); setLocation(wave.location || '');
+    setTagged([...(wave.people || []), ...(wave.peopleAsked || [])]); setTitle(wave.title || ''); setCaption(wave.caption || ''); setLocation(wave.location || '');
     setVisibility(wave.visibility || 'everyone'); setComments(wave.allowComments); setAlt(wave.alt || ''); setDownloads(wave.allowDownload !== false); setAi(Boolean(wave.ai)); setReuse(wave.allowReuse !== false);
   }, [wave]);
 
@@ -70,7 +70,7 @@ export default function WaveEdit() {
       await api(`/api/app/w/waves/${wave.id}`, { method: 'PATCH', body, token: account.token });
       // The cover's own address from here on (the picture on the phone stands in for it), and the words' new hashtags.
       const now = (await oneWave(wave.id, account.token).catch(() => null))?.wave; if (cover) keepPosted(now?.poster, cover);
-      patchWave(wave.id, { alt: body.alt, title: body.title, caption: body.caption, location: body.location, visibility, allowComments: comments, allowDownload: downloads, allowReuse: reuse, ai, people: tagged as any, ...(dropPoll ? { poll: null } : {}), ...(now ? { tags: now.tags, poster: now.poster, state: now.state } : {}) });
+      patchWave(wave.id, { alt: body.alt, title: body.title, caption: body.caption, location: body.location, visibility, allowComments: comments, allowDownload: downloads, allowReuse: reuse, ai, ...(now ? { people: now.people || [], peopleAsked: now.peopleAsked || [] } : { people: tagged as any }), ...(dropPoll ? { poll: null } : {}), ...(now ? { tags: now.tags, poster: now.poster, state: now.state } : {}) });
       goBack();
     } catch (problem: any) { setSaving(false); toast(problem?.message || t('somethingWrong')); }
   };

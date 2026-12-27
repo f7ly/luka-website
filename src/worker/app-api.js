@@ -1781,10 +1781,14 @@ async function appApi(request, env, url, ctx) {
       // The artist's songs on Waves: waves using them, their views, the songs used most, the top waves.
       if (studioMatch[1] === 'sounds' && !studioMatch[2] && method === 'GET') {
         const r = (await db.rpc('app_studio_sounds', { p_artist: aid }).catch(() => null)) || {};
+        // Whose makers keep their likes to themselves.
+        const tops = (r.top || []).map((w) => Number(w.id)).filter(Boolean); const made = tops.length ? (await db.select('app_waves', 'select=id,account_id&id=in.(' + tops.join(',') + ')').catch(() => [])) || [] : [];
+        const shy = made.length ? new Set(((await db.select('app_wave_settings', 'select=account_id&hide_likes=is.true&account_id=in.(' + [...new Set(made.map((w) => Number(w.account_id)))].join(',') + ')').catch(() => [])) || []).map((x) => Number(x.account_id)).filter((x) => x !== Number(listener?.id))) : new Set();
+        const quiet = new Set(made.filter((w) => shy.has(Number(w.account_id))).map((w) => Number(w.id)));
         return reply({
           waves: Number(r.waves) || 0, views: Number(r.views) || 0,
           sounds: (r.sounds || []).map((s) => ({ trackId: Number(s.track_id), waves: Number(s.waves) || 0, views: Number(s.views) || 0 })),
-          top: (r.top || []).map((w) => ({ id: Number(w.id), poster: mediaUrl(env, url, w.poster_path || ''), views: Number(w.views) || 0, likes: Number(w.likes) || 0 })),
+          top: (r.top || []).map((w) => ({ id: Number(w.id), poster: mediaUrl(env, url, w.poster_path || ''), views: Number(w.views) || 0, likes: quiet.has(Number(w.id)) ? null : Number(w.likes) || 0 })),
         });
       }
       if (!studioMatch[1] && method === 'GET') {

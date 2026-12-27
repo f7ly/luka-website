@@ -190,7 +190,7 @@ export default function WaveSearch() {
             <View style={{ height: Math.round(wide * 1.27), borderRadius: 20, overflow: 'hidden', backgroundColor: colors.raised }}>
               {uri ? <Image source={{ uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={180} /> : null}
               <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.35)']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 56 }} />
-              <View style={{ position: 'absolute', [rtl ? 'left' : 'right']: 10, bottom: 9, flexDirection: 'row', alignItems: 'center', gap: 4 } as any}><Icon name="w-heart-on" size={16} color="#fff" /><T weight="semi" size={13} style={{ color: '#fff' }}>{short(w.likes)}</T></View>
+              <View style={{ position: 'absolute', [rtl ? 'left' : 'right']: 10, bottom: 9, flexDirection: 'row', alignItems: 'center', gap: 4 } as any}><Icon name="w-heart-on" size={16} color="#fff" /><T weight="semi" size={13} style={{ color: '#fff' }}>{w.likesHidden ? '' : short(w.likes)}</T></View>
             </View>
             {said ? <T weight="semi" size={15} numberOfLines={1} style={{ marginTop: 7, textAlign: start }}>{said}</T> : null}
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 6, marginTop: said ? 3 : 7 }}><Avatar name={w.author.name} uri={w.author.avatar || undefined} size={19} /><T muted size={13} numberOfLines={1} style={{ flexShrink: 1 }}>{apart(w.author.name)}</T></View>

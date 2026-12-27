@@ -48,9 +48,9 @@ run('polls: one vote each, numbers only after answering', async (s) => {
   assert.equal((await s.call('POST', '/api/app/w/waves/2/vote', { token: a, body: { option: 0 } })).status, 400);
 });
 
-run('tagging: respects who may mention you, tells people once, and anyone can take themselves off', async (s) => {
+run('tagging: respects who may tag you, tells people once, and anyone can take themselves off', async (s) => {
   const me = await s.person(10); const a = await s.person(11); await s.person(12); await s.person(13);
-  s.db.seed('app_wave_settings', [{ account_id: 12, mentions: 'none' }]);
+  s.db.seed('app_wave_settings', [{ account_id: 12, tags: 'none' }]);
   s.db.seed('app_message_blocks', [{ blocker_id: 13, blocked_id: 10 }]);
   s.wave(1, 10);
   await s.call('PATCH', '/api/app/w/waves/1', { token: me, body: { people: [11, 12, 13, 10] } });

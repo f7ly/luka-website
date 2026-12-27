@@ -1,6 +1,6 @@
 import { filteredBy } from './comment-filter.js';
 import { cityOf, cityPicked, fromCity } from './wave-reposts.js';
-import { followersAmong } from './ties.js';
+import { followedAmong } from './ties.js';
 import { badge } from './badge.js';
 import { lockedOnes } from './blocks.js';
 import { WAVE_FACE, waveFace } from './faces.js';
@@ -18,11 +18,12 @@ export async function carried(data, { text, num, db, me, settingsOf, blockedWith
   }
   const asked = [...new Set((Array.isArray(data.people) ? data.people : []).map(Number).filter((x) => x && x !== me))].slice(0, 10);
   if (asked.length) {
-    const [conf, blocked, theyFollow] = await Promise.all([settingsOf(asked), blockedWith(),
-      followersAmong(db, me, asked).catch(() => new Set())]);
-    // The same setting as mentions: everyone, people who follow you, or no one.
-    const ok = asked.filter((x) => !blocked.has(x) && conf(x).mentions !== 'none' && (conf(x).mentions !== 'followers' || theyFollow.has(x)));
-    if (ok.length) out.people = ok;
+    const [conf, blocked, iFollow] = await Promise.all([settingsOf(asked), blockedWith(),
+      followedAmong(db, me, asked).catch(() => new Set())]);
+    // Their setting: everyone, whoever follows them, or no one; and whether they're asked before it shows.
+    const ok = asked.filter((x) => !blocked.has(x) && conf(x).tags !== 'none' && (conf(x).tags !== 'followers' || iFollow.has(x)));
+    const now = ok.filter((x) => !conf(x).tag_approval); const ask = ok.filter((x) => conf(x).tag_approval);
+    if (now.length) out.people = now; if (ask.length) out.people_asked = ask;
   }
   return out;
 }
@@ -76,7 +77,7 @@ export async function dressed(rows, { db, me, faces, nums, blockedWith }) {
   const ids = rows.map((w) => Number(w.id));
   if (!ids.length) return () => ({});
   const polls = rows.filter((w) => w.poll?.options?.length).map((w) => Number(w.id));
-  const tagged = [...new Set(rows.flatMap((w) => (w.people || []).map(Number)))];
+  const tagged = [...new Set(rows.flatMap((w) => [...(w.people || []), ...(Number(w.account_id) === me ? w.people_asked || [] : [])].map(Number)))];
   const [votes, items, face, blocked] = await Promise.all([
     polls.length ? db.select('app_wave_votes', 'select=wave_id,account_id,option&wave_id=in.(' + polls.join(',') + ')&limit=20000').then((r) => r || []).catch(() => []) : [],
     db.select('app_wave_playlist_items', 'select=playlist_id,wave_id,pos&wave_id=in.(' + ids.join(',') + ')').then((r) => r || []).catch(() => []),
@@ -100,8 +101,10 @@ export async function dressed(rows, { db, me, faces, nums, blockedWith }) {
       // The numbers show to its maker, and to anyone once they've answered.
       out.poll = { ...w.poll, voted: mine ? Number(mine.option) : null, results: mine || Number(w.account_id) === me ? counts : null, total: counts.reduce((a, b) => a + b, 0) };
     }
-    const people = (w.people || []).map(Number).filter((x) => !blocked.has(x)).map((x) => face(x)).filter((p) => p && (p.name || p.username));
-    if (people.length) out.people = people.map((p) => ({ id: p.id, artistId: p.artistId, name: p.name, username: p.username, avatar: p.avatar, verified: p.verified }));
+    const cards = (list) => (list || []).map(Number).filter((x) => !blocked.has(x)).map((x) => face(x)).filter((p) => p && (p.name || p.username)).map((p) => ({ id: p.id, artistId: p.artistId, name: p.name, username: p.username, avatar: p.avatar, verified: p.verified }));
+    const people = cards(w.people); if (people.length) out.people = people;
+    // Asked, and not answered yet: known to its maker and to whoever is asked.
+    if (Number(w.account_id) === me) { const waiting = cards(w.people_asked); if (waiting.length) out.peopleAsked = waiting; } else if (me && (w.people_asked || []).map(Number).includes(me)) out.askedToTag = true;
     const item = items.find((x) => Number(x.wave_id) === id);
     if (item && names.has(Number(item.playlist_id))) { const run = order.get(Number(item.playlist_id)) || []; if (run.includes(id)) out.series = { id: Number(item.playlist_id), name: names.get(Number(item.playlist_id)), at: run.indexOf(id) + 1, count: run.length }; }
     return out;
@@ -201,11 +204,10 @@ export async function handleWavesMore(h) {
 
   // ---------- Tagged people: take yourself off a wave ----------
   const untagX = path.match(/^\/api\/app\/w\/waves\/(\d+)\/tagged$/);
-  if (untagX && method === 'DELETE') {
+  if (untagX && (method === 'DELETE' || method === 'POST')) {
     if (!me) return signedOut();
-    const id = Number(untagX[1]);
-    const w = ((await db.select('app_waves', 'select=people&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
-    if (w?.people?.map(Number).includes(me)) { const left = w.people.map(Number).filter((x) => x !== me); await db.update('app_waves', 'id=eq.' + id, { people: left.length ? left : null }, { returning: false }); }
+    const id = Number(untagX[1]); const said = await db.rpc('app_tag_say', { p_wave: id, p_me: me, p_yes: method === 'POST' });
+    if (method === 'POST' && !(Array.isArray(said) ? said[0] : said)) return fail('This invite is gone.', 404);
     return reply({ ok: true });
   }
 

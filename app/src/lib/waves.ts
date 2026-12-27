@@ -27,6 +27,8 @@ export type Wave = {
   partners?: { id: number; artistId?: number; name: string; username: string; avatar: string; verified?: boolean }[];
   partnersAsked?: { id: number; artistId?: number; name: string; username: string; avatar: string; verified?: boolean }[];
   askedToJoin?: boolean;
+  /** Asked before the tag shows: you, or (on your own) whoever hasn't answered. */ askedToTag?: boolean; peopleAsked?: { id: number; artistId?: number; name: string; username: string; avatar: string; verified?: boolean }[];
+  /** Its maker keeps how many liked it to themselves. */ likesHidden?: boolean;
   /** The playlist it's in, and where. */
   series?: { id: number; name: string; at: number; count: number };
   /** "Repost to followers" comes up on it by itself. */

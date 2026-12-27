@@ -138,21 +138,21 @@ export async function waveData(db, id, media) {
   const w = (await db.select('app_waves', 'select=id,kind,account_id,artist_id,video_path,poster_path,media,caption,title,track_id,sound_start,sound_volume,video_volume,likes,comments,shares,width,height,created_at&status=eq.live&visibility=eq.everyone&id=eq.' + Number(id) + '&limit=1').catch(() => []))?.[0];
   if (!w || (await pausedOnes(db)).has(Number(w.account_id))) return null;
   const [conf, artist, person, track] = await Promise.all([
-    db.select('app_wave_settings', 'select=private&account_id=eq.' + Number(w.account_id) + '&limit=1').then((r) => r?.[0] || {}).catch(() => ({ private: true })),
+    db.select('app_wave_settings', 'select=private,hide_likes&account_id=eq.' + Number(w.account_id) + '&limit=1').then((r) => r?.[0] || {}).catch(() => ({ private: true })),
     w.artist_id ? db.select('app_artists', 'select=name,username,avatar_url,verified,owner' + WAVE_FACE + '&id=eq.' + Number(w.artist_id) + '&limit=1').then((r) => waveFace(r?.[0])).catch(() => null) : null,
     db.select('app_listeners', 'select=name,username,avatar_url,verified&id=eq.' + Number(w.account_id) + '&limit=1').then((r) => r?.[0]).catch(() => null),
     w.track_id ? db.select('app_tracks', 'select=id,title,media_url,artist_id&published=eq.1&private=eq.0&id=eq.' + Number(w.track_id) + '&limit=1').then((r) => r?.[0]).catch(() => null) : null,
   ]);
   const a = artist || person; if (!a || conf.private === true) return null;
   return { id: Number(w.id), photo: w.kind === 'photo', files: w.kind === 'photo' ? [w.video_path, ...(w.media || [])].map(media) : [media(w.video_path)], poster: media(w.poster_path || (w.kind === 'photo' ? w.video_path : '')), text: [w.title, w.caption].filter(Boolean).join('\n'),
-    likes: w.likes, comments: w.comments, shares: w.shares, name: a.name || '', username: a.username || '', avatar: media(a.avatar_url || ''), verified: badge(a), owner: Boolean(Number(a.owner)),
+    likes: conf.hide_likes === true ? null : w.likes, comments: w.comments, shares: w.shares, name: a.name || '', username: a.username || '', avatar: media(a.avatar_url || ''), verified: badge(a), owner: Boolean(Number(a.owner)),
     song: track?.media_url ? { title: track.title, url: media(track.media_url), at: Number(w.sound_start) || 0, volume: Number(w.sound_volume ?? 1) } : null, volume: Number(w.video_volume ?? 1), at: w.created_at };
 }
 export function waveHtml(p, { origin, lang }) {
   if (!p) return profileHtml(null, { origin, lang });
   const w = WORDS[lang]; const inside = '/wave?id=' + p.id; const page = origin + inside; const title = `${p.name}${p.username ? ` (@${p.username})` : ''} | LuKaWaves`; const about = p.text.slice(0, 200) || p.name;
   const face = p.avatar ? `<img class="face" src="${esc(p.avatar)}" alt="">` : `<span class="face no">${esc((p.name || '?').trim().charAt(0).toUpperCase())}</span>`;
-  const act = (icon, n, label) => `<button data-do="sheet" aria-label="${label}">${icon}${short(n)}</button>`;
+  const act = (icon, n, label) => `<button data-do="sheet" aria-label="${label}">${icon}${n === null ? '' : short(n)}</button>`;
   return `<!doctype html><html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)}</title><meta name="description" content="${esc(about)}"><meta name="theme-color" content="#000000"><meta name="color-scheme" content="dark">${APP_ICONS}<script>${SIGNED}</script><meta property="og:type" content="video.other"><meta property="og:site_name" content="LuKaWaves"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(about)}">${p.poster ? `<meta property="og:image" content="${esc(p.poster)}"><meta name="twitter:card" content="summary_large_image">` : ''}<link rel="canonical" href="${esc(page)}"><style>${STYLE}${WAVE}</style></head>
 <body data-app="luka:/${esc(inside)}" data-missing="${esc(w.missing)}" data-copied="${esc(w.copied)}"><main><div class="stage">${p.photo ? `<div class="reel">${p.files.map((f) => `<img src="${esc(f)}" alt="">`).join('')}</div>` : `<video src="${esc(p.files[0])}" poster="${esc(p.poster)}" loop playsinline preload="metadata"${p.volume <= 0.01 ? ' muted' : ''}></video>`}</div>${p.song ? `<audio src="${esc(p.song.url)}" loop preload="none" data-at="${p.song.at}" data-vol="${Math.max(0, Math.min(1, p.song.volume))}"></audio>` : ''}
 <div class="fade"></div><button class="tap${p.photo ? ' reelon' : ''}" aria-label="▶"${p.photo && !p.song ? ' hidden style="display:none"' : ''}>${PLAY}</button><header><button data-do="back" aria-label="${w.back}">${ICON.back}</button><button data-do="share" aria-label="${w.share}">${ICON.share}</button></header>

@@ -44,7 +44,7 @@ const Tile = memo(function Tile({ cell, wave: w, open }: { cell: Cell; wave: Wav
           <Avatar name={w.author.name} uri={w.author.avatar || undefined} size={18} />
           <T size={12} numberOfLines={1} maxFontSizeMultiplier={1} style={{ flex: 1, color: 'rgba(255,255,255,0.62)', textAlign: rtl ? 'right' : 'left' }}>{w.author.name}</T>
           <Icon name={w.liked ? 'heart' : 'heart-outline'} size={14} color={w.liked ? '#fff' : 'rgba(255,255,255,0.62)'} />
-          <T size={12} maxFontSizeMultiplier={1} style={{ color: 'rgba(255,255,255,0.62)' }}>{short(w.likes)}</T>
+          <T size={12} maxFontSizeMultiplier={1} style={{ color: 'rgba(255,255,255,0.62)' }}>{w.likesHidden ? '' : short(w.likes)}</T>
         </View>
       </Press>
     </Animated.View>

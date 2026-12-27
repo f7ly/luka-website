@@ -50,7 +50,7 @@ export function PartnersSheet({ wave, open, onClose }: { wave: Wave; open: boole
 
 /** On a wave you're asked to share: accept or not. */
 export function JoinCard({ wave, top }: { wave: Wave; top: number }) {
-  const { t, rtl, colors } = useSettings();
+  const { t } = useSettings();
   const account = useAccount();
   const [busy, setBusy] = useState(false);
   if (!wave.askedToJoin) return null;
@@ -61,15 +61,31 @@ export function JoinCard({ wave, top }: { wave: Wave; top: number }) {
       .then(() => { patchWave(wave.id, { askedToJoin: false, ...(yes && me ? { partners: [...(wave.partners || []), { id: Number(me.id), name: me.name, username: (me as any).username || '', avatar: (me as any).avatar || '' }] } : {}) }); toast(yes ? t('youShareIt') : t('inviteDeclined')); })
       .catch((e: any) => toast(e?.message || t('somethingWrong'))).finally(() => setBusy(false));
   };
+  return <AskCard wave={wave} top={top} title={t('asksToShare', { name: wave.author.name })} hint={t('asksToShareHint')} icon="people" busy={busy} answer={answer} />;
+}
+/** On a wave you're about to be tagged in, when Settings says to ask you first. */
+export function TagCard({ wave, top }: { wave: Wave; top: number }) {
+  const { t } = useSettings(); const account = useAccount(); const [busy, setBusy] = useState(false);
+  if (!wave.askedToTag || wave.askedToJoin) return null;
+  const answer = (yes: boolean) => {
+    if (busy) return; setBusy(true); const me = account.listener;
+    api(`/api/app/w/waves/${wave.id}/tagged`, { method: yes ? 'POST' : 'DELETE', token: account.token })
+      .then(() => patchWave(wave.id, { askedToTag: false, ...(yes && me ? { people: [...(wave.people || []), { id: Number(me.id), name: me.name, username: me.username || '', avatar: me.avatar || '' }] } : {}) }))
+      .catch((e: any) => toast(e?.message || t('somethingWrong'))).finally(() => setBusy(false));
+  };
+  return <AskCard wave={wave} top={top} title={t('asksToTag', { name: wave.author.name })} icon="person" busy={busy} answer={answer} />;
+}
+function AskCard({ wave, top, title, hint, icon, busy, answer }: { wave: Wave; top: number; title: string; hint?: string; icon: any; busy: boolean; answer: (yes: boolean) => void }) {
+  const { t, rtl, colors } = useSettings();
   return (
     <Animated.View entering={FadeInDown.springify().damping(16)} exiting={FadeOut.duration(160)} style={{ position: 'absolute', top, left: 16, right: 16, borderRadius: 18, backgroundColor: 'rgba(20,20,24,0.92)', padding: 16, gap: 12 }}>
       <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 12 }}>
         <Avatar name={wave.author.name} uri={wave.author.avatar || undefined} size={42} />
         <View style={{ flex: 1, gap: 2 }}>
-          <T weight="bold" size={15} style={{ color: '#fff' }}>{t('asksToShare', { name: wave.author.name })}</T>
-          <T size={12} style={{ color: 'rgba(255,255,255,0.65)' }}>{t('asksToShareHint')}</T>
+          <T weight="bold" size={15} style={{ color: '#fff' }}>{title}</T>
+          {hint ? <T size={12} style={{ color: 'rgba(255,255,255,0.65)' }}>{hint}</T> : null}
         </View>
-        <Icon name="people" size={20} color="#fff" />
+        <Icon name={icon} size={20} color="#fff" />
       </View>
       <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: 10, opacity: busy ? 0.6 : 1 }}>
         <Press onPress={() => answer(true)} style={{ flex: 1, height: 42, borderRadius: 21, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={14} style={{ color: colors.brandText }}>{t('acceptWord')}</T></Press>

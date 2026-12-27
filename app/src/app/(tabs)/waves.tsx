@@ -209,7 +209,7 @@ export default function WavesTab() {
   useEffect(() => { if (cover === null) return; const id = setTimeout(() => setCover(null), 220); return () => clearTimeout(id); }, [cover]);
   const landed = (to: Tab, there: number) => { setTab(to); setSlot(there); setCover(there); setComing(null); };
   const go = (to: Tab, by: 1 | -1) => {
-    if (Platform.OS !== 'web') require('expo-haptics').selectionAsync().catch(() => {});
+    if (Platform.OS !== 'web') require('../../lib/haptics').selectionAsync().catch(() => {});
     const there = slot + by; setComing({ tab: to, slot: there }); place0.value = there;
     slide.value = withTiming(there * width, { duration: 240, easing: Easing.out(Easing.cubic) }, (done) => { if (done) runOnJS(landed)(to, there); });
   };
@@ -220,11 +220,11 @@ export default function WavesTab() {
   // Between Home and Friends nothing slides: one fades over the other, each as it was left.
   tapped.current = (to) => {
     if (coming) return;
-    if (to === 'friends' ? tab !== 'friends' : tab === 'friends') { if (Platform.OS !== 'web') require('expo-haptics').selectionAsync().catch(() => {}); setTab(to === 'friends' ? 'friends' : home.current); }
+    if (to === 'friends' ? tab !== 'friends' : tab === 'friends') { if (Platform.OS !== 'web') require('../../lib/haptics').selectionAsync().catch(() => {}); setTab(to === 'friends' ? 'friends' : home.current); }
     else if (to === 'foryou' && tab !== 'foryou') pick('foryou'); else load(to);
   };
   // Past the last tab: whoever made the wave on screen, beside it.
-  const [sideOpen, setSideOpen] = useState(false); const beside = (open: boolean) => { if (open && Platform.OS !== 'web') require('expo-haptics').selectionAsync().catch(() => {}); setSideOpen(open); };
+  const [sideOpen, setSideOpen] = useState(false); const beside = (open: boolean) => { if (open && Platform.OS !== 'web') require('../../lib/haptics').selectionAsync().catch(() => {}); setSideOpen(open); };
   const isLast = tab === ORDER[ORDER.length - 1];
   const swiped = (left: boolean) => {
     const i = ORDER.indexOf(tab); const back = () => { slide.value = withTiming(place0.value * width, { duration: 240, easing: Easing.out(Easing.cubic) }); };

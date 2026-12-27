@@ -43,7 +43,7 @@ export function WordSpot({ o, w, h, top, off, hidden, from, onMove, onTap, onDra
     seen.current = hidden;
   }, [hidden]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const tick = () => { if (Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); };
+  const tick = () => { if (Platform.OS === 'ios') require('../lib/haptics').selectionAsync().catch(() => {}); };
   const tell = {
     drag: (on: boolean) => now.current.onDrag(on), over: (on: boolean) => now.current.onOver(on), tap: () => now.current.onTap(),
     drop: () => { now.current.onOver(false); now.current.onDrag(false); now.current.onDrop(); },

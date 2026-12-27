@@ -69,7 +69,7 @@ export function trimVideo(maxSeconds: number, done: (v: Picked) => void, failed:
 
 /** Too heavy to go up: no message, just a small buzz (the tile shows it's over the limit). */
 export function heavyBuzz() {
-  try { require('expo-haptics').notificationAsync(require('expo-haptics').NotificationFeedbackType.Warning); } catch { /* no buzz */ }
+  try { require('./haptics').notificationAsync(require('./haptics').NotificationFeedbackType.Warning); } catch { /* no buzz */ }
 }
 
 /** The badge drawn on a gallery tile that is over the limit. */
