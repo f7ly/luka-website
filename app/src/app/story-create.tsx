@@ -369,7 +369,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
       setSentTo((x) => { const n = { ...x }; delete n[id]; return n; });
       return;
     }
-    if (Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {});
+    if (Platform.OS === 'ios') require('../lib/haptics').selectionAsync().catch(() => {});
     setSentTo((x) => ({ ...x, [id]: 'undo' }));
     undoTimers.current.set(id, setTimeout(() => { undoTimers.current.delete(id); setSentTo((x) => (x[id] ? { ...x, [id]: 'sent' } : x)); }, 3000));
   };
@@ -450,7 +450,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
   const mx = useSharedValue(0), my = useSharedValue(0), ms = useSharedValue(1), mr = useSharedValue(0);
   const held = useSharedValue(0), snapV = useSharedValue(0), snapH = useSharedValue(0), snapR = useSharedValue(0);
   useLayoutEffect(() => { mx.value = 0; my.value = 0; ms.value = 1; mr.value = 0; }, [layout]); // eslint-disable-line react-hooks/exhaustive-deps
-  const tick = () => { if (Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); };
+  const tick = () => { if (Platform.OS === 'ios') require('../lib/haptics').selectionAsync().catch(() => {}); };
   const mediaStart = () => setMovingMedia(true);
   const mediaEnd = (dx: number, dy: number, k: number, r: number) => {
     const now = live.current;
@@ -654,7 +654,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
     });
   };
   const dropEmoji = (e: string) => { setTray(false); setOverlays((list) => [...list, { ...NEW_WORDS, text: e, style: 'emoji', size: 72, y: 0.4 + Math.random() * 0.15, x: 0.35 + Math.random() * 0.3 }]); };
-  const movingWords = { top: frame.top, onDrag: setDragging, onOver: (on: boolean) => { setOver(on); if (on && Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); } };
+  const movingWords = { top: frame.top, onDrag: setDragging, onOver: (on: boolean) => { setOver(on); if (on && Platform.OS === 'ios') require('../lib/haptics').selectionAsync().catch(() => {}); } };
   const still = picked.kind === 'photo' ? picked.uri : null;
 
   const dir = rtl ? 'row-reverse' as const : 'row' as const;

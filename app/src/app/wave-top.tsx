@@ -47,7 +47,7 @@ export default function WaveTop() {
               <View style={{ flex: 1, gap: 4 }}>
                 <T weight="bold" size={14} numberOfLines={2} style={{ textAlign: rtl ? 'right' : 'left' }}>{w.title || w.caption || w.author.name}</T>
                 <T muted size={12} numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left' }}>{w.title || w.caption ? w.author.name : w.author.username ? '@' + w.author.username : ''}</T>
-                <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}>{([['play-outline', w.views], ['heart-outline', w.likes]] as [any, number][]).map(([icon, n]) => <View key={icon} style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}><Icon name={icon} size={13} color={colors.muted} /><T muted size={12}>{short(n)}</T></View>)}</View>
+                <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}>{([['play-outline', w.views], ['heart-outline', w.likesHidden ? -1 : w.likes]] as [any, number][]).filter(([, n]) => n >= 0).map(([icon, n]) => <View key={icon} style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}><Icon name={icon} size={13} color={colors.muted} /><T muted size={12}>{short(n)}</T></View>)}</View>
               </View>
             </Press>
           </Animated.View>

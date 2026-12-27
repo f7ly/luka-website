@@ -9,7 +9,7 @@
 
 import { fileLink } from './closed-files.js';
 import { createSupabaseStorage } from './supabase-db.js';
-import { followersAmong, followersOf } from './ties.js';
+import { followedAmong, followersAmong, followersOf } from './ties.js';
 import { badge } from './badge.js';
 import { stitchesOf, stitchIn } from './stitch.js';
 import { linkCard } from './link-card.js';
@@ -46,6 +46,7 @@ import { handleAffiliates } from './affiliates.js';
 import { handleAbout } from './account-about.js';
 import { handleArtistMusic, soundFirst } from './artist-music.js';
 import { handleAppeals } from './wave-appeals.js';
+import { handleMuted } from './muted.js';
 import { handleRestricts, isRestricted, restrictedBy } from './restricts.js';
 import { bellOn, handleBells } from './bells.js';
 import { handleTranslate } from './translate.js';
@@ -85,9 +86,18 @@ async function body(request) { try { return (await request.json()) ?? {}; } catc
 const nums = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
 const num = (v, lo, hi, d = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 
-const WAVE_COLUMNS = 'id,stitch,alt,kind,account_id,artist_id,matched_track_id,video_path,poster_path,caption,track_id,sound_start,sound_volume,video_volume,duration,width,height,views,completes,watch_seconds,likes,comments,saves,shares,allow_comments,status,visibility,tags,title,location,media,overlays,ai,allow_download,allow_reuse,removed_at,edits,pinned_at,reply_comment_id,poll,people,words,words_show,created_at';
+const WAVE_COLUMNS = 'id,stitch,alt,kind,account_id,artist_id,matched_track_id,video_path,poster_path,caption,track_id,sound_start,sound_volume,video_volume,duration,width,height,views,completes,watch_seconds,likes,comments,saves,shares,allow_comments,status,visibility,tags,title,location,media,overlays,ai,allow_download,allow_reuse,removed_at,edits,pinned_at,reply_comment_id,poll,people,people_asked,words,words_show,created_at';
 const MAX_SECONDS = 60;
 const PAGE = 8;
+/** What's picked in the app itself (switches, text size, language, crossfade, quiet hours), so it's there on another phone too. */
+const appPrefs = (p) => {
+  const out = {}; if (p.flags && typeof p.flags === 'object') out.flags = Object.fromEntries(Object.entries(p.flags).filter(([k, v]) => /^[a-zA-Z]{2,30}$/.test(k) && typeof v === 'boolean').slice(0, 60));
+  if (p.lang === 'ar' || p.lang === 'en') out.lang = p.lang;
+  if (Number(p.size) >= 1 && Number(p.size) <= 1.3) out.size = Number(p.size);
+  if (Number(p.fade) >= 0 && Number(p.fade) <= 12) out.fade = Number(p.fade);
+  const hour = (h) => Number.isInteger(h) && h >= 0 && h < 24; out.quiet = p.quiet && hour(p.quiet.from) && hour(p.quiet.to) && p.quiet.from !== p.quiet.to ? { from: p.quiet.from, to: p.quiet.to } : null;
+  return out;
+};
 /** The end of an uploaded file's name: only who is given its address finds it. */
 const unguessable = () => Array.from(crypto.getRandomValues(new Uint8Array(20)), (n) => 'abcdefghijklmnopqrstuvwxyz234567'[n % 32]).join('');
 
@@ -344,6 +354,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const shape = async (rows) => {
     const list = (rows || []).filter(Boolean);
     const [stitched, who, did, conf, answers, extra, together, rings, originals] = await Promise.all([stitchesOf(list, { db, me, authors, settingsOf, blockedWith, publicFile }), authors(list), marks(list.map((w) => Number(w.id))), settingsOf(list.map((w) => w.account_id)), answeredComments(list), dressed(list, { db, me, faces, nums, blockedWith }), partnersOf(db, list.map((w) => Number(w.id)), me, { faces, blockedWith }), storyRings(list), originalsFor(db, list, { me, authors, publicFile, nums, settingsOf })]);
+    const noLikes = (w) => conf(w.account_id).hide_likes && Number(w.account_id) !== me;
     return list.map((w) => ({
       id: Number(w.id),
       kind: w.kind === 'photo' ? 'photo' : 'video',
@@ -361,7 +372,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       width: Number(w.width) || 0,
       height: Number(w.height) || 0,
       views: Number(w.views) || 0,
-      likes: Number(w.likes) || 0,
+      // Their setting: how many liked it is only for them.
+      ...(noLikes(w) ? { likes: 0, likesHidden: true } : { likes: Number(w.likes) || 0 }),
       comments: Number(w.comments) || 0,
       saves: Number(w.saves) || 0,
       shares: Number(w.shares) || 0,
@@ -421,7 +433,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const shownToAll = 'status=eq.live&explore=is.true';
   // Privacy, like TikTok: each account's settings, who the viewer follows, and whether a wave may be
   // shown to them (everyone / followers / only me, and private accounts for their followers only).
-  const DEFAULTS = { private: false, comments: 'everyone', mentions: 'everyone', messages: 'everyone', duets: 'everyone', story_replies: 'everyone', downloads: true, show_liked: false, show_likes: true, filter_words: [], filter_spam: true, show_following: true, viewer_history: false, read_status: true, show_active: true, safe_mode: true, group_adds: 'everyone', hide_unwanted: true, two_step: false, feed_words: [], suggest_me: true };
+  const DEFAULTS = { private: false, comments: 'everyone', mentions: 'everyone', messages: 'everyone', duets: 'everyone', story_replies: 'everyone', downloads: true, show_liked: false, show_likes: true, filter_words: [], filter_spam: true, show_following: true, viewer_history: false, read_status: true, show_active: true, safe_mode: true, group_adds: 'everyone', hide_unwanted: true, two_step: false, feed_words: [], suggest_me: true, hide_likes: false, tags: 'everyone', tag_approval: false, app_prefs: {} };
   const settingsOf = async (ids) => {
     const list = [...new Set(ids.map(Number).filter(Boolean))];
     const rows = list.length ? ((await sure(() => db.select('app_wave_settings', 'select=*&account_id=in.(' + list.join(',') + ')'))) || []) : [];
@@ -503,11 +515,12 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     };
   };
   const tagsOf = (caption) => [...new Set([...String(caption || '').matchAll(/#([\p{L}\p{N}_]{1,40})/gu)].map((m) => m[1].toLowerCase()))].slice(0, 20);
-  const tellTagged = (to, id) => db.insert('app_alerts', { title: 'You were tagged', body: ((viewer.name || 'Someone') + ' tagged you in a wave').slice(0, 140), listener_id: to, link: '/wave?id=' + id }, { returning: false }).catch(() => {});
+  const tellTagged = (to, id, ask) => db.insert('app_alerts', { title: 'You were tagged', body: ((viewer.name || 'Someone') + (ask ? ' wants to tag you in a wave' : ' tagged you in a wave')).slice(0, 140), listener_id: to, link: '/wave?id=' + id }, { returning: false }).catch(() => {});
   // Of these people, the ones who take mentions from you (their setting; never across a block).
   const mayMention = async (ids) => {
     const list = [...new Set(ids.map(Number))].filter((x) => x && x !== me); if (!list.length) return [];
-    const [conf, blocked, fol] = await Promise.all([settingsOf(list), blockedWith(), followersAmong(db, me, list).catch(() => new Set())]);
+    const [conf, blocked, fol] = await Promise.all([settingsOf(list), blockedWith(), followedAmong(db, me, list).catch(() => new Set())]);
+    // ("Followers": the ones who follow them, so I have to be one.)
     return list.filter((to) => !blocked.has(to) && conf(to).mentions !== 'none' && (conf(to).mentions !== 'followers' || fol.has(to)));
   };
   // Tell people they were mentioned, when their settings allow it.
@@ -540,7 +553,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
 
   // ---------- Watching (open to everyone) ----------
 
-  { const answer = await handleRestricts({ path, method, db, me, reply, fail, faces }) || await handleBells({ path, method, db, me, reply, fail }) || await handleTranslate({ path, method, request, env, ctx, me, reply, fail, text, body, allowed }); if (answer) return answer; }
+  { const answer = await handleRestricts({ path, method, db, me, reply, fail, faces }) || await handleMuted({ path, method, db, me, reply, fail, faces, mediaUrl }) || await handleBells({ path, method, db, me, reply, fail }) || await handleTranslate({ path, method, request, env, ctx, me, reply, fail, text, body, allowed }); if (answer) return answer; }
   // Paused: hidden from everyone and signed out everywhere, until it's signed in to again.
   if (path === '/api/app/w/pause' && method === 'POST') {
     if (!me) return fail('Sign in first.', 401);
@@ -1981,7 +1994,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       // And whoever you follow has just reposted it.
       lineOf(ids),
     ]);
-    return reply({ waves: rows.map((w) => ({ id: Number(w.id), likes: Number(w.likes) || 0, comments: Number(w.comments) || 0, saves: Number(w.saves) || 0, shares: Number(w.shares) || 0, views: Number(w.views) || 0, reposts: Number(w.reposts) || 0,
+    const conf = await settingsOf(nums(rows, 'account_id'));
+    return reply({ waves: rows.map((w) => ({ id: Number(w.id), ...(conf(w.account_id).hide_likes && Number(w.account_id) !== me ? { likes: 0, likesHidden: true } : { likes: Number(w.likes) || 0 }), comments: Number(w.comments) || 0, saves: Number(w.saves) || 0, shares: Number(w.shares) || 0, views: Number(w.views) || 0, reposts: Number(w.reposts) || 0,
       ...(me ? { repostedBy: line.get(Number(w.id))?.repostedBy || [], repostedCount: line.get(Number(w.id))?.repostedCount || 0 } : {}) })) });
   }
   // Who liked a wave of yours: the Likes page beside its comments, and the faces floating up over it.
@@ -2035,8 +2049,9 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     }
     if (toggleX[2] === 'not-interested') return reply({ ok: true });
     // And the numbers as they stand now.
-    const n = ((await db.select('app_waves', 'select=likes,saves,reposts&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
-    return reply({ ok: true, ...(n ? { likes: Number(n.likes) || 0, saves: Number(n.saves) || 0, reposts: Number(n.reposts) || 0 } : {}) });
+    const n = ((await db.select('app_waves', 'select=account_id,likes,saves,reposts&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
+    const quiet = n && Number(n.account_id) !== me && (await settingsOf([n.account_id]))(n.account_id).hide_likes;
+    return reply({ ok: true, ...(n ? { ...(quiet ? { likes: 0, likesHidden: true } : { likes: Number(n.likes) || 0 }), saves: Number(n.saves) || 0, reposts: Number(n.reposts) || 0 } : {}) });
   }
 
   const soundSaveX = path.match(/^\/api\/app\/w\/sounds\/(\d+)\/save$/);
@@ -2075,6 +2090,10 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       if (data.downloads !== undefined) row.downloads = Boolean(data.downloads);
       { const v = pick(data.story_replies, ['everyone', 'followers', 'off']); if (v) row.story_replies = v; }
       if (data.show_likes !== undefined) row.show_likes = Boolean(data.show_likes);
+      if (data.hide_likes !== undefined) row.hide_likes = Boolean(data.hide_likes);
+      if (data.tag_approval !== undefined) row.tag_approval = Boolean(data.tag_approval);
+      { const v = pick(data.tags, ['everyone', 'followers', 'none']); if (v) row.tags = v; }
+      if (data.app_prefs && typeof data.app_prefs === 'object') row.app_prefs = appPrefs(data.app_prefs);
       if (data.show_liked !== undefined) row.show_liked = Boolean(data.show_liked);
       if (data.filter_spam !== undefined) row.filter_spam = Boolean(data.filter_spam);
       if (data.show_following !== undefined) row.show_following = Boolean(data.show_following);
@@ -2313,7 +2332,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (data.stitch && !photo) { const s = await stitchIn(data.stitch, { db, num, canSee, mayReuse }); if (!s) return fail('This wave can’t be stitched.'); row.stitch = s; }
     Object.assign(row, await carried(data, { text, num, db, me, settingsOf, blockedWith, nums }));
     // Shared with others: invited once it's up (only a wave everyone can watch, so they can open it).
-    const invited = Array.isArray(data.partners) && data.partners.length && row.visibility === 'everyone' ? (await carried({ people: data.partners }, { text, num, db, me, settingsOf, blockedWith, nums })).people || [] : [];
+    // (They're asked either way.)
+    const invited = Array.isArray(data.partners) && data.partners.length && row.visibility === 'everyone' ? await carried({ people: data.partners }, { text, num, db, me, settingsOf, blockedWith, nums }).then((x) => [...(x.people || []), ...(x.people_asked || [])]) : [];
     // Answering a comment with a wave: a comment on one of your own waves.
     let answered = null;
     if (Number(data.replyTo)) {
@@ -2593,9 +2613,13 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (looked.maybe && w.status !== 'blocked') patch.check_rules = looked.maybe;
     // Tagged people can change after it's posted; a poll can be taken off, not rewritten (people already answered it).
     if (Array.isArray(data.people)) {
-      const had = new Set(((await db.select('app_waves', 'select=people&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0]?.people?.map(Number) || []);
-      patch.people = (await carried({ people: data.people }, { text, num, db, me, settingsOf, blockedWith, nums })).people || null;
-      for (const to of (patch.people || []).filter((x) => !had.has(x))) ctx.waitUntil(tellTagged(to, id));
+      const was = ((await db.select('app_waves', 'select=people,people_asked&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0]; const had = new Set((was?.people || []).map(Number)); const asked = new Set((was?.people_asked || []).map(Number));
+      const now = await carried({ people: data.people }, { text, num, db, me, settingsOf, blockedWith, nums });
+      // Whoever said yes already isn't asked again.
+      patch.people = [...(now.people || []), ...(now.people_asked || []).filter((x) => had.has(x))]; patch.people_asked = (now.people_asked || []).filter((x) => !had.has(x));
+      for (const to of patch.people.filter((x) => !had.has(x))) ctx.waitUntil(tellTagged(to, id));
+      for (const to of patch.people_asked.filter((x) => !asked.has(x))) ctx.waitUntil(tellTagged(to, id, true));
+      for (const k of ['people', 'people_asked']) if (!patch[k].length) patch[k] = null;
     }
     if (data.poll === null) patch.poll = null;
     // Only between shown and hidden: one held for review, still processing or scheduled stays as it is.

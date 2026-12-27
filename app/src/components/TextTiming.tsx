@@ -23,7 +23,7 @@ export function TextTiming({ length, from, to, at, onChange, onSeek, onHold, onD
     onStartShouldSetResponder: () => true,
     onMoveShouldSetResponder: () => true,
     onResponderTerminationRequest: () => false,
-    onResponderGrant: (e: any) => { start.current = { x: e.nativeEvent.pageX, from, to }; setHeld(which); onHold(true); if (Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); },
+    onResponderGrant: (e: any) => { start.current = { x: e.nativeEvent.pageX, from, to }; setHeld(which); onHold(true); if (Platform.OS === 'ios') require('../lib/haptics').selectionAsync().catch(() => {}); },
     onResponderMove: (e: any) => {
       const by = ((e.nativeEvent.pageX - start.current.x) / width) * length; const s = start.current;
       if (which === 'from') { const v = round(Math.max(0, Math.min(s.to - LEAST, s.from + by))); onChange(v, s.to); onSeek(v); }

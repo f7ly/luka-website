@@ -12,7 +12,7 @@ import { askWay, WAY, WAYS, type Way } from '../lib/ways';
 import { lockAvailable, useAppLockSetting } from './AppLock';
 import { ProveSheet, SECURITY, type Proof, type Security } from './ProveSheet';
 import { Icon, Press, T } from './ui';
-import { Band, MainButton, MenuRow } from './kit';
+import { Band, MainButton, MenuRow, Named } from './kit';
 import { ago } from '../lib/social';
 import { MenuSheet, toast } from './WaveSheets';
 
@@ -91,6 +91,7 @@ export function SecurityPage({ part, when }: { part: 'security' | 'security-log'
       {data.twoStep ? <MenuRow tall={64} icon="w-doc" label={t('backupCodes')} value={t('backupLeft', { n: data.backupLeft })} onPress={() => setAsk('codes')} /> : null}
       {lockAvailable() ? <MenuRow tall={64} icon="w-face-id" label={t('appLock')} on={lock} onSwitch={(v) => { setLock(v); }} /> : null}
       {open.length || data.ways?.length ? <Band /> : null}
+      {open.length || data.ways?.length ? <Named label={t('signInWays')}><T weight="semi" size={17.5} style={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 5, ...side }}>{t('signInWays')}</T></Named> : null}
       {WAYS.filter((w) => open.includes(w) || data.ways?.includes(w)).map((w) => <MenuRow key={w} tall={64} image={WAY[w].logo} label={WAY[w].name} value={t(data.ways?.includes(w) ? 'connectedWord' : 'connectWord')} onPress={() => { setTie(w); setTying(true); }} />)}
       <Band />
       {live.map((x) => <MenuRow key={x.id} tall={64} icon={x.phone === 'Browser' ? 'w-globe' : 'w-phone'} label={nameOf(x)} value={x.current ? t('nowWord') : ago(x.at)} onPress={x.current ? undefined : () => setOne(x)} />)}

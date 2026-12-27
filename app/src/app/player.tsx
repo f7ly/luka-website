@@ -114,7 +114,7 @@ function PlayerScreenScreen() {
   const side = 20;
   // A whole first screen on every phone: the circle gives way on the small ones.
   const cover = Math.max(170, Math.min(width * 0.84, height - insets.top - insets.bottom - 429, 460));
-  const moving = Boolean(track.canvas) && !plain && !flags.dataSaver;
+  const moving = Boolean(track.canvas) && flags.songVideo && !plain && !flags.dataSaver;
   const liked = account.isLiked(track.id);
   const sleepLabel = player.sleepAtEnd ? t('endOfTrack') : player.sleepAt ? t('sleepSet', { n: Math.max(1, Math.round((player.sleepAt - Date.now()) / 60000)) }) : '';
 

@@ -21,7 +21,7 @@ import { Icon, Press, T } from './ui';
 
 const PX = 43; // one second along the line
 const STRIP = 64; const ROW = 42; const TOOLS = 73;
-const tick = () => { if (Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); };
+const tick = () => { if (Platform.OS === 'ios') require('../lib/haptics').selectionAsync().catch(() => {}); };
 /** Where the picture stands, and what's under it. `rows`: words on it, each with a row of its own (two are seen at once). */
 export function timelineStage(height: number, insets: EdgeInsets, rows = 0) {
   const top = insets.top; const foot = height - Math.max(8, insets.bottom + 4) - 25 - TOOLS; const more = Math.min(2, rows) * ROW;

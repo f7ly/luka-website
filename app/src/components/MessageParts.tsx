@@ -18,7 +18,7 @@ import type { MenuItem } from './WaveSheets';
 import { Icon, Press, T } from './ui';
 
 export const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👏'];
-const tick = () => { if (Platform.OS !== 'web') require('expo-haptics').impactAsync(require('expo-haptics').ImpactFeedbackStyle.Light).catch(() => {}); };
+const tick = () => { if (Platform.OS !== 'web') require('../lib/haptics').impactAsync(require('../lib/haptics').ImpactFeedbackStyle.Light).catch(() => {}); };
 
 /** Pulled sideways toward the middle, a message is answered; two taps leave a heart. */
 export function SwipeToReply({ mine, onReply, onHeart, children, off }: { mine: boolean; onReply: () => void; onHeart: () => void; children: ReactNode; off?: boolean }) {

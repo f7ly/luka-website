@@ -6,6 +6,7 @@ import { setShownLang, deviceLang, translate, type Lang, type WordKey } from './
 import { followPhone, type Look } from './phoneLook';
 import { dark, fonts, light, type Palette } from './theme';
 import { smoothly } from './themeFade';
+import { feelTaps } from './haptics';
 import { isTheme, ofSheet, paletteOf, still } from './themes';
 
 type Appearance = 'system' | 'dark' | 'light';
@@ -27,13 +28,15 @@ type Settings = {
   ready: boolean;
   flags: Flags;
   setFlag: (key: FlagKey, on: boolean) => void;
+  /** Several at once (the account's own, from another phone). */ putFlags: (some: Partial<Flags>) => void;
   /** Private session: nothing you play is saved to your history; ends by itself after 6 hours. */
   privateSession: boolean;
   setPrivateSession: (on: boolean) => void;
 };
 
 export const DEFAULT_FLAGS = {
-  movingCover: true,
+  // The song's own video in the player, in place of its cover.
+  songVideo: true,
   homeExclusives: true,
   autoplay: true,
   createButton: true,
@@ -49,7 +52,17 @@ export const DEFAULT_FLAGS = {
   alertComments: true,
   alertMentions: true,
   alertFollowers: true,
+  alertStories: true,
+  alertGroups: true,
+  // Waves start by themselves, or wait for a tap.
+  wavesAutoplay: true,
+  // The words of today's song in place of its name while it plays.
+  dayWords: true,
+  // The small taps felt under the finger.
+  haptics: true,
 };
+/** What was kept, as it is now: groups went with messages before they had a switch of their own. */
+export const readFlags = (kept: Partial<Flags>): Partial<Flags> => ({ ...(kept.alertMessages === false ? { alertGroups: false } : {}), ...kept });
 export type Flags = typeof DEFAULT_FLAGS;
 export type FlagKey = keyof Flags;
 const PRIVATE_HOURS = 6;
@@ -88,7 +101,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     AsyncStorage.multiGet(['luka.lang', 'luka.appearance', 'luka.flags', 'luka.langDevice', 'luka.lookReset', 'luka.privateUntil', 'luka.theme']).then((pairs) => {
       const saved = Object.fromEntries(pairs);
       setPrivateUntil(Number(saved['luka.privateUntil']) || 0);
-      try { if (saved['luka.flags']) setFlags((f) => ({ ...f, ...JSON.parse(saved['luka.flags'] as string) })); } catch { /* ignore */ }
+      try { if (saved['luka.flags']) setFlags((f) => ({ ...f, ...readFlags(JSON.parse(saved['luka.flags'] as string)) })); } catch { /* ignore */ }
       // The language picked for the app in the iPhone's Settings wins when it changed since last time.
       const device = deviceLang();
       if (saved['luka.langDevice'] && saved['luka.langDevice'] !== device) { setLangState(device); AsyncStorage.setItem('luka.lang', device); }
@@ -127,6 +140,12 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     setFlags((f) => { const next = { ...f, [key]: on }; AsyncStorage.setItem('luka.flags', JSON.stringify(next)); return next; });
   }, []);
 
+  const putFlags = useCallback((some: Partial<Flags>) => {
+    const known = Object.fromEntries(Object.entries(readFlags(some)).filter(([k, v]) => k in DEFAULT_FLAGS && typeof v === 'boolean'));
+    setFlags((f) => { const next = { ...f, ...known }; AsyncStorage.setItem('luka.flags', JSON.stringify(next)); return next; });
+  }, []);
+  useEffect(() => { feelTaps(flags.haptics); }, [flags.haptics]);
+
   const value = useMemo<Settings>(() => {
     const isDark = theme === 'system' ? phone !== 'light' : theme === 'dark';
     return {
@@ -141,11 +160,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       ready,
       flags,
       bigger, setBigger,
-      setFlag,
+      setFlag, putFlags,
       privateSession: privateUntil > now,
       setPrivateSession,
     };
-  }, [lang, theme, phone, setLang, setTheme, ready, flags, bigger, setBigger, setFlag, privateUntil, now, setPrivateSession]);
+  }, [lang, theme, phone, setLang, setTheme, ready, flags, bigger, setBigger, setFlag, putFlags, privateUntil, now, setPrivateSession]);
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }

@@ -31,6 +31,7 @@ import { AffiliatesSync } from '../lib/affiliates';
 import { HiddenSync } from '../components/FullMenu';
 import { ThemeFade } from '../components/ThemeFade';
 import { ThemeSync } from '../lib/myTheme';
+import { PrefsSync } from '../lib/prefsSync';
 import { AppLock } from '../components/AppLock';
 import { WhatsNew } from '../components/WhatsNew';
 import { AccountProvider, useAccount } from '../lib/account';
@@ -315,6 +316,7 @@ export default function RootLayout() {
                     <HiddenSync />
                     <AffiliatesSync />
                     <ThemeSync />
+                    <PrefsSync />
                     <SwitchOverlay />
                     <AppLock />
                     {clear ? <WhatsNew /> : null}

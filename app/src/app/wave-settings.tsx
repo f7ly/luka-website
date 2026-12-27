@@ -7,6 +7,8 @@ import { Image } from 'expo-image';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Share, View } from 'react-native';
+import type { WordKey } from '../lib/i18n';
+import { findSettings } from '../lib/settingsIndex';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Icon, Press, T } from '../components/ui';
 import { SwitchAccount } from '../components/SwitchAccount';
@@ -18,15 +20,15 @@ import { MenuSheet, toast } from '../components/WaveSheets';
 import { ProveSheet } from '../components/ProveSheet';
 import { SecurityPage } from '../components/SecurityPage';
 import { ContentPrefs, WordChips } from '../components/ContentPrefs';
-import { Band, Count, MainButton, MenuRow, PageHead, Pills, SearchBox } from '../components/kit';
+import { Band, Count, MainButton, MenuRow, Named, PageHead, Pills, SearchBox, SeekScroll } from '../components/kit';
 import { GlassIcon } from '../components/ui';
 import { SECURITY, type Security } from '../components/ProveSheet';
 import { lockAvailable, useAppLockSetting } from '../components/AppLock';
 import { dayKey, useScreenTime } from '../lib/screenTime';
 import { useBadge } from '../lib/waves';
 
-type S = { private: boolean; comments: string; mentions: string; messages: string; group_adds?: string; hide_unwanted?: boolean; duets: string; story_replies?: string; downloads: boolean; show_liked: boolean; show_likes?: boolean; show_following: boolean; viewer_history: boolean; read_status: boolean; show_active?: boolean; safe_mode: boolean; two_step: boolean; filter_words: string[]; filter_spam: boolean; feed_words?: string[]; suggest_me?: boolean };
-type Page = 'private' | 'restricted' | 'blocked' | 'close' | 'story' | 'story-hide' | 'comments' | 'keywords' | 'mentions' | 'messages' | 'requests' | 'reuse' | 'downloads' | 'liked' | 'faces' | 'following' | 'viewers'
+type S = { private: boolean; comments: string; mentions: string; messages: string; group_adds?: string; hide_unwanted?: boolean; duets: string; story_replies?: string; downloads: boolean; show_liked: boolean; show_likes?: boolean; show_following: boolean; viewer_history: boolean; read_status: boolean; show_active?: boolean; safe_mode: boolean; two_step: boolean; filter_words: string[]; filter_spam: boolean; feed_words?: string[]; suggest_me?: boolean; hide_likes?: boolean; tags?: string; tag_approval?: boolean };
+type Page = 'private' | 'restricted' | 'blocked' | 'close' | 'story' | 'story-hide' | 'comments' | 'keywords' | 'mentions' | 'tags' | 'muted' | 'messages' | 'requests' | 'reuse' | 'downloads' | 'liked' | 'faces' | 'following' | 'viewers'
   | 'manage' | 'deleted' | 'manage-visibility' | 'manage-comments' | 'manage-reuse'
   | 'content' | 'feed-words' | 'suggest'
   | 'account' | 'info' | 'interactions' | 'help' | 'security' | 'devices' | 'activity' | 'watch' | 'comment-history' | 'security-log';
@@ -36,7 +38,7 @@ type Tile = { id: number; kind: string; poster: string; caption: string; visibil
 // One after another, in the order they were pressed: two quick changes never land the wrong way round.
 let line: Promise<unknown> = Promise.resolve();
 export default function WaveSettings() {
-  const { page } = useLocalSearchParams<{ page?: Page }>();
+  const { page, at } = useLocalSearchParams<{ page?: Page; /** The row it was opened for, from a search. */ at?: WordKey }>();
   const settings = useSettings();
   const { colors, rtl, lang } = settings;
   const t = settings.t;
@@ -54,19 +56,25 @@ export default function WaveSettings() {
   const [leaving, setLeaving] = useState(false);
   const [stuck, setStuck] = useState(false);
   // Read again each time the page comes back on screen, so what was changed deeper in shows here.
-  const read = () => api<{ settings: S }>('/api/app/w/settings', { token: account.token }).then((r) => { setStuck(false); if (!making()) setS(r.settings); }).catch(() => setStuck(true));
+  const read = () => api<{ settings: S }>('/api/app/w/settings', { token: account.token }).then((r) => { setStuck(false); if (!making()) { kept.current = r.settings; setS(r.settings); } }).catch(() => setStuck(true));
   useFocusEffect(useCallback(() => { read(); }, [account.token])); // eslint-disable-line react-hooks/exhaustive-deps
   // Opened with no internet and nothing kept from before: asked again by itself until it answers.
   useEffect(() => { if (s) return; const id = setInterval(read, 4000); return () => clearInterval(id); }, [!s, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  // As the server has it, and which change to each choice is the last: one that isn't saved goes back to what it was.
+  const kept = useRef<S | null>(s); const turns = useRef<Record<string, number>>({});
   const save = (patch: Partial<S>) => {
     setS((x) => (x ? { ...x, ...patch } : x));
-    line = line.then(() => api('/api/app/w/settings', { method: 'PATCH', body: patch, token: account.token })).then(() => { if (patch.show_active !== undefined) askHere(); }).catch(() => { toast(t('somethingWrong')); read(); });
+    const turn = Object.fromEntries(Object.keys(patch).map((k) => [k, (turns.current[k] = (turns.current[k] || 0) + 1)]));
+    line = line.then(() => api('/api/app/w/settings', { method: 'PATCH', body: patch, token: account.token })).then(() => { if (kept.current) kept.current = { ...kept.current, ...patch }; if (patch.show_active !== undefined) askHere(); }).catch(() => {
+      toast(t('somethingWrong')); const back: any = {}; for (const k of Object.keys(turn)) if (turns.current[k] === turn[k] && kept.current) back[k] = (kept.current as any)[k];
+      setS((x) => (x ? { ...x, ...back } : x)); read();
+    });
   };
   const open = (p: Page) => router.push({ pathname: '/wave-settings', params: { page: p } });
 
   // What each page loads.
   const sources: Partial<Record<Page, string>> = {
-    blocked: '/api/app/s/blocks', restricted: '/api/app/w/restrict', close: '/api/app/w/close-friends', manage: '/api/app/w/manage',
+    muted: '/api/app/w/muted', blocked: '/api/app/s/blocks', restricted: '/api/app/w/restrict', close: '/api/app/w/close-friends', manage: '/api/app/w/manage',
     'manage-visibility': '/api/app/w/manage', 'manage-comments': '/api/app/w/manage', 'manage-reuse': '/api/app/w/manage',
     deleted: '/api/app/w/manage/deleted', watch: '/api/app/w/history/watch', 'comment-history': '/api/app/w/history/comments',
   };
@@ -86,7 +94,7 @@ export default function WaveSettings() {
   const titles: Record<Page, string> = {
     story: t('storySettings'), 'story-hide': t('hideStoryFrom'),
     private: t('privateAccount'), blocked: t('blockedWord'), restricted: t('restrictedAccounts'), close: t('closeFriends'), comments: t('commentsTitle'),
-    keywords: t('filterKeywords'), mentions: t('mentionsTitle'), messages: t('directMessages'), requests: t('messageRequests'), reuse: t('reuseContent'),
+    keywords: t('filterKeywords'), mentions: t('mentionsTitle'), tags: t('tagsTitle'), muted: t('mutedList'), messages: t('directMessages'), requests: t('messageRequests'), reuse: t('reuseContent'),
     downloads: t('downloadsTitle'), liked: t('likedWavesTitle'), faces: t('likesShown'), following: t('followingList2'), viewers: t('viewers'),
     manage: t('managePosts'), deleted: t('recentlyDeleted'), 'manage-visibility': t('managePostVisibility'),
     'manage-comments': t('manageCommentsPermission'), 'manage-reuse': t('managePostReusePermission'),
@@ -102,7 +110,7 @@ export default function WaveSettings() {
   const group = (title: string, children: React.ReactNode, note?: string) => (
     <View>
       {made++ ? <Band /> : null}
-      {title ? <T weight="semi" size={17.5} style={{ paddingHorizontal: 20, paddingTop: 5, paddingBottom: 6, ...side }}>{title}</T> : null}
+      {title ? <Named label={title}><T weight="semi" size={17.5} style={{ paddingHorizontal: 20, paddingTop: 5, paddingBottom: 6, ...side }}>{title}</T></Named> : null}
       {children}
       {note ? <T muted size={13.5} style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 10, ...side }}>{note}</T> : null}
     </View>
@@ -145,6 +153,7 @@ export default function WaveSettings() {
     first: [
       row('w-inbox', t('commentsTitle'), () => open('comments'), label('comments', commentWho)),
       row('w-at', t('mentionsTitle'), () => open('mentions'), label('mentions', who)),
+      row('w-person', t('tagsTitle'), () => open('tags'), who.find(([k]) => k === (s.tags || 'everyone'))?.[1]),
       row('w-plane', t('directMessages'), () => open('messages'), label('messages', messageWho)),
       row('w-copy', t('reuseContent'), () => open('reuse'), label('duets', who)),
       toggleRow(t('downloadsTitle'), '', s.downloads, (v) => save({ downloads: v }), 'w-download'),
@@ -153,6 +162,7 @@ export default function WaveSettings() {
     second: [
       row('w-people', t('followingListWord'), () => open('following'), s.show_following ? t('everyone') : t('onlyMe')),
       row('w-heart', t('likedWavesTitle'), () => open('liked'), s.show_liked ? t('everyone') : t('onlyMe')),
+      toggleRow(t('hideLikes'), t('hideLikesHint'), Boolean(s.hide_likes), (v) => save({ hide_likes: v }), 'w-heart'),
       toggleRow(t('faceOnLikes'), '', s.show_likes !== false, (v) => save({ show_likes: v }), 'w-smile'),
       toggleRow(t('viewers'), '', Boolean(s.viewer_history), (v) => save({ viewer_history: v }), 'w-steps'),
       toggleRow(t('suggestMe'), '', s.suggest_me !== false, (v) => save({ suggest_me: v }), 'w-add-person'),
@@ -166,7 +176,7 @@ export default function WaveSettings() {
           {group('', toggleRow(t('privateAccount'), t('privateAccountLong'), s.private, (v) => (v ? save({ private: true }) : setPublic(true))))}
         </>;
         case 'suggest': return group('', toggleRow(t('suggestMe'), t('suggestMeHint'), s.suggest_me !== false, (v) => save({ suggest_me: v })));
-        case 'content': return <ContentPrefs words={s.feed_words || []} onWords={(w) => save({ feed_words: w })} onRestart={() => setAsk(true)} />;
+        case 'content': return <>{toggleRow(t('wavesAutoplay'), '', settings.flags.wavesAutoplay, (v) => settings.setFlag('wavesAutoplay', v))}<Band /><ContentPrefs words={s.feed_words || []} onWords={(w) => save({ feed_words: w })} onRestart={() => setAsk(true)} /></>;
         case 'interactions': return interactions();
         case 'help': return <>
           {group('', <>
@@ -180,7 +190,8 @@ export default function WaveSettings() {
         case 'following': return choices(t('whoCanSeeYourFollowing'), s.show_following ? 'everyone' : 'me', [['everyone', t('everyone')], ['me', t('onlyMe')]], (k) => save({ show_following: k === 'everyone' }));
         case 'downloads': return group('', toggleRow(t('waveDownloads'), t('allowDownloadsWavesHint'), s.downloads, (v) => save({ downloads: v })));
         case 'mentions': return radios('mentions', t('whoCanMention'), who);
-        case 'reuse': return <>{radios('duets', t('whoCanDuet'), who)}{group('', row('', t('managePostReusePermission'), () => open('manage-reuse')))}</>;
+        case 'tags': return <>{choices(t('whoCanTag'), s.tags || 'everyone', who, (k) => save({ tags: k }))}{group('', toggleRow(t('tagApproval'), '', Boolean(s.tag_approval), (v) => save({ tag_approval: v })))}</>;
+        case 'reuse': return <>{radios('duets', t('stitchWho'), who)}{group('', row('', t('managePostReusePermission'), () => open('manage-reuse')))}</>;
         case 'messages': return <>
           {group('', row('', t('messageRequests'), () => open('requests'), label('messages', messageWho)))}
           {group(t('messagePreferences'), <>{toggleRow(t('activityStatus'), t('peopleYouWriteToCan'), s.show_active !== false, (v) => save({ show_active: v }))}{toggleRow(t('readStatus'), t('peopleCanSeeWhenYou'), s.read_status !== false, (v) => save({ read_status: v }))}</>)}
@@ -188,7 +199,7 @@ export default function WaveSettings() {
         </>;
         case 'requests': {
           const words = (say: string) => <T muted size={13.5} style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 8, ...side }}>{say}</T>;
-          const name = (say: string) => <T weight="semi" size={17.5} style={{ paddingHorizontal: 20, paddingTop: 5, paddingBottom: 6, ...side }}>{say}</T>;
+          const name = (say: string) => <Named label={say}><T weight="semi" size={17.5} style={{ paddingHorizontal: 20, paddingTop: 5, paddingBottom: 6, ...side }}>{say}</T></Named>;
           const line = <Band />;
           const pick = (on: boolean, say: string, press: () => void) => <MenuRow key={say} arrow={false} tall={54} label={say} end={radio(on)} onPress={press} />;
           const from = s.messages === 'none' ? 'followers' : s.messages; const adds = s.group_adds || 'everyone';
@@ -227,6 +238,18 @@ export default function WaveSettings() {
             <Press onPress={() => { send(`/api/app/s/messages/${p.id}/block`, 'DELETE'); setData({ people: data.people.filter((x: Person) => x.id !== p.id) }); }}
               style={{ paddingHorizontal: 17, height: 38, borderRadius: 19, backgroundColor: colors.raised, justifyContent: 'center' }}><T weight="bold" size={14.5} maxFontSizeMultiplier={1.15}>{t('unblock')}</T></Press>
           ))));
+        case 'muted': {
+          if (!data) return spinner;
+          const parts = [['stories', 'storiesWord'], ['chats', 'messages'], ['groups', 'groupsWord']] as const;
+          if (!parts.some(([k]) => data[k]?.length)) return empty(t('noMuted'));
+          const undo = (k: string, p: any) => {
+            setData({ ...data, [k]: data[k].filter((x: any) => x !== p) });
+            send(k === 'stories' ? `/api/app/w/stories/mute/${p.key}` : k === 'chats' ? `/api/app/s/messages/${p.id}/mute` : `/api/app/s/groups/${p.id}/mute`, 'DELETE');
+          };
+          return <>{parts.filter(([k]) => data[k]?.length).map(([k, title]) => <View key={k}>{group(t(title), data[k].map((p: any) => personRow({ username: '', avatar: '', ...p }, (
+            <Press onPress={() => undo(k, p)} style={{ paddingHorizontal: 17, height: 38, borderRadius: 19, backgroundColor: colors.raised, justifyContent: 'center' }}><T weight="bold" size={14.5} maxFontSizeMultiplier={1.15}>{t('unmuteOne')}</T></Press>
+          ), () => router.push(k === 'groups' ? { pathname: '/group', params: { id: String(p.id) } } : { pathname: '/wave-profile', params: { kind: p.artistId ? 'artist' : 'person', id: String(p.artistId || p.id) } }))))}</View>)}</>;
+        }
         case 'restricted':
           if (!data) return spinner;
           if (!data.people?.length) return empty(t('noRestricted'));
@@ -364,7 +387,7 @@ export default function WaveSettings() {
     return (
       <View style={{ flex: 1, backgroundColor: colors.page }}>
         {header(titles[page])}
-        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 10, paddingBottom: insets.bottom + 60 }}>{body}</ScrollView>
+        <SeekScroll label={at ? t(at) : undefined} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 10, paddingBottom: insets.bottom + 60 }}>{body}</SeekScroll>
         <SwitchAccount open={switcher} onClose={() => setSwitcher(false)} />
         <MenuSheet open={tongue} radio onClose={() => setTongue(false)} items={[{ label: 'العربية', on: lang === 'ar', onPress: () => settings.setLang('ar') }, { label: 'English', on: lang !== 'ar', onPress: () => settings.setLang('en') }]} />
         {offSheet}
@@ -376,7 +399,7 @@ export default function WaveSettings() {
 
   const me = account.listener; const mine = me?.artist ? inWaves(me.artist) : me;
   const signOut = () => Alert.alert(t('signOut'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'default', onPress: () => { account.signOut(); goBack(); } }]);
-  const shut = [row('w-block', t('blockedWord'), () => open('blocked'), more.blocked ? String(more.blocked) : ''), row('w-eye-off', t('restrictedAccounts'), () => open('restricted'), more.limited ? String(more.limited) : '')];
+  const shut = [row('w-block', t('blockedWord'), () => open('blocked'), more.blocked ? String(more.blocked) : ''), row('w-eye-off', t('restrictedAccounts'), () => open('restricted'), more.limited ? String(more.limited) : ''), row('w-mute', t('mutedList'), () => open('muted'))];
   const parts = [
     [
       row('w-person', t('account'), () => open('account'), mine?.username ? '@' + mine.username : ''),
@@ -397,23 +420,14 @@ export default function WaveSettings() {
       <MenuRow key={t('signOut')} tall={page ? 64 : 56} icon="w-sign-out" label={t('signOut')} arrow={false} onPress={signOut} />,
     ],
   ];
-  // Looked for by name: every setting, those on the pages inside too.
-  const q = word.trim().toLowerCase();
-  const inner = [
-    ...rowsOf.first, ...rowsOf.second,
-    row('w-at', t('usernameLabel'), () => open('account')), row('w-mail', t('emailLabel'), () => open('account')), row('w-globe', t('language'), () => open('account')), row('w-swap', t('switchAccount'), () => setSwitcher(true)),
-    row('w-download', t('downloadYourData'), () => open('account')), row('w-pause', t('pauseAccount'), () => open('account')), row('w-trash', t('deleteAccount'), () => open('account')),
-    row('w-key', t('changePassword'), () => router.push('/password')), row('w-phone', t('twoStepVerification'), () => open('security')), row('w-history', t('securityLog'), () => open('security-log')),
-    row('w-eye', t('activityStatus'), () => open('messages')), row('w-sliders', t('hideTheseWords'), () => open('content')), row('w-help', t('helpCenter'), () => router.push('/support')),
-    row('w-lock', t('privacyPolicy'), () => router.push({ pathname: '/legal', params: { doc: 'privacy' } })), row('w-doc', t('termsOfService'), () => router.push({ pathname: '/legal', params: { doc: 'terms' } })),
-  ];
-  const found = q ? [...parts.flat(), ...inner].filter((x) => String(x.key).toLowerCase().includes(q)) : [];
+  // Looked for by name: every setting, wherever it is.
+  const q = word.trim(); const found = findSettings(q, true);
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       {header(t('settingsTitle'), <GlassIcon icon={looking ? 'close' : 'w-search'} onPress={() => { setLooking(!looking); setWord(''); }} label={t(looking ? 'closeWord' : 'searchSettings')} />)}
       {looking ? <SearchBox autoFocus value={word} onChange={setWord} placeholder={t('searchSettings')} style={{ marginHorizontal: 14, marginTop: 10 }} /> : null}
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingTop: 10, paddingBottom: insets.bottom + 40 }}>
-        {q ? (found.length ? found : empty(t('noSettingFound'))) : parts.map((rows, i) => <View key={i}>{i ? <Band /> : null}{rows}</View>)}
+        {q ? (found.length ? found.map((e) => <MenuRow key={e.word + e.path + e.on} tall={56} icon={e.icon} label={t(e.word)} value={e.on ? t(e.on) : undefined} onPress={() => router.push({ pathname: e.path, params: e.params } as any)} />) : empty(t('noSettingFound'))) : parts.map((rows, i) => <View key={i}>{i ? <Band /> : null}{rows}</View>)}
         {q ? null : <T muted size={13} style={{ textAlign: 'center', marginTop: 18 }}>v{Constants.expoConfig?.version || ''}</T>}
       </ScrollView>
       <SwitchAccount open={switcher} onClose={() => setSwitcher(false)} />

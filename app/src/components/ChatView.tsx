@@ -110,7 +110,7 @@ export function ChatView(r: ChatRoom) {
   const watch = (m: Said, x: Made, once?: boolean): Run => ({ person: m.mine || r.quiet || place.group ? null : r.person, shots: [{ id: m.id, at: m.at, once, made: x }], round: !once });
   const hush = () => { if (player.playing) player.toggle(); };
   const acts: Acts = {
-    hold: (m, at) => { if (r.quiet || (m.id < 0 && m.out !== 'failed')) return; if (Platform.OS !== 'web') require('expo-haptics').impactAsync().catch(() => {}); setHeld({ m, box: at }); },
+    hold: (m, at) => { if (r.quiet || (m.id < 0 && m.out !== 'failed')) return; if (Platform.OS !== 'web') require('../lib/haptics').impactAsync().catch(() => {}); setHeld({ m, box: at }); },
     photo: (m) => (isMade(m.media) ? setMade(watch(m, m.media!)) : setLooking(m.media!.url)),
     film: (m) => { if (m.out) return; hush(); if (isMade(m.media)) setMade(watch(m, m.media!)); else setFilm(m.media!.url); },
     once: (m, x) => { hush(); setMade(watch(m, x, true)); }, goTo, uncover: (id) => setShown((x) => [...x, id]),

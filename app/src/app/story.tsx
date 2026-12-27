@@ -435,7 +435,7 @@ export default function StoryScreen() {
     if (!story || !sendTo.length) return;
     const to = sendTo;
     setSendOpen(false); setSendTo([]);
-    if (Platform.OS === 'ios') require('expo-haptics').notificationAsync(require('expo-haptics').NotificationFeedbackType.Success).catch(() => {});
+    if (Platform.OS === 'ios') require('../lib/haptics').notificationAsync(require('../lib/haptics').NotificationFeedbackType.Success).catch(() => {});
     say(t('sentToN', { n: to.length }));
     step('shares');
     sendStory(story.id, to, account.token).catch((problem: any) => say(problem?.message || t('somethingWrong')));
@@ -530,7 +530,7 @@ export default function StoryScreen() {
     const on = !story.liked;
     patch(story.id, (s) => ({ ...s, liked: on }));
     heart.value = withSequence(withSpring(1.35, { damping: 6, stiffness: 400 }), withSpring(1));
-    if (Platform.OS === 'ios') require('expo-haptics').impactAsync(require('expo-haptics').ImpactFeedbackStyle.Light).catch(() => {});
+    if (Platform.OS === 'ios') require('../lib/haptics').impactAsync(require('../lib/haptics').ImpactFeedbackStyle.Light).catch(() => {});
     api(`/api/app/w/stories/${story.id}/like`, { method: 'POST', token: account.token, body: { on } }).catch(() => patch(story.id, (s) => ({ ...s, liked: !on })));
   };
   const react = (emoji: string) => {
@@ -555,7 +555,7 @@ export default function StoryScreen() {
     const change = (fn: (k: any) => any) => patch(story.id, (x) => ({ ...x, stickers: (x.stickers || []).map((k, i) => (i === sticker ? fn(k) : k)) }));
     const before = story.stickers?.[sticker];
     change((k) => (k.type === 'poll' ? { ...k, voted: option, results: k.options.map((_: string, j: number) => (j === option ? 1 : 0)) } : { ...k, voted: option }));
-    if (Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {});
+    if (Platform.OS === 'ios') require('../lib/haptics').selectionAsync().catch(() => {});
     api<{ results?: number[]; answer?: number; average?: number; count?: number }>(`/api/app/w/stories/${story.id}/vote`, { method: 'POST', token: account.token, body: { sticker, option } })
       .then((r) => change((k) => ({ ...k, ...(r.results ? { results: r.results } : {}), ...(r.answer !== undefined ? { answer: r.answer } : {}), ...(r.count !== undefined ? { average: r.average, count: r.count } : {}) })))
       .catch((problem: any) => { change(() => before); say(problem?.message || t('somethingWrong')); });

@@ -22,7 +22,7 @@ function Inside({ onClose, picked, onPick }: { onClose: () => void; picked: City
   const take = (c: string[] | null) => { onPick(c ? { en: c[0], ar: c[1] } : null); onClose(); };
   const jump = (y: number) => {
     const i = Math.max(0, Math.min(groups.length - 1, Math.floor(((y - rail.current.top) / rail.current.height) * groups.length))); const g = groups[i]; if (!g || g.letter === on) return;
-    setOn(g.letter); require('expo-haptics').selectionAsync?.().catch?.(() => {});
+    setOn(g.letter); require('../lib/haptics').selectionAsync?.().catch?.(() => {});
     scroll.current?.scrollTo({ y: listAt.current + groups.slice(0, i).reduce((n, x) => n + HEAD + x.cities.length * ROW, 0), animated: false });
   };
   const text = { textAlign: rtl ? 'right' as const : 'left' as const };

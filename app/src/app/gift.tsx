@@ -1,5 +1,5 @@
 // Send a song to someone with a few words: it reaches them as a notification and stays in their Gifts.
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '../lib/haptics';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';

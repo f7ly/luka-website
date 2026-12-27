@@ -2,7 +2,7 @@
 // like. Then your note with it, and everyone who reposted.
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '../lib/haptics';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import Animated, { Easing, FadeIn, FadeOut, ZoomIn } from 'react-native-reanimated';

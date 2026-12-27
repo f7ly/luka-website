@@ -43,7 +43,7 @@ export default function WaveDetail() {
   const [comments, setComments] = useState<Wave | null>(null);
   const [more, setMore] = useState<Wave | null>(null);
   // Tap to pause (tap again to carry on); it stops while another screen is on top.
-  const [held, setHeld] = useState(false);
+  const waits = !useSettings().flags.wavesAutoplay; const [held, setHeld] = useState(waits);
   const [focused, setFocused] = useState(true);
   useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
   const [saving, setSaving] = useState(false);
@@ -124,7 +124,7 @@ export default function WaveDetail() {
         <Press onPress={() => (wave.allowComments ? setComments(wave) : undefined)} style={{ flex: 1, height: 40, borderRadius: 20, backgroundColor: colors.bg, justifyContent: 'center', paddingHorizontal: 14 }}>
           <T muted size={14} numberOfLines={1}>{wave.allowComments ? t('addComment') : t('commentsOff')}</T>
         </Press>
-        {action(wave.liked ? 'heart' : 'heart-outline', short(wave.likes), like, wave.liked ? LIKED : undefined)}
+        {action(wave.liked ? 'heart' : 'heart-outline', wave.likesHidden ? '' : short(wave.likes), like, wave.liked ? LIKED : undefined)}
         {wave.allowComments ? action('chatbubble-ellipses-outline', short(wave.comments), () => setComments(wave)) : null}
         {action(wave.saved ? 'bookmark' : 'bookmark-outline', short(wave.saves), save, wave.saved ? '#facd00' : undefined)}
         {action('arrow-redo-outline', short(wave.shares), share)}

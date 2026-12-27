@@ -1,7 +1,7 @@
 // Someone wrote to you while the app is open: a card drops from the top over anything on screen, with
 // their picture, name and streak, what they sent and a small picture of it. A tap opens the chat, a
 // push upward puts it away, and it goes by itself after a few seconds.
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '../lib/haptics';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';

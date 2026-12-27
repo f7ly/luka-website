@@ -527,7 +527,7 @@ function WavePost({ phone }: { phone: Palette }) {
       {overlays.map((o, i) => (following && !dragging && !showsAt(o, at) && editing?.index !== i ? null : (
         <WordSpot key={o.k || i} o={o} w={screen.width} h={cardH} top={cardTop} off={Boolean(panel) || last || timeline || sheeted} hidden={editing?.index === i && (!editing.from || editing.ready)} from={wrote && wrote.k === o.k ? wrote : null}
           onDrag={(on) => { setDragging(on); if (on) setWordsMenu(null); }}
-          onOver={(on) => { setOver(on); if (on && Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); }}
+          onOver={(on) => { setOver(on); if (on && Platform.OS === 'ios') require('../lib/haptics').selectionAsync().catch(() => {}); }}
           onMove={(p) => setOverlays((l) => l.map((v) => (v.k === o.k ? { ...v, ...p } : v)))}
           onTap={() => { if (video) setWordsMenu(i); else if (o.style !== 'emoji') rewrite(i); }}
           onDrop={() => setOverlays((l) => l.filter((v) => v.k !== o.k))}>

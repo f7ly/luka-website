@@ -219,6 +219,12 @@ const followed = (db, me) => { const off = blockedOf(db, me); const runs = new S
 const faceOf = (db, id) => { const l = db.rowsOf('app_listeners').find((x) => Number(x.id) === Number(id)); const a = db.rowsOf('app_artists').find((x) => Number(x.account_id) === Number(id) && !Number(x.listener_page));
   return l ? { id: Number(id), ...(a ? { artistId: Number(a.id) } : {}), name: a ? a.wave_name || a.name : l.name || '', username: (a ? a.wave_username || a.username : l.username) || '', avatar: (a ? a.wave_avatar || a.avatar_url : l.avatar_url) || '', verified: Boolean(Number((a || l).verified)) } : null; };
 const BUILTIN_RPCS = {
+  // As supabase/migrations/20270125_more_settings.sql has it.
+  app_tag_say: ({ p_wave, p_me, p_yes }, db) => {
+    const w = db.rowsOf('app_waves').find((r) => Number(r.id) === Number(p_wave)); const has = (k) => (w?.[k] || []).map(Number).includes(Number(p_me)); const less = (k) => (w[k] || []).map(Number).filter((x) => x !== Number(p_me));
+    if (p_yes ? !has('people_asked') : !has('people') && !has('people_asked')) return false;
+    w.people = p_yes ? [...less('people'), Number(p_me)] : less('people'); w.people_asked = less('people_asked'); for (const k of ['people', 'people_asked']) if (!w[k].length) w[k] = null; return true;
+  },
   app_ticket_say: ({ p_id, p_say }, db) => { const t = db.rowsOf('tickets').find((r) => Number(r.id) === Number(p_id)); if (t) t.user_replies = JSON.stringify([...JSON.parse(t.user_replies || '[]'), p_say]); },
   // As supabase/migrations/20270122_song_gates.sql has it.
   app_chart_songs: ({ p_since, p_limit }, db) => {

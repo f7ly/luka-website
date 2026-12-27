@@ -9,7 +9,7 @@ import { holdUpdatesWhile, onBeforeRestart } from './app-updates';
 
 const PLAY_ON = 'luka.update.playOn';
 import { createAudioPlayer, createAudioPlaylist, setAudioModeAsync, type AudioPlayer, type AudioPlaylist, type AudioPlaylistStatus } from 'expo-audio';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from './haptics';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, useSyncExternalStore } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
 import { useAccount } from './account';
