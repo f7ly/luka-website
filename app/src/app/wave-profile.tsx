@@ -21,6 +21,7 @@ import { DraftCover } from '../components/VideoStill';
 import { useAccount } from '../lib/account';
 import { askedPerson, followPerson, followsPerson, forgetFollows, onFollowMoved, noteAsked, usePeopleFollows } from '../lib/people';
 import { CollectionGrid } from '../components/Collections';
+import { SavedSounds } from '../components/SavedSounds';
 import { ArtistMusic } from '../components/ArtistMusic';
 import { PlaylistRow } from '../components/WavePlaylists';
 import { Count } from '../components/Count';
@@ -151,7 +152,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const comes = useAnimatedStyle(() => ({ transform: [{ translateX: leaving ? (1 - slide.value) * leaving.way * width : 0 }] }), [leaving, width]);
   const goes = useAnimatedStyle(() => ({ transform: [{ translateX: leaving ? -slide.value * leaving.way * width : 0 }] }), [leaving, width]);
   const [busy, setBusy] = useState(false);
-  const [folders, setFolders] = useState(false);
+  const [kept, setKept] = useState<'waves' | 'folders' | 'sounds'>('waves'); // (what Saved shows)
   const [menu, setMenu] = useState<{ title?: string; items: MenuItem[] } | null>(null); const mark = useMark();
   const [suggest, setSuggest] = useState(false);
   usePeopleFollows();
@@ -390,16 +391,18 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
         {k === 'waves' && !data?.locked && !data?.blocked && id ? <PlaylistRow kind={which} id={Number(id)} /> : null}
         {k === 'saved' && data?.mine ? (
           <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 12, paddingVertical: 10 }}>
-            <Chip on={!folders} label={t('postsWordTab')} onPress={() => setFolders(false)} />
-            <Chip on={folders} label={t('collectionsWord')} onPress={() => setFolders(true)} />
+            <Chip on={kept === 'waves'} label={t('postsWordTab')} onPress={() => setKept('waves')} />
+            <Chip on={kept === 'folders'} label={t('collectionsWord')} onPress={() => setKept('folders')} />
+            <Chip on={kept === 'sounds'} label={t('soundsTab')} onPress={() => setKept('sounds')} />
           </View>
         ) : null}
-        {k === 'saved' && folders && data?.mine ? <CollectionGrid width={width} /> : null}
+        {k === 'saved' && kept === 'folders' && data?.mine ? <CollectionGrid width={width} /> : null}
+        {k === 'saved' && kept === 'sounds' && data?.mine ? <SavedSounds /> : null}
         {data?.blocked ? (
           data.youBlocked ? <PageNote icon="w-block" title={t('youBlockedName', { name: a?.username ? '@' + a.username : a?.name || '' })} /> : <PageNote icon="w-person" title={t('noPostsWord')} more={t('accountGone')} />
         ) : data?.banned ? <PageNote icon="w-block" title={t('bannedNow')} />
         : data?.locked ? <PageNote lock title={t('privateAccountTitle')} more={t('privateAccountFollow')} />
-        : (k === 'saved' && folders) || k === 'music' ? null : shown.length || (k === 'waves' && draftTile) ? (
+        : (k === 'saved' && kept !== 'waves') || k === 'music' ? null : shown.length || (k === 'waves' && draftTile) ? (
           <>
             {<View onLayout={(e) => { if (k === tab) gridY.value = e.nativeEvent.layout.y; }}><WaveTiles waves={shown} list="" width={width} first={k === 'waves' ? draftTile : undefined} watched={k === 'waves' ? came?.id : undefined} /></View>}
           </>

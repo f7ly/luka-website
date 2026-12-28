@@ -41,7 +41,7 @@ function Song({ waveId, track, face, close }: { waveId: number; track: any; face
   const toggle = () => { if (!wave) return; stopped.current = !wave.paused; wave.set(!wave.paused); };
   useEffect(() => () => { if (stopped.current && state.current?.paused) state.current.set(false); }, []);
   const [saved, setSaved] = useState(Boolean(peek<Sounds>('/api/app/w/sounds', token)?.saved.includes(track.id)));
-  useEffect(() => { let on = true; if (token && !own) soundsList(token).then((r) => { if (on) setSaved(r.saved.includes(track.id)); }).catch(() => {}); return () => { on = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { let on = true; if (token) soundsList(token).then((r) => { if (on) setSaved(r.saved.includes(track.id)); }).catch(() => {}); return () => { on = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const signed = (go: () => void) => () => { if (token) go(); else close(() => router.push('/account')); };
   const length = now.length; const at = Math.min(length, now.at);
   const wide = useSharedValue(1); const part = useSharedValue(0); const held = useSharedValue(false); const [moving, setMoving] = useState<number | null>(null);
@@ -76,7 +76,7 @@ function Song({ waveId, track, face, close }: { waveId: number; track: any; face
           <T weight="bold" size={21} numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left', letterSpacing: tight(title, -0.6) }}>{title}</T>
           <T muted size={15} numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left', marginTop: 1 }}>{by}</T>
         </Press>
-        {own ? null : <Press haptic onPress={signed(() => { setSaved(!saved); saveSound(track.id, !saved, token); })} scaleTo={0.9} accessibilityLabel={t(saved ? 'soundSaved' : 'saveSound')} accessibilityState={{ selected: saved }} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: colors.inSheet, alignItems: 'center', justifyContent: 'center' }}><Icon name={saved ? 'w-save-on' : 'w-save'} size={23} /></Press>}
+        <Press haptic onPress={signed(() => { setSaved(!saved); saveSound(track.id, !saved, token); })} scaleTo={0.9} accessibilityLabel={t(saved ? 'soundSaved' : 'saveSound')} accessibilityState={{ selected: saved }} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: colors.inSheet, alignItems: 'center', justifyContent: 'center' }}><Icon name={saved ? 'w-save-on' : 'w-save'} size={23} /></Press>
       </View>
       {deck && length ? <View style={{ marginTop: 4, marginHorizontal: 4, marginBottom: 14 }}>
         <GestureDetector gesture={line}><View collapsable={false} onLayout={(e) => { wide.value = e.nativeEvent.layout.width || 1; }} accessibilityLabel={title} style={{ height: 26, justifyContent: 'center' }}>

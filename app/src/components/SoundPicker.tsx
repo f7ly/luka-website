@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
+import { originalOf } from '../lib/originals';
 import { InSheet, useSettings } from '../lib/settings';
 import { apart } from '../lib/words';
 import { type Pill, Pills, SearchBox } from './kit';
@@ -39,7 +40,7 @@ export function useSounds(open: boolean) {
     const needle = q.trim().toLowerCase();
     if (needle) return usable.filter((x) => says(x.title + ' ' + catalog.artistOf(x).name, needle)).slice(0, 80);
     if (tab === 'hot') return data?.hot.length ? byIds(data.hot) : usable.slice(0, 40);
-    if (tab === 'saved') return byIds(saved);
+    if (tab === 'saved') return byIds(saved).filter((x) => x.id > 0 || originalOf(x.id)?.open);
     if (tab === 'recent') return byIds(data?.recent || []);
     const liked = byIds(account.likes || []);
     const seen = new Set(liked.map((x) => x.id));

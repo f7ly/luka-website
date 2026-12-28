@@ -1,6 +1,7 @@
 // LuKa Waves on the phone: the waves' shape, the calls to the server, and small helpers.
 import { useSyncExternalStore } from 'react';
 import { api, peek } from './api';
+import { originalTrack, type Original } from './originals';
 import type { Edits } from '../components/WaveLook';
 import type { Overlay } from './waveDraft';
 import Storage, { readNow } from './storage';
@@ -48,7 +49,7 @@ export type Wave = {
 export type Stitch = { waveId: number; video: string; poster: string; from: number; seconds: number; speed: number; filter?: string; width: number; height: number; trackId: number | null; soundStart: number; soundVolume: number; videoVolume: number; name: string; username: string };
 export type FeedTab = 'foryou' | 'following' | 'friends' | 'community' | 'city';
 export type WaveComment = { id: number; body: string; at: string; mine: boolean; person: { id: number; name: string; username: string; avatar: string; verified: boolean } };
-export type Sounds = { hot: number[]; saved: number[]; recent: number[]; counts: Record<string, number>; };
+export type Sounds = { hot: number[]; saved: number[]; recent: number[]; counts: Record<string, number>; /** The saved ones that are a wave's own sound (below zero in `saved`). */ originals?: Original[] };
 
 export const MAX_WAVE_SECONDS = 60;
 
@@ -106,7 +107,9 @@ export type SoundWaves = { waves: Wave[]; count: number; /** The trdd's length. 
 export const listOf = (kind: 'person' | 'artist' | 'sound', id: number, token: string | null) => api<SoundWaves>(kind === 'sound' && id < 0 ? `/api/app/w/original/${-id}` : `/api/app/w/${kind}/${id}`, { token });
 export const savedWaves = (token: string | null) => api<{ waves: Wave[] }>('/api/app/w/saved', { token });
 export const oneWave = (id: number, token: string | null) => api<{ wave: Wave }>(`/api/app/w/waves/${id}`, { token });
-export const soundsList = (token: string | null) => api<Sounds>('/api/app/w/sounds', { token });
+/** Clips' own sounds among them can then be found by their number, like songs. */
+export const knowSounds = <S extends Sounds | undefined>(r: S): S => { r?.originals?.forEach((o) => originalTrack(o)); return r; };
+export const soundsList = (token: string | null) => api<Sounds>('/api/app/w/sounds', { token }).then(knowSounds);
 
 export const toggle = (id: number, what: 'like' | 'save' | 'not-interested' | 'repost', on: boolean, token: string | null) =>
   (noteTaste(known.get(id), (on ? 1 : -1) * ({ like: 1.5, save: 2, repost: 2, 'not-interested': 4 }[what] * (what === 'not-interested' ? -1 : 1))),

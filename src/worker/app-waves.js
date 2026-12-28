@@ -990,15 +990,20 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       me ? db.select('app_sound_saves', 'select=track_id&account_id=eq.' + me + '&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []) : [],
       me ? db.select('app_waves', 'select=track_id,created_at&account_id=eq.' + me + '&track_id=not.is.null&order=created_at.desc&limit=100').then((r) => r || []).catch(() => []) : [],
     ]);
+    // Saved ones that are a wave's own sound: only while the wave can be seen.
+    const from = nums(saved, 'track_id').filter((id) => id < 0).map((id) => -id);
+    const there = from.length ? (await visible((await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + from.join(',') + ')').catch(() => [])) || [])).map((w) => Number(w.id)) : [];
+    const originals = there.length ? [...(await soundsByWave(db, there, { me, authors, publicFile, settingsOf })).values()] : [];
+    const heard = new Set(originals.map((o) => -o.waveId));
     const counts = {};
     const week = Date.now() - 7 * 864e5;
     for (const r of recentWaves) counts[Number(r.track_id)] = (counts[Number(r.track_id)] || 0) + (Date.parse(r.created_at) > week ? 2 : 1);
     const hot = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 60).map(([id]) => Number(id));
-    const ids = [...new Set([...hot, ...nums(saved, 'track_id'), ...nums(mineUsed, 'track_id')])];
+    const ids = [...new Set([...hot, ...nums(saved, 'track_id').filter((id) => id > 0), ...nums(mineUsed, 'track_id')])];
     const all = ids.length ? ((await db.select('app_waves', 'select=track_id&' + shownToAll + '&track_id=in.(' + ids.join(',') + ')&limit=20000').catch(() => [])) || []) : [];
     const totals = {};
     for (const r of all) totals[Number(r.track_id)] = (totals[Number(r.track_id)] || 0) + 1;
-    return reply({ hot, saved: nums(saved, 'track_id'), recent: nums(mineUsed, 'track_id'), counts: totals });
+    return reply({ hot, saved: nums(saved, 'track_id').filter((id) => id > 0 || heard.has(id)), ...(originals.length ? { originals } : {}), recent: nums(mineUsed, 'track_id'), counts: totals });
   }
   // How long some songs are, where it's known.
   if (path === '/api/app/w/lengths' && method === 'GET') {
@@ -2075,10 +2080,11 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     return reply({ ok: true, ...(n ? { ...(quiet ? { likes: 0, likesHidden: true } : { likes: Number(n.likes) || 0 }), saves: Number(n.saves) || 0, reposts: Number(n.reposts) || 0 } : {}) });
   }
 
-  const soundSaveX = path.match(/^\/api\/app\/w\/sounds\/(\d+)\/save$/);
+  const soundSaveX = path.match(/^\/api\/app\/w\/sounds\/(-?\d+)\/save$/);
   if (soundSaveX && (method === 'POST' || method === 'DELETE')) {
     const id = Number(soundSaveX[1]);
-    if (method === 'POST' && !(await songFor(db, id, me))) return fail('Not found.', 404);
+    // Below zero: a wave's own sound, while you can see the wave.
+    if (method === 'POST' && !(id < 0 ? (await canSee(-id)) && (await soundsByWave(db, [-id], { me, authors, publicFile, settingsOf })).size : await songFor(db, id, me))) return fail('Not found.', 404);
     if (method === 'POST') await db.upsert('app_sound_saves', [{ account_id: me, track_id: id }], { onConflict: 'account_id,track_id', returning: false });
     else await db.remove('app_sound_saves', 'account_id=eq.' + me + '&track_id=eq.' + id, { returning: false });
     return reply({ ok: true });

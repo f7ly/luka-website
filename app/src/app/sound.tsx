@@ -100,7 +100,7 @@ export default function SoundPage() {
           <PlayButton playing={Boolean(state) && state !== 'paused'} size={31} color={colors.solidText} onPress={() => hear.toggle(track)} style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }} />
         </View>
         <View style={{ flexDirection: dir, flexWrap: 'wrap', alignItems: 'center', columnGap: 21, rowGap: 10, paddingHorizontal: 17, marginTop: 17, minHeight: 23 }}>
-          {own ? null : word(saved ? 'w-save-on' : 'w-save', t(saved ? 'soundSaved' : 'saveShort'), signed(() => { setSaved(!saved); saveSound(track.id, !saved, account.token); }))}
+          {word(saved ? 'w-save-on' : 'w-save', t(saved ? 'soundSaved' : 'saveShort'), signed(() => { setSaved(!saved); saveSound(track.id, !saved, account.token); }))}
           {own ? null : word('w-playlist-add', t('playlistShort'), signed(() => menu.open(track, { picking: true })))}
           <T muted weight="semi" size={15}>{data ? usedAndLong(data.count, data.seconds || 0, t) : ' '}</T>
         </View>
