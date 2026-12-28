@@ -17,6 +17,7 @@ import { WATCH, noteBadFile, watchFiles } from './file-check.js';
 import { fileHeaders, guardPage } from './page-guard.js';
 import { lookAgain } from './judge.js';
 import { remindStreaks } from './app-social.js';
+import { copyOn, timeBoth } from './second-db.js';
 import { soundsWaiting } from './content-id.js';
 import { fillVectors } from './vectors.js';
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
@@ -809,6 +810,7 @@ export default {
         if (path === '/.well-known/apple-app-site-association' || path === '/apple-app-site-association') return appleAppSiteAssociation(env);
         if (path.startsWith('/api/app/')) {
           const done = await nearDb(request, env, url, ctx);
+          if (path === '/api/app/s/here' && done?.ok && env.SUPABASE_PARIS_KEY) ctx.waitUntil(timeBoth(env, request.cf?.colo).catch(() => {}));
           // Changes from LuKa Studio, the pullers and the channel readers: the app sees them at once.
           if (request.method !== 'GET' && done?.ok && /^\/api\/app\/(artist\/studio|x\/studio|s\/uploads|s\/edit|shorts|spotify|audio|channels|covers|colors|tracks|artists|releases)/.test(path)) ctx.waitUntil(bumpCatalog(env));
           return done;
@@ -2023,6 +2025,7 @@ export default {
     if (controller.cron === WATCH) { ctx.waitUntil(watchFiles(createSupabase(env), env).catch((e) => console.error('watch files: ' + (e?.message || e)))); return; }
     // Every 5 minutes: scheduled waves whose time has come go live. Nothing else runs that often.
     if (controller.cron === '*/5 * * * *') {
+      ctx.waitUntil(copyOn(env).catch((e) => console.error('second: ' + (e?.message || e))));
       // Once an hour, here and not with the hourly work: one run may only make so many calls, and that one uses them up.
       const at = new Date(controller.scheduledTime || Date.now()).getUTCMinutes(); if (at >= 30 && at < 35) ctx.waitUntil(lookAgain(env, createSupabase(env), settleWave).catch((e) => console.error('look again: ' + (e?.message || e))));
       else ctx.waitUntil(closeFiles(createSupabase(env), env).catch((e) => console.error('close files: ' + (e?.message || e))));
