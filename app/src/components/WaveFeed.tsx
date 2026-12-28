@@ -9,6 +9,7 @@ import { placeAt, totalSeconds } from '../lib/waveClips';
 import { StitchIntro } from './StitchIntro';
 import { Translated } from './Translated';
 import { useAwake } from '../lib/awake';
+import { useHushed } from '../lib/voiceQuiet';
 import { framesOf } from '../lib/videoStill';
 import { SongPanel } from './SongPanel';
 import { useHere } from '../lib/here';
@@ -295,7 +296,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
   // (Settings: they start by themselves, or wait for a tap.)
   const waits = !flags.wavesAutoplay; const [paused, setPaused] = useState(waits);
   // Out of the app: held where it is, and on again from there.
-  const awake = useAwake();
+  const seen = useAwake(); const hushed = useHushed(); const awake = seen && !hushed;
   const [hearts, setHearts] = useState<{ id: number; x: number; y: number }[]>([]);
   const lastTap = useRef(0);
   const single = useRef<ReturnType<typeof setTimeout> | null>(null);

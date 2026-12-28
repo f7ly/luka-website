@@ -1,0 +1,2 @@
+df3.wasm, df3-model.bin: DeepFilterNet3, https://github.com/Rikorose/DeepFilterNet, MIT or Apache-2.0 (Hendrik Schroeter); built by https://github.com/workadventure/noise-suppression, MIT (WorkAdventure).
+page.js and part-*.js: mediabunny and @mediabunny/aac-encoder 1.66.8, https://github.com/Vanilagy/mediabunny, MPL-2.0 (source there, unchanged). The AAC encoder holds FFmpeg's, LGPL-2.1 (LGPL-2.1.txt; source: https://ffmpeg.org).

@@ -1,6 +1,6 @@
 // Where a message is written: the camera, the words, photos, stickers, the rest and a voice note, all in one bar. While something
 // is written, the send button takes the place of the four. The mic is held: slid sideways it's left, slid up it stays by itself.
-import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
+import { requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, TextInput, View, type TextInputProps } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -8,8 +8,12 @@ import Animated, { interpolate, runOnJS, useAnimatedStyle, useSharedValue, withR
 import { stopChatSong } from '../lib/chatSong';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
+import { warmVoice } from '../lib/voiceClean';
+import { VOICE } from '../lib/voiceTake';
+import { useHush } from '../lib/voiceQuiet';
 import { cameraReady } from '../lib/waveDraft';
 import { clock } from '../lib/waves';
+import { quietVoices } from './MessageParts';
 import { Icon, Press, T } from './ui';
 import { toast } from './WaveSheets';
 
@@ -21,8 +25,9 @@ export function ChatBar({ box, value, onChange, ready, editing, onSend, onCamera
   onSend: () => void; onCamera: () => void; onVoice: (f: { uri: string; seconds: number }) => void; onPhotos: () => void; onStickers: () => void; onMore: () => void;
 }) {
   const { t, rtl, colors, font } = useSettings(); const dir = rtl ? 'row-reverse' as const : 'row' as const; const player = usePlayer(); const out = rtl ? 1 : -1;
-  const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
+  const recorder = useAudioRecorder({ ...VOICE, isMeteringEnabled: true });
   const [since, setSince] = useState<number | null>(null); const [locked, setLocked] = useState(false); const [seconds, setSeconds] = useState(0); const [levels, setLevels] = useState<number[]>([]);
+  useHush(since !== null);
   const x = useSharedValue(0); const y = useSharedValue(0); const held = useSharedValue(0); const over = useSharedValue(false);
   /** What to do as soon as it has begun: the finger can be gone before the phone is ready to record. */ const then = useRef<'' | 'keep' | 'leave'>(''); const busy = useRef(false); const began = useRef<number | null>(null);
   const begin = async (lock: boolean) => {
@@ -31,7 +36,7 @@ export function ChatBar({ box, value, onChange, ready, editing, onSend, onCamera
       const had = Date.now(); if (!(await requestRecordingPermissionsAsync()).granted) { toast(t('micAccess')); held.value = withTiming(0); return; }
       // The question came up in between: the finger isn't there any more.
       if (!lock && then.current && Date.now() - had > 400) { held.value = withTiming(0); return; }
-      stopChatSong(); if (player.playing) player.toggle();
+      stopChatSong(); quietVoices(); if (player.playing) player.toggle(); warmVoice();
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync(); recorder.record(); buzz(); began.current = Date.now(); setSeconds(0); setLevels([]); setSince(began.current);
     } catch (problem: any) { toast(problem?.message || t('somethingWrong')); held.value = withTiming(0); } finally { busy.current = false; }
