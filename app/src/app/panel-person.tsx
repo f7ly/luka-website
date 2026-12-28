@@ -23,7 +23,7 @@ export default function PanelPerson() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <PageHead title="" onBack={() => goBack()} />
-      {!p ? <None load={!all.data && !all.failed} /> : (
+      {!p ? <None load={!all.data} again={!all.data && all.failed && all.load} /> : (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 30 }}>
           <View style={{ alignItems: 'center', gap: 3, paddingHorizontal: 20 }}>
             <Press onPress={page}><Avatar name={p.name} uri={absolute(p.avatar) || undefined} size={104} /></Press>

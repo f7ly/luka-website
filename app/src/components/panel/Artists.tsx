@@ -24,7 +24,7 @@ export function PanelArtists({ foot, first }: { foot: number; first?: number }) 
   return (
     <>
       <FlatList data={rows} keyExtractor={(x) => String(x.id)} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: foot }}
-        ListHeaderComponent={<SearchBox value={q} onChange={setQ} placeholder={t('search')} style={{ marginHorizontal: EDGE, marginTop: 8, marginBottom: 8 }} />} ListEmptyComponent={<None load={!data && !failed} />}
+        ListHeaderComponent={<SearchBox value={q} onChange={setQ} placeholder={t('search')} style={{ marginHorizontal: EDGE, marginTop: 8, marginBottom: 8 }} />} ListEmptyComponent={<None load={!data} again={!data && failed && load} />}
         renderItem={({ item: x }) => { const all = x.sound.ready + x.sound.waiting + x.sound.failed; return <View style={{ paddingHorizontal: EDGE }}><Row art={x.avatar_url} round title={x.name} dot={!Number(x.published) ? colors.faint : x.sound.waiting + x.sound.failed ? AMBER : undefined} under={x.sound.ready === all ? n2(all) + ' ' + t('pnSongsN') : t('pnSound', { a: n2(x.sound.ready), b: n2(all) })} onPress={() => { setId(x.id); setOpen(true); }} end={<Icon name="w-more" size={22} color={colors.muted} />} /></View>; }} />
       <MenuSheet open={open && Boolean(a)} onClose={() => setOpen(false)} header={a ? <View style={{ paddingHorizontal: EDGE, paddingBottom: 6 }}><Row art={a.avatar_url} round title={a.name} under={n2(a.live) + ' ' + t('pnSongsN')} /></View> : null} items={a ? [
         { icon: 'w-song', label: t('pnSongs'), onPress: () => router.push({ pathname: '/panel-page', params: { page: 'songs', id: String(a.id), name: a.name } }) },

@@ -33,7 +33,7 @@ type WaveRow = { id: number; poster: string; caption: string; author: string; st
 type Safety = { appeals: { id: number; author: string; words: string; poster?: string; media?: string; at: string }[]; stories: { id: number; author: string; poster: string; caption: string; why: string; at: string }[]; comments: { id: number; waveId: number; author: string; body: string; why: string; at: string }[] };
 export function PanelReports({ foot }: { foot: number }) {
   const { t, rtl } = useSettings(); const w = usePanel<{ waves: WaveRow[] }>(by('app/waves'), 30); const s = usePanel<Safety>(by('app/safety'), 30); const { run } = useDo(); const [gone, setGone] = useState<string[]>([]);
-  if (!w.data || !s.data) return <None load={!w.failed && !s.failed} word={t('somethingWrong')} />;
+  if (!w.data || !s.data) return <None load again={(w.failed || s.failed) && (() => { w.load(); s.load(); })} />;
   const act = async (key: string, path: string, body: unknown, said: string) => { if (!(await run(by(path), 'PATCH', body))) return; setGone((g) => [...g, key]); toast(said); w.load(); s.load(); };
   const REASON: Record<string, any> = { spam: 'reportSpam', abuse: 'reportAbuse', nudity: 'reportNudity', violence: 'reportViolence', rights: 'reportRights', other: 'reportOther', fake: 'reportFake' }; const why = (v: string) => String(v || '').split(/[،,]\s*/).filter(Boolean).map((x) => (REASON[x] ? t(REASON[x]) : x)).join(rtl ? '، ' : ', ');
   const card = (key: string, art: string, title: string, under: string, text: string, open: (() => void) | undefined, no: [string, () => void], yes: [string, () => void]) => gone.includes(key) ? null : <Plate key={key}><Row {...(art ? { art } : { who: { name: title } })} title={title} under={under} onPress={open} />{text ? <T size={16} numberOfLines={4} style={{ marginTop: 6 }}>{text}</T> : null}<Two><Pill flex quiet label={yes[0]} onPress={yes[1]} /><Pill flex label={no[0]} onPress={no[1]} /></Two></Plate>;
@@ -62,8 +62,8 @@ export function PanelVerify({ foot, first }: { foot: number; first?: number }) {
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: foot }}>
       <MenuRow label={t('pnEveryone')} on={data.open} onSwitch={async (on) => { if (await run(by('verify/open'), 'POST', { on })) load(); }} />
       <View style={{ paddingHorizontal: EDGE }}><Head>{t('pnRequests')}</Head>{data.requests.length ? data.requests.map((r) => <Row key={r.id} who={r.who} title={r.who.name} under={'\u2066@' + r.who.username + '\u2069'} end={<T muted size={13.5}>{ago(r.at)}</T>} onPress={() => setId(r.id)} />) : <None />}</View>
-    </ScrollView>) : <None load={!failed} word={t('somethingWrong')} />;
-  const a = one.data; if (!a) return <None load={!one.failed} word={t('somethingWrong')} />;
+    </ScrollView>) : <None load again={failed && load} />;
+  const a = one.data; if (!a) return <None load again={one.failed && one.load} />;
   const NAMES: Record<string, string> = { name: t('pnChName'), broke: t('pnChBroke'), since: t('pnChSince'), youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', spotify: 'Spotify' };
   const said = (c: Check) => (c.said === 'near' ? t('pnNear', { name: c.name || '' }) : c.said === 'shared' ? t('pnShared', { name: c.name || '' }) : c.said === 'channel' && c.subscribers != null ? t('pnSubs', { n: n2(c.subscribers) }) : c.said === 'since' ? new Date(c.at || '').toLocaleDateString('en-GB') : c.said === 'broke' || c.said === 'reported' ? n2(c.n || 0) : c.said === 'none' ? t('pnNone') : c.link ? c.link.replace('https://', '') : '');
   return (
@@ -85,7 +85,7 @@ export function PanelVerify({ foot, first }: { foot: number; first?: number }) {
 const DID: Record<string, [string, string]> = { updated: ['Changed', 'عدّل'], added: ['Added', 'أضاف'], created: ['Added', 'أضاف'], deleted: ['Deleted', 'حذف'], uploaded: ['Uploaded', 'رفع'], banned: ['Banned', 'أوقف'], unbanned: ['Lifted the ban of', 'رجّع'], gave: ['Gave', 'أعطى'], 'took back': ['Took', 'شال'], 'turned on': ['Turned on', 'شغّل'], 'turned off': ['Turned off', 'وقّف'] };
 const WHAT: Record<string, [string, string]> = { song: ['a song', 'أغنية'], lyrics: ['lyrics', 'كلمات أغنية'], artist: ['an artist', 'فنان'], wave: ['a wave', 'Wave'], report: ['a report', 'بلاغ'], alert: ['a notification', 'تنبيه'], switch: ['a switch', 'مفتاح في التطبيق'], ticket: ['a ticket', 'تذكرة'], tickets: ['ticket settings', 'إعدادات التذاكر'], verification: ['verification', 'التوثيق'], file: ['a file', 'ملف'], media: ['a file', 'ملف'], 'app account': ['an account', 'حساب'], maintenance: ['maintenance', 'الصيانة'], setting: ['website settings', 'إعدادات الموقع'], content: ['the website’s work', 'أعمال الموقع'] };
 export function PanelActivity({ foot }: { foot: number }) {
-  const { lang, t } = useSettings(); const k = lang === 'ar' ? 1 : 0; const { data, failed } = usePanel<{ activity: { id: number; action: string; entity: string; entity_id: string; detail: string; created_at: string }[] }>(by('activity'), 20); if (!data) return <None load={!failed} word={t('somethingWrong')} />;
+  const { lang, t } = useSettings(); const k = lang === 'ar' ? 1 : 0; const { data, failed, load } = usePanel<{ activity: { id: number; action: string; entity: string; entity_id: string; detail: string; created_at: string }[] }>(by('activity'), 20); if (!data) return <None load again={failed && load} />;
   // What a partner did says who first ("@name · …"); the dashboard's own line for the same thing is left out.
   const when = (v: string) => ago(/Z|[+-]\d\d:?\d\d$/.test(v) ? v : v.replace(' ', 'T') + 'Z');
   const rows = data.activity.filter((x, i, all) => x.detail?.startsWith('@') || !all.some((y) => y !== x && y.detail?.startsWith('@') && y.entity_id === x.entity_id && y.entity === x.entity && Math.abs(Date.parse(y.created_at) - Date.parse(x.created_at)) < 6000));
@@ -95,7 +95,7 @@ export function PanelActivity({ foot }: { foot: number }) {
 // ---- The app's switches, the website's maintenance screen, and what went wrong. ----
 export function PanelSite({ foot }: { foot: number }) {
   const { t } = useSettings(); const site = usePanel<{ maintenance: boolean }>(PANEL + '/site', 60); const conf = usePanel<{ flags: Record<string, boolean> }>(by('app/config'), 60); const errs = usePanel<{ errors: { id: number; message: string; place: string; count: number; last_at: string }[] }>(by('app/errors'), 60); const { run } = useDo();
-  if (!site.data || !conf.data) return <None load={!site.failed && !conf.failed} word={t('somethingWrong')} />;
+  if (!site.data || !conf.data) return <None load again={(site.failed || conf.failed) && (() => { site.load(); conf.load(); })} />;
   const maintain = (on: boolean) => sure(t(on ? 'pnMaintOn' : 'pnMaintOff'), t('pnYesWord'), t('cancel'), async () => { if (await run(PANEL + '/site', 'PUT', { maintenance: on })) { site.set({ maintenance: on }); toast(t('pnDone')); } }, false);
   const flip = (k: string, on: boolean) => { const go = async () => { if (await run(by('app/config'), 'PATCH', { flags: { [k]: on } })) { conf.set({ ...conf.data!, flags: { ...conf.data!.flags, [k]: on } }); toast(t('pnDone')); } }; if (on) go(); else sure(t('pnPause'), t('pnYesWord'), t('cancel'), go); };
   return (

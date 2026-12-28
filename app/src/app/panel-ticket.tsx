@@ -40,7 +40,7 @@ export default function PanelTicket() {
         <Press onPress={() => setMenu(true)} hitSlop={8} scaleTo={0.9} accessibilityLabel={t('more')}><Icon name="w-more" size={24} /></Press>
       </View>
       <ScrollView ref={scroll} showsVerticalScrollIndicator={false} keyboardDismissMode="interactive" contentContainerStyle={{ padding: 16, gap: 9, flexGrow: 1, justifyContent: 'flex-end' }}>
-        {!tk ? <None load={!data && !failed} /> : said.map((m, i) => { const mine = mineIn(m); return (
+        {!tk ? <None load={!data} again={!data && failed && load} /> : said.map((m, i) => { const mine = mineIn(m); return (
           <View key={i} style={{ alignSelf: mine !== rtl ? 'flex-end' : 'flex-start', maxWidth: '82%', gap: 7, borderRadius: 21, paddingHorizontal: m.image_url && !m.message ? 6 : 15, paddingVertical: m.image_url && !m.message ? 6 : 10, backgroundColor: mine ? colors.mine : colors.raised }}>
             {m.image_url ? <Picture uri={m.image_url} /> : null}{m.message ? <T size={16} selectable style={{ color: mine ? colors.mineText : colors.text, lineHeight: 23 }}>{m.message}</T> : null}
           </View>); })}

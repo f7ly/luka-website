@@ -8,6 +8,7 @@ import { absolute } from '../../lib/api';
 import { useSettings } from '../../lib/settings';
 import { clear, ink } from '../../lib/themes';
 import type { IconName } from '../icons';
+import { LoadFailed } from '../LoadFailed';
 import { Avatar, Icon, Press, T, VerifiedBadge } from '../ui';
 
 export const EDGE = 20;
@@ -39,7 +40,8 @@ export function Pill({ label, icon, onPress, quiet, busy, flex, tall = 44 }: { l
 export function Two({ children }: { children: ReactNode }) { return <View style={{ flexDirection: useDir(), gap: 9, marginTop: 14 }}>{children}</View>; }
 export function Plate({ children }: { children: ReactNode }) { const { colors } = useSettings(); return <View style={{ backgroundColor: colors.raised, borderRadius: 22, padding: 16 }}>{children}</View>; }
 export function Head({ children, end }: { children: string; end?: ReactNode }) { return <View style={{ flexDirection: useDir(), alignItems: 'center', justifyContent: 'space-between', marginTop: 26, marginBottom: 8 }}><T weight="bold" size={20}>{children}</T>{end}</View>; }
-export function None({ word, load }: { word?: string; load?: boolean }) { const { colors, t } = useSettings(); return <View style={{ alignItems: 'center', paddingVertical: 60 }}>{load ? <ActivityIndicator color={colors.muted} /> : <T muted weight="medium" size={16}>{word || t('pnNothing')}</T>}</View>; }
+/** Nothing there: still coming, couldn't be read (`again` reads it), or really empty. */
+export function None({ word, load, again }: { word?: string; load?: boolean; again?: (() => unknown) | false }) { const { colors, t } = useSettings(); if (again) return <LoadFailed again={again} />; return <View style={{ alignItems: 'center', paddingVertical: 60 }}>{load ? <ActivityIndicator color={colors.muted} /> : <T muted weight="medium" size={16}>{word || t('pnNothing')}</T>}</View>; }
 
 /** A box to write in, with its name over it. */
 export function Field({ label, tall, ...rest }: { label: string; tall?: boolean } & TextInputProps) {

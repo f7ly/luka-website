@@ -18,7 +18,7 @@ type Metric = 'listens' | 'people' | 'visits';
 export function PanelHome({ foot, song, stuck }: { foot: number; song: (id: number) => void; stuck: () => void }) {
   const { t, colors, lang } = useSettings(); const dir = useDir(); const [days, setDays] = useState(30); const [metric, setMetric] = useState<Metric>('listens'); const [at, setAt] = useState<number | null>(null);
   const { data, failed, load } = usePanel<HomeData>(PANEL + '/home?days=' + days); const { run } = useDo(); const [gone, setGone] = useState<string[]>([]);
-  if (!data) return <None load={!failed} word={failed ? t('somethingWrong') : undefined} />;
+  if (!data) return <None load again={failed && load} />;
   const points = (data.days || []).map((d) => ({ day: d.day, n: d[metric] })); const sum = points.reduce((a, p) => a + p.n, 0); const read = at === null ? null : points[at];
   const name = (d: string) => { try { return new Date(d + 'T12:00:00').toLocaleDateString(lang === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-US', { weekday: 'long', day: 'numeric', month: 'long' }); } catch { return d; } };
   // It leaves as it's done; the page is read again behind it.

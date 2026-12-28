@@ -41,15 +41,15 @@ export function PanelSongs({ foot, state, setState, artist, pick }: { foot: numb
   const { t, colors } = useSettings(); const { token } = useDo(); const [q, setQ] = useState(''); const [find, setFind] = useState('');
   useEffect(() => { const id = setTimeout(() => setFind(q.trim()), 250); return () => clearTimeout(id); }, [q]);
   const base = PANEL + '/songs?state=' + state + (artist ? '&artist=' + artist : '') + (find ? '&q=' + encodeURIComponent(find) : ''); const now = useRef(base); now.current = base;
-  const [rows, setRows] = useState<SongRow[] | null>(() => peek<any>(base, token)?.songs || null); const [more, setMore] = useState(false); const busy = useRef(false); const deep = useRef(false);
-  const load = useCallback(() => api<{ songs: SongRow[]; more: boolean }>(base, { token }).then((r) => { if (now.current !== base) return; setRows((was) => (deep.current && was ? [...r.songs, ...was.filter((x) => !r.songs.some((y) => y.id === x.id))] : r.songs)); if (!deep.current) setMore(r.more); }).catch(() => { if (now.current === base) setRows((was) => was || []); }), [base, token]);
+  const [rows, setRows] = useState<SongRow[] | null>(() => peek<any>(base, token)?.songs || null); const [more, setMore] = useState(false); const [failed, setFailed] = useState(false); const busy = useRef(false); const deep = useRef(false);
+  const load = useCallback(() => api<{ songs: SongRow[]; more: boolean }>(base, { token }).then((r) => { if (now.current !== base) return; setFailed(false); setRows((was) => (deep.current && was ? [...r.songs, ...was.filter((x) => !r.songs.some((y) => y.id === x.id))] : r.songs)); if (!deep.current) setMore(r.more); }).catch(() => { if (now.current === base) setFailed(true); }), [base, token]);
   useEffect(() => { deep.current = false; setRows(peek<any>(base, token)?.songs || null); load(); }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
   useFresh(() => { deep.current = false; load(); }, { every: 40 });
   const next = () => { if (!more || busy.current || !rows) return; busy.current = true; api<{ songs: SongRow[]; more: boolean }>(base + '&from=' + rows.length, { token }).then((r) => { if (now.current !== base) return; deep.current = true; setRows((was) => [...(was || []), ...r.songs.filter((x) => !(was || []).some((y) => y.id === x.id))]); setMore(r.more); }).catch(() => {}).finally(() => { busy.current = false; }); };
   return (
     <FlatList data={rows || []} keyExtractor={(s) => String(s.id)} onEndReached={next} onEndReachedThreshold={0.8} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: foot }}
       ListHeaderComponent={<View style={{ paddingTop: 6, paddingBottom: 8, gap: 12 }}><SearchBox value={q} onChange={setQ} placeholder={t('search')} style={{ marginHorizontal: EDGE }} /><Pills small pad={EDGE} value={state} onPick={setState} items={[{ key: '', label: t('pnAll') }, { key: 'on', label: t('pnOn') }, { key: 'draft', label: t('pnDrafts') }, { key: 'file', label: t('pnNoFile') }]} /></View>}
-      ListEmptyComponent={<None load={!rows} />}
+      ListEmptyComponent={<None load={!rows} again={!rows && failed && load} />}
       renderItem={({ item: s }) => <View style={{ paddingHorizontal: EDGE }}><Row art={s.art} title={s.title} under={s.artist} dot={s.state === 'on' ? undefined : s.state === 'file' ? AMBER : colors.faint} onPress={() => pick(s)} end={<Icon name="w-more" size={22} color={colors.muted} />} /></View>} />
   );
 }
