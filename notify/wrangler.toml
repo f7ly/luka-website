@@ -2,6 +2,7 @@
 name = "luka-notify"
 main = "src/index.js"
 compatibility_date = "2026-11-06"
+keep_vars = true
 compatibility_flags = ["nodejs_compat"]
 workers_dev = false
 preview_urls = false
@@ -19,12 +20,20 @@ fallthrough = true
 name = "TRIAL"
 class_name = "Trial"
 
+[[durable_objects.bindings]]
+name = "ALERTS"
+class_name = "Alerts"
+
 [[migrations]]
 tag = "trial-v1"
 new_sqlite_classes = ["Trial"]
 
+[[migrations]]
+tag = "alerts-v1"
+new_sqlite_classes = ["Alerts"]
+
 [triggers]
-crons = ["*/10 * * * *"]
+crons = ["*/10 * * * *", "* * * * *"]
 
 [observability]
 enabled = true

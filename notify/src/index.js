@@ -4,6 +4,7 @@ import { DurableObject } from 'cloudflare:workers';
 import makeWASocket, { Browsers, Curve, addTransactionCapability, generateSignalPubKey as open5 } from '@whiskeysockets/baileys';
 import { makeLibSignalRepository } from '../node_modules/@whiskeysockets/baileys/lib/Signal/libsignal.js';
 import { store } from './store.js';
+export { Alerts } from './number.js';
 
 const quiet = { level: 'silent', trace() {}, debug() {}, info() {}, warn() {}, error() {}, fatal() {}, child() { return quiet; } };
 /** The free day is 13,000 GB-s for the whole account and the app has used up to 3,800: the trial may take 1,000 and no more. */
@@ -67,6 +68,11 @@ export class Trial extends DurableObject {
 
 export default {
   async scheduled(controller, env) {
+    if (controller.cron === '* * * * *') {
+      if (!env.ASK) return;
+      const it = env.ALERTS.getByName('alerts'); await it.tick(env.ASK, env.WHATSAPP_NUMBER).catch((e) => console.error(JSON.stringify({ number: 'alerts', failed: String(e?.message || e).slice(0, 200) })));
+      return;
+    }
     const one = () => env.TRIAL.getByName('one'); const long = new Date(controller.scheduledTime).getUTCMinutes() === 0;
     try { await one().round(long ? 60 : 15); } catch (e) { console.error(JSON.stringify({ trial: 'failed', said: String(e?.stack || e).slice(0, 500) })); }
     await one().leave().catch(() => {});
