@@ -1,10 +1,11 @@
 // What the banner over the app shows when someone writes to you: their picture, the streak you have,
 // and a small picture of what they sent (a photo, a song's number for its cover, a wave, a story).
+import { fileLink } from './closed-files.js';
 import { mediaOut } from './messages-more.js';
 
 export async function handleGlance({ path, method, url, db, me, reply, people, streaksOf }) {
   if (path !== '/api/app/s/glance' || method !== 'GET') return null;
-  const file = (p) => (p ? url.origin + '/media/' + String(p).split('/').map(encodeURIComponent).join('/') : '');
+  const file = (p) => (p ? url.origin + fileLink(p) : '');
   const chat = Number(url.searchParams.get('chat')) || 0, group = Number(url.searchParams.get('group')) || 0;
   const none = reply({ person: null, streak: null, thumb: '', trackId: null });
   if (!chat && !group) return none;

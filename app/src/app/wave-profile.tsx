@@ -1,6 +1,7 @@
 // A Waves profile: a background picture fading into the page, the picture with its note, the name with @username under it, the
 // numbers on one line, the bio and links, Add bio and Drafts (yours), then the tabs with a pill that
 // glides. (Someone else's top is its own: components/PersonHead.) Trdds (an artist's), Waves, Private (yours), Reposts, Tagged, Saved (yours) and Liked (yours, or theirs when they show it).
+import { goBack as leavePage } from '../lib/goBack';
 import { OnEdge } from '../components/FaceFrame';
 import * as Clipboard from 'expo-clipboard';
 import { GlassMenu, type GlassItem } from '../components/GlassMenu';
@@ -117,7 +118,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const [tools, setTools] = useState(false);
   // The wave they came from: its maker's name and picture are here from the first moment.
   const [came] = useState<Wave | null>(() => side?.wave || (!me && !who && params.from ? waveById(account.token, Number(params.from)) : null));
-  const goBack = () => (side ? side.back() : router.canGoBack() ? router.back() : router.replace('/'));
+  const goBack = () => (side ? side.back() : leavePage());
   const [data, setRaw] = useState<Profile | null>(() => gone(peek<Profile>(path, account.token)) || sketch(which, Number(id), account.token) || (came ? { author: came.author, mine: came.mine, stats: { following: -1, followers: -1, likes: -1 }, background: came.author.behind, waves: [], liked: [] } as Profile : null));
   // From a wave, what's under the name comes in all at once, when all of it is here: nothing on the page moves after.
   const lists = `/api/app/w/playlists/of/${which}/${Number(id)}`;

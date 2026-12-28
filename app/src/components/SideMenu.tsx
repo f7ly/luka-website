@@ -5,6 +5,7 @@ import { Alert, Modal, Pressable, useWindowDimensions, View } from 'react-native
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
+import { myPicture } from '../lib/myProfile';
 import { api } from '../lib/api';
 import { startUpload } from '../lib/upload';
 import { askName } from './TrackMenu';
@@ -66,7 +67,7 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
               </Press>
             ) : (
               <Press onPress={() => go(() => router.push('/profile'))} scaleTo={0.98} style={[row, { gap: 14, padding: 14 }]}>
-                <Avatar name={me.name} uri={me.avatar} size={52} />
+                <Avatar name={me.name} uri={myPicture(me)} size={52} />
                 <View style={{ flex: 1 }}>
                   <View style={[row, { gap: 6 }]}>
                     <T weight="bold" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{me.name}</T>
@@ -83,8 +84,8 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
                 return (
                   <Press key={x.listener.id} onPress={() => go(async () => {
                     // Signed out on this phone (or the session ended): log in to it instead of doing nothing.
-                    if (await account.switchTo(x.token, Boolean(x.listener.artist))) router.replace('/');
-                    else router.push('/account');
+                    // The page underneath stays: the music, now that account's.
+                    if (!(await account.switchTo(x.token, Boolean(x.listener.artist)))) router.push('/account');
                   })} scaleTo={0.92} style={{ alignItems: 'center', gap: 6, width: 58 }}>
                     {/* An artist account shows as the artist. */}
                     <Avatar name={name} uri={x.listener.artist ? x.listener.artist.avatar || undefined : x.listener.avatar} size={40} />

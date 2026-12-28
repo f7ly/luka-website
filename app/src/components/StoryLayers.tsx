@@ -345,7 +345,7 @@ function Movable({ x, y, w, h, scale, rotate, move, children, height, setHeight 
   const latest = useRef(move); latest.current = move;
   // Once the new spot is drawn, the finger offsets go back to nothing (no jump).
   useLayoutEffect(() => { tx.value = 0; ty.value = 0; sc.value = 1; rot.value = 0; }, [x, y, scale, rotate]); // eslint-disable-line react-hooks/exhaustive-deps
-  const tick = () => { if (Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); };
+  const tick = () => { if (Platform.OS === 'ios') require('../lib/haptics').selectionAsync().catch(() => {}); };
   const drag = (on: boolean) => latest.current.onDrag?.(on);
   const setOver = (on: boolean) => latest.current.onOver?.(on);
   const tap = () => latest.current.onTap?.();

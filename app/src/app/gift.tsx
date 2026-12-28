@@ -1,10 +1,12 @@
 // Send a song to someone with a few words: it reaches them as a notification and stays in their Gifts.
-import * as Haptics from 'expo-haptics';
-import { router, useLocalSearchParams } from 'expo-router';
+import * as Haptics from '../lib/haptics';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar, Cover, GlassIcon, Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { placeOf } from '../lib/coverSize';
+import { goBack } from '../lib/goBack';
+import { Avatar, GlassIcon, Press, T, useRow, VerifiedBadge, WholeCover } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
@@ -46,7 +48,7 @@ export default function Gift() {
       await api('/api/app/gifts', { method: 'POST', token: account.token, body: { to_id: to.id, item_id: track.id, note: note.trim() } });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       setSent(true);
-      setTimeout(() => router.back(), 900);
+      setTimeout(() => goBack(), 900);
     } catch (e: any) { setError(String(e?.message || '')); } finally { setSending(false); }
   };
 
@@ -55,12 +57,12 @@ export default function Gift() {
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page }}>
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40, paddingHorizontal: 16, gap: 14 }}>
         <View style={[row, { gap: 12 }]}>
-          <GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} />
+          <GlassIcon icon="close" onPress={() => goBack()} label={t('cancel')} />
           <T weight="bold" size={20} style={{ flex: 1 }}>{t('giftTitle')}</T>
         </View>
         {track ? (
           <View style={[row, { gap: 12, padding: 12, borderRadius: 14, backgroundColor: colors.raised }]}>
-            <Cover uri={track.cover} ratio={track.coverRatio} size={52} radius={6} />
+            <WholeCover track={track} room={placeOf(52)} radius={13} />
             <View style={{ flex: 1 }}>
               <T weight="bold" size={15} numberOfLines={1}>{track.title}</T>
               <T muted size={13} numberOfLines={1}>{catalog.artistOf(track).name}</T>

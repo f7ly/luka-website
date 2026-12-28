@@ -26,7 +26,7 @@ export function Slider({ value, max, onSeek, locked = false }: { value: number; 
 
   const active = dragValue !== null;
   const fraction = max > 0 ? Math.min(1, Math.max(0, (dragValue ?? value) / max)) : 0;
-  const thumb = active ? 18 : 12;
+  const thumb = active ? 18 : 14;
 
   return (
     <View
@@ -36,7 +36,7 @@ export function Slider({ value, max, onSeek, locked = false }: { value: number; 
       style={{ height: 30, justifyContent: 'center', direction: 'ltr' }}
       hitSlop={{ top: 10, bottom: 10 }}
     >
-      <View pointerEvents="none" style={{ height: active ? 7 : 4, borderRadius: 4, backgroundColor: colors.theme ? colors.line : colors.dark ? 'rgba(255,255,255,0.22)' : 'rgba(17,17,17,0.15)', overflow: 'hidden' }}>
+      <View pointerEvents="none" style={{ height: active ? 7 : 5, borderRadius: 4, backgroundColor: colors.theme ? colors.line : colors.dark ? '#34353a' : '#dcdde1', overflow: 'hidden' }}>
         <View style={{ width: `${fraction * 100}%`, height: '100%', backgroundColor: colors.solid }} />
       </View>
       <View pointerEvents="none" style={{ position: 'absolute', left: `${fraction * 100}%`, marginLeft: -thumb / 2, width: thumb, height: thumb, borderRadius: thumb / 2, backgroundColor: colors.solid }} />

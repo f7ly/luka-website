@@ -3,6 +3,7 @@
 // Who you see least has a page of its own (`only`), where several are unfollowed at once.
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
+import { goBack } from '../lib/goBack';
 import { says } from '../lib/searchIndex';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, View, useWindowDimensions } from 'react-native';
@@ -100,7 +101,7 @@ function Lists() {
   const title = name || (mine ? account.listener?.name || account.listener?.username : '') || '';
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <PageHead title={title} onBack={() => router.back()} end={mine ? <GlassIcon icon="w-add-person" onPress={() => router.push('/find-people' as any)} label={t('findPeople')} /> : undefined} />
+      <PageHead title={title} onBack={() => goBack()} end={mine ? <GlassIcon icon="w-add-person" onPress={() => router.push('/find-people' as any)} label={t('findPeople')} /> : undefined} />
       <View style={{ marginHorizontal: 14, height: 54 }}>
         <View style={{ flexDirection: 'row' }}>
           {order.map((k) => <Press key={k} onPress={() => go(k)} accessibilityRole="tab" accessibilityState={{ selected: kind === k }} style={{ flex: 1, alignItems: 'center', paddingTop: 11, paddingBottom: 14 }}><T weight={kind === k ? 'bold' : 'medium'} size={16} numberOfLines={1} maxFontSizeMultiplier={1.15} muted={kind !== k}>{t(said[k], { n: count(k) })}</T></Press>)}
@@ -297,7 +298,7 @@ function LeastPage() {
   const ask = n === 1 ? t('unfollowOneAsk', { name: chosen[0].username || chosen[0].name }) : t(n < 11 ? 'unfollowNAsk' : 'unfollowManyAsk', { n });
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <PageHead title={t('leastInteracted')} close onBack={() => router.back()} end={list.length ? <Press onPress={() => setPicked(all ? new Set() : new Set(list.map(keyOf)))} hitSlop={10} disabled={busy} style={{ maxWidth: 110 }}><T weight="semi" size={15.5} numberOfLines={1} maxFontSizeMultiplier={1.1}>{t(all ? 'deselectAll' : 'selectAll')}</T></Press> : undefined} />
+      <PageHead title={t('leastInteracted')} close onBack={() => goBack()} end={list.length ? <Press onPress={() => setPicked(all ? new Set() : new Set(list.map(keyOf)))} hitSlop={10} disabled={busy} style={{ maxWidth: 110 }}><T weight="semi" size={15.5} numberOfLines={1} maxFontSizeMultiplier={1.1}>{t(all ? 'deselectAll' : 'selectAll')}</T></Press> : undefined} />
       <FlatList data={list} extraData={picked} keyExtractor={keyOf} contentContainerStyle={{ paddingTop: 12, paddingBottom: insets.bottom + 100 }}
         ListEmptyComponent={people ? <T muted style={{ textAlign: 'center', marginTop: 60, paddingHorizontal: 40 }}>{t('nothingYet')}</T> : failed ? <Press onPress={load} style={{ alignItems: 'center', gap: 10, paddingTop: 70 }}><Icon name="cloud-offline-outline" size={38} color={colors.muted} /><T weight="bold" size={15}>{t('tryAgain')}</T></Press> : <PeopleShapes button={false} />}
         renderItem={({ item: p }) => { const on = picked.has(keyOf(p)); return (

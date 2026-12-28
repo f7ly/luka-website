@@ -8,6 +8,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { ActivityIndicator, FlatList, Linking, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import { goBack } from '../lib/goBack';
 import { MainButton, Pills } from '../components/kit';
 import { Icon, Press, T } from '../components/ui';
 import { MenuSheet, toast } from '../components/WaveSheets';
@@ -127,7 +128,7 @@ export default function WaveGallery() {
   const [heavy, setHeavy] = useState<Record<string, true>>({});
   const throughTrimmer = (_why: 'long') => trimVideo(MAX_WAVE_SECONDS, (v) => {
     const media: Media[] = [{ uri: v.uri, type: 'video', width: v.width, height: v.height, duration: v.duration }];
-    if (adding) { giveMore(media); router.back(); return; }
+    if (adding) { giveMore(media); goBack(); return; }
     handOver(media); onward();
   }, () => toast(t('convertFailed')));
   const pick = (a: any) => {
@@ -172,7 +173,7 @@ export default function WaveGallery() {
           media.push({ uri: out.uri, type: 'photo', width: out.width, height: out.height, duration: 0 });
         }
       }
-      if (adding) { giveMore(media); router.back(); return; }
+      if (adding) { giveMore(media); goBack(); return; }
       handOver(media, how === 'cut' ? { motion: 'zoom', pace: 1 } : null);
       if (how === 'layout') { const { tab: _t, from: _f, ...rest } = params; router.push({ pathname: '/wave-layout' as any, params: rest as any }); setBusy(false); return; }
       onward(true);
@@ -188,7 +189,7 @@ export default function WaveGallery() {
   const round = (icon: any, label: string, onPress: () => void, on = false) => <Press onPress={onPress} hitSlop={8} scaleTo={0.93} accessibilityLabel={label} accessibilityState={{ selected: on }} style={{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.solid : colors.raised }}><Icon name={icon} size={21} color={on ? colors.solidText : colors.text} /></Press>;
   const header = (
     <View style={{ height: 58, paddingTop: 8, paddingHorizontal: 16, gap: 10, flexDirection: dir, alignItems: 'flex-start' }}>
-      {round('w-close-b', t('closeWord'), () => router.back())}
+      {round('w-close-b', t('closeWord'), () => goBack())}
       <View style={{ flex: 1, alignItems: 'center' }}>
         <Press onPress={() => setAlbumsOpen((x) => !x)} disabled={!perm?.granted} scaleTo={0.96} style={{ flexDirection: dir, alignItems: 'center', gap: 7, height: 42, maxWidth: '100%', paddingHorizontal: 17, borderRadius: 21, backgroundColor: colors.raised }}>
           <T weight="semi" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{album ? album.title : t('galleryRecents')}</T>

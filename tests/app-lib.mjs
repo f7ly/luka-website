@@ -16,8 +16,9 @@ const FAKE = {
   'expo-image': 'const S = globalThis.__phone; export const Image = { prefetch: async (l) => { (S().pictures ||= []).push(...[l].flat()); } };',
 };
 const LIBS = {
+  account: 'export const inWaves = (a) => (a.waves ? { ...a, ...a.waves } : a);',
   storage: 'const S = globalThis.__phone; const kv = () => S().kv; const Storage = { getItem: async (k) => kv().get(k) ?? null, setItem: async (k, v) => { kv().set(k, String(v)); }, removeItem: async (k) => { kv().delete(k); }, getAllKeys: async () => [...kv().keys()] }; export default Storage; export const readNow = (k) => kv().get(k) ?? null;',
-  api: 'const S = globalThis.__phone; export const API_BASE = "https://x"; export const peek = () => null; export const api = (path, o = {}) => S().api(path, o);',
+  api: 'const S = globalThis.__phone; export const API_BASE = "https://x"; export const peek = () => null; export const keepAnswer = () => {}; export const api = (path, o = {}) => S().api(path, o);',
   errors: 'export const reportError = () => {};',
   waves: 'const S = globalThis.__phone; export const patchWave = (id, p) => { S().waves.set(id, { ...(S().waves.get(id) || {}), ...p }); };',
   wavesDb: 'const S = globalThis.__phone; export const forgetWaves = () => {}; export const keepWaves = () => {}; export const keepList = () => {}; export const keptList = () => []; export const noteWaveSeen = () => {}; let told = () => {}; export const whenDropped = (f) => { told = f; }; export const dropWave = (id) => { S().dropped.push(id); told((w) => w.id === id); }; export const dropWavesBy = (kind, id) => told((w) => (kind === \'artist\' ? w.author.artistId === id : !w.author.artistId && w.author.id === id));',

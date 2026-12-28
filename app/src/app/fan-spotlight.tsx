@@ -1,9 +1,10 @@
 // Fan Spotlight: the artist picks up to five waves others made with their trdds; they show over the trdds on their profile.
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { musicPath, type ArtistMusicData } from '../components/ArtistMusic';
 import { Icon, Press, T } from '../components/ui';
 import { toast } from '../components/WaveSheets';
@@ -35,14 +36,14 @@ export default function FanSpotlight() {
     try {
       const r = await api<{ waves: number[] }>(path + '/spotlight', { method: 'PUT', token: account.token, body: { waves: picked } });
       if (now) keepAnswer(path, account.token, { ...now, fans: r.waves.map((x) => waves?.find((w) => w.id === x)).filter(Boolean) });
-      router.back();
+      goBack();
     } catch (e: any) { toast(e?.message || t('somethingWrong')); } finally { setBusy(false); }
   };
   const w = (width - 4) / 3;
   return (
     <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + 6 }}>
       <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', height: 44, paddingHorizontal: 16 }}>
-        <Press onPress={() => router.back()} hitSlop={10} accessibilityLabel={t('back')} style={{ width: 60 }}><Icon name="chevron-back" size={28} flip /></Press>
+        <Press onPress={() => goBack()} hitSlop={10} accessibilityLabel={t('back')} style={{ width: 60 }}><Icon name="chevron-back" size={28} flip /></Press>
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('fanSpotlight')}</T>
         <Press onPress={save} disabled={busy || !waves} hitSlop={10} style={{ width: 60, alignItems: rtl ? 'flex-start' : 'flex-end' }}>{busy ? <ActivityIndicator color={colors.muted} /> : <T weight="bold" size={16} style={{ color: colors.brandInk, opacity: waves ? 1 : 0.4 }}>{t('save')}</T>}</Press>
       </View>

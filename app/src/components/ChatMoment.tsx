@@ -79,7 +79,7 @@ function Player({ run, onClose, onCamera }: { run: Run; onClose: () => void; onC
 
   const who = run.person;
   const react = (e: string) => {
-    if (!who) return; setMore(false); if (Platform.OS !== 'web') require('expo-haptics').impactAsync().catch(() => {}); setFlying({ e, n: Date.now() });
+    if (!who) return; setMore(false); if (Platform.OS !== 'web') require('../lib/haptics').impactAsync().catch(() => {}); setFlying({ e, n: Date.now() });
     api(`/api/app/s/message/${shot.id}/react`, { method: 'POST', body: { emoji: e }, token }).catch((x: any) => toast(x?.message || t('somethingWrong')));
   };
   const send = () => {

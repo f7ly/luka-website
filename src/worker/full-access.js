@@ -1,5 +1,7 @@
 // The app's own account (@LuKaWaves, 19): everything about anyone's account, from the three dots in the app. Each request is
 // checked here by the number of who is signed in, and again in the database, which writes what was done in the same step.
+import { openCopy } from './closed-files.js';
+import { createSupabaseStorage } from './supabase-db.js';
 import { isOfficial, labelsOf, specialOnes } from './labels.js';
 import { waveFace, wavesStart } from './faces.js';
 import { dropPictures, gifStop } from './old-pictures.js';
@@ -74,7 +76,7 @@ export async function handleFull(all) {
       const p = text(data[k], 200);
       if (p && !new RegExp('^waves/' + me + '/[a-z0-9]+(-cover)?\\.(jpg|jpeg|png|webp|gif)$').test(p)) return fail('Send a photo.');
       const no = p ? await gifStop(env, p) : ''; if (no) return fail(no, 413);
-      if (k === 'avatar') { patch.avatar_url = p ? '/media/' + p : ''; old.push(page ? page.wave_avatar : person.avatar_url); }
+      if (k === 'avatar') { patch.avatar_url = p ? '/media/' + await openCopy(createSupabaseStorage(env), p) : ''; old.push(p, page ? page.wave_avatar : person.avatar_url); }
       else { set.background_path = p || null; set.background_video = null; old.push(conf.background_path, conf.background_video); }
     }
     const what = [...Object.keys(patch), ...Object.keys(set)]; if (!what.length) return fail('Nothing to change.');

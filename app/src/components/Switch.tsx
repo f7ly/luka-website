@@ -1,6 +1,6 @@
 // The app's switch: white with a black dot on a dark page, the other way round on a light one. Off, it's grey with a white dot.
 import { useEffect } from 'react';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '../lib/haptics';
 import { Platform, Pressable } from 'react-native';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSettings } from '../lib/settings';

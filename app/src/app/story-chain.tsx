@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { Avatar, GlassIcon, Icon, Press, T } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
@@ -31,7 +32,7 @@ export default function StoryChain() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, paddingBottom: 8, flexDirection: dir }}>
-        <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} />
+        <GlassIcon icon="chevron-back" flip onPress={() => goBack()} label={t('back')} />
       </View>
       {!d ? (gone ? <T muted style={{ textAlign: 'center', marginTop: 60 }}>{t('chainGone')}</T> : <ActivityIndicator color={colors.muted} style={{ marginTop: 60 }} />) : (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 110, gap: 20 }}>

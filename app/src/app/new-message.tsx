@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Platform, ScrollView, TextInput, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
+import { goBack } from '../lib/goBack';
 import { loadGroups } from '../lib/groups';
 import { leave, reflow } from '../lib/motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -51,7 +52,7 @@ export default function NewMessage() {
         : await api<any>('/api/app/s/groups', { method: 'POST', body: { name: name.trim(), people: picked.map((p) => p.id) }, token: account.token });
       loadGroups(account.token);
       if (r.left) Alert.alert(t('someNotAdded', { n: r.left }));
-      if (into) router.back(); else router.replace({ pathname: '/group' as any, params: { id: String(r.id) } });
+      if (into) goBack(); else router.replace({ pathname: '/group' as any, params: { id: String(r.id) } });
     } catch (e: any) { Alert.alert(e?.message || t('somethingWrong')); }
     setBusy(false);
   };
@@ -83,7 +84,7 @@ export default function NewMessage() {
     return (
       <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top > 30 ? 18 : insets.top + 10 }}>
         <View style={{ flexDirection: dir, alignItems: 'center', height: 40, paddingHorizontal: 16 }}>
-          <Press onPress={() => router.back()} hitSlop={12} accessibilityLabel={t('back')} style={{ width: 40, alignItems: rtl ? 'flex-end' : 'flex-start' }}><Icon name="chevron-back" flip size={26} /></Press>
+          <Press onPress={() => goBack()} hitSlop={12} accessibilityLabel={t('back')} style={{ width: 40, alignItems: rtl ? 'flex-end' : 'flex-start' }}><Icon name="chevron-back" flip size={26} /></Press>
           <T weight="bold" size={18} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{t(into ? 'addPeople' : 'createGroupChat')}</T>
           <View style={{ width: 40 }} />
         </View>
@@ -140,7 +141,7 @@ export default function NewMessage() {
             style={{ flex: 1, color: colors.text, ...font.medium, fontSize: 15, writingDirection: 'auto' } as any} />
           {q ? <Press onPress={() => setQ('')} hitSlop={8}><Icon name="close-circle" size={17} color={colors.muted} /></Press> : null}
         </View>
-        <Press onPress={() => router.back()} hitSlop={8}><T weight="bold" size={15}>{t('cancel')}</T></Press>
+        <Press onPress={() => goBack()} hitSlop={8}><T weight="bold" size={15}>{t('cancel')}</T></Press>
       </View>
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: insets.bottom + 60 }}>
         {!q.trim() ? (

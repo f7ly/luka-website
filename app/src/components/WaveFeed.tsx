@@ -2,6 +2,7 @@
 // likes (a heart pops where you tapped). On the right: who posted it (with a + to follow), like,
 // comments, save, share, and the trdd's spinning disc (opens the sound). Bottom left: the name, the
 // caption and the sound. The trdd plays from its own file in step with the video, never burnt in.
+import { goBack } from '../lib/goBack';
 import { apart } from '../lib/words';
 import { ClipFrame, useCuts } from './ClipPlayer';
 import { placeAt, totalSeconds } from '../lib/waveClips';
@@ -15,7 +16,7 @@ import { HereDot, Ring, ringOf } from './FaceFrame';
 import { handStories, highlightsOf, storiesOf } from '../lib/stories';
 import { warmNow } from '../lib/api';
 import { useAudioPlayer } from 'expo-audio';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '../lib/haptics';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEvent } from 'expo';
@@ -52,7 +53,7 @@ import { FilterTint, fitFor, MovingPhoto, WholePhoto } from './WaveLook';
 import { Placed } from './StoryLayers';
 import { WavePoll } from './WavePoll';
 import { TaggedPill } from './TagPeople';
-import { JoinCard, partnersName, PartnersSheet } from './WavePartners';
+import { JoinCard, TagCard, partnersName, PartnersSheet } from './WavePartners';
 import { CollectionPicker } from './Collections';
 import { WaveComments } from './WaveComments';
 import { openMoreAt, WaveMore } from './WaveMore';
@@ -284,7 +285,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
   opened?: boolean;
   wave: Wave; width: number; height: number; /** The one on screen, also while another page is over it: it's held there and carries on from the same moment. */ here: boolean; active: boolean; near: boolean; bottomInset: number; onComments: (w: Wave) => void; onSong: (w: Wave) => void; onMore: (w: Wave) => void; onEnded: (id: number) => void; calm: SharedValue<number>;
 }) {
-  const { t, rtl, lang, colors } = useSettings(); const online = useHere(wave.author.id);
+  const { t, rtl, lang, colors, flags } = useSettings(); const online = useHere(wave.author.id);
   const account = useAccount();
   const catalog = useCatalog();
   const insets = useSafeAreaInsets();
@@ -297,13 +298,14 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
   const timed = Boolean(wave.overlays?.some((o) => Number(o.to) > 0));
   const [wordsOn, setWordsOn] = useState(() => onNow(wave.overlays, 0));
   const now = useRef(wave); now.current = wave;
-  const [paused, setPaused] = useState(false);
+  // (Settings: they start by themselves, or wait for a tap.)
+  const waits = !flags.wavesAutoplay; const [paused, setPaused] = useState(waits);
   // Out of the app: held where it is, and on again from there.
   const awake = useAwake();
   const [hearts, setHearts] = useState<{ id: number; x: number; y: number }[]>([]);
   const lastTap = useRef(0);
   const single = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => { if (!here) setPaused(false); }, [here]);
+  useEffect(() => { if (!here) setPaused(waits); }, [here, waits]);
   // Its song's panel stops and starts the whole of it.
   useEffect(() => { if (here) return setPlaying({ waveId: wave.id, paused, set: setPaused }); }, [here, paused, wave.id]);
   // Its numbers move by themselves while it's being watched.
@@ -314,11 +316,11 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
       api<{ waves: (Partial<Wave> & { id: number })[] }>('/api/app/w/numbers?ids=' + wave.id, { token: account.token }).then((r) => {
         const n = r.waves?.[0]; const w = now.current;
         if (!n || lastMade() > asked - 3000) return;
-        const next: Partial<Wave> = { likes: Math.max(n.likes || 0, w.liked ? 1 : 0), comments: n.comments, saves: Math.max(n.saves || 0, w.saved ? 1 : 0), shares: n.shares, ...(n.reposts !== undefined ? { reposts: Math.max(n.reposts, w.reposted ? 1 : 0) } : {}) };
+        const next: Partial<Wave> = { likes: n.likesHidden ? 0 : Math.max(n.likes || 0, w.liked ? 1 : 0), likesHidden: Boolean(n.likesHidden), comments: n.comments, saves: Math.max(n.saves || 0, w.saved ? 1 : 0), shares: n.shares, ...(n.reposts !== undefined ? { reposts: Math.max(n.reposts, w.reposted ? 1 : 0) } : {}) };
         // Someone you follow has just reposted it, or taken it back: the line over the name follows.
         const line = (x: Partial<Wave>) => JSON.stringify([(x.repostedBy || []).map((p) => [p.id, p.name, p.avatar, p.note || '']), x.repostedCount || 0]);
         const moved = n.repostedBy && line(n) !== line(w);
-        if (moved || (Object.keys(next) as (keyof Wave)[]).some((k) => (w[k] || 0) !== (next[k] || 0))) patchWave(w.id, { ...next, ...(moved ? { repostedBy: n.repostedBy, repostedCount: n.repostedCount } : {}) });
+        if (moved || (Object.keys(next) as (keyof Wave)[]).some((k) => (w[k] || 0) !== (next[k] || 0) && Boolean(w[k] || next[k]))) patchWave(w.id, { ...next, ...(moved ? { repostedBy: n.repostedBy, repostedCount: n.repostedCount } : {}) });
       }).catch(() => {});
     };
     const first = setTimeout(look, 900); const tick = setInterval(look, 10000);
@@ -374,7 +376,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
   };
   const drop = async () => {
     try { await api(`/api/app/w/waves/${wave.id}`, { method: 'DELETE', token: account.token }); } catch (e: any) { if (![404, 410].includes(e?.status)) { toast(e?.message || t('somethingWrong')); return; } }
-    dropWave(wave.id); if (opened && router.canGoBack()) router.back(); };
+    dropWave(wave.id); if (opened && router.canGoBack()) goBack(); };
   const more = () => onMore(wave);
   const options = () => { if (!wave.mine) openMoreAt('options'); more(); };
   // Still being checked (nothing says so; only sending it to people waits): asked until it's through.
@@ -406,7 +408,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
       setHearts((h) => [...h, { id, x, y }]);
       setTimeout(() => setHearts((h) => h.filter((x2) => x2.id !== id)), 900);
     } else if (!soundOn) {
-      turnSoundOn();
+      turnSoundOn(); if (paused) setPaused(false);
     } else {
       single.current = setTimeout(() => { single.current = null; setPaused((p) => !p); }, 280);
     }
@@ -482,6 +484,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
       {clear || fast || wave.state === 'blocked' || wave.state === 'review' ? null : <Animated.View pointerEvents={seeking ? 'none' : 'box-none'} style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, chrome, seeking && { opacity: 0 }]}>
       {/* The comment this wave answers: tap it to go to that comment. */}
       {active ? <JoinCard wave={wave} top={insets.top + 62} /> : null}
+      {active ? <TagCard wave={wave} top={insets.top + 62} /> : null}
       {together ? <PartnersSheet wave={wave} open={together} onClose={() => setTogether(false)} /> : null}
       {wave.replyTo ? <ReplyCard reply={wave.replyTo} top={insets.top + 62} /> : null}
       {wave.poll ? <Placed x={wave.poll.x} y={wave.poll.y} w={width} h={area}><WavePoll wave={wave} width={Math.min(260, width * 0.66)} /></Placed> : null}
@@ -504,7 +507,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
             <View style={{ position: 'absolute', bottom: -5 }}><FollowPlus onPress={() => { setJustFollowed(true); follow(); }} onDone={() => setJustFollowed(false)} /></View>
           ) : null}
         </View>
-        <LikeButton on={wave.liked} label={wave.likes ? full(wave.likes) : t('likeWord')} says={t('likeWord')} onPress={() => like()} />
+        <LikeButton on={wave.liked} label={wave.likes && !wave.likesHidden ? full(wave.likes) : t('likeWord')} says={t('likeWord')} onPress={() => like()} />
         {wave.allowComments ? <SideButton icon="w-comment-on" label={wave.comments ? full(wave.comments) : t('addFirst')} says={t('comments')} onPress={askComments} /> : null}
         {/* On yours the bookmark has its place here; on others' it's in the two lines. */}
         {wave.mine && !wave.state ? <SaveButton on={wave.saved} label={wave.saves ? full(wave.saves) : t('save')} says={t('saveWave')} onPress={keep} /> : null}

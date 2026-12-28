@@ -72,7 +72,7 @@ export function installErrorReporting() {
       onUnhandled: (_id: number, rejection: any) => {
         // Not bugs: the server saying no (4xx) or the phone being offline.
         const status = Number(rejection?.status) || 0;
-        if ((status >= 400 && status < 500) || /network request failed|aborted|timed? ?out/i.test(String(rejection?.message || rejection))) return;
+        if ((status >= 400 && status < 500) || /network request failed|no internet|ما فيه نت|aborted|timed? ?out/i.test(String(rejection?.message || rejection))) return;
         reportError(rejection, { place: (place || '') + ' (promise)' });
       },
     });

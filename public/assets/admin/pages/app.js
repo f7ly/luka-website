@@ -3,6 +3,7 @@
  * screen shows, the listeners who signed up, and alerts.
  * The app's content is separate from the website's Player.
  */
+import { sortArtistLinks } from '../core/artist-links.js';
 import { api, uploadFile } from '../core/api.js';
 import { requireSquareCrop } from '../core/cropper.js';
 import { $, fileOf, formValues, html, raw, render } from '../core/dom.js';
@@ -12,6 +13,7 @@ import { can, role } from '../core/session.js';
 import { button, cancelButton, closeModal, confirmAction, empty, fileInput, formActions, input, kpi, kpis, notice, openModal, pageHeading, panel, segmented, select, statusLine, table, textarea, thumb, toast, toggle } from '../core/ui.js';
 import { rowButton } from './shared/row-buttons.js';
 import { matchFiles } from './shared/song-match.js';
+import { openWords } from './shared/song-words.js';
 
 // The app as it runs in any browser (the same build the phones get).
 const SRC = 'https://app.lukahere.com/';
@@ -440,6 +442,7 @@ const trackRow = (item, { showArtist = true } = {}) => html`
     </div>
     <span class="badge ${Number(item.published) ? 'good' : ''}">${Number(item.published) ? t('Published') : t('Draft')}</span>
     <div class="media-actions">
+      ${rowButton('words', item.id, t('Lyrics'))}
       ${rowButton('edit', item.id, t('Edit'))}
       ${rowButton('remove', item.id, t('Delete'), 'danger')}
     </div>
@@ -479,6 +482,10 @@ function openTrackForm(item = {}) {
           ${item.artwork_url ? html`<img class="art-preview" src="${item.artwork_url}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:12px">` : ''}
           ${fileInput(t('Cover image (optional)'), 'artwork_file', 'image/*', { compact: true, hint: item.artwork_url ? t('Leave empty to keep the current cover.') : '' })}
         </div>
+        <div class="field wide">
+          ${fileInput(t('Video in the player (optional)'), 'canvas_file', 'video/*,.mp4,.mov', { compact: true, hint: item.canvas_url ? `${t('Current file:')} ${fileName(item.canvas_url)}` : t('Plays silently in place of the cover, in time with the song. 25 MB is plenty.') })}
+          ${item.canvas_url ? toggle('canvas_gone', t('Remove the video'), '', 0) : ''}
+        </div>
         ${textarea(t('Description (optional)'), 'description', item.description || '', { rows: 3 })}
         ${input(t('Order'), 'sort_order', item.sort_order ?? 0, { type: 'number' })}
         ${segmented(t('Visibility'), 'published', String(item.published ?? 0), [['1', t('Published')], ['0', t('Draft')]])}
@@ -505,6 +512,9 @@ async function saveTrack(form) {
   }
   const cover = fileOf(form, 'artwork_file');
   if (cover) { status.textContent = t('Uploading cover…'); record.artwork_url = (await uploadFile(cover)).url; }
+  const video = fileOf(form, 'canvas_file');
+  if (video) record.canvas_url = (await uploadFile(video, (p) => { status.textContent = t('Uploading the video… {p}%', { p: Math.round(p * 100) }); })).url;
+  else if (form.elements.canvas_gone?.checked) record.canvas_url = '';
   if (!record.title) throw new Error(t('Write a title.'));
   if (record.published && !record.media_url && !record.youtube_url) throw new Error(t('Add the audio file or a YouTube link before publishing.'));
   status.textContent = t('Saving…');
@@ -530,6 +540,7 @@ function artistsTab(artistId) {
           <small class="muted">${artist.channel_url
             ? (artist.synced_at ? t('Channel checked {when}', { when: new Date(artist.synced_at).toLocaleString('ar-u-nu-latn') }) : t('Channel not checked yet'))
             : t('No YouTube channel')}</small>
+          <br><small class="muted" data-artist-sound>${soundLine(artist)}</small>
         </div>
         <div class="media-actions">
           ${artist.channel_url || artist.topic_url ? button(t('Check the channel now'), { action: 'sync', id: artist.id }) : ''}
@@ -543,9 +554,11 @@ function artistsTab(artistId) {
       ${drafts.length ? html`<p class="muted list-note">${t('{n} drafts are waiting. Publish them all, or open one to edit it first.', { n: drafts.length })}</p>` : ''}
       ${tracks.length ? html`<ul class="media-list">${tracks.map((item) => trackRow(item, { showArtist: false }))}</ul>` : empty(artist.channel_url ? t('No videos yet. Check the channel.') : t('Nothing here yet'))}`;
   }
+  // Users who sent up a song have a page for it too: they're with the users, not here.
+  const pages = artists.filter((a) => !Number(a.listener_page));
   return html`
     <p class="muted list-note">${t('Each artist has a page in the app. Add a YouTube channel and new videos come here as drafts every hour.')}</p>
-    ${artists.length ? html`<ul class="media-list">${artists.map((a) => html`
+    ${pages.length ? html`<ul class="media-list">${pages.map((a) => html`
       <li class="media-row">
         ${a.avatar_url ? html`<img class="art-thumb" src="${a.avatar_url}" alt="" style="border-radius:50%">` : html`<div class="art-thumb" style="border-radius:50%">${a.name.slice(0, 1)}</div>`}
         <div class="media-info">
@@ -566,7 +579,7 @@ function openArtistForm(artist = {}) {
       <div class="form-grid">
         <input type="hidden" name="name" value="${artist.name && artist.name !== '…' ? artist.name : ''}">
         ${artist.id ? input(t('Username'), 'username', artist.username || '', { placeholder: '@username', hint: t('The artist\'s @username in the app. Anything you write is allowed here; if someone else has it, you\'re asked first.') }) : ''}
-        ${textarea(t('YouTube channel (optional)'), 'channel_url', artist.channel_url || '', { rows: 2, placeholder: 'https://www.youtube.com/@…', hint: t('The artist\'s YouTube channel. Only your own or an artist who agreed to it.') })}
+        ${textarea(t('YouTube channel (optional)'), 'channel_url', artist.channel_url || '', { rows: 2, placeholder: 'https://www.youtube.com/@…', hint: t('The artist\'s YouTube channel.') })}
         ${textarea(t('YouTube Music (Topic)'), 'topic_url', artist.topic_url || '', { rows: 2, placeholder: 'https://music.youtube.com/channel/…', hint: t('From YouTube Music: the artist page, or a playlist such as Music videos or an album. One link per line.') })}
         ${input(t('Spotify, Apple Music or Deezer (optional)'), 'spotify_url', artist.spotify_url || '', { placeholder: 'https://open.spotify.com/artist/…', hint: t('The artist page on Spotify: every album and single comes in with its real name, cover and date. The sound is then found on the artist\'s YouTube and pulled for artists who agreed.') })}
         ${textarea(t('About'), 'bio', artist.bio || '', { rows: 4, hint: t('The name, photo, cover and about come from the links by themselves.') })}
@@ -577,7 +590,7 @@ function openArtistForm(artist = {}) {
         ${segmented(t('Visibility'), 'published', String(artist.published ?? 1), [['1', t('Published')], ['0', t('Hidden')]])}
         ${toggle('verified', t('Verified artist'), t('Shows the blue badge next to the name in the app.'), Number(artist.verified))}
         ${toggle('owner', t('Owner'), t('The app owner: a black badge with "Owner" instead of the blue one.'), Number(artist.owner))}
-        ${toggle('audio_ok', t('The artist agreed to audio files'), t('Their sound is copied into the app so it keeps playing in the background. Only for your own channel or an artist who said yes.'), Number(artist.audio_ok))}
+        ${toggle('audio_ok', t('Pull the sound files'), t('Their sound is copied into the app, so it keeps playing in the background.'), Number(artist.audio_ok))}
         ${toggle('auto_publish', t('Publish new videos on their own'), t('New videos from the links go live in the app right away. Turn off to get them as drafts.'), Number(artist.auto_publish ?? 1))}
       </div>
       ${artist.id ? artistAccessHtml(artist) : ''}
@@ -642,16 +655,31 @@ async function saveArtist(form) {
   const values = formValues(form);
   const record = { username: form.elements.username ? String(values.username || '') : undefined, audio_ok: form.elements.audio_ok?.checked ? 1 : 0, owner: form.elements.owner?.checked ? 1 : 0, verified: form.elements.verified?.checked ? 1 : 0, auto_publish: form.elements.auto_publish?.checked ? 1 : 0, name: String(values.name || '').trim(), channel_url: String(values.channel_url || '').trim(), topic_url: String(values.topic_url || '').trim(), spotify_url: String(values.spotify_url || '').trim(), bio: values.bio, avatar_url: values.avatar_url, cover_url: values.cover_url, sort_order: Number(values.sort_order) || 0, published: Number(values.published) ? 1 : 0 };
   if (!record.channel_url && !record.topic_url && !record.spotify_url) throw new Error(t('Add a YouTube channel, a YouTube Music (Topic) link or a Spotify link.'));
-  if (record.spotify_url && !/(open\.spotify\.com\/(intl-[a-z]{2}\/)?artist\/[A-Za-z0-9]{22})|(music\.apple\.com\/.*artist\/.*\d{4,})|(deezer\.com\/([a-z]{2}\/)?artist\/\d+)/.test(record.spotify_url)) throw new Error(t('Use the artist\'s Spotify, Apple Music or Deezer link.'));
-  const badLink = (text) => text && text.split(/\s+/).some((l) => !/^https:\/\/((www|m|music)\.)?youtube\.com\//.test(l));
-  if (badLink(record.channel_url) || badLink(record.topic_url)) throw new Error(t('Use youtube.com links, one per line.'));
+  const links = sortArtistLinks(record);
+  if (links.bad === 'music') throw new Error(t('Use the artist\'s Spotify, Apple Music or Deezer link.'));
+  if (links.bad) throw new Error(t('Use youtube.com links, one per line.'));
+  Object.assign(record, { channel_url: links.channel.join('\n'), topic_url: links.topic.join('\n'), spotify_url: links.music[0] || '' });
   const photo = fileOf(form, 'avatar_file');
   if (photo) { status.textContent = t('Uploading photo…'); record.avatar_url = (await uploadFile(photo)).url; }
   const cover = fileOf(form, 'cover_file');
   if (cover) { status.textContent = t('Uploading cover…'); record.cover_url = (await uploadFile(cover)).url; }
   status.textContent = record.channel_url || record.topic_url ? t('Saving and reading the channel…') : t('Saving…');
   const id = form.dataset.id;
-  const result = await api('/api/admin/app/artists' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body: record });
+  const send = () => api('/api/admin/app/artists' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body: record, timeout: 90_000 })
+    .catch((e) => { const [, said, who] = String(e.message).match(/^(That channel already belongs to another artist): (.*)$/) || []; e.message = said ? t(said) + ': ' + who : t(e.message); throw e; });
+  let result = await send();
+  // A video's link: its channel is shown first, and saved only if it's the right one.
+  if (result.confirm) {
+    if (!(await confirmAction(t('That is a video by {who}. Use their channel?', { who: result.confirm.name }), { label: t('Use it') }))) { status.textContent = ''; return; }
+    Object.assign(record, { channel_url: result.confirm.channel_url, topic_url: result.confirm.topic_url, sure: 1 });
+    result = await send();
+  }
+  if (result.exists) { closeModal(); toast(t('{who} is already here.', { who: result.exists.name })); go('app', { tab: 'artists', artist: result.exists.id }); return; }
+  if (result.gone) {
+    if (!(await confirmAction(t('{who} was removed before. Bring the page back with its songs?', { who: result.gone.name }), { label: t('Bring back') }))) { status.textContent = ''; return; }
+    const back = await api(`/api/admin/app/artists/${result.gone.id}/back`, { method: 'POST' });
+    closeModal(); toast(t('{who} is back with {n} songs.', { who: result.gone.name, n: back.songs })); go('app', { tab: 'artists', artist: result.gone.id }); return;
+  }
   // The @username went with the save (no app rules from here). Someone else has it: ask, then take it.
   if (id && result.taken) {
     const who = result.taken.name + ' (@' + result.taken.username + ')';
@@ -669,6 +697,30 @@ async function saveArtist(form) {
 
 let currentTab = 'preview';
 let currentArtist = '';
+let signInOut = null;
+let soundTimer = 0;
+
+/** How far an artist's songs are, and why it's standing still when it is. */
+function soundLine(artist) {
+  const s = artist.sound; if (!s || !(s.ready + s.waiting + s.failed)) return '';
+  const parts = [t('{n} of {m} songs have their sound', { n: s.ready, m: s.ready + s.waiting + s.failed })];
+  if (s.waiting) parts.push(!Number(artist.audio_ok) ? t('Pulling is off for this artist') : signInOut ? t('Pulling is stopped: the YouTube sign-in ran out') : t('Pulling the sound now'));
+  if (s.failed) parts.push(t('{n} could not be pulled', { n: s.failed }));
+  if (!s.ready) parts.push(t('The page shows in the app once one song is ready'));
+  return parts.join(' · ');
+}
+/** The line keeps itself fresh while songs are still coming. */
+function watchSound() {
+  clearTimeout(soundTimer);
+  const id = currentArtist; const now = artists.find((a) => String(a.id) === id);
+  if (!id || !now?.sound?.waiting || !Number(now.audio_ok) || signInOut) return;
+  soundTimer = setTimeout(async () => {
+    if (currentArtist !== id || !document.querySelector('[data-artist-sound]')) return;
+    const got = await api('/api/admin/app/artists').catch(() => null);
+    if (got && currentArtist === id) { artists = got.artists; signInOut = got.signInExpiredAt; const line = document.querySelector('[data-artist-sound]'); const a = artists.find((x) => String(x.id) === id); if (line && a) line.textContent = soundLine(a); }
+    watchSound();
+  }, 15000);
+}
 
 async function load(view, params = {}) {
   currentTab = TABS.some(([key]) => key === params.tab) ? params.tab : 'preview';
@@ -676,7 +728,8 @@ async function load(view, params = {}) {
   ({ settings = {} } = await api('/api/admin/settings'));
   readConfig();
   if (currentTab !== 'preview') await loadCatalog(currentArtist);
-  if (currentArtist && !missingTables) ({ artists = [] } = await api('/api/admin/app/artists'));
+  if (currentArtist && !missingTables) { const got = await api('/api/admin/app/artists'); artists = got.artists || []; signInOut = got.signInExpiredAt || null; }
+  watchSound();
   const body = currentTab === 'home' ? await homeTab()
     : currentTab === 'content' ? contentTab()
     : currentTab === 'artists' ? artistsTab(currentArtist)
@@ -822,7 +875,7 @@ export default {
     },
     'audio-toggle': async (id) => {
       const a = audioArtists.find((x) => String(x.id) === String(id));
-      if (!Number(a?.audio_ok) && !(await confirmAction(t('Pull audio for this artist? Only for your own channel or artists who agreed.'), { label: t('Turn pulling on') }))) return;
+      if (!Number(a?.audio_ok) && !(await confirmAction(t('Pull the sound files for this artist?'), { label: t('Turn pulling on') }))) return;
       await api(`/api/admin/app/audio/artists/${id}/settings`, { method: 'PATCH', body: { audio_ok: !Number(a?.audio_ok) } });
       await refreshAudio();
     },
@@ -899,6 +952,7 @@ export default {
       toast((added ? t('{n} new videos came in.', { n: added }) + ' ' : '') + t('Reading every video of the links now; they show here within minutes.'));
       reload();
     },
+    words: (id) => { const item = tracks.find((x) => String(x.id) === String(id)); if (item) openWords(item); },
     edit: (id) => {
       if (currentTab === 'artists' && !currentArtist) return openArtistForm(artists.find((a) => String(a.id) === String(id)));
       return openTrackForm(tracks.find((item) => String(item.id) === String(id)));

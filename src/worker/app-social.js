@@ -1,15 +1,18 @@
 // Like SoundCloud (/api/app/s/*): comments, reposts, messages, profile bio/city/spotlight,
 // a listener's insights and uploads (private songs too), and who they follow.
+import { createSupabaseStorage } from './supabase-db.js';
+import { closeSongs, fileLink, shownLink } from './closed-files.js';
 import { followedAmong, followersOf } from './ties.js';
 import { songWords } from './song-edit.js';
 import { endsAt, handleChatMore, starsOf, stillHere, timerOf, votesOn } from './chat-more.js';
 import { isRestricted } from './restricts.js';
-import { blockersOf, lockedOnes, nobody, pausedOnes, sure } from './blocks.js';
+import { apartFrom, blockersOf, lockedOnes, nobody, pausedOnes, sure } from './blocks.js';
 import { handleChatShared, stickerIn } from './chat-shared.js';
 import { TRACK_COLUMNS, studioArtistOf } from './app-extras.js';
 import { tellLive } from './live-notes.js';
 import { cardsOf } from './faces.js';
 import { handleMessagesMore, isShot, mediaIn, mediaOut, mediaWord, reactionsOf, sentBefore } from './messages-more.js';
+import { partWays, songFor } from './song-gate.js';
 import { switchOn } from './app-config.js';
 import { carriedMedia, hiddenOf, presenceOf } from './message-actions.js';
 import { profileLook } from './judge.js';
@@ -44,7 +47,9 @@ export async function remindStreaks(db) {
   return list.length;
 }
 
-export async function handleSocial(request, env, url, ctx, { db, listenerFrom, mediaUrl: media }) {
+export async function handleSocial(request, env, url, ctx, { db, listenerFrom, mediaUrl: media, bump = async () => {} }) {
+  // A song made private leaves the open room at once (and comes back when it's out again).
+  const follow = () => ctx?.waitUntil?.(closeSongs(db, createSupabaseStorage(env)).then((n) => n && bump()).catch(() => {}));
   const path = url.pathname;
   if (!path.startsWith('/api/app/s/') || path === '/api/app/s/import') return null;
   const method = request.method;
@@ -60,6 +65,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   const trackX = path.match(/^\/api\/app\/s\/track\/(\d+)$/);
   if (trackX && method === 'GET') {
     const tid = Number(trackX[1]);
+    if (!(await songFor(db, tid, me, request))) return reply({ plays: 0, likes: 0, comments: 0, reposts: 0, reposted: false });
     const [plays, likes, comments, reposts, mine] = await Promise.all([
       db.count('app_track_listens', 'select=track_id&track_id=eq.' + tid).catch(() => 0),
       db.count('app_likes', 'select=listener_id&item_id=eq.' + tid).catch(() => 0),
@@ -73,8 +79,9 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   // Comments on a song, newest first (with the second of the song they were written at).
   const commentsX = path.match(/^\/api\/app\/s\/comments\/(\d+)$/);
   if (commentsX && method === 'GET') {
+    if (!(await songFor(db, Number(commentsX[1]), me, request))) return reply({ comments: [] });
     const rows = (await db.select('app_comments', 'select=id,listener_id,body,at_seconds,created_at,reply,hearted&track_id=eq.' + Number(commentsX[1]) + '&order=created_at.desc&limit=200').catch(() => [])) || [];
-    const who = await people(nums(rows, 'listener_id')); const gone = await blockersOf(db, me, nums(rows, 'listener_id'));
+    const who = await people(nums(rows, 'listener_id')); const [off, apart] = await Promise.all([blockersOf(db, me, nums(rows, 'listener_id')), apartFrom(db, me)]); const gone = new Set([...off, ...apart]);
     return reply({ comments: rows.filter((c) => !gone.has(Number(c.listener_id))).map((c) => ({ id: Number(c.id), body: c.body, at: c.at_seconds, created: c.created_at, reply: c.reply || '', hearted: Boolean(c.hearted), mine: Number(c.listener_id) === me, person: who.get(Number(c.listener_id)) || null })) });
   }
 
@@ -110,7 +117,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const code = text(url.searchParams.get('k'), 40);
     const row = code ? (await db.select('app_tracks', 'select=' + TRACK_COLUMNS + ',lyrics,story&id=eq.' + Number(privateX[1]) + '&private_code=eq.' + encodeURIComponent(code) + '&limit=1').catch(() => []))?.[0] : null;
     if (!row) return fail('This link is private or expired.', 404);
-    return reply({ track: row });
+    return reply({ track: { ...row, media_url: shownLink(row.media_url, url.origin) } });
   }
 
   // ---------- Signed in ----------
@@ -121,18 +128,17 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const data = await body(request);
     const message = text(data.body, 500);
     if (!message) return fail('Write a comment.');
-    const open = (await db.select('app_tracks', 'select=allow_comments&id=eq.' + tid + '&limit=1').catch(() => []))?.[0];
+    const open = await songFor(db, tid, me, request);
     if (!open) return fail('Not found.', 404);
     if (!Number(open.allow_comments)) return fail('Comments are off for this track.', 403);
+    if (open.owner && open.owner !== me && (await blocksWith(db, me, open.owner))) return fail('You can\'t comment on this song.', 403);
     const recent = (await db.select('app_comments', 'select=id&listener_id=eq.' + me + '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - 60000).toISOString())).catch(() => [])) || [];
     if (recent.length >= 6) return fail('Slow down a little.', 429);
     const at = Number.isFinite(Number(data.at)) ? Math.max(0, Math.floor(Number(data.at))) : null;
     await db.insert('app_comments', { track_id: tid, listener_id: me, body: message, at_seconds: at }, { returning: false });
     // The song's owner hears about it (a listener's upload, or the artist's account).
-    const owner = (await db.select('app_tracks', 'select=title,artist_id&id=eq.' + tid + '&limit=1').catch(() => []))?.[0];
-    const page = owner ? (await db.select('app_artists', 'select=account_id&id=eq.' + Number(owner.artist_id) + '&limit=1').catch(() => []))?.[0] : null;
-    const to = Number(page?.account_id) || 0;
-    if (to && to !== me && !(await blocksWith(db, me, to))) await alert(to, viewer.name, '💬 ' + message);
+    const to = open.owner;
+    if (to && to !== me) await alert(to, viewer.name, '💬 ' + message);
     return reply({ ok: true });
   }
   const commentDel = path.match(/^\/api\/app\/s\/comments\/c\/(\d+)$/);
@@ -154,7 +160,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   const repostX = path.match(/^\/api\/app\/s\/reposts\/(\d+)$/);
   if (repostX && (method === 'POST' || method === 'DELETE')) {
     const tid = Number(repostX[1]);
-    if (method === 'POST' && !((await db.select('app_tracks', 'select=id&id=eq.' + tid + '&limit=1')) || []).length) return fail('Not found.', 404);
+    if (method === 'POST' && !(await songFor(db, tid, me, request))) return fail('Not found.', 404);
     if (method === 'POST') await db.upsert('app_reposts', [{ listener_id: me, track_id: tid }], { onConflict: 'listener_id,track_id', returning: false });
     else await db.remove('app_reposts', 'listener_id=eq.' + me + '&track_id=eq.' + tid, { returning: false });
     return reply({ ok: true });
@@ -178,6 +184,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
       }
       if (data.publish_at !== undefined) { const at = data.publish_at ? new Date(data.publish_at) : null; patch.publish_at = at && at.getTime() > Date.now() ? at.toISOString() : null; }
       await db.update('app_tracks', 'id=eq.' + Number(own.id), patch, { returning: false });
+      if (patch.private !== undefined) follow();
       return reply({ ok: true, private_code: patch.private_code || own.private_code || null });
     }
   }
@@ -216,7 +223,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const page = await studioArtistOf(db, me);
     if (!page) return reply({ tracks: [], pageId: 0 });
     const rows = (await db.select('app_tracks', 'select=' + TRACK_COLUMNS + ',private,private_code,published&artist_id=eq.' + Number(page.id) + '&media_url=neq.&order=created_at.desc&limit=500').catch(() => [])) || [];
-    return reply({ tracks: rows, pageId: Number(page.id) });
+    return reply({ tracks: rows.map((t) => ({ ...t, media_url: shownLink(t.media_url, url.origin) })), pageId: Number(page.id) });
   }
   const privX = path.match(/^\/api\/app\/s\/uploads\/(\d+)\/private$/);
   if (privX && method === 'PATCH') {
@@ -226,6 +233,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     if (!own) return fail('Not found.', 404);
     const code = own.private_code || Array.from(crypto.getRandomValues(new Uint8Array(9)), (n) => 'abcdefghjkmnpqrstuvwxyz23456789'[n % 31]).join('');
     await db.update('app_tracks', 'id=eq.' + Number(own.id), { private: on ? 1 : 0, private_code: code }, { returning: false });
+    follow();
     return reply({ ok: true, code });
   }
 
@@ -365,6 +373,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
         await db.upsert('app_message_blocks', [{ blocker_id: me, blocked_id: other }], { onConflict: 'blocker_id,blocked_id', returning: false });
         // Like TikTok: blocking also ends following both ways.
         await db.remove('app_people_follows', 'or=(and(follower_id.eq.' + me + ',followee_id.eq.' + other + '),and(follower_id.eq.' + other + ',followee_id.eq.' + me + '))', { returning: false }).catch(() => {});
+        await partWays(db, me, other).catch(() => {});
         // An artist's page is followed apart from its account: that ends too, and close friends. None of it comes back on unblocking.
         const pages = (await db.select('app_artists', 'select=id,account_id&listener_page=eq.0&account_id=in.(' + me + ',' + other + ')').catch(() => [])) || [];
         for (const p of pages) await db.remove('app_follows', 'artist_id=eq.' + Number(p.id) + '&listener_id=eq.' + (Number(p.account_id) === me ? other : me), { returning: false }).catch(() => {});
@@ -442,7 +451,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     // until it's cleared away); a question's answer shows the question.
     const storyIds = [...new Set(rows.map((m) => Number(m.story_id)).filter(Boolean))];
     const stories = new Map(storyIds.length ? ((await db.select('app_stories', 'select=id,account_id,artist_id,kind,media_path,poster_path,status,expires_at,stickers&id=in.(' + storyIds.join(',') + ')').catch(() => [])) || []).map((s) => [Number(s.id), s]) : []);
-    const file = (p) => (p ? new URL(request.url).origin + '/media/' + p.split('/').map(encodeURIComponent).join('/') : '');
+    const file = (p) => (p ? new URL(request.url).origin + fileLink(p) : '');
     const storyOf = (m) => {
       if (!m.story_note) return null;
       const [kind, at] = String(m.story_note).split(':');

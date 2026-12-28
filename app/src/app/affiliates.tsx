@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { PeopleShapes, PersonLine, SearchPeople, type Face } from '../components/PeopleParts';
 import { GlassIcon, T } from '../components/ui';
 import { toast } from '../components/WaveSheets';
@@ -21,7 +22,7 @@ export default function Affiliates() {
     let live = true; const wait = setTimeout(() => { api<{ people: Face[] }>(`/api/app/people?q=${encodeURIComponent(n)}`, { token }).then((r) => { if (live) setFound(r.people.filter((p) => Number(p.id) !== Number(tie))); }).catch(() => {}); }, 250);
     return () => { live = false; clearTimeout(wait); };
   }, [q, tie, token]);
-  const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  const back = () => goBack();
   const pick = (p: Face) => {
     if (!tie) { router.push({ pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } }); return; }
     if (busy) return; setBusy(true);

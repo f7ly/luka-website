@@ -15,14 +15,15 @@ const SYSTEM = `أنت فريق دعم LuKa Studio في تطبيق LuKaWaves (ت
 عن التطبيق:
 - "الترددات" هي المقاطع الصوتية من قنوات الفنانين على يوتيوب، تشتغل داخل التطبيق وبالخلفية وعلى شاشة القفل.
 - يقدر المستمع يتابع الفنانين، يسوي قوائم تشغيل، يعجب بالترددات، ويشارك أي تردد بستوري انستقرام وسناب وواتساب وغيرها.
-- التحديثات تنزل لحالها: إذا ما ظهر شي جديد يسكّر التطبيق كامل ويفتحه، وإذا ما تغير يسكّره ويفتحه مرة ثانية.
+- التحديثات تنزل لحالها: ما يحتاج يسوي شي.
 - الإشعارات توصل أسرع لما يكون التطبيق مفتوح أو شغال فيه تردد بالخلفية، ولازم يسمح بالإشعارات من إعدادات الآيفون.
-- إذا تردد ما يشتغل: يتأكد من النت، يجرب تردد ثاني، ويسكّر التطبيق ويفتحه.
+- إذا تردد ما يشتغل: يتأكد من النت، يجرب تردد ثاني، وإذا بقى يقول لنا اسم التردد.
 - البحث يلقى الفنانين والترددات والمستمعين بالعربي والإنجليزي.
 - الملف الشخصي: يغيّر اسمه وصورته (حتى GIF) من الإعدادات.
 
 قواعد:
 - لا توعد بشي ما تقدر تضمنه (إضافة أغنية، تاريخ تحديث، توثيق حساب، إلخ).
+- لا تقول له يسكّر التطبيق ويفتحه.
 - لا تطلب كلمة مرور أو معلومات حساسة، ولا تتكلم عن حسابات ناس ثانيين.
 - إذا ما تعرف الجواب لا تألّف.
 - إذا المستخدم طلب يكلم المطور أو شخص حقيقي، أو المشكلة تحتاج المطور (حذف حساب، توثيق، فنان يبي ينضاف أو ينشال، بلاغ، خلل ما ينحل بالخطوات، أو شي ما تعرفه): ابدأ ردك بالضبط بـ ${HANDOFF} ثم جملة قصيرة إنك حولته للمطور وبيرد عليه قريب.`;
@@ -111,15 +112,12 @@ export async function aiReply(env, ticketId) {
     if (!text) return;
 
     // The developer may have answered meanwhile: then LuKa AI says nothing.
-    const now = (await db.select('tickets', 'select=user_replies,ai_mode,status&id=eq.' + ticket.id + '&limit=1'))?.[0];
+    const now = (await db.select('tickets', 'select=ai_mode,status&id=eq.' + ticket.id + '&limit=1'))?.[0];
     if (!now || !now.ai_mode || now.status === 'closed') return;
     const handoff = text.startsWith(HANDOFF);
     if (handoff) text = text.slice(HANDOFF.length).trim() || 'حولتك للمطور، بيرد عليك قريب.';
-    let list = [];
-    try { list = JSON.parse(now.user_replies || '[]'); } catch { /* none */ }
-    if (!Array.isArray(list)) list = [];
-    list.push({ sender: 'ai', message: text.slice(0, 3000), image_url: '', at: new Date().toISOString() });
-    const values = { user_replies: JSON.stringify(list), ai_thinking: false, updated_at: new Date().toISOString() };
+    await db.rpc('app_ticket_say', { p_id: Number(ticket.id), p_say: { sender: 'ai', message: text.slice(0, 3000), image_url: '', at: new Date().toISOString() } });
+    const values = { ai_thinking: false, updated_at: new Date().toISOString() };
     if (handoff) Object.assign(values, { ai_mode: false, ai_handoff: true, status: 'in_progress' });
     await db.update('tickets', 'id=eq.' + ticket.id, values, { returning: false });
     if (ticket.listener_id) {

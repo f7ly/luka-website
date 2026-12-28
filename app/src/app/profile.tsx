@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Platform, Share, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { Page } from '../components/Page';
 import { PlaylistArt } from '../components/PlaylistArt';
 import { ProfileExtras } from '../components/ProfileExtras';
@@ -50,7 +51,7 @@ export default function Profile() {
     )}>
       <View onLayout={(e) => setHeadHeight(Math.round(e.nativeEvent.layout.height))} style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 18 }}>
         <View style={[row, { justifyContent: 'space-between' }]}>
-          <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
+          <GlassIcon icon="chevron-back" flip onPress={() => goBack()} label={t('back')} />
         </View>
         <View style={[row, { gap: 16, marginTop: 22 }]}>
           <Press onPress={() => router.push(editPath)} scaleTo={0.95}>

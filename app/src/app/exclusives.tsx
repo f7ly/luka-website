@@ -3,8 +3,9 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEvent } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect } from 'react';
-import { ScrollView, View } from 'react-native';
-import { ListHeader } from '../components/ListHeader';
+import { View } from 'react-native';
+import { BackArrow, BackTop, SIDE, SmallTitle } from '../components/MusicParts';
+import { Page } from '../components/Page';
 import { shareTrack } from '../components/TrackMenu';
 import { Icon, Press, T, useRow } from '../components/ui';
 import { useCatalog, type Track } from '../lib/catalog';
@@ -25,7 +26,7 @@ function Clip({ video, focused }: { video: Track; focused: boolean }) {
   };
   return (
     <View style={{ marginBottom: 28 }}>
-      <View style={{ borderRadius: 16, overflow: 'hidden', backgroundColor: '#000', aspectRatio: 9 / 12 }}>
+      <View style={{ borderRadius: 22, overflow: 'hidden', backgroundColor: '#000', aspectRatio: 9 / 12 }}>
         <VideoView allowsVideoFrameAnalysis={false} player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls fullscreenOptions={{ enable: true }} allowsPictureInPicture />
         <Press onPress={unmute} style={{ position: 'absolute', top: 12, right: 12, width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' }}>
           <Icon name={muted ? 'volume-mute' : 'volume-high'} size={20} color="#fff" />
@@ -48,11 +49,10 @@ export default function Exclusives() {
   const catalog = useCatalog();
   const ordered = id ? [...catalog.videos].sort((a, b) => (String(a.id) === id ? -1 : String(b.id) === id ? 1 : 0)) : catalog.videos;
   return (
-    <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 60 }}>
-      <ListHeader title={t('exclusives')} subtitle={t('tracks', { n: ordered.length })} list={[]} art={<View />} />
-      <View style={{ paddingHorizontal: 16 }}>
+    <Page inTabs={false} wave={{ crest: 60, side: <BackArrow />, title: <SmallTitle>{t('exclusives')}</SmallTitle>, top: <BackTop title={t('exclusives')} /> }}>
+      <View style={{ paddingHorizontal: SIDE, paddingTop: 21 }}>
         {ordered.length ? ordered.map((video, i) => <Clip key={video.id} video={video} focused={i === 0} />) : <T muted style={{ textAlign: 'center', padding: 24 }}>{t('nothingYet')}</T>}
       </View>
-    </ScrollView>
+    </Page>
   );
 }

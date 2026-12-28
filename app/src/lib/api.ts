@@ -1,6 +1,7 @@
 // The app's own server: app.lukahere.com (part of the LuKa project, separate from the website).
 // The app never holds database keys.
-import { inWords } from './serverWords';
+import { inWords, noNet } from './serverWords';
+import { withKey } from './songKey';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import AsyncStorage from './storage';
@@ -72,6 +73,7 @@ const keyOf = (path: string, token?: string | null) => (token ? token.slice(-12)
 /** The last answer for this GET, or undefined (nothing is fetched). With the phone's database it
  *  also finds answers from earlier launches, read on the spot, so any screen opened before opens at once. */
 export function peek<T = any>(path: string, token?: string | null): T | undefined {
+  path = withKey(path);
   const key = keyOf(path, token);
   if (answers.has(key)) return answers.get(key) as T;
   if (!sqliteReady || !KEEP.test(path)) return undefined;
@@ -157,7 +159,7 @@ async function sendAll(base: string, path: string, method: string, body: unknown
   let response: Response;
   try {
     response = await sendRaw(base, path, method, body, token, mark);
-  } catch (problem) { timeRequest(method, path, Date.now() - began, true); throw problem; }
+  } catch (problem) { timeRequest(method, path, Date.now() - began, true); throw noNet(problem); }
   timeRequest(method, path, Date.now() - began, response.status >= 500);
   let data: any = null;
   try { data = await response.json(); } catch { data = null; }
@@ -283,6 +285,7 @@ export const lastMade = () => madeAt;
 const made = (path: string) => { if (QUIETLY.test(path)) return; madeAt = Date.now(); makers.forEach((f) => f(path)); };
 
 export async function api<T = any>(path: string, { method = 'GET', body, token, keep = true }: { method?: string; body?: unknown; token?: string | null; /** With no connection the phone keeps it and sends it later (what can be kept); false: it fails, and whoever asked tries again. */ keep?: boolean } = {}): Promise<T> {
+  path = withKey(path);
   const key = keyOf(path, token);
   if (method === 'GET' && flying.has(key)) return flying.get(key) as Promise<T>;
   const get = method === 'GET' && path !== '/api/app/version' && !path.startsWith('/api/app/catalog');

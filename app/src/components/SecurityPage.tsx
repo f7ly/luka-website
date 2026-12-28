@@ -12,7 +12,7 @@ import { askWay, isOutside, WAY, WAYS, type Way } from '../lib/ways';
 import { lockAvailable, useAppLockSetting } from './AppLock';
 import { ProveSheet, SECURITY, type Proof, type Security } from './ProveSheet';
 import { Icon, Press, T } from './ui';
-import { Band, MainButton, MenuRow } from './kit';
+import { Band, MainButton, MenuRow, Named } from './kit';
 import { ago } from '../lib/social';
 import { MenuSheet, toast } from './WaveSheets';
 
@@ -68,6 +68,7 @@ export function SecurityPage({ part, when }: { part: 'security' | 'security-log'
     if (tied) { const r = await api<{ ways: Way[] }>(`/api/app/me/ways/${tie}/off`, { method: 'POST', token: account.token, body: proof }); setTying(false); setData((d) => (d ? { ...d, ways: r.ways } : d)); toast(t('wayDisconnected', { way: nameWay(tie) })); } else if (isOutside(tie)) { await askWay(tie, lang, { token: account.token || '', proof }); setTying(false); }
     load();
   };
+  const ways = Boolean(open.length || data.ways?.length || data.phone || data.phoneOn);
   const nameWay = (w: Way) => (isOutside(w) ? WAY[w].name : t('phoneNumber'));
   const live = phones.filter((x) => x.active).sort((a, b) => Number(b.current) - Number(a.current)); const nameOf = (x: Device) => (x.phone === 'Browser' ? t('browser') : x.current ? t(Platform.OS === 'ios' ? 'thisPhone' : 'thisDevice') : x.phone || t('signedInDevice'));
   const spaced = (c: string) => c.replace(/(\d{4})(?=\d)/g, '$1 ');
@@ -92,8 +93,9 @@ export function SecurityPage({ part, when }: { part: 'security' | 'security-log'
       {data.hasPassword ? <MenuRow tall={64} icon="w-phone" label={t('twoStepVerification')} on={data.twoStep} onSwitch={(v) => setAsk(v ? 'on' : 'off')} /> : <MenuRow tall={64} icon="w-phone" label={t('twoStepVerification')} hint={t('twoStepNeedsPassword')} onPress={() => router.push('/password')} />}
       {data.twoStep ? <MenuRow tall={64} icon="w-doc" label={t('backupCodes')} value={t('backupLeft', { n: data.backupLeft })} onPress={() => setAsk('codes')} /> : null}
       {lockAvailable() ? <MenuRow tall={64} icon="w-face-id" label={t('appLock')} on={lock} onSwitch={(v) => { setLock(v); }} /> : null}
-      {open.length || data.ways?.length ? <Band /> : null}
-      {data.phone || data.phoneOn ? <>{open.length || data.ways?.length ? null : <Band />}<MenuRow tall={64} icon="w-phone" label={t('phoneNumber')} value={data.phone ? '\u2066' + data.phone + '\u2069' : t('addWord2')} onPress={() => (data.phone ? setNumber(true) : router.push({ pathname: '/phone', params: { link: '1' } } as any))} /></> : null}
+      {ways ? <Band /> : null}
+      {ways ? <Named label={t('signInWays')}><T weight="semi" size={17.5} style={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 5, ...side }}>{t('signInWays')}</T></Named> : null}
+      {data.phone || data.phoneOn ? <MenuRow tall={64} icon="w-phone" label={t('phoneNumber')} value={data.phone ? '\u2066' + data.phone + '\u2069' : t('addWord2')} onPress={() => (data.phone ? setNumber(true) : router.push({ pathname: '/phone', params: { link: '1' } } as any))} /> : null}
       {WAYS.filter(isOutside).filter((w) => open.includes(w) || data.ways?.includes(w)).map((w) => <MenuRow key={w} tall={64} image={WAY[w].logo} label={WAY[w].name} value={t(data.ways?.includes(w) ? 'connectedWord' : 'connectWord')} onPress={() => { setTie(w); setTying(true); }} />)}
       <Band />
       {live.map((x) => <MenuRow key={x.id} tall={64} icon={x.phone === 'Browser' ? 'w-globe' : 'w-phone'} label={nameOf(x)} value={x.current ? t('nowWord') : ago(x.at)} onPress={x.current ? undefined : () => setOne(x)} />)}

@@ -1,24 +1,24 @@
 // The other account's Waves profile coming in over the one you're leaving, then "Switched to …" under the camera.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useWindowDimensions, View } from 'react-native';
-import { router } from 'expo-router';
 import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ground } from './Backdrop';
 import WaveProfile from '../app/wave-profile';
-import { dipped, leaving, onSlide, type SlideTo } from '../lib/accountSlide';
+import { dipped, leaving, onSlide, settling, type SlideTo } from '../lib/accountSlide';
 import { AsAccount, inWaves, useAccount } from '../lib/account';
 import { coloursOf, savedLook, useSettings, Wearing } from '../lib/settings';
 import { wornAs } from '../lib/themes';
-import { goWaves } from '../lib/wavesNav';
+import { cover } from '../lib/awake';
+import { goHome } from '../lib/goBack';
 import { Avatar, Glass, T } from './ui';
 import { WavesBar } from './WavesBar';
 
 /** Everything on screen: steps back behind the accounts, slides off when you pick one. */
 export function PageHold({ children }: { children: ReactNode }) {
   const { width } = useWindowDimensions();
-  const style = useAnimatedStyle(() => (dipped.value === 0 && leaving.value === 0 ? { transform: [], borderRadius: 0 } : {
-    transform: [{ translateX: -leaving.value * width }, { scale: 1 - dipped.value * 0.08 }], borderRadius: dipped.value * 34,
+  const style = useAnimatedStyle(() => (dipped.value === 0 && leaving.value === 0 && settling.value === 1 ? { transform: [], borderRadius: 0 } : {
+    transform: [{ translateX: -leaving.value * width }, { scale: (1 - dipped.value * 0.08) * settling.value }], borderRadius: dipped.value * 34,
   }) as any);
   return <View style={{ flex: 1, backgroundColor: '#000' }}><Animated.View style={[{ flex: 1, overflow: 'hidden' }, style]}>{children}</Animated.View></View>;
 }
@@ -50,16 +50,16 @@ export function AccountSlide() {
       grown.value = withDelay(260, withTiming(1, { duration: 340, easing: Easing.out(Easing.cubic) }));
       setSaid(to); pill.value = 0; pill.value = withDelay(120, withTiming(1, { duration: 320, easing: Easing.out(Easing.cubic) }));
     });
-    // Covered: the app itself becomes that account underneath, on its profile.
+    // Covered: the app itself becomes that account underneath, on For You (heard once this is gone).
     later(680, async () => {
+      cover(true);
       await now.current.switchTo(to.token, Boolean(to.listener.artist), true);
-      goWaves('profile');
-      try { if (router.canDismiss()) router.dismissAll(); router.navigate('/waves'); } catch { /* already there */ }
+      try { goHome(); } catch { /* already there */ }
       leaving.value = 0;
     });
     later(1750, () => { fade.value = withTiming(0, { duration: 160 }); });
-    later(1930, () => { busy.current = false; setTo(null); });
-    return () => { ids.forEach(clearTimeout); };
+    later(1930, () => { busy.current = false; setTo(null); cover(false); });
+    return () => { ids.forEach(clearTimeout); cover(false); };
   }, [to]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!said) return;

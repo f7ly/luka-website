@@ -1,5 +1,7 @@
 // The artist page: big picture with the name, play button, popular songs, bio and accounts.
-import { PlayIcon } from '../components/Moving';
+import { cardWidth } from '../lib/coverSize';
+import { goBack } from '../lib/goBack';
+import { PlayButton } from '../components/Moving';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useEffect, useState } from 'react';
 import { api } from '../lib/api';
@@ -16,7 +18,7 @@ import { shareArtist } from '../components/ShareSheet';
 import { TrackRow } from '../components/TrackRow';
 import { ArtistBottom, ArtistTop, useArtistExtras } from '../components/ArtistExtras';
 import { Shelf } from '../components/Shelf';
-import { Cover, Glass, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { Glass, GlassIcon, Icon, Press, T, useRow, VerifiedBadge, WholeCover } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useCatalog } from '../lib/catalog';
 import { usePlayer, warmTrack } from '../lib/player';
@@ -80,7 +82,7 @@ export default function Artist() {
   const official = useIsOfficial();
   const [dots, setDots] = useState(false); const [full, setFull] = useState<Full | null>(null);
   useEffect(() => { let on = true; setFull(null); if (official && artist.id) api<{ full: Full }>(`/api/app/w/full/artist/${artist.id}`, { token: account.token }).then((r) => on && setFull(r.full)).catch(() => {}); return () => { on = false; }; }, [official, artist.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const fullMenu = useFullMenu({ kind: 'artist', id: artist.id, name: artist.name, done: (gone, now) => { setFull(now); if (gone) { if (router.canGoBack()) router.back(); else router.replace('/'); } } });
+  const fullMenu = useFullMenu({ kind: 'artist', id: artist.id, name: artist.name, done: (gone, now) => { setFull(now); if (gone) { goBack(); } } });
   const subscribers = Math.max(live?.subscribers || 0, artist.subscribers || 0);
   const listeners = live?.listeners ?? artist.listeners;
   const audience = [
@@ -124,7 +126,7 @@ export default function Artist() {
             <T weight="bold" size={13} style={{ color: 'rgba(255,255,255,0.85)', textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 8 }}>{artist.owner ? t('ownerLabel') : t('verifiedByLuka')}</T>
           ) : null}
         </View>
-        <Press onPress={() => router.back()} style={{ position: 'absolute', top: insets.top + 8, ...(rtl ? { right: 14 } : { left: 14 }) }} hitSlop={10}>
+        <Press onPress={() => goBack()} style={{ position: 'absolute', top: insets.top + 8, ...(rtl ? { right: 14 } : { left: 14 }) }} hitSlop={10}>
           <Glass radius={22} interactive style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={22} color="#fff" flip /></Glass>
         </Press>
         <Press haptic onPress={() => shareArtist(artist)} style={{ position: 'absolute', top: insets.top + 8, ...(rtl ? { left: 14 } : { right: 14 }) }} hitSlop={10} accessibilityLabel={t('share')}>
@@ -154,16 +156,14 @@ export default function Artist() {
         {artist.personId && !artist.listenerPage && artist.personId !== Number(account.listener?.id) ? (
           <GlassIcon icon="paper-plane-outline" size={36} iconSize={17} onPress={() => (account.listener ? router.push({ pathname: '/chat', params: { id: String(artist.personId) } }) : router.push('/account'))} label={t('message')} />
         ) : null}
-        <Press onPress={() => (full ? setDots(true) : shareArtist(artist))} hitSlop={10} scaleTo={0.85} accessibilityLabel={t('more')}><Icon name="ellipsis-horizontal" size={24} color={colors.muted} /></Press>
+        <Press onPress={() => (full ? setDots(true) : shareArtist(artist))} hitSlop={10} song accessibilityLabel={t('more')}><Icon name="ellipsis-horizontal" size={24} color={colors.muted} /></Press>
         <View style={{ flex: 1 }} />
         {songs.length ? (
           <>
-            <Press haptic onPress={startRadio} hitSlop={10} scaleTo={0.85} accessibilityLabel={t('radio')}><Icon name="radio-outline" size={26} color={colors.muted} /></Press>
-            <Press haptic onPress={shuffleAll} hitSlop={10} scaleTo={0.85}><Icon name="shuffle" size={26} color={colors.muted} /></Press>
-            <Press onPress={() => (playingHere ? player.toggle() : player.playList(songs))} scaleTo={0.9}
-              style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
-              <PlayIcon playing={Boolean(playingHere && player.playing)} size={26} color={colors.accentText} />
-            </Press>
+            <Press haptic song onPress={startRadio} hitSlop={10} accessibilityLabel={t('radio')}><Icon name="radio-outline" size={26} color={colors.muted} /></Press>
+            <Press haptic song onPress={shuffleAll} hitSlop={10}><Icon name="shuffle" size={26} color={colors.muted} /></Press>
+            <PlayButton playing={Boolean(playingHere && player.playing)} size={26} color={colors.accentText} onPress={() => (playingHere ? player.toggle() : player.playList(songs))}
+              style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }} />
           </>
         ) : null}
       </View>
@@ -181,8 +181,8 @@ export default function Artist() {
       {releases.length ? (
         <Shelf title={t('releases')}>
           {releases.slice(0, 30).map((item) => (
-            <Press key={item.id} onPress={() => player.playList(releases, item.id)} scaleTo={0.95} style={{ width: 150, gap: 6 }}>
-              <Cover uri={item.cover} ratio={item.coverRatio} size={150} radius={4} />
+            <Press key={item.id} onPress={() => player.playList(releases, item.id)} scaleTo={0.95} style={{ width: cardWidth(item), gap: 6 }}>
+              <WholeCover track={item} room={{ width: 300, height: 150 }} radius={22} />
               <T weight="bold" size={14} numberOfLines={1}>{item.title}</T>
               <T muted size={13} numberOfLines={1}>{[item.createdAt ? new Date(item.createdAt).getFullYear() : '', t('single')].filter(Boolean).join(' • ')}</T>
             </Press>

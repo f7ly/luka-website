@@ -1,4 +1,5 @@
 // Who asked to follow you (private account): Confirm or Delete beside each, or several at once with Manage; then people to follow.
+import { goBack } from '../lib/goBack';
 import { router } from 'expo-router';
 import { says } from '../lib/searchIndex';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -62,7 +63,7 @@ export default function WaveRequests() {
   );
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <PageHead plain size={19} close={picking} title={t('followRequests')} onBack={() => (picking ? (setPicking(false), setPicked([])) : router.canGoBack() ? router.back() : router.replace('/waves' as any))}
+      <PageHead plain size={19} close={picking} title={t('followRequests')} onBack={() => (picking ? (setPicking(false), setPicked([])) : goBack())}
         end={people?.length ? <Press onPress={() => (!picking ? setPicking(true) : setPicked(all ? [] : people.map((p) => p.id)))} hitSlop={12} style={{ maxWidth: 110 }}><T weight="semi" size={16} numberOfLines={1}>{t(!picking ? 'manage' : all ? 'deselectAll' : 'selectAll')}</T></Press> : null} />
       <FlatList showsVerticalScrollIndicator={false} data={list} extraData={[picking, picked]} keyExtractor={(p) => String(p.id)} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
         ListHeaderComponent={people?.length ? <View pointerEvents={picking ? 'none' : 'auto'} style={{ marginHorizontal: 16, marginTop: 8, marginBottom: 8, opacity: picking ? 0.5 : 1 }}><SearchBox value={q} onChange={setQ} placeholder={t('search')} /></View> : null}

@@ -23,8 +23,8 @@
   };
   const statusName = value => statusLabels[value]||'غير معروف';
   // Only images uploaded to this site are shown as attachments.
-  const safeImage = value => /^\/media\/(?:tickets|uploads)\/[A-Za-z0-9-]+\.[a-z0-9]{1,8}$/.test(String(value||''))?String(value):'';
-  const safeVideo = value => /^\/media\/tickets\/[A-Za-z0-9-]+\.(mp4|mov)$/.test(String(value||''))?String(value):'';
+  const safeImage = value => /^\/media\/(?:tickets|uploads)\/[A-Za-z0-9-]+\.[a-z0-9]{1,8}(?:\?k=[\w.-]+)?$/.test(String(value||''))?String(value):'';
+  const safeVideo = value => /^\/media\/tickets\/[A-Za-z0-9-]+\.(mp4|mov)(?:\?k=[\w.-]+)?$/.test(String(value||''))?String(value):'';
   const validKey = value => /^[A-Za-z0-9_-]{32}$/.test(String(value||''));
   // Saved tickets are {id, key} pairs; older entries without a key can no longer be opened.
   function readSaved(){

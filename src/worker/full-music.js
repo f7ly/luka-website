@@ -1,5 +1,7 @@
 // The app's own account over a song or an artist's page: what's written on it, and hiding, banning or deleting it.
 // (Who is asking was checked before this, in full-access.js, and is again in the database: app_full_music.)
+import { openCopy } from './closed-files.js';
+import { createSupabaseStorage } from './supabase-db.js';
 import { wavesStart } from './faces.js';
 import { dropPictures, gifStop } from './old-pictures.js';
 import { REASONS } from './powers.js';
@@ -24,7 +26,7 @@ async function optionsOf(db, kind, row) {
 
 /** A song's or a page's files, once it's gone: only ours, and only those nothing else shows or plays. */
 async function dropFiles(db, env, links, storage) {
-  const files = [...new Set(links.map((v) => String(v || '').replace(/^\/media\//, '')).filter((p) => /^(audio|covers|canvas|artists)\/[\w.-]+$/.test(p) || /^waves\/19\/[\w.-]+$/.test(p)))];
+  const files = [...new Set(links.map((v) => String(v || '').replace(/^\/media\//, '')).filter((p) => /^(audio|closed\/audio|covers|canvas|artists|faces)\/[\w.-]+$/.test(p) || /^waves\/19\/[\w.-]+$/.test(p)))];
   for (let i = 0; i < files.length; i += 100) {
     const part = files.slice(i, i + 100);
     // (Not sure what's still used: they stay.)
@@ -44,7 +46,7 @@ export async function handleFullMusic({ kind, id, method, request, env, ctx, db,
   if (method === 'GET') {
     const full = await optionsOf(db, kind, row);
     return reply(track
-      ? { full, artwork: mediaUrl(row.artwork_url || ''), title: row.title || '', lyrics: row.lyrics || '', description: row.description || '', genre: row.genre || '', caption: row.caption || '', record_label: row.record_label || '', released_at: String(row.released_at || '').slice(0, 10), explicit: Boolean(Number(row.explicit)), allow_comments: Boolean(Number(row.allow_comments ?? 1)), allow_downloads: Boolean(Number(row.allow_downloads ?? 1)) }
+      ? { full, artwork: mediaUrl(row.artwork_url || ''), title: row.title || '', lyrics: row.lyrics || '', audio: mediaUrl(row.media_url || ''), description: row.description || '', genre: row.genre || '', caption: row.caption || '', record_label: row.record_label || '', released_at: String(row.released_at || '').slice(0, 10), explicit: Boolean(Number(row.explicit)), allow_comments: Boolean(Number(row.allow_comments ?? 1)), allow_downloads: Boolean(Number(row.allow_downloads ?? 1)) }
       : { full, avatar: mediaUrl(row.avatar_url || ''), cover: mediaUrl(row.cover_url || ''), name: row.name || '', username: row.username || '', bio: row.bio || '', links: linksOf(row) });
   }
   if (method === 'PATCH') {
@@ -52,7 +54,7 @@ export async function handleFullMusic({ kind, id, method, request, env, ctx, db,
     if (track) {
       const words = songWords(data, text); if (words.wrong) return fail(words.wrong); patch = words.patch;
       if (patch.released_at && !(/^\d{4}-\d{2}-\d{2}$/.test(patch.released_at) && Number.isFinite(Date.parse(patch.released_at)))) return fail('Check the date.');
-      if (data.lyrics !== undefined) patch.lyrics = text(data.lyrics, 8000);
+      if (data.lyrics !== undefined) patch.lyrics = text(data.lyrics, 12000);
     } else {
       if (data.name !== undefined) { patch.name = text(data.name, 80); if (!patch.name) return fail('Write a name.'); }
       if (data.bio !== undefined) patch.bio = text(data.bio, 1500);
@@ -73,7 +75,7 @@ export async function handleFullMusic({ kind, id, method, request, env, ctx, db,
     for (const [k, field] of track ? [['artwork', 'artwork_url']] : [['avatar', 'avatar_url'], ['cover', 'cover_url']]) if (data[k] !== undefined) {
       const p = text(data[k], 200); if (!new RegExp('^waves/' + me + '/[a-z0-9]+(-cover)?\\.(jpg|jpeg|png|webp|gif)$').test(p)) return fail('Send a photo.');
       const no = await gifStop(env, p); if (no) return fail(no, 413);
-      patch[field] = '/media/' + p; old.push(row[field]); if (track) Object.assign(patch, { artwork_ratio: 1, color: '', cover_checked: true });
+      patch[field] = '/media/' + await openCopy(createSupabaseStorage(env), p); old.push(p, row[field]); if (track) Object.assign(patch, { artwork_ratio: 1, color: '', cover_checked: true });
     }
     const what = Object.keys(patch); if (!what.length) return fail('Nothing to change.');
     // (Kept in the log as it was, before anything changes.)

@@ -7,6 +7,8 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { Extrapolation, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
+import { PlayButton } from '../components/Moving';
 import { shareTrack } from '../components/ShareSheet';
 import { useTrackMenu } from '../components/TrackMenu';
 import { usedAndLong } from '../components/ArtistMusic';
@@ -62,7 +64,7 @@ export default function SoundPage() {
   const stretch = useAnimatedStyle(() => ({ transform: [{ translateY: Math.min(0, y.value) }, { scale: y.value < 0 ? 1 - y.value / TALL : 1 }] as any }));
   const bar = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [TALL * 0.55, TALL * 0.68], [0, 1], Extrapolation.CLAMP) }));
   const round = (icon: any, label: string, onPress: () => void, flip?: boolean) => <Press onPress={onPress} hitSlop={6} scaleTo={0.9} accessibilityLabel={label} style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: colors.veil, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={22} flip={flip} /></Press>;
-  const back = round('w-back', t('back'), () => (router.canGoBack() ? router.back() : router.replace('/')), true);
+  const back = round('w-back', t('back'), () => goBack(), true);
   if (!track) return <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: top, paddingHorizontal: 14 }}><View style={{ flexDirection: dir }}>{back}</View>{data && !catalog.loading ? <T muted style={{ textAlign: 'center', marginTop: 120 }}>{t('noTrddsYet')}</T> : <ActivityIndicator color={colors.muted} style={{ marginTop: 120 }} />}</View>;
   const artist = catalog.artistOf(track); const title = own ? t('originalSound') : track.title;
   const state = hear.stateOf(track.id);
@@ -92,7 +94,7 @@ export default function SoundPage() {
           <Press onPress={toArtist} scaleTo={0.99} style={{ flex: 1, minWidth: 0, flexDirection: dir, alignItems: 'center', gap: 7 }}>
             <Avatar name={own ? track.title : artist.name} uri={(own ? '' : artist.avatar) || undefined} size={24} /><T weight="semi" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{own ? track.title : artist.name}</T>{!own && artist.verified ? <VerifiedBadge page={artist} tone={artist.verified} size={17} owner={artist.owner} /> : null}
           </Press>
-          <Press haptic onPress={() => hear.toggle(track)} scaleTo={0.93} accessibilityLabel={t(state && state !== 'paused' ? 'pause' : 'play')} style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}>{state === 'loading' ? <ActivityIndicator color={colors.solidText} /> : <Icon name={state === 'playing' ? 'w-pause' : 'w-play'} size={31} color={colors.solidText} />}</Press>
+          <PlayButton playing={Boolean(state) && state !== 'paused'} size={31} color={colors.solidText} onPress={() => hear.toggle(track)} style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }} />
         </View>
         <View style={{ flexDirection: dir, flexWrap: 'wrap', alignItems: 'center', columnGap: 21, rowGap: 10, paddingHorizontal: 17, marginTop: 17, minHeight: 23 }}>
           {own ? null : word(saved ? 'w-save-on' : 'w-save', t(saved ? 'soundSaved' : 'saveShort'), signed(() => { setSaved(!saved); saveSound(track.id, !saved, account.token); }))}

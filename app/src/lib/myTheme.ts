@@ -23,7 +23,7 @@ async function send(id: number, token: string, theme: MyTheme) {
 /** Puts a theme on (as `wornAs` writes it), for the account in use. */
 export function useWear() {
   const { setTheme } = useSettings(); const keep = useKeep();
-  return useCallback((worn: string) => { if (!isTheme(worn)) return; setTheme(worn); keep(worn); }, [setTheme, keep]);
+  return useCallback((worn: string, /** With no fade of its own. */ atOnce?: boolean) => { if (!isTheme(worn)) return; setTheme(worn, atOnce); keep(worn); }, [setTheme, keep]);
 }
 /** Keeps what's worn, and whether friends see it, with the account. */
 function useKeep() {

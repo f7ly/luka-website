@@ -1,4 +1,5 @@
 import { wrongWithWhole } from './file-kinds.js';
+import { CLOSED, isClosed, roomOf } from './closed-files.js';
 // Supabase REST data layer for the LuKa Cloudflare Worker.
 // Server-side only: SUPABASE_SERVICE_ROLE_KEY must remain a Worker Secret.
 import { tablesOf } from './memory.js';
@@ -228,16 +229,21 @@ export function createSupabaseStorage(env) {
       // Whatever sends it (the app, LuKa Studio, a link, YouTube): it has to be what it says it is.
       const wrong = key.startsWith('diagnostics/') ? '' : await wrongWithWhole(key, body);
       if (wrong) { const error = new Error('This file isn’t what it says it is, so it wasn’t used.'); error.badFile = wrong; throw error; }
-      const response = await request('/object/' + STORAGE_BUCKET + '/' + storagePath(key), {
+      const response = await request('/object/' + roomOf(key) + '/' + storagePath(key), {
         method: 'POST', headers: { 'content-type': contentType, 'x-upsert': upsert ? 'true' : 'false', 'cache-control': 'max-age=31536000' }, body
       });
       return response.json();
     },
     async download(key, range = '') {
-      return fetch(baseUrl + '/storage/v1/object/' + STORAGE_BUCKET + '/' + storagePath(key), { headers: range ? { ...headers, range } : headers });
+      const from = (room) => fetch(baseUrl + '/storage/v1/object/' + room + '/' + storagePath(key), { headers: range ? { ...headers, range } : headers });
+      const first = await from(roomOf(key));
+      if (!isClosed(key) || ![400, 404].includes(first.status)) return first;
+      // Not moved into the closed room yet (see closeOld).
+      const before = await from(STORAGE_BUCKET); if (before.ok) { await first.body?.cancel().catch(() => {}); return before; }
+      await before.body?.cancel().catch(() => {}); return first;
     },
-    async list(prefix = '', { limit = 100, offset = 0 } = {}) {
-      const response = await request('/object/list/' + STORAGE_BUCKET, {
+    async list(prefix = '', { limit = 100, offset = 0, room = roomOf(prefix) } = {}) {
+      const response = await request('/object/list/' + room, {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ prefix, limit, offset, sortBy: { column: 'name', order: 'asc' } })
       });
@@ -245,21 +251,38 @@ export function createSupabaseStorage(env) {
     },
     /** The same file under another name (made there, nothing is downloaded). */
     async copy(from, to) {
-      const response = await request('/object/copy', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bucketId: STORAGE_BUCKET, sourceKey: from, destinationKey: to }) });
+      const go = (room) => request('/object/copy', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bucketId: room, sourceKey: from, destinationKey: to, destinationBucket: roomOf(to) }) });
+      const response = await go(roomOf(from)).catch((e) => { if (!isClosed(from)) throw e; return go(STORAGE_BUCKET); });
       return response.json();
+    },
+    /** The same file, moved (from the room its name belongs to, or the one said). */
+    async move(from, to, room = roomOf(from)) {
+      const response = await request('/object/move', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bucketId: room, sourceKey: from, destinationKey: to, destinationBucket: roomOf(to) }) });
+      return response.json().catch(() => ({}));
+    },
+    /** Where a phone sends a file straight to, or takes one from (our workflow). */
+    async putLink(key, over = false) {
+      const out = await (await request('/object/upload/sign/' + roomOf(key) + '/' + storagePath(key), { method: 'POST', headers: { 'content-type': 'application/json', ...(over ? { 'x-upsert': 'true' } : {}) }, body: '{}' })).json();
+      if (!out.url) throw new Error('Could not get an upload link.');
+      return baseUrl + '/storage/v1' + (String(out.url).startsWith('/') ? '' : '/') + out.url;
+    },
+    async getLink(key, seconds = 7200) {
+      const out = await (await request('/object/sign/' + roomOf(key) + '/' + storagePath(key), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ expiresIn: seconds }) })).json();
+      return baseUrl + '/storage/v1' + (String(out.signedURL || '').startsWith('/') ? '' : '/') + out.signedURL;
     },
     /** Deletes several files in one call. */
     async removeMany(keys) {
-      const response = await request('/object/' + STORAGE_BUCKET, {
-        method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prefixes: keys.map((k) => String(k || '')).filter(Boolean) })
-      });
-      return response.json().catch(() => ([]));
+      const all = keys.map((k) => String(k || '')).filter(Boolean);
+      const from = async (room, prefixes) => (prefixes.length ? (await request('/object/' + room, {
+        method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prefixes })
+      })).json().catch(() => []) : []);
+      const inside = all.filter(isClosed); const gone = await from(CLOSED, inside);
+      // One that wasn't in the closed room may still be where it was before (see closeOld).
+      const left = new Set((Array.isArray(gone) ? gone : []).map((f) => f?.name));
+      return [...(Array.isArray(gone) ? gone : []), ...[].concat(await from(STORAGE_BUCKET, all.filter((k) => !left.has(k))))];
     },
     async remove(key) {
-      const response = await request('/object/' + STORAGE_BUCKET, {
-        method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prefixes: [String(key || '')] })
-      });
-      return response.json().catch(() => ({}));
+      return this.removeMany([key]);
     }
   });
 }

@@ -1,13 +1,13 @@
 // The chat's own camera: tap for a photo, hold for a video (a minute at most). Writing on a colour and several photos in one
 // down the left, the looks around the button, your photos bottom left and the other camera bottom right.
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Linking, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, runOnJS } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LAYOUTS } from '../app/wave-layout';
+import { goBack } from '../lib/goBack';
 import { usePlayer } from '../lib/player';
 import { readPhotos } from '../lib/phonePhotos';
 import { useSettings } from '../lib/settings';
@@ -76,7 +76,7 @@ export function ChatCamera({ name, onShot, onGallery }: { name: string; onShot: 
       <Icon name="camera-outline" size={48} color="#fff" /><T weight="bold" size={17} style={{ color: '#fff', textAlign: 'center' }}>{t('cameraAccess')}</T>
       <Press onPress={() => (cam.canAskAgain ? askCam() : Linking.openSettings())} style={{ paddingHorizontal: 22, height: 44, borderRadius: 22, backgroundColor: colors.theme ? colors.solid : '#fff', justifyContent: 'center' }}><T weight="bold" style={{ color: colors.theme ? colors.solidText : '#000' }}>{t('allowAccess')}</T></Press>
       <Press onPress={onGallery} hitSlop={8}><T weight="bold" style={{ color: '#fff' }}>{t('pickFromGallery')}</T></Press>
-      <Press onPress={() => router.back()} hitSlop={12} accessibilityLabel={t('closeWord')} style={{ position: 'absolute', top: insets.top + 12, right: 16 }}><Icon name="close" size={32} color="#fff" /></Press>
+      <Press onPress={() => goBack()} hitSlop={12} accessibilityLabel={t('closeWord')} style={{ position: 'absolute', top: insets.top + 12, right: 16 }}><Icon name="close" size={32} color="#fff" /></Press>
     </View>
   );
   const places = cells ? LAYOUTS[cells][0] : []; const live = places[Math.min(shots.length, cells - 1)]; const full = cells > 0 && shots.length >= cells;
@@ -108,7 +108,7 @@ export function ChatCamera({ name, onShot, onGallery }: { name: string; onShot: 
       </View>
       {filming ? null : <>
         <Press onPress={() => setFlash((f) => !f)} hitSlop={10} accessibilityLabel={t('flash')} style={{ position: 'absolute', top: frame.top + 48, alignSelf: 'center', width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>{icon(flash ? 'flash' : 'flashoff', flash)}</Press>
-        <Press onPress={() => (shots.length ? setShots([]) : cells ? setCells(0) : router.back())} hitSlop={10} accessibilityLabel={t('closeWord')} style={{ position: 'absolute', top: frame.top + 48, right: 15, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><View style={SHADE}><Icon name="close" size={34} color="#fff" /></View></Press>
+        <Press onPress={() => (shots.length ? setShots([]) : cells ? setCells(0) : goBack())} hitSlop={10} accessibilityLabel={t('closeWord')} style={{ position: 'absolute', top: frame.top + 48, right: 15, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><View style={SHADE}><Icon name="close" size={34} color="#fff" /></View></Press>
         <View pointerEvents="box-none" style={{ position: 'absolute', top: frame.top + frame.h * 0.36, left: 0 }}>
           {tool(t('createWord'), () => onShot({ uri: '', kind: 'text', width: 1080, height: 1920, duration: 0 }), <View style={SHADE}><T weight="bold" size={23} style={{ color: '#fff' }}>Aa</T></View>)}
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>

@@ -135,6 +135,10 @@ function toArtist(row: any): Artist {
 
 const FALLBACK_ARTIST: Artist = { id: 0, name: 'LuKa', username: '', bio: '', avatar: '', cover: '', tagline: '', verified: false, owner: false, links: [], subscribers: 0, listeners: 0, listenerPage: false, personId: 0 };
 
+const NOBODY: Artist = { ...FALLBACK_ARTIST, name: '' };
+/** Every artist seen since the app opened. */
+const met = new Map<number, Artist>();
+
 export type SectionId = 'recent' | 'today' | 'frequency' | 'audio' | 'exclusives' | 'artist';
 export type AppConfig = {
   greetingAr: string;
@@ -277,6 +281,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   }, [data.tracks, kept.tracks]); // eslint-disable-line react-hooks/exhaustive-deps
   const people = useMemo(() => {
     const everyone: Artist[] = withKept(data.artists, kept.artists).map(toArtist);
+    everyone.forEach((x) => met.set(x.id, x));
     return { everyone, index: new Map<number, Artist>(everyone.map((x) => [x.id, x])) };
   }, [data.artists, kept.artists]); // eslint-disable-line react-hooks/exhaustive-deps
   const config = useMemo(() => toConfig(data.app_config), [data.app_config]);
@@ -299,7 +304,8 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     return {
       moods, songsOf: (id: number) => byArtist.get(Number(id)) || NONE,
       tracks, videos, all, artists, artist: main,
-      artistOf: (track?: Track | null) => index.get(Number(track?.artistId)) ?? main,
+      // A song whose artist isn't there any more (it can still be the one playing) keeps its own artist's name, or has none: never another's.
+      artistOf: (track?: Track | null) => (track ? index.get(Number(track.artistId)) ?? met.get(Number(track.artistId)) ?? NOBODY : main),
       byId: (id: number) => (Number(id) < 0 ? knownOriginal(Number(id)) : songs.index.get(Number(id))),
     };
   }, [songs, people, hidden]);

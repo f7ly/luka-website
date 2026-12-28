@@ -1,4 +1,5 @@
 import { legalPage } from './legal-pages.js';
+import { withListeners } from './faces.js';
 import { badge } from './badge.js';
 import { watchMilestones } from './milestones.js';
 import { chatClock } from './chat-more.js';
@@ -16,6 +17,7 @@ import { soundsWaiting } from './content-id.js';
 import { fillVectors } from './vectors.js';
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { closeFiles } from './close-files.js';
+import { closeOld, closeSongs, dropLeft, fileLink, isClosed, mayOpen, openFaces, savedLink, useFileKey } from './closed-files.js';
 import { readLengths } from './artist-music.js';
 import { cleanStories, cleanWaves, publishScheduled, rankWaves } from './app-waves.js';
 import { tellLive } from './live-notes.js';
@@ -186,9 +188,23 @@ async function canAccessTicket(request, env, id, suppliedKey) {
     return Boolean(session && ['owner', 'admin', 'support'].includes(session.role || 'owner'));
   } catch { return false; }
 }
+// A closed file stays in the phone that may see it, never in a shared cache on the way.
+const CLOSED_KEEP = 'private, max-age=86400';
+/** LuKa Studio's own pages show tickets' pictures and songs by their saved address: the session says who it is. */
+async function studioMayOpen(request, env, key) {
+  const roles = key.startsWith('tickets/') ? ['owner', 'admin', 'support'] : key.startsWith('closed/') ? ['owner', 'admin', 'editor'] : null;
+  if (!roles) return false;
+  try { const session = await getAdminSession(request, env); return Boolean(session && roles.includes(session.role || 'owner')); } catch { return false; }
+}
+/** A ticket as its own page shows it: links to its pictures with their marks. */
+function ticketShown(ticket) {
+  const at = (v) => { const p = String(v || '').startsWith('/media/') ? v.slice(7) : ''; return isClosed(p) ? fileLink(p) : v; };
+  let list = null; try { list = JSON.parse(ticket.user_replies || '[]'); } catch { /* as it is */ }
+  return { ...ticket, image_url: at(ticket.image_url), ...(ticket.admin_image_url ? { admin_image_url: at(ticket.admin_image_url) } : {}), ...(Array.isArray(list) ? { user_replies: JSON.stringify(list.map((r) => ({ ...r, ...(r?.image_url ? { image_url: at(r.image_url) } : {}), ...(r?.video_url ? { video_url: at(r.video_url) } : {}) }))) } : {}) };
+}
 // Ticket attachments must be images uploaded through this site.
 function safeTicketImage(value) {
-  const image = cleanText(value, 500);
+  const image = savedLink(cleanText(value, 500));
   return /^\/media\/(?:tickets|uploads)\/[A-Za-z0-9-]+\.[a-z0-9]{1,8}$/.test(image) ? image : '';
 }
 // Identify real image files by their first bytes instead of trusting the browser.
@@ -747,17 +763,9 @@ async function startAudioPuller(env) {
   }
 }
 
-// Tickets sent from the app carry the listener's account: their picture, name and badge.
-async function withListeners(supabase, tickets) {
-  const ids = [...new Set((tickets || []).map((tk) => Number(tk.listener_id)).filter(Boolean))];
-  if (!ids.length) return tickets || [];
-  const people = await supabase.select('app_listeners', 'select=id,name,avatar_url,verified&id=in.(' + ids.join(',') + ')').catch(() => []);
-  const byId = new Map((people || []).map((p) => [Number(p.id), { id: p.id, name: p.name || '', avatar: p.avatar_url || '', verified: badge(p) }]));
-  return tickets.map((tk) => (tk.listener_id && byId.has(Number(tk.listener_id)) ? { ...tk, listener: byId.get(Number(tk.listener_id)) } : tk));
-}
-
 export default {
   async fetch(request, env, ctx) {
+    useFileKey(env);
     const answer = await this.answer(request, env, ctx);
     // Changed from LuKa Studio: what's kept beside the database (memory.js) goes at once.
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && request.url.includes('/api/admin/')) ctx?.waitUntil?.(forgetNear(env));
@@ -1041,6 +1049,9 @@ export default {
         try { key = decodeURIComponent(path.slice('/media/'.length)); } catch { return textResponse('Not found', 404); }
         // Never let a crafted path step outside the media bucket.
         if (!key || key.split('/').some(part => !part || part === '.' || part === '..') || key.includes('\\')) return textResponse('Not found', 404);
+        // Not for everyone (a message's picture, a private wave…): only with the mark the server gave, or signed in to LuKa Studio.
+        const shut = isClosed(key);
+        if (shut && !mayOpen(key, url.searchParams.get('k')) && !(await studioMayOpen(request, env, key))) return textResponse('Not found', 404);
         // Pass byte ranges through: the iPhone's player asks for parts of a file to stream it.
         const range = request.headers.get('range') || '';
         // Songs never change once uploaded: keep them at Cloudflare's edge near the listener, so a
@@ -1053,12 +1064,12 @@ export default {
         const edgeKey = new Request(url.origin + path + (wave ? '?day' : ''), { method: 'GET' });
         if (edge) {
           const hit = await edge.match(new Request(edgeKey.url, { headers: range ? { range } : {} })).catch(() => null);
-          if (hit) return new Response(hit.body, { status: hit.status, headers: fileHeaders(hit.headers) });
+          if (hit) { const h = fileHeaders(hit.headers); if (shut) h.set('cache-control', CLOSED_KEEP); return new Response(hit.body, { status: hit.status, headers: h }); }
           // Filled once, from the player's first request (the start of the file).
           if (ctx?.waitUntil && (!range || /^bytes=0-/.test(range))) ctx.waitUntil((async () => {
             const whole = await createSupabaseStorage(env).download(key, '');
             if (!whole.ok) return;
-            const keep = fileHeaders({ 'content-type': whole.headers.get('content-type') || 'audio/mp4', 'cache-control': 'public, max-age=31536000,' + (wave ? ' s-maxage=86400,' : '') + ' immutable', 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff' });
+            const keep = fileHeaders({ 'content-type': whole.headers.get('content-type') || 'audio/mp4', 'cache-control': 'public, max-age=31536000,' + (wave ? ' s-maxage=86400,' : ' s-maxage=604800,') + ' immutable', 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff' });
             const length = whole.headers.get('content-length'); if (length) keep.set('content-length', length);
             await edge.put(edgeKey, new Response(whole.body, { status: 200, headers: keep }));
           })().catch(() => {}));
@@ -1066,7 +1077,7 @@ export default {
         const object = await createSupabaseStorage(env).download(key, /^bytes=\d*-\d*$/.test(range) ? range : '');
         if (!object.ok) return textResponse(object.status === 404 ? 'Not found' : 'Media storage unavailable', object.status === 404 ? 404 : 502);
         const headers = applySecurityHeaders(fileHeaders(object.headers));
-        headers.set('cache-control', 'public, max-age=31536000, immutable');
+        headers.set('cache-control', shut ? CLOSED_KEEP : 'public, max-age=31536000, immutable');
         headers.set('accept-ranges', 'bytes');
         return new Response(object.body, { status: object.status === 206 ? 206 : 200, headers });
       }
@@ -1219,8 +1230,8 @@ export default {
           const ticket = rows?.[0];
           if (!ticket) return json({ error: 'التذكرة غير موجودة' }, 404);
           const typing = (at) => Boolean(at && Date.now() - new Date(at).getTime() < 4000);
-          const shown = { ...(await withListeners(supabase, [ticket]))[0], user_typing: typing(ticket.user_typing_at), admin_typing: typing(ticket.admin_typing_at) || Boolean(ticket.ai_thinking) };
-          delete shown.user_typing_at; delete shown.admin_typing_at;
+          const shown = { ...(await withListeners(supabase, [ticketShown(ticket)]))[0], user_typing: typing(ticket.user_typing_at), admin_typing: typing(ticket.admin_typing_at) || Boolean(ticket.ai_thinking) };
+          delete shown.user_typing_at; delete shown.admin_typing_at; delete shown.device_hash; delete shown.listener_id;
           return json({ ticket: shown });
         } catch (err) {
           console.error('Public ticket lookup failed:', String(err?.message || err).slice(0,180));
@@ -1245,12 +1256,9 @@ export default {
           const ticket = rows?.[0];
           if (!ticket) return json({ error: 'التذكرة غير موجودة' }, 404);
           if (ticket.status === 'closed') return json({ error: 'التذكرة مغلقة، لا يمكن الرد' }, 400);
-          let replies = [];
-          try { replies = JSON.parse(ticket.user_replies || '[]'); } catch {}
-          if (!Array.isArray(replies)) replies = [];
-          replies.push({ sender:'visitor', message, image_url, at:new Date().toISOString() });
+          await supabase.rpc('app_ticket_say', { p_id: id, p_say: { sender:'visitor', message, image_url, at:new Date().toISOString() } });
           await supabase.update('tickets','id=eq.'+id,{
-            user_replies:JSON.stringify(replies),status:'open',updated_at:new Date().toISOString()
+            status:'open',updated_at:new Date().toISOString()
           },{returning:false});
           return json({ ok: true });
         } catch (err) {
@@ -1901,12 +1909,8 @@ export default {
               const reply = cleanText(body.admin_reply,50000);
               const image = safeTicketImage(body.admin_image_url);
               if (reply || image) {
-                let replies=[];
-                try { replies=JSON.parse(ticket.user_replies||'[]'); } catch {}
-                if(!Array.isArray(replies))replies=[];
                 const at=new Date().toISOString();
-                replies.push({sender:'admin',message:reply,image_url:image,at});
-                values.user_replies=JSON.stringify(replies);
+                await supabase.rpc('app_ticket_say',{p_id:id,p_say:{sender:'admin',message:reply,image_url:image,at}});
                 values.admin_reply=reply;
                 values.admin_reply_at=at;
                 values.admin_typing_at=null;
@@ -1974,6 +1978,9 @@ export default {
   // Run ticket cleanup on the configured Cron Trigger, not on every request.
   async scheduled(controller, env, ctx) {
     // Files that came or changed, looked at from the inside: a round of its own, since one run may only make so many calls.
+    // Every fourth of those rounds instead: files that aren't for everyone go into the closed room, and songs follow whether they're private.
+    if (controller.cron === WATCH && new Date(controller.scheduledTime || Date.now()).getUTCMinutes() % 20 === 2) { ctx.waitUntil((async () => { const db = createSupabase(env), store = createSupabaseStorage(env); const faces = await openFaces(db, store); const songs = await closeSongs(db, store); if (faces || songs) await bumpCatalog(env); await closeOld(db, store); })().catch((e) => console.error('closed files: ' + (e?.message || e)))); return; }
+    if (controller.cron === WATCH && new Date(controller.scheduledTime || Date.now()).getUTCMinutes() % 20 === 12) { ctx.waitUntil(dropLeft(createSupabase(env), createSupabaseStorage(env)).catch((e) => console.error('files left: ' + (e?.message || e)))); return; }
     if (controller.cron === WATCH) { ctx.waitUntil(watchFiles(createSupabase(env), env).catch((e) => console.error('watch files: ' + (e?.message || e)))); return; }
     // Every 5 minutes: scheduled waves whose time has come go live. Nothing else runs that often.
     if (controller.cron === '*/5 * * * *') {

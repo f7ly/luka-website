@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { toast, ToastHost } from '../components/WaveSheets';
 import { GlassIcon, Press, T } from '../components/ui';
 import { useSettings } from '../lib/settings';
@@ -34,7 +35,7 @@ export default function WaveLayout() {
   };
   return (
     <View style={{ flex: 1, backgroundColor: '#000', paddingTop: insets.top + 6 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, height: 46 }}><GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} /><T weight="bold" size={16} style={{ flex: 1, textAlign: 'center', color: '#fff' }}>{t('layoutWord')}</T><View style={{ width: 44 }} /></View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, height: 46 }}><GlassIcon icon="close" onPress={() => goBack()} label={t('cancel')} /><T weight="bold" size={16} style={{ flex: 1, textAlign: 'center', color: '#fff' }}>{t('layoutWord')}</T><View style={{ width: 44 }} /></View>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 }}>
         <View ref={card} collapsable={false} style={{ width, height, backgroundColor: '#fff', overflow: 'hidden' }}>
           {places.map(([x, y, w, h], i) => (

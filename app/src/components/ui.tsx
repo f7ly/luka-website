@@ -1,12 +1,13 @@
 // Shared building blocks with the website's look: glass panels, springy buttons, covers, text.
+import { isSquare, placeOf, sawPicture, useCoverSize } from '../lib/coverSize';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '../lib/haptics';
 import { Image } from 'expo-image';
 import { isValidElement, useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { usePagePull } from '../lib/pageScroll';
 import { lift, useOverPicture } from '../lib/onPicture';
 import { useLogo, useMain, type Tied, type Whose } from '../lib/affiliates';
@@ -14,7 +15,7 @@ import { useSettings } from '../lib/settings';
 import { spring, type Weight } from '../lib/theme';
 import { clear } from '../lib/themes';
 
-const ARABIC = /[\u0600-\u06ff]/;
+export const ARABIC = /[\u0600-\u06ff]/;
 /** Letters stand a little closer together: names and titles more, small words less (never Arabic ones: their letters are joined). */
 const closer = (size: number, words: ReactNode) => { const by = size >= 22 ? -0.022 : size >= 16 ? -0.02 : -0.012; return !(Array.isArray(words) ? words : [words]).some((w) => typeof w === 'string' && ARABIC.test(w)) ? { letterSpacing: size * by } : null; };
 /** The same for a very large name, by as much as it asks; nothing for Arabic. */
@@ -67,7 +68,7 @@ function iconLabel(children: ReactNode, t: (key: any) => string): string | undef
   return key ? t(key) : undefined;
 }
 
-export function Press({ children, style, scaleTo = 0.94, haptic, ...props }: PressableProps & { children: ReactNode; style?: StyleProp<ViewStyle>; scaleTo?: number; haptic?: boolean | 'strong' }) {
+export function Press({ children, style, scaleTo = 0.94, haptic, song, ...props }: PressableProps & { /** A song's button: down and back in one go, no bounce, all by the same amount. */ song?: boolean; children: ReactNode; style?: StyleProp<ViewStyle>; scaleTo?: number; haptic?: boolean | 'strong' }) {
   const scale = useSharedValue(1);
   const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   const { t } = useSettings();
@@ -79,12 +80,12 @@ export function Press({ children, style, scaleTo = 0.94, haptic, ...props }: Pre
       accessibilityLabel={label}
       style={[style, animated]}
       onPressIn={(event) => {
-        scale.value = withSpring(scaleTo, spring);
+        scale.value = song ? withTiming(0.94, { duration: 80 }) : withSpring(scaleTo, spring);
         // A light tap felt in the hand, like the iPhone's own apps.
         if (haptic && Platform.OS !== 'web') Haptics.impactAsync(haptic === 'strong' ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light).catch(() => {});
         props.onPressIn?.(event);
       }}
-      onPressOut={(event) => { scale.value = withSpring(1, spring); props.onPressOut?.(event); }}
+      onPressOut={(event) => { scale.value = song ? withTiming(1, { duration: 140 }) : withSpring(1, spring); props.onPressOut?.(event); }}
     >
       {children}
     </AnimatedPressable>
@@ -157,10 +158,23 @@ export function lighter(uri: string | undefined, on: boolean) {
 /** The small copy of a YouTube cover (a tenth of the size), for rows and tiles: lists fill in at once. */
 export const smallCover = (uri: string | undefined) => uri?.replace(/(i\.ytimg\.com\/vi\/[\w-]+\/)(?:maxres|sd|hq)default\.jpg/, '$1mqdefault.jpg');
 
-export function Cover({ uri: original, size, radius = 6, style, natural = false, maxHeight, ratio }: { uri?: string; size: number; radius?: number; style?: StyleProp<ViewStyle>; natural?: boolean; maxHeight?: number; ratio?: number | null }) {
+/** A song's picture, whole, as big as it can be in the room it's given (see lib/coverSize.ts). `round`: a square one is a circle. */
+export function WholeCover({ track, room, radius, round }: { track: { cover?: string; coverRatio?: number | null }; room: { width: number; height: number }; radius: number; round?: boolean }) {
+  const { shape, width, height } = useCoverSize(track, room); const circle = round && isSquare(shape) ? Math.min(room.width, room.height) : 0;
+  return <Cover square uri={track.cover} ratio={track.coverRatio} width={circle || width} size={circle || height} radius={circle ? circle / 2 : radius} />;
+}
+/** A song's cover in a list, whole, in the middle of a place every row has the same. */
+export function RowCover({ track, high = 58, radius = 14 }: { track: { cover?: string; coverRatio?: number | null }; high?: number; radius?: number }) {
+  return <RowPlace high={high}><WholeCover track={track} room={placeOf(high)} radius={radius} /></RowPlace>;
+}
+/** That place, for what stands in the same list and isn't a song (a face, an icon). */
+export function RowPlace({ high = 58, children }: { high?: number; children: ReactNode }) {
+  return <View style={{ ...placeOf(high), alignItems: 'center', justifyContent: 'center' }}>{children}</View>;
+}
+export function Cover({ uri: original, size, radius = 6, style, natural = false, maxHeight, ratio, square, width: across }: { /** With `square`: how wide the frame is, when it isn't one. */ width?: number; /** Fills the square whatever its shape. */ square?: boolean; uri?: string; size: number; radius?: number; style?: StyleProp<ViewStyle>; natural?: boolean; maxHeight?: number; ratio?: number | null }) {
   const { colors, font, flags } = useSettings();
   const small = smallCover(original);
-  const uri = size <= 130 ? small : lighter(original, flags.dataSaver);
+  const uri = Math.max(size, across || 0) <= 134 ? small : lighter(original, flags.dataSaver);
   const [loaded, setLoaded] = useState<number | null>(null);
   useEffect(() => { setLoaded(null); }, [uri]);
   // YouTube pictures without a known shape are almost always 16:9 videos.
@@ -169,11 +183,11 @@ export function Cover({ uri: original, size, radius = 6, style, natural = false,
     <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={natural ? 0 : 160} cachePolicy="memory-disk" recyclingKey={uri} priority={natural ? 'high' : 'normal'}
       // The big one shows the small one (already on the phone from the list) until it arrives.
       placeholder={small && small !== uri ? { uri: small } : undefined} placeholderContentFit="cover"
-      onLoad={(e: any) => { const w = e?.source?.width; const h = e?.source?.height; if (w && h && !fromYouTube(uri)) setLoaded(w / h); }} />
+      onLoad={(e: any) => { const w = e?.source?.width; const h = e?.source?.height; if (w && h && !fromYouTube(uri)) { setLoaded(w / h); sawPicture(original, w, h); } }} />
   );
   if (!uri) {
     return (
-      <View style={[{ width: size, height: size, borderRadius: radius, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }, style]}>
+      <View style={[{ width: across || size, height: size, borderRadius: radius, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }, style]}>
         <Text style={{ ...font.bold, color: colors.faint, fontSize: Math.min(13, Math.max(6, size / 7)) }} numberOfLines={1}>LuKaWaves</Text>
       </View>
     );
@@ -187,12 +201,12 @@ export function Cover({ uri: original, size, radius = 6, style, natural = false,
   // A square picture fills the square. A YouTube-size picture (16:9, like 1920x1080) or an upright
   // one keeps its own shape: the frame becomes that shape, the whole picture shows, never zoomed or cut.
   // The frame has the video's real shape, which drops YouTube's black bars exactly.
-  const fits = real > 0.9 && real < 1.12;
-  const fill = real >= 1 ? { height: size, width: size * real } : { width: size, height: size / real };
+  const fits = square || (real > 0.9 && real < 1.12);
+  const w = across || size; const fill = real >= w / size ? { height: size, width: size * real } : { width: w, height: w / real };
   const whole = real >= 1 ? { width: size, height: Math.round(size / real) } : { height: size, width: Math.round(size * real) };
   if (fits) {
     return (
-      <View style={[{ width: size, height: size, borderRadius: radius, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }, style]}>
+      <View style={[{ width: w, height: size, borderRadius: radius, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }, style]}>
         <View style={[fill, { overflow: 'hidden' }]}>{image}</View>
       </View>
     );

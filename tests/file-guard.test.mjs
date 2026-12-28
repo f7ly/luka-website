@@ -18,8 +18,8 @@ const HIDDEN = (() => { const b = new Uint8Array(JPG.length + 60); b.set(JPG); b
 function stored(s, files) {
   const real = globalThis.fetch; const gone = []; const put = [];
   globalThis.fetch = async (u, o = {}) => {
-    const url = String(u.url || u); const at = decodeURIComponent(url.split('/object/luka-media/')[1] || '');
-    if (url.startsWith(FAKE_URL + '/storage/v1/object') && (o.method || 'GET') === 'DELETE') { for (const p of JSON.parse(o.body).prefixes) { gone.push(p); delete files[p]; } return Response.json([]); }
+    const url = String(u.url || u); const at = decodeURIComponent(url.split(/\/object\/luka-(?:media|private)\//)[1] || '');
+    if (url.startsWith(FAKE_URL + '/storage/v1/object') && (o.method || 'GET') === 'DELETE') { for (const p of JSON.parse(o.body).prefixes) { gone.push(p); delete files[p]; } return Response.json(JSON.parse(o.body).prefixes.map((name) => ({ name }))); }
     if (at && o.method === 'POST') { put.push(at); return Response.json({ Key: at }); }
     if (at) {
       const b = files[at]; if (!b) return new Response('{}', { status: 400 });
@@ -109,7 +109,7 @@ test('the watch has a round of its own, and one round never makes more calls tha
     await s.person(1, { owner_account: true }); await s.person(6, { owner_account: true }); await s.person(2);
     s.db.rpcs.set('app_new_files', (x) => all.filter((f) => !x.p_after || f.at > x.p_after).slice(0, x.p_limit));
     for (let round = 0; round < 4; round += 1) {
-      calls = 0; const jobs = []; await worker.scheduled({ cron: WATCH, scheduledTime: Date.now() }, s.env, { waitUntil: (p) => jobs.push(p) }); await Promise.all(jobs);
+      calls = 0; const jobs = []; await worker.scheduled({ cron: WATCH, scheduledTime: Date.parse('2026-12-26T10:07:00Z') }, s.env, { waitUntil: (p) => jobs.push(p) }); await Promise.all(jobs);
       assert.ok(calls <= 45, 'calls: ' + calls);
     }
     assert.equal(st.gone.length, 4); assert.equal(s.db.rows('app_private').find((r) => r.key === 'files_checked').value, all.at(-1).at, 'it got to the end');

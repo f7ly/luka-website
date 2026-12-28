@@ -193,12 +193,16 @@ export function createFake() {
     }
     if (u.pathname.startsWith('/storage/v1/object/public/')) return new Response(new Uint8Array([255, 216, 255, 217]), { status: 200, headers: { 'content-type': 'image/jpeg' } });
     if (u.pathname.startsWith('/storage/v1/object/upload/sign/')) return json({ url: '/object/upload/sign/' + u.pathname.split('/upload/sign/')[1] + '?token=fake' });
-    if (u.pathname.startsWith('/storage/v1/object/luka-media/') && ['POST', 'PUT'].includes(method)) return json({ Key: u.pathname.split('/object/')[1] });
+    // The two rooms files live in, and moving them about.
+    if (/^\/storage\/v1\/object\/(copy|move)$/.test(u.pathname)) { api.files.push([u.pathname.split('/').pop(), JSON.parse(init.body)]); return json({}); }
+    if (/^\/storage\/v1\/object\/luka-(media|private)$/.test(u.pathname) && method === 'DELETE') { api.files.push(['delete', { room: u.pathname.split('/').pop(), ...JSON.parse(init.body) }]); return json([]); }
+    if (/^\/storage\/v1\/object\/luka-(media|private)\//.test(u.pathname) && method === 'GET' && !headers.get('range') && /\.(jpe?g|png|webp|gif)$/.test(u.pathname)) return new Response(new Uint8Array([255, 216, 255, 217]), { status: 200, headers: { 'content-type': 'image/jpeg' } });
+    if (/^\/storage\/v1\/object\/luka-(media|private)\//.test(u.pathname) && ['POST', 'PUT'].includes(method)) return json({ Key: u.pathname.split('/object/')[1] });
     if (u.pathname.startsWith('/auth/v1/')) return u.pathname.endsWith('/verify') ? json({ msg: 'Token has expired or is invalid' }, 403) : json({});
     return json({ message: 'fake-supabase: nothing at ' + u.pathname }, 404);
   }
 
-  const api = { tables, failing, rowsOf, seed, rpcs, calls, handle, rows: (n) => rowsOf(n) };
+  const api = { files: [], tables, failing, rowsOf, seed, rpcs, calls, handle, rows: (n) => rowsOf(n) };
   return api;
 }
 
@@ -215,6 +219,22 @@ const followed = (db, me) => { const off = blockedOf(db, me); const runs = new S
 const faceOf = (db, id) => { const l = db.rowsOf('app_listeners').find((x) => Number(x.id) === Number(id)); const a = db.rowsOf('app_artists').find((x) => Number(x.account_id) === Number(id) && !Number(x.listener_page));
   return l ? { id: Number(id), ...(a ? { artistId: Number(a.id) } : {}), name: a ? a.wave_name || a.name : l.name || '', username: (a ? a.wave_username || a.username : l.username) || '', avatar: (a ? a.wave_avatar || a.avatar_url : l.avatar_url) || '', verified: Boolean(Number((a || l).verified)) } : null; };
 const BUILTIN_RPCS = {
+  // As supabase/migrations/20270125_more_settings.sql has it.
+  app_tag_say: ({ p_wave, p_me, p_yes }, db) => {
+    const w = db.rowsOf('app_waves').find((r) => Number(r.id) === Number(p_wave)); const has = (k) => (w?.[k] || []).map(Number).includes(Number(p_me)); const less = (k) => (w[k] || []).map(Number).filter((x) => x !== Number(p_me));
+    if (p_yes ? !has('people_asked') : !has('people') && !has('people_asked')) return false;
+    w.people = p_yes ? [...less('people'), Number(p_me)] : less('people'); w.people_asked = less('people_asked'); for (const k of ['people', 'people_asked']) if (!w[k].length) w[k] = null; return true;
+  },
+  app_ticket_say: ({ p_id, p_say }, db) => { const t = db.rowsOf('tickets').find((r) => Number(r.id) === Number(p_id)); if (t) t.user_replies = JSON.stringify([...JSON.parse(t.user_replies || '[]'), p_say]); },
+  // As supabase/migrations/20270122_song_gates.sql has it.
+  app_chart_songs: ({ p_since, p_limit }, db) => {
+    const artist = new Map(db.rowsOf('app_artists').map((a) => [Number(a.id), a])); const banned = new Set(db.rowsOf('app_listeners').filter((l) => l.locked === 'ban').map((l) => Number(l.id)));
+    const songs = db.rowsOf('app_tracks').filter((t) => { const a = artist.get(Number(t.artist_id)); return Number(t.published) === 1 && !Number(t.private) && t.media_url && !(Date.parse(t.publish_at || 0) > Date.now()) && !(Date.parse(t.early_until || 0) > Date.now()) && (!a || (Number(a.published) !== 0 && !banned.has(Number(a.account_id)))); });
+    const count = (from) => { const m = new Map(); for (const l of db.rowsOf('app_track_listens')) if (l.day >= from) m.set(Number(l.track_id), (m.get(Number(l.track_id)) || 0) + 1); return m; };
+    const week = count(p_since); const ever = count(''); const turn = new Map();
+    const list = [...songs].sort((a, b) => String(b.released_at || '').localeCompare(String(a.released_at || '')) || b.id - a.id).map((t) => { const n = (turn.get(t.artist_id) || 0) + 1; turn.set(t.artist_id, n); return { id: Number(t.id), n }; });
+    return list.sort((a, b) => (week.get(b.id) || 0) - (week.get(a.id) || 0) || (ever.get(b.id) || 0) - (ever.get(a.id) || 0) || a.n - b.n || b.id - a.id).slice(0, p_limit).map((x) => ({ track_id: x.id, listeners: week.get(x.id) || 0 }));
+  },
   app_music_uses: ({ p_artist, p_account }, db) => db.rowsOf('app_tracks').filter((t) => Number(t.artist_id) === Number(p_artist)).map((t) => {
     const used = db.rowsOf('app_waves').filter((w) => w.status === 'live' && [w.track_id, w.matched_track_id].some((x) => Number(x) === Number(t.id)));
     return { track_id: t.id, uses: used.filter((w) => w.explore).length, made: Boolean(p_account) && used.some((w) => Number(w.account_id) === Number(p_account)) };

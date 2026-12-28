@@ -27,6 +27,8 @@ export type Wave = {
   partners?: { id: number; artistId?: number; name: string; username: string; avatar: string; verified?: boolean }[];
   partnersAsked?: { id: number; artistId?: number; name: string; username: string; avatar: string; verified?: boolean }[];
   askedToJoin?: boolean;
+  /** Asked before the tag shows: you, or (on your own) whoever hasn't answered. */ askedToTag?: boolean; peopleAsked?: { id: number; artistId?: number; name: string; username: string; avatar: string; verified?: boolean }[];
+  /** Its maker keeps how many liked it to themselves. */ likesHidden?: boolean;
   /** The playlist it's in, and where. */
   series?: { id: number; name: string; at: number; count: number };
   /** "Repost to followers" comes up on it by itself. */
@@ -240,6 +242,12 @@ export function takeFeed(tab: FeedTab, waves: Wave[], token: string | null, quie
   freshTabs.add((token || '') + tab);
   keepList(token, tab, quiet ? waves : feedKept[tab]);
   feedWatchers.forEach((f) => f(tab));
+}
+/** For You as the phone keeps it: from the first one not reached yet, so the app opens on something new. `onward` false: in its own order. */
+export function keepOrder(onward: boolean) {
+  const list = feedKept.foryou; if (!list.length || !tabIsFresh('foryou', lastToken)) return;
+  const from = onward ? (feedAt.foryou || 0) + 1 : 0;
+  keepList(lastToken, 'foryou', [...list.slice(from), ...list.slice(0, from)]);
 }
 const prefetchPictures = (list: Wave[]) => { try { require('expo-image').Image.prefetch(list.slice(0, 5).flatMap((w) => [w.poster || (w.kind === 'photo' ? w.video : ''), w.author?.avatar]).filter(Boolean)).catch?.(() => {}); } catch { /* fine */ } };
 export async function primeFeed(token: string | null) {

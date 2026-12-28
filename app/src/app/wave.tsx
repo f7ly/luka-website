@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { Icon, Press, T } from '../components/ui';
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useResting, WaveRest } from '../components/WaveRest';
@@ -75,7 +76,7 @@ export default function WaveScreen() {
       {waves ? (
         <WaveFeed across={side.across} waves={waves} height={height} startIndex={start} onIndex={setAt} focused={focused && !resting && !beside} bottomInset={insets.bottom + 49} opened calm={calm}
           openComment={Number(comment) || undefined}
-          onRemoved={(x) => { const rest = (waves || []).filter((w) => w.id !== x); if (!rest.length) { if (router.canGoBack()) router.back(); else router.replace('/'); } else setWaves(rest); }}
+          onRemoved={(x) => { const rest = (waves || []).filter((w) => w.id !== x); if (!rest.length) { goBack(); } else setWaves(rest); }}
           empty={<T weight="bold" style={{ color: '#fff' }}>{t('waveGone')}</T>} />
       ) : (
         <WaveFeed waves={[]} height={height} focused={false} loading={!gone && !failed} empty={failed ? <View /> : <T weight="bold" style={{ color: '#fff' }}>{t('waveGone')}</T>} />
@@ -84,7 +85,7 @@ export default function WaveScreen() {
       <WaveRest active={focused && Boolean(waves)} />
       {/* Back, and a search from here. */}
       {viewing.clear ? null : <OverPicture value><Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top: insets.top + 4, left: 0, right: 0, height: 36, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 12 }, bar, bare && { opacity: 0 }]}>
-        <Press onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12} accessibilityLabel={t('back')} style={{ width: 36, height: 36, justifyContent: 'center' }}><Icon name="chevron-back" size={25} color="#fff" flip /></Press>
+        <Press onPress={() => goBack()} hitSlop={12} accessibilityLabel={t('back')} style={{ width: 36, height: 36, justifyContent: 'center' }}><Icon name="chevron-back" size={25} color="#fff" flip /></Press>
         <Press onPress={() => router.push('/wave-search')} scaleTo={0.985} accessibilityLabel={t('findRelated')} style={{ flex: 1, height: 38, borderRadius: 19, backgroundColor: 'rgba(18,19,23,0.5)', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 12, gap: 7 }}>
           <Icon name="search" size={18} color="rgba(255,255,255,0.75)" />
           <T weight="medium" size={15.5} numberOfLines={1} style={{ flex: 1, color: 'rgba(255,255,255,0.75)', textAlign: rtl ? 'right' : 'left' }}>{t('findRelated')}</T>

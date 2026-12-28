@@ -4,6 +4,7 @@ import { RowScroll } from './WaveSheets';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
+import { cardWidth } from '../lib/coverSize';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
@@ -11,7 +12,7 @@ import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { startUpload } from '../lib/upload';
 import { useTrackMenu } from './TrackMenu';
-import { Cover, Icon, Press, T, useRow } from './ui';
+import { Icon, Press, RowCover, T, useRow, WholeCover } from './ui';
 import { compact } from '../lib/social';
 import { useFresh } from '../lib/fresh';
 
@@ -51,7 +52,7 @@ export function ProfileExtras({ personId, pageId, mine, hasPhoto, hasUsername }:
   // A song row like SoundCloud: cover, title, who, and ▶ plays.
   const songRow = (s: Track, list: Track[]) => (
     <Press key={s.id} onPress={() => player.playList(list, s.id)} onLongPress={() => menu.open(s)} scaleTo={0.98} style={[row, { alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 }]}>
-      <Cover uri={s.cover} ratio={s.coverRatio} size={64} radius={6} />
+      <RowCover track={s} />
       <View style={{ flex: 1, gap: 2 }}>
         <T weight="bold" size={15} numberOfLines={1}>{s.title}</T>
         <T muted size={13} numberOfLines={1}>{catalog.artistOf(s).name}</T>
@@ -123,8 +124,8 @@ export function ProfileExtras({ personId, pageId, mine, hasPhoto, hasUsername }:
           {mine ? <T muted size={14} style={{ paddingHorizontal: 16 }}>{t('spotlightHint')}</T> : null}
           <RowScroll contentContainerStyle={[row, { gap: 12, paddingHorizontal: 16 }]}>
             {spot.map((s) => (
-              <Press key={s.id} onPress={() => player.playList(spot, s.id)} onLongPress={() => menu.open(s)} style={{ width: 150, gap: 6 }}>
-                <Cover uri={s.cover} size={150} radius={6} />
+              <Press key={s.id} onPress={() => player.playList(spot, s.id)} onLongPress={() => menu.open(s)} style={{ width: cardWidth(s), gap: 6 }}>
+                <WholeCover track={s} room={{ width: 300, height: 150 }} radius={22} />
                 <T weight="bold" size={14} numberOfLines={1}>{s.title}</T>
               </Press>
             ))}

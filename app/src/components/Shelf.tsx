@@ -1,21 +1,17 @@
-// A titled row you swipe sideways, with an optional "Show all". Starts from the right in Arabic.
+// A titled row you swipe sideways, with an arrow when there's more to see. Starts from the right in Arabic.
 import { Children, type ReactNode } from 'react';
 import { FlatList, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { arrive } from '../lib/motion';
 import { useSettings } from '../lib/settings';
-import { Press, T, useRow } from './ui';
+import { PartTitle, SIDE } from './MusicParts';
 
-export function Shelf({ title, children, onShowAll }: { title: string; children: ReactNode; onShowAll?: () => void }) {
-  const { t, rtl } = useSettings();
-  const row = useRow();
+export function Shelf({ title, children, onShowAll, gap = 13 }: { title: string; children: ReactNode; onShowAll?: () => void; gap?: number }) {
+  const { rtl } = useSettings();
   const items = Children.toArray(children);
   return (
-    <View style={{ marginTop: 28 }}>
-      <View style={[row, { justifyContent: 'space-between', paddingHorizontal: 16, marginBottom: 12 }]}>
-        <T weight="bold" size={22}>{title}</T>
-        {onShowAll ? <Press onPress={onShowAll} hitSlop={8}><T muted weight="bold" size={13}>{t('showAll')}</T></Press> : null}
-      </View>
+    <View style={{ marginBottom: 8 }}>
+      <PartTitle title={title} onAll={onShowAll} />
       <FlatList
         horizontal
         inverted={rtl}
@@ -28,7 +24,7 @@ export function Shelf({ title, children, onShowAll }: { title: string; children:
         windowSize={5}
         removeClippedSubviews
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: 16, gap: 14, alignItems: 'flex-start' }}
+        contentContainerStyle={{ paddingHorizontal: SIDE, paddingVertical: 14, gap, alignItems: 'flex-start' }}
       />
     </View>
   );

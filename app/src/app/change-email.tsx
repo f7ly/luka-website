@@ -1,7 +1,7 @@
 // A new email for the account: the new address, then it's really you, then the code sent to it.
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, View } from 'react-native';
+import { goBack } from '../lib/goBack';
 import { CodeBoxes } from '../components/CodeBoxes';
 import { ProveSheet, type Proof } from '../components/ProveSheet';
 import { Asked, BigField, OnButton } from '../components/BigField';
@@ -31,12 +31,12 @@ export default function ChangeEmail() {
     setBusy(true); setError('');
     try {
       const r = await api<{ email: string }>('/api/app/me/email/confirm', { method: 'POST', token: account.token, body: { ticket: sent.ticket, code: v } });
-      account.emailChanged(r.email); toast(t('emailChanged')); router.back();
+      account.emailChanged(r.email); toast(t('emailChanged')); goBack();
     } catch (e: any) { setError(e?.message || t('somethingWrong')); setCode(''); setWrong((n) => n + 1); if (e?.status === 410) setSent(null); } finally { setBusy(false); }
   };
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page }}>
-      <PageHead title={t('changeEmail')} onBack={() => (sent ? (setSent(null), setCode(''), setError('')) : router.back())} />
+      <PageHead title={t('changeEmail')} onBack={() => (sent ? (setSent(null), setCode(''), setError('')) : goBack())} />
       <Asked title={t(sent ? 'codeTitle' : 'askEmail')}>
         {sent ? <View style={{ marginTop: 16 }}>
           <CodeBoxes value={code} onChange={setCode} digits={sent.digits} onFull={confirm} busy={busy} wrong={wrong} />

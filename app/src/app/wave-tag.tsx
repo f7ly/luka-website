@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { GlassIcon, Icon, Press, T } from '../components/ui';
 import { ChallengeBanner } from '../components/Challenge';
 import { toast, ToastHost } from '../components/WaveSheets';
@@ -66,7 +67,7 @@ export default function WaveTag() {
         ) : null}
         {data?.waves.length ? <WaveTiles waves={waves} list={sort === 'top' ? `tag:${name}` : ''} width={width} /> : data ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noWavesYet')}</T> : failed ? <LoadFailed again={load} /> : null}
       </ScrollView>
-      <View style={{ position: 'absolute', top: insets.top + 6, ...(rtl ? { right: 12 } : { left: 12 }) }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
+      <View style={{ position: 'absolute', top: insets.top + 6, ...(rtl ? { right: 12 } : { left: 12 }) }}><GlassIcon icon="chevron-back" flip onPress={() => goBack()} label={t('back')} /></View>
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 16, alignItems: 'center' }}>
         <Press onPress={() => (account.token ? startWave(router.push, { caption: '#' + name + ' ', ...(sound ? { sound: String(sound) } : {}) }) : router.push('/account'))} style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 26, height: 50, borderRadius: 25, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="videocam" size={18} color={colors.brandText} /><T weight="bold" size={15} style={{ color: colors.brandText }}>{t('joinHashtag')}</T>

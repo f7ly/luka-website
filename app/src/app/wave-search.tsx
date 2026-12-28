@@ -4,6 +4,7 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { goBack } from '../lib/goBack';
 import AsyncStorage from '../lib/storage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
@@ -189,7 +190,7 @@ export default function WaveSearch() {
             <View style={{ height: Math.round(wide * 1.27), borderRadius: 20, overflow: 'hidden', backgroundColor: colors.raised }}>
               {uri ? <Image source={{ uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={180} /> : null}
               <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.35)']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 56 }} />
-              <View style={{ position: 'absolute', [rtl ? 'left' : 'right']: 10, bottom: 9, flexDirection: 'row', alignItems: 'center', gap: 4 } as any}><Icon name="w-heart-on" size={16} color="#fff" /><T weight="semi" size={13} style={{ color: '#fff' }}>{short(w.likes)}</T></View>
+              <View style={{ position: 'absolute', [rtl ? 'left' : 'right']: 10, bottom: 9, flexDirection: 'row', alignItems: 'center', gap: 4 } as any}><Icon name="w-heart-on" size={16} color="#fff" /><T weight="semi" size={13} style={{ color: '#fff' }}>{w.likesHidden ? '' : short(w.likes)}</T></View>
             </View>
             {said ? <T weight="semi" size={15} numberOfLines={1} style={{ marginTop: 7, textAlign: start }}>{said}</T> : null}
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 6, marginTop: said ? 3 : 7 }}><Avatar name={w.author.name} uri={w.author.avatar || undefined} size={19} /><T muted size={13} numberOfLines={1} style={{ flexShrink: 1 }}>{apart(w.author.name)}</T></View>
@@ -203,7 +204,7 @@ export default function WaveSearch() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 14, flexDirection: dir, alignItems: 'center', gap: q ? 10 : 9 }}>
-        {q ? <Press onPress={() => router.back()} hitSlop={12} accessibilityLabel={t('back')}><Icon name="w-back" size={26} flip /></Press> : <GlassIcon icon="w-back" size={50} iconSize={22} flip onPress={() => router.back()} label={t('back')} />}
+        {q ? <Press onPress={() => goBack()} hitSlop={12} accessibilityLabel={t('back')}><Icon name="w-back" size={26} flip /></Press> : <GlassIcon icon="w-back" size={50} iconSize={22} flip onPress={() => goBack()} label={t('back')} />}
         <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 10, height: q ? 46 : 50, paddingHorizontal: 16, borderRadius: 25, backgroundColor: colors.raised }}>
           <Icon name="w-search" size={20} color={colors.muted} />
           <TextInput ref={box} value={q} onChangeText={setQ} onSubmitEditing={() => { if (q.trim()) search(q); }} autoFocus={!given} placeholder={t('search')} placeholderTextColor={colors.muted} accessibilityLabel={t('searchWaves')} autoCapitalize="none" returnKeyType="search"

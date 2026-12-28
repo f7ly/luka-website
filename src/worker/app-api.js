@@ -1,5 +1,7 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
+import { sameArtist, videoOf } from './artist-add.js';
+import { fileLink, isClosed, savedLink, shownLink, useFileKey } from './closed-files.js';
 import { presenceOf } from './message-actions.js';
 import { joinPaths, joinPlan } from './join-files.js';
 import { followedAmong, pageRunBy } from './ties.js';
@@ -13,7 +15,7 @@ import { NO_VPN, overVpn } from './vpn.js';
 import { handlePhone, phoneOpen, whatsappHook } from './phone.js';
 import { handleOutside, nameOfWay, noMail, openWays, shownMail } from './outside.js';
 import { badge, markAs } from './badge.js';
-import { HANDLE_STYLE, handleLine, handleSpecialAccess, labelsOf, OFFICIAL_MARK } from './labels.js';
+import { HANDLE_STYLE, handleLine, handleSpecialAccess, isOfficial, labelsOf, OFFICIAL_MARK } from './labels.js';
 import { catalogChanges } from './catalog-delta.js';
 import { codeDigits, learnDigits, maySendCode, noteSecurity, tries, warnOfTries, leaked, weakPassword, whoIsAsking } from './account-guard.js';
 import { profileLook } from './judge.js';
@@ -23,7 +25,7 @@ import { systemNote } from './system-notes.js';
 import { handleSecurity, useBackupCode } from './account-security.js';
 import { contentIdApi } from './content-id.js';
 import { alikeTracks } from './vectors.js';
-import { blockersOf, lockedOnes, pausedOnes, sure } from './blocks.js';
+import { apartFrom, blockBetween, blockersOf, lockedOnes, pausedOnes, sure } from './blocks.js';
 import { FONTS, langOf, profileData, profileHtml, waveData, waveHtml } from './profile-page.js';
 import { ringChange } from './live-changes.js';
 import { changed, noteChange, tooSoon } from './name-rules.js';
@@ -31,6 +33,7 @@ import { WAVE_FACE, waveFace, wavesStart } from './faces.js';
 import { handleSongFile, songFilesApi } from './song-files.js';
 import { withMoves } from './chart.js';
 import { consumeRateLimit } from './rate-limit.js';
+import { openArtists, openSongs, songFor } from './song-gate.js';
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { handleAudioImport, needsSignIn, signInRefused, signInState, signInWorks, soundKind } from './audio-import.js';
 import { bannedOnes, handlePowerAdmin } from './powers.js';
@@ -105,7 +108,8 @@ async function startSession(db, listenerId, request = null, by = null) {
 async function wipeFiles(env, id, avatar) {
   const storage = createSupabaseStorage(env);
   for (let round = 0; round < 20; round++) {
-    const files = (await storage.list('waves/' + Number(id) + '/', { limit: 100 }).catch(() => [])) || [];
+    // (Both rooms: what was sent before the closed one is moved there little by little.)
+    const files = (await Promise.all(['luka-private', 'luka-media'].map((room) => storage.list('waves/' + Number(id) + '/', { limit: 100, room }).catch(() => [])))).flatMap((l) => l || []);
     const keys = files.map((f) => 'waves/' + Number(id) + '/' + f.name).filter((k) => !k.endsWith('/'));
     if (!keys.length) break;
     await storage.removeMany(keys).catch(() => {});
@@ -197,7 +201,8 @@ async function freeUsername(db, name, fallback = 'listener') {
   if (!base) base = fallback;
   // The name belongs to an artist: a listener doesn't get it with a number after it.
   if (fallback !== 'artist' && (await db.select('app_artists', 'select=id&username=ilike.' + likeHandle(base) + '&limit=1').catch(() => []))?.length) base = fallback;
-  for (let i = 0; i < 50; i++) {
+  // A few tries only: each asks the database, and beside an artist's own @name every number is refused (artist, artist1, artist2…).
+  for (let i = 0; i < 6; i++) {
     const tail = i ? String(i) : '';
     const candidate = base.slice(0, USERNAME_MAX - tail.length).replace(/[._]+$/, '') + tail;
     if (!(await usernameTaken(db, candidate))) return candidate;
@@ -313,7 +318,9 @@ async function readCatalog(db, lean) {
   const nowIso = new Date().toISOString();
   // A banned account's page and songs aren't there at all, and are back as they were once it isn't.
   const gone = new Set((everyArtist || []).filter((a) => banned.has(Number(a.account_id))).map((a) => Number(a.id)));
-  const artistRows = (everyArtist || []).filter((a) => !gone.has(Number(a.id)));
+  // An artist added from LuKa Studio shows once a song of theirs can be played, not as an empty page before that.
+  const heardFrom = new Set(songs.map((t) => Number(t.artist_id)));
+  const artistRows = (everyArtist || []).filter((a) => !gone.has(Number(a.id)) && (a.account_id || heardFrom.has(Number(a.id))));
   const tracks = songs.filter((t) => !gone.has(Number(t.artist_id)) && (!t.early_until || t.early_until < nowIso) && !Number(t.private) && (!t.publish_at || t.publish_at < nowIso));
   // Monthly listeners in the app (phones that played the artist in the last 28 days).
   const heard = new Map((listenerRows || []).map((r) => [Number(r.artist_id), Number(r.listeners)]));
@@ -377,6 +384,7 @@ async function catalogSince(have, whole, mark) {
 }
 
 export async function handleAppApi(request, env, url, ctx) {
+  useFileKey(env);
   const asker = request.method !== 'GET' && env?.LIVE ? new Request(url.toString(), { headers: request.headers }) : null;
   const answer = await sameOrWhole(request, url.pathname, await appApi(request, env, url, ctx));
   if (asker && answer) { const db = createSupabase(env); ringChange({ env, ctx, db, method: request.method, path: url.pathname, status: answer.status, account: async () => Number((await listenerFrom(asker, db).catch(() => null))?.id) || 0 }); }
@@ -445,7 +453,7 @@ async function appApi(request, env, url, ctx) {
     if (stopped) return stopped;
     const waves = await handleWaves(request, env, url, ctx, { db, listenerFrom, mediaUrl, handleTaken: usernameTaken, wipe: (id, avatar) => wipeFiles(env, id, avatar), music: { link: musicLink, linked: (id, before, row) => artistLinked(env, db, id, before, row), skipKey, storage: createSupabaseStorage }, bump: () => bumpCatalog(env) });
     if (waves) return waves;
-    const social = await handleSocial(request, env, url, ctx, { db, listenerFrom, mediaUrl });
+    const social = await handleSocial(request, env, url, ctx, { db, listenerFrom, mediaUrl, bump: () => bumpCatalog(env) });
     if (social) return social;
     // Alerts the app shows on the phone by itself: new releases and messages from LuKa Studio.
     // ?after=<id> gives the newer ones; without it, just the newest id (nothing to show yet).
@@ -560,8 +568,8 @@ async function appApi(request, env, url, ctx) {
       const kind = kinds[type];
       if (!kind) return fail('Send a photo or a video.', 415);
       const size = Number(request.headers.get('content-length') || 0);
-      const max = (kind[1] === 'video' ? 60 : 12) * 1024 * 1024;
-      if (size > max) return fail(kind[1] === 'video' ? 'The video is too big (60 MB at most).' : 'The photo is too big.', 413);
+      const max = (kind[1] === 'video' ? 50 : 12) * 1024 * 1024;
+      if (size > max) return fail(kind[1] === 'video' ? 'The video is too big (50 MB at most).' : 'The photo is too big.', 413);
       const bytes = await request.arrayBuffer();
       if (!bytes.byteLength || bytes.byteLength > max) return fail('The file is too big.', 413);
       const key = `tickets/${crypto.randomUUID()}.${kind[0]}`;
@@ -583,9 +591,9 @@ async function appApi(request, env, url, ctx) {
         return reply({ ok: true });
       }
       if (!ticketMatch[2] && method === 'GET') {
-        const messages = [{ from: 'me', message: tk.message, image: tk.image_url || '', at: tk.created_at }];
-        if (tk.admin_reply && !list.some((r) => r.sender === 'admin' && String(r.message || '') === String(tk.admin_reply))) messages.push({ from: 'luka', message: tk.admin_reply, image: tk.admin_image_url || '', at: tk.admin_reply_at || tk.updated_at });
-        for (const r of list) messages.push({ from: r.sender === 'ai' ? 'ai' : r.sender === 'admin' || r.type === 'admin' ? 'luka' : 'me', message: r.message || '', image: r.image_url || '', video: r.video_url || '', at: r.at });
+        const messages = [{ from: 'me', message: tk.message, image: shownLink(tk.image_url || '', url.origin), at: tk.created_at }];
+        if (tk.admin_reply && !list.some((r) => r.sender === 'admin' && String(r.message || '') === String(tk.admin_reply))) messages.push({ from: 'luka', message: tk.admin_reply, image: shownLink(tk.admin_image_url || '', url.origin), at: tk.admin_reply_at || tk.updated_at });
+        for (const r of list) messages.push({ from: r.sender === 'ai' ? 'ai' : r.sender === 'admin' || r.type === 'admin' ? 'luka' : 'me', message: r.message || '', image: shownLink(r.image_url || '', url.origin), video: shownLink(r.video_url || '', url.origin), at: r.at });
         messages.sort((a, b) => new Date(a.at || 0) - new Date(b.at || 0));
         return new Response(JSON.stringify({ ticket: { id: tk.id, status: tk.status, createdAt: tk.created_at, lukaTyping: Boolean(tk.admin_typing_at && Date.now() - new Date(tk.admin_typing_at).getTime() < 4000), aiTyping: Boolean(tk.ai_thinking), aiMode: Boolean(tk.ai_mode), messages: messages.map((m) => ({ ...m, image: mediaUrl(env, url, m.image), video: mediaUrl(env, url, m.video || '') })) } }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
       }
@@ -597,9 +605,9 @@ async function appApi(request, env, url, ctx) {
         const isVideo = /\.(mp4|mov)$/.test(file);
         if (!message && !file) return fail('Write your message.', 400);
         if (list.filter((r) => r.sender === 'visitor' && Date.now() - new Date(r.at).getTime() < 600000).length >= 10) return fail('Too many messages, try again in a few minutes.', 429);
-        list.push({ sender: 'visitor', message, image_url: file && !isVideo ? file : '', video_url: isVideo ? file : '', at: new Date().toISOString() });
+        await db.rpc('app_ticket_say', { p_id: id, p_say: { sender: 'visitor', message, image_url: file && !isVideo ? file : '', video_url: isVideo ? file : '', at: new Date().toISOString() } });
         // While LuKa AI handles the ticket it stays "open" for it; once handed over it waits for the developer.
-        await db.update('tickets', 'id=eq.' + id, { user_replies: JSON.stringify(list), status: tk.ai_handoff ? 'in_progress' : 'open', user_typing_at: null, updated_at: new Date().toISOString() }, { returning: false });
+        await db.update('tickets', 'id=eq.' + id, { status: tk.ai_handoff ? 'in_progress' : 'open', user_typing_at: null, updated_at: new Date().toISOString() }, { returning: false });
         if (tk.ai_mode) later(ctx, aiReply(env, id));
         return reply({ ok: true });
       }
@@ -648,7 +656,7 @@ async function appApi(request, env, url, ctx) {
     if (path === '/api/app/channels/targets' && method === 'GET') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
       const only = Number(url.searchParams.get('artist')) || 0;
-      const rows = await db.select('app_artists', 'select=id,channel_url,topic_url&or=(channel_url.neq.,topic_url.neq.)' + (only ? '&id=eq.' + only : '') + '&order=id.asc');
+      const rows = await db.select('app_artists', 'select=id,channel_url,topic_url&removed=not.is.true&or=(channel_url.neq.,topic_url.neq.)' + (only ? '&id=eq.' + only : '') + '&order=id.asc');
       return reply({ artists: (rows || []).map((a) => ({ id: a.id, channel: splitLinks(a.channel_url), topic: splitLinks(a.topic_url) })) });
     }
     if (path === '/api/app/channels' && method === 'POST') {
@@ -695,7 +703,7 @@ async function appApi(request, env, url, ctx) {
     }
     if (path === '/api/app/subscribers/targets' && method === 'GET') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
-      const rows = await db.select('app_artists', 'select=id,channel_id,channel_url,topic_url&or=(channel_url.neq.,topic_url.neq.,channel_id.neq.)&order=id.asc');
+      const rows = await db.select('app_artists', 'select=id,channel_id,channel_url,topic_url&removed=not.is.true&or=(channel_url.neq.,topic_url.neq.,channel_id.neq.)&order=id.asc');
       return reply({ artists: (rows || []).map((a) => ({ id: a.id, url: a.channel_id ? 'https://www.youtube.com/channel/' + a.channel_id : (a.channel_url || a.topic_url) })) });
     }
     if (path === '/api/app/subscribers' && method === 'POST') {
@@ -779,11 +787,7 @@ async function appApi(request, env, url, ctx) {
     // Heavy story videos (workflow): sent in pieces; joined, cut to the chosen part and shrunk to fit.
     if (path === '/api/app/bigvideo/pending' && method === 'GET') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
-      const base = String(env.SUPABASE_URL || '').replace(/\/+$/, '') + '/storage/v1';
-      const key = String(env.SUPABASE_SERVICE_ROLE_KEY || '');
-      const auth = { apikey: key, ...(key.startsWith('eyJ') ? { authorization: 'Bearer ' + key } : {}), 'content-type': 'application/json' };
-      const signGet = async (p) => { const r = await fetch(base + '/object/sign/luka-media/' + p, { method: 'POST', headers: auth, body: JSON.stringify({ expiresIn: 7200 }) }); const o = await r.json(); return base + (String(o.signedURL || '').startsWith('/') ? '' : '/') + o.signedURL; };
-      const signPut = async (p, over = false) => { const r = await fetch(base + '/object/upload/sign/luka-media/' + p, { method: 'POST', headers: over ? { ...auth, 'x-upsert': 'true' } : auth, body: '{}' }); const o = await r.json(); return base + (String(o.url || '').startsWith('/') ? '' : '/') + o.url; };
+      const store = createSupabaseStorage(env); const signGet = (p) => store.getLink(p), signPut = (p, over) => store.putLink(p, over);
       const rows = (await db.select('app_stories', 'select=id,media_path,big_parts,layout&status=eq.processing&big_parts=gt.1&order=id.asc&limit=4').catch(() => [])) || [];
       const waves = (await db.select('app_waves', 'select=id,video_path,big_parts,join_files&big_parts=gt.0&order=id.asc&limit=4').catch(() => [])) || [];
       const jobs = [];
@@ -1243,8 +1247,11 @@ async function appApi(request, env, url, ctx) {
     // A song started on a phone: counts the artist's monthly listeners (one per phone per day).
     if (path === '/api/app/plays' && method === 'POST') {
       if (!deviceHash) return reply({ ok: false });
-      const trackId = Number((await body(request)).track_id);
-      const row = trackId ? (await db.select('app_tracks', 'select=artist_id&id=eq.' + trackId + '&limit=1'))?.[0] : null;
+      const data = await body(request); const trackId = Number(data.track_id);
+      // A phone says who it is by itself, so what one place can add is limited: many listens an hour, and the same song only so many times a day.
+      if (!trackId || (await consumeRateLimit(request, 'plays', 600, 3600)) || (await consumeRateLimit(request, 'play-' + trackId, 40, 86400))) return reply({ ok: false });
+      const by = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
+      const row = await songFor(db, trackId, Number(by?.id) || 0, null, String(data.k || '').slice(0, 40));
       if (row?.artist_id) {
         const day = new Date().toISOString().slice(0, 10);
         await Promise.all([
@@ -1252,9 +1259,7 @@ async function appApi(request, env, url, ctx) {
           db.upsert('app_track_listens', { device_hash: deviceHash, track_id: trackId, day }, { onConflict: 'device_hash,track_id,day', returning: false }).catch(() => {}),
           // The account's own taste, kept with the account on any phone (for its mixes).
           (async () => {
-            if (!request.headers.get('authorization')) return;
-            const who = await listenerFrom(request, db).catch(() => null);
-            if (who) await db.rpc('app_count_play', { p_listener: Number(who.id), p_track: trackId, p_artist: Number(row.artist_id) }).catch(() => {});
+            const who = by; if (who) await db.rpc('app_count_play', { p_listener: Number(who.id), p_track: trackId, p_artist: Number(row.artist_id) }).catch(() => {});
           })(),
           // The city it was played in (Cloudflare's guess from the address; the address itself isn't kept).
           request.cf?.city ? db.rpc('app_count_city', { p_artist: Number(row.artist_id), p_city: String(request.cf.city).slice(0, 80), p_country: String(request.cf.country || '').slice(0, 4) }).catch(() => {}) : Promise.resolve(),
@@ -1441,30 +1446,9 @@ async function appApi(request, env, url, ctx) {
     if (path === '/api/app/charts/top' && method === 'GET') {
       if (topCache && topCache.at > Date.now() - 10 * 60000) return reply(topCache.data);
       const since = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
-      const rows = (await db.select('app_track_listens', 'select=track_id&day=gte.' + since + '&limit=200000').catch(() => [])) || [];
-      const count = new Map();
-      for (const r of rows) count.set(Number(r.track_id), (count.get(Number(r.track_id)) || 0) + 1);
-      const top = [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 50).map(([id, listeners]) => ({ id, listeners }));
-      // Always a full 50: when the week is quiet, fill with the most played of all time, then
-      // the newest playable songs, taking turns between artists so one name doesn't fill it.
-      if (top.length < 50) {
-        const have = new Set(top.map((x) => x.id));
-        const all = (await db.select('app_track_listens', 'select=track_id&limit=300000').catch(() => [])) || [];
-        const ever = new Map();
-        for (const r of all) ever.set(Number(r.track_id), (ever.get(Number(r.track_id)) || 0) + 1);
-        const live = await allRows(db, 'app_tracks', 'select=id,artist_id&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&order=released_at.desc.nullslast,id.desc');
-        const playable = new Set(live.map((r) => Number(r.id)));
-        for (const [id] of [...ever.entries()].sort((a, b) => b[1] - a[1])) {
-          if (top.length >= 50) break;
-          if (!have.has(id) && playable.has(id)) { have.add(id); top.push({ id, listeners: count.get(id) || 0 }); }
-        }
-        const byArtist = new Map();
-        for (const r of live) { if (have.has(Number(r.id))) continue; const k = Number(r.artist_id); if (!byArtist.has(k)) byArtist.set(k, []); byArtist.get(k).push(Number(r.id)); }
-        const queues = [...byArtist.values()];
-        for (let round = 0; top.length < 50 && queues.some((q) => q.length); round++) {
-          for (const q of queues) { if (top.length >= 50) break; const id = q.shift(); if (id) { have.add(id); top.push({ id, listeners: 0 }); } }
-        }
-      }
+      // Counted in the database: only songs that play, by artists who are here. The week's most played, then of all time, then
+      // the newest, taking turns between artists so one name doesn't fill it.
+      const top = ((await db.rpc('app_chart_songs', { p_since: since, p_limit: 50 })) || []).map((r) => ({ id: Number(r.track_id), listeners: Number(r.listeners) || 0 }));
       topCache = { at: Date.now(), data: { tracks: await withMoves(db, top), since } };
       return reply(topCache.data);
     }
@@ -1472,6 +1456,7 @@ async function appApi(request, env, url, ctx) {
     if (path === '/api/app/posts' && method === 'GET') {
       const artist = Number(url.searchParams.get('artist')) || 0;
       if (!artist) return reply({ posts: [] });
+      if (!(await openArtists(db, [artist])).size) return reply({ posts: [] });
       const rows = (await db.select('app_posts', 'select=id,artist_id,body,image_url,track_id,created_at,poll&artist_id=eq.' + artist + '&order=created_at.desc&limit=30').catch(() => [])) || [];
       return reply({ posts: rows.map((r) => postOut(env, url, r)) });
     }
@@ -1483,6 +1468,7 @@ async function appApi(request, env, url, ctx) {
         db.select('app_reactions', 'select=listener_id,emoji&track_id=eq.' + tid + '&limit=20000').then((r) => r || []).catch(() => []),
         request.headers.get('authorization') ? listenerFrom(request, db).catch(() => null) : Promise.resolve(null),
       ]);
+      if (!(await songFor(db, tid, Number(viewer?.id) || 0, request))) return reply({ counts: {}, mine: '' });
       const counts = {};
       for (const r of rows) counts[r.emoji] = (counts[r.emoji] || 0) + 1;
       return reply({ counts, mine: viewer ? rows.find((r) => Number(r.listener_id) === Number(viewer.id))?.emoji || '' : '' });
@@ -1491,6 +1477,7 @@ async function appApi(request, env, url, ctx) {
     if (path === '/api/app/artist/invite' && method === 'GET') {
       const code = String(url.searchParams.get('code') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
       if (code.length < 6) return fail('Enter the invite code.', 400);
+      if (await consumeRateLimit(request, 'code', 20, 3600)) return fail('Too many tries. Try again in an hour.', 429);
       const artist = (await db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner&invite_code=eq.' + code + '&limit=1').catch(() => []))?.[0];
       if (!artist) return fail('That invite code is wrong or was already used.', 404);
       return reply({ artist: { id: artist.id, name: artist.name, username: artist.username || '', avatar: mediaUrl(env, url, artist.avatar_url), verified: badge(artist), owner: Boolean(Number(artist.owner)) } });
@@ -1512,7 +1499,8 @@ async function appApi(request, env, url, ctx) {
     if (path === '/api/app/playlists/invite' && method === 'GET') {
       const code = String(url.searchParams.get('code') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
       const list = code ? (await db.select('app_playlists', 'select=id,name,listener_id&collab=eq.1&invite_code=eq.' + code + '&limit=1'))?.[0] : null;
-      if (!list) return fail('This invite link has expired.', 404);
+      const asks = list && request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
+      if (!list || (await blockBetween(db, asks?.id, list.listener_id))) return fail('This invite link has expired.', 404);
       const [owner, items] = await Promise.all([
         db.select('app_listeners', 'select=id,name,username,avatar_url&id=eq.' + Number(list.listener_id) + '&limit=1').then((r) => r?.[0] || {}),
         db.select('app_playlist_items', 'select=item_id&playlist_id=eq.' + Number(list.id) + '&order=position.asc&limit=500').then((r) => r || []),
@@ -1591,6 +1579,7 @@ async function appApi(request, env, url, ctx) {
       }
       const emoji = String((await body(request)).emoji || '');
       if (!REACTIONS.includes(emoji)) return fail('Pick one of the reactions.', 400);
+      if (!(await songFor(db, tid, me, request))) return fail('Not found.', 404);
       await db.upsert('app_reactions', { listener_id: me, track_id: tid, emoji }, { onConflict: 'listener_id,track_id', returning: false });
       return reply({ ok: true });
     }
@@ -1625,13 +1614,16 @@ async function appApi(request, env, url, ctx) {
     }
     // LuKa for Artists: link this account to the artist page the invite code belongs to (once).
     if (path === '/api/app/artist/claim' && method === 'POST') {
+      if (await consumeRateLimit(request, 'code', 20, 3600)) return fail('Too many tries. Try again in an hour.', 429);
       const code = String((await body(request)).code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
       const artist = code.length >= 6 ? (await db.select('app_artists', 'select=id&invite_code=eq.' + code + '&limit=1'))?.[0] : null;
       if (!artist) return fail('That invite code is wrong or was already used.', 404);
       // One artist page per account: each artist signs in with an account of its own.
       const has = (await db.select('app_artists', 'select=id&account_id=eq.' + me + '&limit=1').catch(() => []))?.[0];
       if (has && Number(has.id) !== Number(artist.id)) return fail('This account already runs an artist page. Use a new account for this artist.', 409);
-      await db.update('app_artists', 'id=eq.' + Number(artist.id), { account_id: me, invite_code: null }, { returning: false });
+      // Two at once with the same code: only the first has it.
+      const got = await db.update('app_artists', 'id=eq.' + Number(artist.id) + '&invite_code=eq.' + code, { account_id: me, invite_code: null });
+      if (!got?.length) return fail('That invite code is wrong or was already used.', 404);
       // The account is the artist now: its own listener @username (like luka1) is dropped.
       await db.update('app_listeners', 'id=eq.' + me, { username: null }, { returning: false }).catch(() => {});
       return reply({ artistId: Number(artist.id) });
@@ -1797,10 +1789,14 @@ async function appApi(request, env, url, ctx) {
       // The artist's songs on Waves: waves using them, their views, the songs used most, the top waves.
       if (studioMatch[1] === 'sounds' && !studioMatch[2] && method === 'GET') {
         const r = (await db.rpc('app_studio_sounds', { p_artist: aid }).catch(() => null)) || {};
+        // Whose makers keep their likes to themselves.
+        const tops = (r.top || []).map((w) => Number(w.id)).filter(Boolean); const made = tops.length ? (await db.select('app_waves', 'select=id,account_id&id=in.(' + tops.join(',') + ')').catch(() => [])) || [] : [];
+        const shy = made.length ? new Set(((await db.select('app_wave_settings', 'select=account_id&hide_likes=is.true&account_id=in.(' + [...new Set(made.map((w) => Number(w.account_id)))].join(',') + ')').catch(() => [])) || []).map((x) => Number(x.account_id)).filter((x) => x !== Number(listener?.id))) : new Set();
+        const quiet = new Set(made.filter((w) => shy.has(Number(w.account_id))).map((w) => Number(w.id)));
         return reply({
           waves: Number(r.waves) || 0, views: Number(r.views) || 0,
           sounds: (r.sounds || []).map((s) => ({ trackId: Number(s.track_id), waves: Number(s.waves) || 0, views: Number(s.views) || 0 })),
-          top: (r.top || []).map((w) => ({ id: Number(w.id), poster: mediaUrl(env, url, w.poster_path || ''), views: Number(w.views) || 0, likes: Number(w.likes) || 0 })),
+          top: (r.top || []).map((w) => ({ id: Number(w.id), poster: mediaUrl(env, url, w.poster_path || ''), views: Number(w.views) || 0, likes: quiet.has(Number(w.id)) ? null : Number(w.likes) || 0 })),
         });
       }
       if (!studioMatch[1] && method === 'GET') {
@@ -1971,6 +1967,7 @@ async function appApi(request, env, url, ctx) {
     }
     const likeMatch = path.match(/^\/api\/app\/likes\/(\d+)$/);
     if (likeMatch && method === 'PUT') {
+      if (!(await songFor(db, Number(likeMatch[1]), me, request))) return fail('Not found.', 404);
       await db.upsert('app_likes', [{ listener_id: me, item_id: Number(likeMatch[1]) }], { onConflict: 'listener_id,item_id', returning: false });
       return reply({ ok: true });
     }
@@ -2056,7 +2053,7 @@ async function appApi(request, env, url, ctx) {
       return reply({ ok: true });
     }
     if (path === '/api/app/gifts' && method === 'GET') {
-      const rows = (await db.select('app_gifts', 'select=id,from_id,item_id,note,created_at&to_id=eq.' + me + '&order=created_at.desc&limit=100')) || [];
+      let rows = (await db.select('app_gifts', 'select=id,from_id,item_id,note,created_at&to_id=eq.' + me + '&order=created_at.desc&limit=100')) || []; const apart = await apartFrom(db, me); rows = rows.filter((r) => !apart.has(Number(r.from_id)));
       const ids = [...new Set(rows.map((r) => Number(r.from_id)))];
       const people = ids.length ? (await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + ids.join(',') + ')')) || [] : [];
       const by = new Map(people.map((p) => [Number(p.id), p]));
@@ -2067,7 +2064,10 @@ async function appApi(request, env, url, ctx) {
     // played songs of theirs first, then more of theirs and of artists close to them), and what it
     // played lately. Learned from the account, so it follows the listener to any phone.
     if (path === '/api/app/for-you' && method === 'GET') {
-      const rows = (await db.select('app_listener_plays', 'select=track_id,artist_id,plays,last_at&listener_id=eq.' + me + '&order=last_at.desc&limit=2000').catch(() => [])) || [];
+      const played = (await db.select('app_listener_plays', 'select=track_id,artist_id,plays,last_at&listener_id=eq.' + me + '&order=last_at.desc&limit=2000').catch(() => [])) || [];
+      // Only what's still there: not taken down, kept private, hidden by you, or by an artist who's gone.
+      const [there, off] = await Promise.all([openSongs(db, played.map((r) => r.track_id)), db.select('app_hidden_tracks', 'select=track_id&listener_id=eq.' + me + '&limit=1000').then((r) => new Set((r || []).map((x) => Number(x.track_id)))).catch(() => new Set())]);
+      const open = new Set(there.filter((id) => !off.has(id))); const rows = played.filter((r) => open.has(Number(r.track_id)));
       if (!rows.length) return reply({ mixes: [], recent: [], artists: [] });
       const now = Date.now();
       const score = new Map();
@@ -2094,8 +2094,10 @@ async function appApi(request, env, url, ctx) {
         for (const other of top) if (other !== aid) near.set(other, (near.get(other) || 0) + 2);
         return { aid, close: [...near.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id]) => id) };
       });
-      const everyone = [...new Set(plan.flatMap((p) => [p.aid, ...p.close]))].filter(Boolean);
-      const pools = new Map(await Promise.all(everyone.map(async (a) => [a, ((await db.select('app_tracks', 'select=id&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&artist_id=eq.' + a + '&order=id.desc&limit=200').catch(() => [])) || []).map((x) => Number(x.id))])));
+      const here = await openArtists(db, plan.flatMap((p) => [p.aid, ...p.close]));
+      for (const p of plan) p.close = p.close.filter((a) => here.has(Number(a)));
+      const everyone = [...here];
+      const pools = new Map(await Promise.all(everyone.map(async (a) => [a, ((await db.select('app_tracks', 'select=id&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&artist_id=eq.' + a + '&order=id.desc&limit=200').catch(() => [])) || []).map((x) => Number(x.id)).filter((x) => !off.has(x))])));
       const pull = new Map(); for (const r of nearRows) pull.set(Number(r.near_id), (pull.get(Number(r.near_id)) || 0) + Number(r.score));
       // Shuffled, with the ones that go with what you play brought forward.
       const mix = (arr) => arr.map((x) => [Math.random() + Math.min(1.5, pull.get(x) || 0), x]).sort((a, b) => b[0] - a[0]).map(([, x]) => x);
@@ -2117,7 +2119,8 @@ async function appApi(request, env, url, ctx) {
 
     // Jam: listening together. The host's phone says what plays and where; guests follow it.
     const jamOut = async (jam) => {
-      const members = (await db.select('app_jam_members', 'select=listener_id,seen_at&jam_id=eq.' + Number(jam.id) + '&seen_at=gte.' + new Date(Date.now() - 60000).toISOString()).catch(() => [])) || [];
+      const apart = await apartFrom(db, me);
+      const members = ((await db.select('app_jam_members', 'select=listener_id,seen_at&jam_id=eq.' + Number(jam.id) + '&seen_at=gte.' + new Date(Date.now() - 60000).toISOString()).catch(() => [])) || []).filter((m) => !apart.has(Number(m.listener_id)));
       const ids = [Number(jam.host_id), ...members.map((m) => Number(m.listener_id))];
       const people = (await db.select('app_listeners', 'select=id,name,username,avatar_url&id=in.(' + [...new Set(ids)].join(',') + ')').catch(() => [])) || [];
       const card = (p) => ({ id: Number(p.id), name: p.name || '', username: p.username || '', avatar: mediaUrl(env, url, p.avatar_url) });
@@ -2155,12 +2158,13 @@ async function appApi(request, env, url, ctx) {
         const in_ = (await db.select('app_jam_members', 'select=jam_id&listener_id=eq.' + me + '&order=seen_at.desc&limit=1'))?.[0];
         if (in_) jam = (await db.select('app_jams', 'select=*&id=eq.' + Number(in_.jam_id) + '&ended=eq.0&updated_at=gte.' + fresh + '&limit=1'))?.[0];
       }
+      if (jam && (await blockBetween(db, me, jam.host_id))) jam = null;
       return reply({ jam: jam ? await jamOut(jam) : null });
     }
     const jamMatch = path.match(/^\/api\/app\/jam\/([A-Za-z0-9]{4,10})$/);
     if (jamMatch) {
       const jam = (await db.select('app_jams', 'select=*&code=eq.' + jamMatch[1].toUpperCase() + '&limit=1'))?.[0];
-      if (!jam) return fail('This Jam has ended.', 404);
+      if (!jam || (await blockBetween(db, me, jam.host_id))) return fail('This Jam has ended.', 404);
       const host = Number(jam.host_id) === me;
       if (method === 'GET') {
         if (!host && !Number(jam.ended)) await db.upsert('app_jam_members', { jam_id: Number(jam.id), listener_id: me, seen_at: new Date().toISOString() }, { onConflict: 'jam_id,listener_id', returning: false }).catch(() => {});
@@ -2182,7 +2186,7 @@ async function appApi(request, env, url, ctx) {
     if (path === '/api/app/playlists/join' && method === 'POST') {
       const code = String((await body(request)).code || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
       const list = code ? (await db.select('app_playlists', 'select=id,listener_id&collab=eq.1&invite_code=eq.' + code + '&limit=1'))?.[0] : null;
-      if (!list) return fail('This invite link has expired.', 404);
+      if (!list || (await blockBetween(db, me, list.listener_id))) return fail('This invite link has expired.', 404);
       if (Number(list.listener_id) !== me) await db.upsert('app_playlist_members', { playlist_id: Number(list.id), listener_id: me }, { onConflict: 'playlist_id,listener_id', returning: false });
       return reply({ id: Number(list.id) });
     }
@@ -2361,11 +2365,12 @@ async function verifyAppleToken(token, env) {
 
 /** /api/admin/app/*: listeners and alerts for the App page in LuKa Studio. Called after the admin check. */
 /** The page a shared frequency opens: its cover, name and artist, a player, and a button into the app. */
-// Files in storage are public: shared pages and the app take them straight from the storage CDN,
-// not through the website.
+// Files for everyone are taken straight from the storage CDN, not through the website. The rest get a link with a
+// mark that ends (closed-files.js).
 export function mediaUrl(env, url, v) {
   if (!v) return '';
   if (/^https?:/.test(v)) return v;
+  if (isClosed(v.replace(/^\/media\//, ''))) return url.origin + fileLink(v.slice(7));
   if (v.startsWith('/media/')) return String(env.SUPABASE_URL || '').replace(/\/+$/, '') + '/storage/v1/object/public/luka-media/' + v.slice(7);
   return url.origin + v;
 }
@@ -2671,7 +2676,7 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
       // once there were more than 5000.
       const [signIn, people, secret, all] = await Promise.all([
         signInState(db),
-        db.select('app_artists', 'select=id,name,avatar_url,published,audio_ok,audio_priority,synced_at,channel_url,topic_url&order=sort_order.asc,id.asc'),
+        db.select('app_artists', 'select=id,name,avatar_url,published,audio_ok,audio_priority,synced_at,channel_url,topic_url&removed=not.is.true&or=(listener_page.is.null,listener_page.eq.0)&order=sort_order.asc,id.asc'),
         db.select('app_private', 'select=updated_at,value&key=eq.youtube_cookies&limit=1'),
         allRows(db, 'app_tracks', 'select=artist_id,media_url,audio_tries,youtube_id,published&order=id.asc'),
       ]);
@@ -2752,7 +2757,7 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
         const part = rows.slice(offset, offset + 40);
         const base = String(env.SUPABASE_URL || '').replace(/\/+$/, '') + '/storage/v1/object/public/luka-media/';
         const missing = [];
-        await Promise.all(part.map(async (r) => {
+        await Promise.all(part.filter((r) => !isClosed(r.media_url.slice(7))).map(async (r) => {
           const answer = await fetch(base + r.media_url.slice(7), { method: 'HEAD' }).catch(() => null);
           if (answer && answer.status === 404) missing.push(r.id);
         }));
@@ -2879,11 +2884,11 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
       ]);
       const P = new Map((ppl || []).map((p) => [Number(p.id), p.name]));
       const A = new Map((arts || []).map((a) => [Number(a.id), a.name]));
-      const base = String(env.SUPABASE_URL || '').replace(/\/+$/, '') + '/storage/v1/object/public/luka-media/';
+      const base = (p) => url.origin + fileLink(p);
       const byWave = {};
       for (const r of reports) { const k = Number(r.wave_id); (byWave[k] = byWave[k] || []).push(r.reason || 'other'); }
       const out = all.map((w) => ({
-        id: Number(w.id), video: base + w.video_path, poster: w.poster_path ? base + w.poster_path : '', caption: w.caption || '',
+        id: Number(w.id), video: base(w.video_path), poster: w.poster_path ? base(w.poster_path) : '', caption: w.caption || '',
         author: (w.artist_id ? A.get(Number(w.artist_id)) : P.get(Number(w.account_id))) || '',
         views: Number(w.views) || 0, likes: Number(w.likes) || 0, status: w.status,
         reports: (byWave[Number(w.id)] || []).length, reasons: [...new Set(byWave[Number(w.id)] || [])].join('، '),
@@ -2946,18 +2951,30 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
     }
     if (listenerMatch && request.method === 'DELETE') {
       if (!manager) return json({ error: 'Only the owner or an admin can do this.' }, 403);
-      await db.remove('app_listeners', 'id=eq.' + Number(listenerMatch[1]), { returning: false });
+      // The same as when they delete it themselves: everything of theirs, their files, and the phones signed in to it.
+      const id = Number(listenerMatch[1]);
+      const who = (await db.select('app_listeners', 'select=id,avatar_url,owner_account&id=eq.' + id + '&limit=1'))?.[0];
+      if (!who) return json({ error: 'Not found.' }, 404);
+      if (who.owner_account || isOfficial(id)) return json({ error: 'This account can’t be deleted.' }, 403);
+      await db.rpc('app_delete_account', { p_id: id });
+      later(ctx, Promise.all([shutLive(env, id), wipeFiles(env, id, String(who.avatar_url || ''))]));
       return json({ ok: true });
     }
     // Artists.
     if (path === '/api/admin/app/artists' && request.method === 'GET') {
-      const [artists, tracks] = await Promise.all([
-        db.select('app_artists', 'select=*&order=sort_order.asc,created_at.asc'),
-        allRows(db, 'app_tracks', 'select=artist_id,published&order=id.asc'),
+      const [artists, tracks, signIn] = await Promise.all([
+        db.select('app_artists', 'select=*&removed=not.is.true&order=sort_order.asc,created_at.asc'),
+        allRows(db, 'app_tracks', 'select=artist_id,published,media_url,audio_tries&order=id.asc'),
+        signInState(db).catch(() => ({})),
       ]);
+      // How far each artist's songs are: with their sound, still to be pulled, and the ones that couldn't be.
+      const sound = (id) => {
+        const mine = (tracks || []).filter((t) => t.artist_id === id && Number(t.published)); const left = mine.filter((t) => !t.media_url);
+        const failed = left.filter((t) => Number(t.audio_tries) >= 3).length; return { ready: mine.length - left.length, waiting: left.length - failed, failed };
+      };
       const accountIds = [...new Set((artists || []).map((a) => Number(a.account_id)).filter(Boolean))];
       const accounts = accountIds.length ? (await db.select('app_listeners', 'select=id,name,username&id=in.(' + accountIds.join(',') + ')').catch(() => [])) || [] : [];
-      return json({ artists: (artists || []).map((a) => ({ ...a, account: accounts.find((x) => Number(x.id) === Number(a.account_id)) || null, tracks: (tracks || []).filter((t) => t.artist_id === a.id).length, live: (tracks || []).filter((t) => t.artist_id === a.id && Number(t.published)).length })) });
+      return json({ signInExpiredAt: signIn?.expiredAt || null, artists: (artists || []).map((a) => ({ ...a, sound: sound(a.id), account: accounts.find((x) => Number(x.id) === Number(a.account_id)) || null, tracks: (tracks || []).filter((t) => t.artist_id === a.id).length, live: (tracks || []).filter((t) => t.artist_id === a.id && Number(t.published)).length })) });
     }
     if (path === '/api/admin/app/artists' && request.method === 'POST') {
       const data = await body(request);
@@ -2972,18 +2989,37 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
         else { const sp = await spotifyGet(env, '/artists/' + sid).catch(() => null); card = sp?.name ? { name: sp.name, picture: sp.images?.[0]?.url || '' } : await spotifyCard(sid); }
         if (card?.name) { row.name = String(card.name).slice(0, 80); if (!row.avatar_url && card.picture) row.avatar_url = card.picture; }
       }
-      if (!row.name) row.name = '…'; // filled from the channel right after
-      if (!row.username) row.username = await freeUsername(db, row.name, 'artist');
+      // Read first, saved after: a link that doesn't work never leaves an empty page behind.
+      const read = row.channel_url || row.topic_url ? await readArtistLinks(env, row) : { ids: [] };
+      if (read.error) return json({ error: read.error }, 400);
+      const same = await sameArtist(db, { ids: read.ids, row });
+      if (same) return json({ [same.removed ? 'gone' : 'exists']: { id: same.id, name: same.name } });
+      if (read.videos && !Number(data.sure)) return json({ confirm: { name: read.name, avatar: read.avatar, channel_url: row.channel_url, topic_url: row.topic_url } });
+      row.name ||= read.name || '';
+      if (!row.name) return json({ error: 'The artist’s name could not be read. Try again in a minute.' }, 400);
+      // The channel's own @handle is the first choice.
+      if (!row.username) row.username = await freeUsername(db, String(read.handle || '').replace(/^@/, '') || row.name, 'artist');
       const created = await db.insert('app_artists', row);
       const artist = created[0];
+      if (row.audio_ok) await db.insert('app_artist_permits', { artist_id: artist.id, ok: true, by_artist: false, who: 'LuKa Studio', note: '' }, { returning: false });
       let added = 0;
-      if (artist.channel_url || artist.topic_url) added = await syncArtist(env, artist).catch(() => 0);
-      // The full read (every video, without the YouTube API limit) runs on GitHub right after.
-      if (artist.channel_url || artist.topic_url) await kickWorkflow(env, 'channels.yml', { artist: String(artist.id) });
+      // The full read (every video, without the YouTube API limit) runs on GitHub; asked for first, so it comes even if the quick one here stops half way.
+      if (artist.channel_url || artist.topic_url) { await kickWorkflow(env, 'channels.yml', { artist: String(artist.id) }); added = await syncArtist(env, artist, 14).catch(() => 0); }
       let spotify = null;
       if (artist.spotify_id) { spotify = await syncSpotify(env, db, artist).catch((e) => ({ error: e.message })); if (spotify?.added) await kickWorkflow(env, 'spotify-match.yml'); }
-      const fresh = (await db.select('app_artists', 'select=*&id=eq.' + artist.id + '&limit=1'))?.[0] || artist;
+      const fresh = (await db.select('app_artists', 'select=*&id=eq.' + artist.id + '&limit=1').catch(() => null))?.[0] || artist;
       return json({ artist: fresh, added, spotify });
+    }
+    // A removed artist, added again: the same page comes back with its songs.
+    const backMatch = path.match(/^\/api\/admin\/app\/artists\/(\d+)\/back$/);
+    if (backMatch && request.method === 'POST') {
+      if (!manager) return json({ error: 'Only the owner or an admin can do this.' }, 403);
+      const id = Number(backMatch[1]);
+      const songs = await db.rpc('app_artist_back', { p_id: id });
+      if (songs === null || songs === undefined) return json({ error: 'Not found.' }, 404);
+      await bumpCatalog(env);
+      await kickWorkflow(env, 'channels.yml', { artist: String(id) });
+      return json({ ok: true, songs: Number(songs) || 0 });
     }
     // Read the artist's Spotify page now: new releases come in, then their sound is looked for on YouTube.
     const spotifyMatch = path.match(/^\/api\/admin\/app\/artists\/(\d+)\/spotify$/);
@@ -3051,6 +3087,16 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
       if (request.method === 'PUT') {
         const data = await body(request);
         const row = artistRow(data);
+        const was = (await db.select('app_artists', 'select=channel_url,topic_url,spotify_id,audio_ok&id=eq.' + id + '&limit=1'))?.[0];
+        const turnedOn = Boolean(row.audio_ok && was && !Number(was.audio_ok));
+        // New links are read before they're saved, and can't be another artist's.
+        if (was && ((row.channel_url && row.channel_url !== was.channel_url) || (row.topic_url && row.topic_url !== was.topic_url) || (row.spotify_id && row.spotify_id !== was.spotify_id))) {
+          const read = row.channel_url || row.topic_url ? await readArtistLinks(env, row) : { ids: [] };
+          if (read.error) return json({ error: read.error }, 400);
+          const same = await sameArtist(db, { ids: read.ids, row, self: id });
+          if (same) return json({ error: 'That channel already belongs to another artist: ' + same.name }, 400);
+          if (read.videos && !Number(data.sure)) return json({ confirm: { name: read.name, avatar: read.avatar, channel_url: row.channel_url, topic_url: row.topic_url } });
+        }
         // The @username typed in the editor (no app rules here); someone else holding it is asked about first.
         const handle = String(data.username || '').trim() ? await setArtistHandle(db, id, data.username, false) : null;
         if (handle?.error) return json({ error: handle.error }, 400);
@@ -3061,6 +3107,7 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
         row.verified = markAs(row.verified, before?.verified); // still on, it stays the colour it was
         if (row.published) await letGo(db, 'artist', id);
         await db.update('app_artists', 'id=eq.' + id, row, { returning: false });
+        if (turnedOn) await db.insert('app_artist_permits', { artist_id: id, ok: true, by_artist: false, who: 'LuKa Studio', note: '' }, { returning: false });
         const { added, spotify } = await artistLinked(env, db, id, before, row);
         return json({ ok: true, added, spotify, username: handle?.username, taken: handle?.taken });
       }
@@ -3074,7 +3121,9 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
     // Songs, frequencies and videos of the app.
     if (path === '/api/admin/app/tracks' && request.method === 'GET') {
       const artist = url.searchParams.get('artist');
-      const query = 'select=*' + (artist ? '&artist_id=eq.' + Number(artist) : '') + '&order=published.asc,released_at.desc.nullslast,created_at.desc&limit=500';
+      // Removed artists' songs would fill the first page: they are left out.
+      const gone = artist ? [] : ((await db.select('app_artists', 'select=id&removed=is.true')) || []).map((a) => Number(a.id));
+      const query = 'select=*' + (artist ? '&artist_id=eq.' + Number(artist) : gone.length ? '&or=(artist_id.is.null,artist_id.not.in.(' + gone.join(',') + '))' : '') + '&order=published.asc,released_at.desc.nullslast,created_at.desc&limit=500';
       return json({ tracks: (await db.select('app_tracks', query)) || [] });
     }
     if (path === '/api/admin/app/tracks' && request.method === 'POST') {
@@ -3125,6 +3174,15 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
       }
     }
 
+    // A song's words, with their times or without.
+    const wordsOf = path.match(/^\/api\/admin\/app\/tracks\/(\d+)\/words$/);
+    if (wordsOf && request.method === 'PATCH') {
+      const { lyrics } = await body(request);
+      if (typeof lyrics !== 'string') return json({ error: 'Nothing to change.' }, 400);
+      await db.update('app_tracks', 'id=eq.' + Number(wordsOf[1]), { lyrics: text(lyrics, 12000) }, { returning: false });
+      return json({ ok: true });
+    }
+
     if (path === '/api/admin/app/notify' && request.method === 'POST') {
       if (!manager) return json({ error: 'Only the owner or an admin can do this.' }, 403);
       const data = await body(request);
@@ -3148,6 +3206,7 @@ const safeLink = (value) => { const v = clean(value, 1000); return /^(https:\/\/
 function tidyLink(link) {
   try {
     const url = new URL(link.trim());
+    const video = videoOf(link.trim()); if (video) return 'https://www.youtube.com/watch?v=' + video;
     const list = url.searchParams.get('list');
     return url.origin + url.pathname.replace(/\/$/, '') + (list ? '?list=' + list : '');
   } catch { return ''; }
@@ -3223,8 +3282,9 @@ function trackRow(data) {
     kind: ['audio', 'frequency', 'video'].includes(data.kind) ? data.kind : 'frequency',
     title: clean(data.title, 160),
     description: clean(data.description, 1000),
-    media_url: safeLink(data.media_url),
+    media_url: savedLink(safeLink(data.media_url)),
     artwork_url: safeLink(data.artwork_url),
+    ...(data.canvas_url === undefined ? {} : { canvas_url: safeLink(data.canvas_url) }),
     youtube_id: youtubeIdOf(data.youtube_url || data.youtube_id) || null,
     published: Number(data.published) ? 1 : 0,
     sort_order: Number(data.sort_order) || 0,
@@ -3241,8 +3301,57 @@ async function channelIdOf(env, link) {
     const found = await (await ytFetch('https://www.googleapis.com/youtube/v3/channels?' + new URLSearchParams({ part: 'id', key: env.YOUTUBE_API_KEY, ...target }))).json();
     if (found.items?.[0]?.id) return found.items[0].id;
   }
-  const page = await (await ytFetch('https://www.youtube.com' + url.pathname, { headers: { 'accept-language': 'en' } })).text();
-  return page.match(/"(?:channelId|externalId)":"(UC[\w-]{22})"/)?.[1] || page.match(/channel\/(UC[\w-]{22})/)?.[1] || '';
+  const answer = await ytFetch('https://www.youtube.com' + url.pathname, { headers: { 'accept-language': 'en' } });
+  if (!answer.ok && answer.status !== 404) throw new Error('YouTube did not answer.');
+  const page = await answer.text();
+  return page.match(/"externalId":"(UC[\w-]{22})"/)?.[1] || page.match(/"channelId":"(UC[\w-]{22})"/)?.[1] || page.match(/channel\/(UC[\w-]{22})/)?.[1] || '';
+}
+
+/** The channel a video is on. */
+async function channelOfVideo(env, id) {
+  if (env.YOUTUBE_API_KEY) {
+    const found = await (await ytFetch('https://www.googleapis.com/youtube/v3/videos?' + new URLSearchParams({ part: 'snippet', id, key: env.YOUTUBE_API_KEY }))).json().catch(() => ({}));
+    if (found.items?.[0]?.snippet?.channelId) return found.items[0].snippet.channelId;
+  }
+  const answer = await ytFetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id));
+  if ([400, 401, 403, 404].includes(answer.status)) return '';
+  if (!answer.ok) throw new Error('YouTube did not answer.');
+  const by = (await answer.json().catch(() => ({}))).author_url;
+  return by ? channelIdOf(env, by) : '';
+}
+
+/**
+ * Before an artist is saved: every link is read, a video's link becomes its channel's, and the name is known.
+ * Gives { error } or { ids, name, avatar, videos } and puts the channels' links in the row.
+ */
+async function readArtistLinks(env, row) {
+  ytLeft = 26;
+  const ids = []; let videos = false; let from = '';
+  try {
+    for (const box of ['channel_url', 'topic_url']) {
+      const links = [];
+      for (const link of splitLinks(row[box])) {
+        if (playlistOf(link)) { links.push(link); continue; }
+        const video = videoOf(link);
+        const id = video ? await channelOfVideo(env, video) : await channelIdOf(env, link);
+        if (!id) return { error: video ? 'That video isn’t on YouTube, or it’s private.' : 'There is no YouTube channel at that link.', link };
+        ids.push(id); if (video) videos = true;
+        const kept = video ? 'https://www.youtube.com/channel/' + id : link; if (!links.includes(kept)) links.push(kept);
+      }
+      row[box] = links.join('\n');
+    }
+    from = ids[0] || '';
+    if (!from) {
+      // Only playlists: the artist is whoever their first song is by.
+      const list = playlistOf(artistLinks(row)[0] || ''); const first = list ? (await listVideos(env, list))[0] : null;
+      from = first ? await channelOfVideo(env, first.id) : '';
+      if (!from) return { error: 'That playlist is empty, or it’s private.' };
+    }
+    const info = await channelInfo(env, '', from);
+    if (!info.name) throw new Error('YouTube did not answer.');
+    if (ids.length && info.handle) ids.push('youtube.com/' + info.handle);
+    return { ids, videos, handle: info.handle || '', name: info.name.slice(0, 80), avatar: info.avatar };
+  } catch { return { error: 'YouTube didn’t answer. Nothing was saved; try again in a minute.' }; }
 }
 
 /** The channel's name, picture, description and banner, to fill an artist's empty fields. */
@@ -3257,6 +3366,7 @@ async function channelInfo(env, link, channelId) {
         // YouTube Music artist channels are called "Name - Topic"; the app shows just the name.
         info.name = (ch.snippet?.title || '').replace(/\s*-\s*Topic$/i, '');
         info.bio = ch.snippet?.description || '';
+        info.handle = ch.snippet?.customUrl || '';
         info.avatar = (th.high || th.medium || th.default || {}).url || '';
         info.banner = ch.brandingSettings?.image?.bannerExternalUrl ? ch.brandingSettings.image.bannerExternalUrl + '=w2120-fcrop64=1,00005a57ffffa5a8-k-c0xffffffff-no-nd-rj' : '';
         if (info.name && info.avatar) return info;
@@ -3885,7 +3995,7 @@ export async function syncSpotify(env, db, artist) {
 /** Scheduled: a couple of artists' Spotify pages per run (the oldest read first). */
 export async function spotifyRound(env) {
   const db = createSupabase(env);
-  const rows = (await db.select('app_artists', 'select=*&spotify_id=neq.&order=spotify_synced_at.asc.nullsfirst&limit=2').catch(() => [])) || [];
+  const rows = (await db.select('app_artists', 'select=*&spotify_id=neq.&removed=not.is.true&order=spotify_synced_at.asc.nullsfirst&limit=2').catch(() => [])) || [];
   let added = 0;
   for (const artist of rows) added += (await syncSpotify(env, db, artist).catch((e) => { console.error('Spotify sync failed', artist.name, e?.message); return { added: 0 }; })).added;
   if (added) await kickWorkflow(env, 'spotify-match.yml');
@@ -3895,10 +4005,10 @@ export async function syncAllArtists(env) {
   try {
     const db = createSupabase(env);
     // A few artists per run, the ones checked longest ago first, so every run stays within the Worker's limits.
-    const artists = await db.select('app_artists', 'select=*&or=(channel_url.neq.,topic_url.neq.)&order=synced_at.asc.nullsfirst&limit=2');
+    const artists = await db.select('app_artists', 'select=*&removed=not.is.true&or=(channel_url.neq.,topic_url.neq.)&order=synced_at.asc.nullsfirst&limit=2');
     for (const artist of artists || []) await syncArtist(env, artist, 18).catch((error) => console.error('Channel sync failed for', artist.name, error?.message));
     // Subscriber counts on artists' pages: a few more each run, the oldest first (one call each).
-    const stale = await db.select('app_artists', 'select=id,channel_id&channel_id=neq.&order=subscribers_at.asc.nullsfirst&limit=6');
+    const stale = await db.select('app_artists', 'select=id,channel_id&channel_id=neq.&removed=not.is.true&order=subscribers_at.asc.nullsfirst&limit=6');
     for (const artist of stale || []) {
       ytLeft = Math.max(ytLeft, 2);
       const subs = await channelSubscribers(env, artist.channel_id).catch(() => 0);

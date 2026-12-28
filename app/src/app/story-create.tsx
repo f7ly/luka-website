@@ -5,6 +5,7 @@
 // stickers (mention, poll, question, link, hashtag, place, emoji, song); a suggested song; filters;
 // the video's own sound on or off; save to your phone; who can reply; a caption; then Your story,
 // Close friends, or the arrow. Several picked at once are each edited on their own and go up in order.
+import { goBack } from '../lib/goBack';
 import { peek } from '../lib/api';
 import type { Sounds } from '../lib/waves';
 import { useQuietAway } from '../lib/awake';
@@ -70,8 +71,8 @@ export default function StoryCreate() {
   const [fromDraft, setFromDraft] = useState<{ id: number; drafts: any[] } | null>(null);
   const chat: ChatTo | null = params.chat ? { id: Number(params.chat), group: params.group === '1', name: String(params.name || ''), face: String(params.face || '') } : null;
   const [gallery, setGallery] = useState(!cameraReady);
-  const back = () => { setFromDraft(null); if (preset) router.back(); else setItems(null); };
-  if (chat && !items?.length) return gallery ? <StoryPicker chat onClose={() => (cameraReady ? setGallery(false) : router.back())} onPick={setItems} onDraft={() => {}} /> : <ChatCamera name={chat.name} onShot={(s) => setItems([s])} onGallery={() => setGallery(true)} />;
+  const back = () => { setFromDraft(null); if (preset) goBack(); else setItems(null); };
+  if (chat && !items?.length) return gallery ? <StoryPicker chat onClose={() => (cameraReady ? setGallery(false) : goBack())} onPick={setItems} onDraft={() => {}} /> : <ChatCamera name={chat.name} onShot={(s) => setItems([s])} onGallery={() => setGallery(true)} />;
   return items?.length
     ? <StoryEditor chat={chat} key={fromDraft?.id || 'new'} items={items} preset={preset} saved={fromDraft} onBack={back} chain={params.chain ? { id: Number(params.chain), prompt: String(params.prompt || '') } : null} />
     : <StoryPicker onPick={(list) => { setFromDraft(null); setItems(list); }} onDraft={(d) => { setFromDraft({ id: d.id, drafts: d.data.drafts || [] }); setItems(d.data.items || []); }} />;
@@ -234,7 +235,7 @@ function StoryPicker({ onPick, onDraft, chat, onClose }: { /** For a chat: only 
   return (
     <View style={{ flex: 1, backgroundColor: '#000', paddingTop: insets.top + 6 }}>
       <View style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 14, height: 44 }}>
-        <Press onPress={() => (onClose ? onClose() : router.back())} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="close" size={30} color="#fff" /></Press>
+        <Press onPress={() => (onClose ? onClose() : goBack())} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="close" size={30} color="#fff" /></Press>
         <T weight="bold" size={17} style={{ color: '#fff', flex: 1, textAlign: 'center' }}>{chat ? '' : t('addStory')}</T>
         <View style={{ width: 30 }} />
       </View>
@@ -368,7 +369,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
       setSentTo((x) => { const n = { ...x }; delete n[id]; return n; });
       return;
     }
-    if (Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {});
+    if (Platform.OS === 'ios') require('../lib/haptics').selectionAsync().catch(() => {});
     setSentTo((x) => ({ ...x, [id]: 'undo' }));
     undoTimers.current.set(id, setTimeout(() => { undoTimers.current.delete(id); setSentTo((x) => (x[id] ? { ...x, [id]: 'sent' } : x)); }, 3000));
   };
@@ -449,7 +450,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
   const mx = useSharedValue(0), my = useSharedValue(0), ms = useSharedValue(1), mr = useSharedValue(0);
   const held = useSharedValue(0), snapV = useSharedValue(0), snapH = useSharedValue(0), snapR = useSharedValue(0);
   useLayoutEffect(() => { mx.value = 0; my.value = 0; ms.value = 1; mr.value = 0; }, [layout]); // eslint-disable-line react-hooks/exhaustive-deps
-  const tick = () => { if (Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); };
+  const tick = () => { if (Platform.OS === 'ios') require('../lib/haptics').selectionAsync().catch(() => {}); };
   const mediaStart = () => setMovingMedia(true);
   const mediaEnd = (dx: number, dy: number, k: number, r: number) => {
     const now = live.current;
@@ -601,7 +602,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
         : { id: l.id, name: l.name, username: l.username || '', avatar: l.avatar || '', verified: (l as any).verified || false }) : undefined);
       // A draft that's now posted leaves the drafts (its files go once they're up).
       if (saved) deleteStoryDraft(saved.id, false);
-      router.back();
+      goBack();
     } catch (problem: any) {
       Alert.alert(problem?.message || t('somethingWrong'));
       setBusy(false);
@@ -627,7 +628,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
         list.push({ kind: 'video', uri: p.uri, poster: poster || undefined, over: file ? (/^(file|data|blob):/.test(file) ? file : 'file://' + file) : undefined, w: p.width, h: p.height, seconds: Math.round(trim ? trim.to - trim.from : p.duration), filter: d.filter, layout: l, track: d.track?.id || null, muted: d.muted });
       }
       try { song.pause(); video.pause(); } catch { /* gone */ }
-      sendMoments(chat, list, stay, account.token, (words) => say(words || t('somethingWrong'))); router.back();
+      sendMoments(chat, list, stay, account.token, (words) => say(words || t('somethingWrong'))); goBack();
     } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); setBusy(false); }
   };
 
@@ -653,7 +654,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
     });
   };
   const dropEmoji = (e: string) => { setTray(false); setOverlays((list) => [...list, { ...NEW_WORDS, text: e, style: 'emoji', size: 72, y: 0.4 + Math.random() * 0.15, x: 0.35 + Math.random() * 0.3 }]); };
-  const movingWords = { top: frame.top, onDrag: setDragging, onOver: (on: boolean) => { setOver(on); if (on && Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); } };
+  const movingWords = { top: frame.top, onDrag: setDragging, onOver: (on: boolean) => { setOver(on); if (on && Platform.OS === 'ios') require('../lib/haptics').selectionAsync().catch(() => {}); } };
   const still = picked.kind === 'photo' ? picked.uri : null;
 
   const dir = rtl ? 'row-reverse' as const : 'row' as const;

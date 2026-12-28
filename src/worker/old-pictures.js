@@ -1,7 +1,7 @@
 // A profile keeps only the pictures it shows: the one before leaves the storage as soon as a new one is up.
 import { createSupabaseStorage } from './supabase-db.js';
 
-const OURS = /^(?:listeners\/\d+-|artists\/\d+-(?:avatar|cover)-|waves\/\d+\/)[A-Za-z0-9-]+\.[a-z0-9]+$/;
+const OURS = /^(?:faces\/|listeners\/\d+-|artists\/\d+-(?:avatar|cover)-|waves\/\d+\/)[A-Za-z0-9-]+\.[a-z0-9]+$/;
 /** Deletes these files unless something still shows them. Unsure (the question failed): they stay, and it says -1. */
 export async function dropPictures(db, env, links, storage = createSupabaseStorage) {
   const files = [...new Set(links.map((v) => String(v || '').replace(/^\/media\//, '')).filter((p) => OURS.test(p)))];

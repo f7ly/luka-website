@@ -4,10 +4,12 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { MainButton, PageHead } from '../components/kit';
 import { Avatar, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { api } from '../lib/api';
 import { useAccount } from '../lib/account';
+import { myBadge, myPicture } from '../lib/myProfile';
 import { useSettings } from '../lib/settings';
 
 export default function Support() {
@@ -49,7 +51,7 @@ export default function Support() {
   if (!me) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.page }}>
-        <PageHead title={t('helpCenter')} onBack={() => router.back()} />
+        <PageHead title={t('supportLabel')} onBack={() => goBack()} />
         <View style={{ paddingHorizontal: 22, paddingTop: 22 }}>
         <T weight="bold" size={28}>{t('supportOpen')}</T>
         <T muted size={15} style={{ marginTop: 10 }}>{t('supportSignIn')}</T>
@@ -63,7 +65,7 @@ export default function Support() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.page }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <PageHead title={t('helpCenter')} onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+      <PageHead title={t('supportLabel')} onBack={() => goBack()} />
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 18, paddingHorizontal: 20, paddingBottom: insets.bottom + 40 }}>
 
 
@@ -75,7 +77,7 @@ export default function Support() {
             {sent > 0 ? (
               <MainButton label={t('openConversation')} onPress={() => router.replace(`/ticket/${sent}`)} style={{ marginTop: 26 }} />
             ) : null}
-            <MainButton quiet label={t('done')} onPress={() => router.back()} style={{ marginTop: sent > 0 ? 10 : 26 }} />
+            <MainButton quiet label={t('done')} onPress={() => goBack()} style={{ marginTop: sent > 0 ? 10 : 26 }} />
           </View>
         ) : (
           <>
@@ -83,11 +85,11 @@ export default function Support() {
             <T muted size={14} style={{ marginTop: 8, marginBottom: 18 }}>{t('supportHint')}</T>
             {/* Who is writing: the signed-in listener, as LuKa Studio will see them. */}
             <View style={[row, { alignItems: 'center', gap: 12, paddingVertical: 12 }]}>
-              <Avatar name={me.name} uri={me.avatar} size={44} />
+              <Avatar name={me.name} uri={myPicture(me)} size={44} />
               <View style={{ flex: 1, gap: 2 }}>
                 <View style={[row, { alignItems: 'center', gap: 6 }]}>
                   <T weight="bold" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{me.name}</T>
-                  {me.verified ? <VerifiedBadge of={me} tone={me.verified} size={15} /> : null}
+                  {myBadge(me) ? <VerifiedBadge of={me} tone={myBadge(me)} size={15} /> : null}
                 </View>
                 <T muted size={13} numberOfLines={1}>{t('supportAs')}</T>
               </View>

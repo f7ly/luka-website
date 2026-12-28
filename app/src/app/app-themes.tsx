@@ -1,8 +1,8 @@
 // App themes: the colours, the seasons, then the phone's own looks. Each card is the app in small, in the theme's colours.
 import { useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
-import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { Backdrop } from '../components/Backdrop';
 import { ThemeSheet } from '../components/ThemeSheet';
 import { GlassIcon, Press, T } from '../components/ui';
@@ -77,7 +77,7 @@ export default function AppThemes() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ flexDirection: dir, alignItems: 'center', paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 8 }}>
-        <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
+        <GlassIcon icon="chevron-back" flip onPress={() => goBack()} label={t('back')} />
         <T weight="bold" size={18} style={{ flex: 1, textAlign: 'center' }}>{t('appThemes')}</T>
         <View style={{ width: 44 }} />
       </View>

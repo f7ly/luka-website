@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, Share, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { PlaylistMaker } from '../components/WavePlaylists';
 import { MenuSheet, toast } from '../components/WaveSheets';
 import { Avatar, GlassIcon, Icon, Press, T } from '../components/ui';
@@ -48,7 +49,7 @@ export default function WavePlaylistPage() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, paddingBottom: 10, flexDirection: dir, alignItems: 'center' }}>
-        <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/waves' as any))} label={t('back')} />
+        <GlassIcon icon="chevron-back" flip onPress={() => goBack()} label={t('back')} />
         <View style={{ flex: 1 }} />
         {data ? <GlassIcon icon="ellipsis-horizontal" onPress={() => setMenu('menu')} label={t('moreOptions')} /> : null}
       </View>
@@ -86,7 +87,7 @@ export default function WavePlaylistPage() {
         { icon: 'share-outline', label: t('share'), onPress: () => { Share.share({ message: (data?.playlist.name || '') + '\n' + link, url: link }).catch(() => {}); } },
         ...(data?.playlist.mine ? [{ icon: 'pencil-outline', label: t('editWavePlaylist'), onPress: edit }, { icon: 'trash-outline', label: t('deleteWavePlaylist'), danger: true, onPress: () => setMenu('sure') }] : []),
       ]} />
-      <MenuSheet open={menu === 'sure'} onClose={() => setMenu('')} title={t('deleteWavePlaylistHint')} items={[{ icon: 'trash-outline', label: t('deleteWavePlaylist'), danger: true, onPress: () => { api(path, { method: 'DELETE', token: account.token }).then(() => router.back()).catch(() => toast(t('somethingWrong'))); } }]} />
+      <MenuSheet open={menu === 'sure'} onClose={() => setMenu('')} title={t('deleteWavePlaylistHint')} items={[{ icon: 'trash-outline', label: t('deleteWavePlaylist'), danger: true, onPress: () => { api(path, { method: 'DELETE', token: account.token }).then(() => goBack()).catch(() => toast(t('somethingWrong'))); } }]} />
       <PlaylistMaker open={Boolean(editing)} waves={editing || []} start={data ? { name: data.playlist.name, waves: waves.map((w) => w.id) } : undefined} onClose={() => setEditing(null)}
         onSave={async (v) => { await api(path, { method: 'PATCH', body: v, token: account.token }); await load(); }} />
     </View>

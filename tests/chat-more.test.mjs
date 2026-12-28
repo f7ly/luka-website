@@ -33,6 +33,7 @@ run('a photo seen once: its address is given a single time, to the one it was se
 });
 run('later and disappearing: sent once at its time, gone at its end, never past a block', async (s) => {
   const a = await s.person(1); const b = await s.person(2); const at = (min) => new Date(Date.now() + min * 60e3).toISOString();
+  s.db.seed('app_people_follows', [{ follower_id: 2, followee_id: 1 }]);
   assert.equal((await s.call('POST', `${M}/chat/2/later`, { token: a, body: { body: 'x', at: at(-5) } })).status, 400);
   await s.call('PUT', `${M}/chat/2/timer`, { token: b.length ? a : a, body: { hours: 24 } }); assert.equal((await s.call('GET', '/api/app/s/messages/1', { token: b })).data.timer, 24);
   await s.call('POST', `${M}/chat/2/later`, { token: a, body: { body: 'good morning', at: at(30) } }); await clock(s); assert.equal(s.db.rows('app_messages').length, 0);

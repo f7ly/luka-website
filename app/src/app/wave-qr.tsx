@@ -1,10 +1,11 @@
 // A profile's QR code, like TikTok's: a card with the face, the name and the code; point any phone's camera
 // at it and the profile opens. Save it to Photos, copy the link, or share it.
 import * as Clipboard from 'expo-clipboard';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useRef } from 'react';
 import { Platform, Share, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { Avatar, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { toast, ToastHost } from '../components/WaveSheets';
 import { LINK_BASE } from '../lib/api';
@@ -40,7 +41,7 @@ export default function WaveQr() {
   return (
     <View style={{ flex: 1, backgroundColor: '#000', paddingTop: insets.top + 6 }}>
       <View style={{ paddingHorizontal: 12, flexDirection: rtl ? 'row-reverse' : 'row' }}>
-        <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} />
+        <GlassIcon icon="chevron-back" flip onPress={() => goBack()} label={t('back')} />
       </View>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 34 }}>
         <View ref={card} collapsable={false} style={{ padding: 12, backgroundColor: '#000' }}>

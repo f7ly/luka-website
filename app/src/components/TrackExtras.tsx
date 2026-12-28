@@ -4,14 +4,17 @@ import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Share, TextInput, View } from 'react-native';
+import { placeOf } from '../lib/coverSize';
 import { useAccount } from '../lib/account';
+import { newLyrics, useSongText } from '../lib/songWords';
 import { api } from '../lib/api';
 import { MOODS, moodEmoji } from '../lib/extras';
 import { usePlayer, useProgress } from '../lib/player';
 import { useSettings } from '../lib/settings';
-import { GlassText, Press, T } from './ui';
+import { GlassText, Press, T, WholeCover } from './ui';
+import { TimeWords } from './WordsTimer';
 
-type Info = { lyrics: string; story: string; mood: string; earlyUntil: string | null; drops: number[] };
+type Info = { title: string; audio: string; lyrics: string; story: string; mood: string; earlyUntil: string | null; drops: number[] };
 
 export function TrackExtras({ id }: { id: number }) {
   const { t, colors, font, rtl } = useSettings();
@@ -47,9 +50,10 @@ export function TrackExtras({ id }: { id: number }) {
       <View style={card}>
         <View style={{ flexDirection: dir, justifyContent: 'space-between', alignItems: 'center' }}>
           <T weight="bold" size={15}>{t('lyrics')} · {t('storyBehind')}</T>
-          {dirty ? <GlassText label={t('save')} busy={busy} onPress={async () => { if (await patch({ lyrics, story })) setDirty(false); }} /> : null}
+          {dirty ? <GlassText label={t('save')} busy={busy} onPress={async () => { if (await patch({ lyrics, story })) { setDirty(false); newLyrics(id, lyrics); } }} /> : null}
         </View>
-        <TextInput value={lyrics} onChangeText={(v) => { setLyrics(v); setDirty(true); }} multiline maxLength={8000} placeholder={t('lyricsPlaceholder')} placeholderTextColor={colors.faint} style={box} />
+        <TextInput value={lyrics} onChangeText={(v) => { setLyrics(v); setDirty(true); }} multiline maxLength={12000} placeholder={t('lyricsPlaceholder')} placeholderTextColor={colors.faint} style={box} />
+        <TimeWords title={info.title} audio={info.audio} text={lyrics} onDone={async (v) => { const ok = await patch({ lyrics: v, story }); if (ok) { setLyrics(v); setDirty(false); newLyrics(id, v); } return ok; }} />
         <TextInput value={story} onChangeText={(v) => { setStory(v); setDirty(true); }} multiline maxLength={2000} placeholder={t('storyPlaceholder')} placeholderTextColor={colors.faint} style={box} />
       </View>
 
@@ -105,23 +109,7 @@ export function TrackExtras({ id }: { id: number }) {
   );
 }
 
-const wordsCache = new Map<number, { lyrics: string; story: string }>();
-const given = new Set<number>();
-/** A private song's words come with its link, and only there. */
-export function keepWords(id: number, words: { lyrics: string; story: string }) { wordsCache.set(id, words); given.add(id); }
 const { captureRef } = require('react-native-view-shot') as { captureRef: (ref: any, options: any) => Promise<string> };
-
-/** "[01:23.45] words" lines (synced lyrics); null when the words have no times. */
-export function syncedLines(text: string) {
-  const out: { at: number; line: string }[] = [];
-  for (const raw of text.split(/\r?\n/)) {
-    const times = [...raw.matchAll(/\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g)];
-    if (!times.length) continue;
-    const line = raw.replace(/\[[^\]]*\]/g, '').trim();
-    for (const m of times) out.push({ at: Number(m[1]) * 60 + Number(m[2]) + (m[3] ? Number('0.' + m[3]) : 0), line });
-  }
-  return out.length >= 3 ? out.sort((a, b) => a.at - b.at) : null;
-}
 
 /** In the player: the song's words (moving with the song when they have times) and the story behind it. */
 export function SongWords({ track, artist }: { track: { id: number; title: string; cover: string; color?: string }; artist: string }) {
@@ -129,17 +117,11 @@ export function SongWords({ track, artist }: { track: { id: number; title: strin
   const { t, colors } = useSettings();
   const player = usePlayer();
   const { position } = useProgress();
-  const [words, setWords] = useState(wordsCache.get(id) || null);
+  const { words, synced } = useSongText(id);
   const [open, setOpen] = useState(false);
   const [sharing, setSharing] = useState('');
   const cardRef = useRef<any>(null);
-  useEffect(() => {
-    setOpen(false);
-    setWords(wordsCache.get(id) || null);
-    if (given.has(id)) return;
-    api<{ lyrics: string; story: string }>(`/api/app/x/track/${id}`).then((d) => { wordsCache.set(id, d); setWords(d); }).catch(() => {});
-  }, [id]);
-  const synced = useMemo(() => (words?.lyrics ? syncedLines(words.lyrics) : null), [words?.lyrics]);
+  useEffect(() => { setOpen(false); }, [id]);
   useEffect(() => {
     if (!sharing) return;
     const go = setTimeout(async () => {
@@ -179,7 +161,7 @@ export function SongWords({ track, artist }: { track: { id: number; title: strin
         <View style={{ position: 'absolute', left: -2000, top: 0 }}>
           <View ref={cardRef} collapsable={false} style={{ width: 360, padding: 28, gap: 22, borderRadius: 24, backgroundColor: track.color || '#2a2b30' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <Image source={{ uri: track.cover }} style={{ width: 48, height: 48, borderRadius: 6 }} />
+              <WholeCover track={track} room={placeOf(48)} radius={12} />
               <View style={{ flex: 1 }}><T weight="bold" size={15} style={{ color: '#fff' }} numberOfLines={1}>{track.title}</T><T size={13} style={{ color: 'rgba(255,255,255,0.7)' }}>{artist}</T></View>
             </View>
             <T weight="bold" size={26} style={{ color: '#fff', lineHeight: 38, writingDirection: 'auto' as any }}>{sharing}</T>

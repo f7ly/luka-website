@@ -1,10 +1,10 @@
 // The year on LuKa: minutes, top artists and top songs, as a card to share.
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, Share, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar, Cover, GlassIcon, GlassText, T } from '../components/ui';
+import { goBack } from '../lib/goBack';
+import { Avatar, GlassIcon, GlassText, RowCover, T } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
@@ -32,7 +32,7 @@ export default function Wrapped() {
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 30, paddingHorizontal: 18, gap: 18 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <GlassIcon icon="chevron-back" flip onPress={() => router.back()} />
+          <GlassIcon icon="chevron-back" flip onPress={() => goBack()} />
           {data ? <GlassText label={t('shareYear')} onPress={share} /> : null}
         </View>
         {!data ? <ActivityIndicator color="#fff" style={{ marginTop: 60 }} /> : (
@@ -61,7 +61,7 @@ export default function Wrapped() {
                   {songs.map((s, i) => (
                     <View key={s!.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                       <T weight="bold" size={16} style={{ color: '#fff', width: 22 }}>{i + 1}</T>
-                      <Cover uri={s!.cover} size={44} radius={6} />
+                      <RowCover track={s!} high={44} radius={12} />
                       <T size={15} style={{ color: '#fff', flex: 1 }} numberOfLines={1}>{s!.title}</T>
                     </View>
                   ))}

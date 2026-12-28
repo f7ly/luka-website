@@ -46,7 +46,7 @@ export function FilterSwipe({ filter, width, onPick, onTap, off }: { filter?: st
 }
 
 const ALL = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as const; const GLIDE = { duration: 260, easing: Easing.out(Easing.cubic) };
-const tick = () => { if (Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); };
+const tick = () => { if (Platform.OS === 'ios') require('../lib/haptics').selectionAsync().catch(() => {}); };
 /** One look's name: the one that's on is large, in the middle; the others stand small beside it. */
 function LookName({ word, at, on, wide, onWide, onPress }: { word: string; at: number; on: boolean; wide: number; onWide: (w: number) => void; onPress: () => void }) {
   const { colors } = useSettings(); const x = useSharedValue(at); const big = useSharedValue(on ? 1 : 0); const known = useRef(false);

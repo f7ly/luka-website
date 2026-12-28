@@ -2,6 +2,7 @@
 // rules, with Cloudflare's decision models. Each rule gets a likelihood: near certain, it's taken down
 // by itself; doubtful, it waits for a person; anything else is fine. Every look is written down
 // (app_safety_log), which is also how repeated breaking of the rules is noticed.
+import { createSupabaseStorage } from './supabase-db.js';
 import { specialOnes } from './labels.js';
 import { systemNote } from './system-notes.js';
 
@@ -97,13 +98,12 @@ export async function storyLooked(db, { id, account, poster, seen }) {
 /** Hourly: what went out without being looked at (the models had no answer then) is looked at now. */
 export async function lookAgain(env, db, settle) {
   const rows = (await db.select('app_waves', 'select=id,kind,account_id,video_path,media,caption,title&status=eq.live&or=(check_rules.is.null,check_rules.eq.cover)&order=id.desc&limit=2').catch(() => [])) || [];
-  const base = String(env.SUPABASE_URL || '').replace(/\/+$/, '') + '/storage/v1/object/public/luka-media/';
   for (const w of rows) {
     // A video's pictures come from the workflow: it's put back in its line.
     if (w.kind !== 'photo') { await db.update('app_waves', 'id=eq.' + Number(w.id) + '&content_checked_at=not.is.null', { content_checked_at: null }, { returning: false }).catch(() => {}); continue; }
     const images = [];
     for (const p of [w.video_path, ...(Array.isArray(w.media) ? w.media : [])].slice(0, 6)) {
-      const r = await fetch(base + String(p).split('/').map(encodeURIComponent).join('/')).catch(() => null);
+      const r = await createSupabaseStorage(env).download(String(p)).catch(() => null);
       const bytes = r?.ok ? new Uint8Array(await r.arrayBuffer()) : null;
       if (!bytes?.length || bytes.length > 5e6) continue;
       let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));

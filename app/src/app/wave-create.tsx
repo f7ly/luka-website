@@ -3,6 +3,7 @@
 // prompter runs your words by while you film. Phones without the camera part yet go straight to the photo library.
 // The chosen sound plays while you film (so you can move to it), pinch zooms, and a double tap flips
 // the camera, like TikTok. Videos are filmed at a size that goes up quickly.
+import { goBack } from '../lib/goBack';
 import { useQuietAway } from '../lib/awake';
 import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 import { Image } from 'expo-image';
@@ -187,7 +188,7 @@ function Camera({ t }: { t: (k: any, v?: any) => string }) {
         <T weight="bold" size={18} style={{ textAlign: 'center' }}>{t('cameraAccess')}</T>
         <Main tall={50} label={t('allowAccess')} onPress={() => (cam.canAskAgain ? askCam() : Linking.openSettings())} />
         <Press onPress={() => router.push({ pathname: '/wave-gallery', params: carry() })} hitSlop={10}><T weight="semi" size={15}>{t('pickFromGallery')}</T></Press>
-        <View style={{ position: 'absolute', top: insets.top + 14, [begin]: 16 }}><Round icon="w-close-b" onPress={() => router.back()} label={t('cancel')} /></View>
+        <View style={{ position: 'absolute', top: insets.top + 14, [begin]: 16 }}><Round icon="w-close-b" onPress={() => goBack()} label={t('cancel')} /></View>
       </View>
     );
   }
@@ -215,7 +216,7 @@ function Camera({ t }: { t: (k: any, v?: any) => string }) {
           <T weight="bold" size={13} style={{ color: colors.text }}>{(1 + zoom * 9).toFixed(1)}x</T>
         </View>
       ) : null}
-      {recording && !held ? null : <Press onPress={() => (recording ? setDiscard(true) : shots.length ? setShots([]) : cells ? toPhoto(0) : router.back())} hitSlop={12} accessibilityLabel={t('cancel')} style={{ position: 'absolute', top: insets.top + 13, [begin]: 5, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><View style={SHADE}><Icon name="w-close-b" size={21} color={colors.text} /></View></Press>}
+      {recording && !held ? null : <Press onPress={() => (recording ? setDiscard(true) : shots.length ? setShots([]) : cells ? toPhoto(0) : goBack())} hitSlop={12} accessibilityLabel={t('cancel')} style={{ position: 'absolute', top: insets.top + 13, [begin]: 5, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><View style={SHADE}><Icon name="w-close-b" size={21} color={colors.text} /></View></Press>}
       <View pointerEvents="box-none" style={{ position: 'absolute', top: insets.top + 14, left: 0, right: 0, height: 42, alignItems: 'center', justifyContent: 'center' }}>
         {recording ? (
           <View style={{ height: 38, borderRadius: 19, paddingHorizontal: 16, justifyContent: 'center', backgroundColor: colors.veil }}><T weight="bold" size={15} style={{ color: colors.text, fontVariant: ['tabular-nums'] }}>{(elapsed / speed).toFixed(1) + 's / ' + Math.round(limit / speed) + 's'}</T></View>

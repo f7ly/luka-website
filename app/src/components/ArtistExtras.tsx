@@ -3,6 +3,7 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Linking, TextInput, View } from 'react-native';
+import { placeOf } from '../lib/coverSize';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { toTrack, useCatalog, type Track } from '../lib/catalog';
@@ -11,7 +12,7 @@ import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { TrackRow } from './TrackRow';
 import { useTrackMenu } from './TrackMenu';
-import { Cover, Icon, Press, T, useRow } from './ui';
+import { Icon, Press, T, useRow, WholeCover } from './ui';
 
 export type Presave = { id: number; title: string; cover: string; releaseAt: string; trackId: number | null; saved: boolean; count: number };
 export type Concert = { id: number; title: string; city: string; venue: string; startsAt: string; link: string };
@@ -69,7 +70,7 @@ export function ArtistTop({ artistId, extras }: { artistId: number; extras: Retu
       {data.presaves.filter((p) => !p.trackId).map((p) => (
         <View key={p.id} style={{ marginHorizontal: 16, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.line, gap: 12 }}>
           <View style={[row, { alignItems: 'center', gap: 12 }]}>
-            <Cover uri={p.cover} size={56} radius={8} />
+            <WholeCover track={p} room={placeOf(58)} radius={14} />
             <View style={{ flex: 1, gap: 2 }}>
               <T muted size={12}>{t('comingSoon')}</T>
               <T weight="bold" size={16} numberOfLines={1}>{p.title}</T>
@@ -87,7 +88,7 @@ export function ArtistTop({ artistId, extras }: { artistId: number; extras: Retu
 
       {pinned ? (
         <Press onPress={() => player.playList([pinned], pinned.id)} scaleTo={0.98} style={[row, { marginHorizontal: 16, alignItems: 'center', gap: 12 }]}>
-          <Cover uri={pinned.cover} ratio={pinned.coverRatio} size={64} radius={8} />
+          <WholeCover track={pinned} room={placeOf(58)} radius={14} />
           <View style={{ flex: 1, gap: 2 }}>
             <View style={[row, { alignItems: 'center', gap: 5 }]}><Icon name="pin" size={13} color={colors.muted} /><T muted size={12}>{t('pinnedPick')}</T></View>
             <T weight="bold" size={16} numberOfLines={1}>{pinned.title}</T>

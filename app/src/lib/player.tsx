@@ -4,12 +4,12 @@ import AsyncStorage, { readNow } from './storage';
 import { bringListens, forgetListens, heardSongs, noteListen, playedWith } from './listens';
 import { alikeNow, relatedNow } from './radio';
 import { upNext } from './taste';
-import { backInOrder, keptSpot, placeAgain, nextRun as runUpTo } from './queue';
+import { backInOrder, keptSpot, placeAgain, putIn, slipIn, nextRun as runUpTo } from './queue';
 import { holdUpdatesWhile, onBeforeRestart } from './app-updates';
 
 const PLAY_ON = 'luka.update.playOn';
 import { createAudioPlayer, createAudioPlaylist, setAudioModeAsync, type AudioPlayer, type AudioPlaylist, type AudioPlaylistStatus } from 'expo-audio';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from './haptics';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, useSyncExternalStore } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
 import { useAccount } from './account';
@@ -20,6 +20,7 @@ import { useEqGains } from './equalizer';
 import { isOnline } from './online';
 import { playsInApp, useCatalog, type Track } from './catalog';
 import { useSettings } from './settings';
+import { keyOf } from './songKey';
 import type { YouTubeHandle } from './youtube-engine.types';
 
 export type Repeat = 'none' | 'all' | 'single';
@@ -103,20 +104,30 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // that only the progress bar and clock redraw as a song plays, not every screen that knows about
   // the player (that redraw, with long lists open, is what made the app stall).
   const [status, setStatusRaw] = useState({ playing: false, buffering: false });
+  // As it is this moment, before the page is drawn again: quick presses one after another each turn the last one over.
+  const nowPlaying = useRef(false); const statusNow = useRef({ playing: false, buffering: false });
   const setStatus = useCallback((next: { playing: boolean; buffering: boolean } | ((s: { playing: boolean; buffering: boolean }) => { playing: boolean; buffering: boolean })) => {
-    setStatusRaw((prev) => {
-      const value = typeof next === 'function' ? next(prev) : next;
-      return value.playing === prev.playing && value.buffering === prev.buffering ? prev : { playing: value.playing, buffering: value.buffering };
-    });
+    const prev = statusNow.current; const value = typeof next === 'function' ? next(prev) : next;
+    if (value.playing === prev.playing && value.buffering === prev.buffering) return;
+    statusNow.current = { playing: value.playing, buffering: value.buffering }; nowPlaying.current = value.playing;
+    setStatusRaw(statusNow.current);
   }, []);
   const [progress, setProgressRaw] = useState({ position: 0, duration: 0 });
   const positionRef = useRef(0);
   // How far the song got before it changed (for the artist's "where listeners stop" chart).
   const heardRef = useRef({ id: 0, position: 0, duration: 0 });
+  // The one before it, as it was left: the next one's own place is written over it at once.
+  // The song that has been counted as played (one only shown, paused, isn't).
+  const counted = useRef(0);
+  const leftRef = useRef(heardRef.current); const toldRef = useRef(heardRef.current);
+  const heardOf = (id: number) => [heardRef.current, leftRef.current].find((h) => h.id === id);
   const setProgress = useCallback((position: number, duration?: number) => {
     positionRef.current = position;
     const playingId = queueRef.current?.[indexRef.current]?.id || 0;
-    if (playingId) heardRef.current = { id: playingId, position, duration: duration || heardRef.current.duration };
+    if (playingId) {
+      const same = heardRef.current.id === playingId; if (!same) leftRef.current = heardRef.current;
+      heardRef.current = { id: playingId, position, duration: duration || (same ? heardRef.current.duration : 0) };
+    }
     lastPosition = position;
     setProgressRaw((prev) => {
       const d = duration ?? prev.duration;
@@ -160,18 +171,25 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => { hidePlaying(); }, []);
 
   useEffect(() => {
-    const heard = heardRef.current;
-    if (heard.id && heard.id !== current?.id && heard.duration > 20 && !prefs.current.privateSession) {
+    const heard = heardRef.current.id !== current?.id ? heardRef.current : leftRef.current;
+    if (heard.id && heard.id !== current?.id && heard !== toldRef.current && counted.current === heard.id && heard.duration > 20 && !prefs.current.privateSession) {
       const part = heard.position / heard.duration;
       api('/api/app/x/drop', { method: 'POST', body: { track_id: heard.id, bucket: part >= 0.95 ? 10 : Math.floor(part * 10) } }).catch(() => {});
-      heardRef.current = { id: 0, position: 0, duration: 0 };
     }
-    if (!current?.id || prefs.current.privateSession) return;
+    toldRef.current = heard;
+  }, [current?.id]);
+
+  // Counted once it's really playing: the song that comes back paused when the app opens isn't a listen.
+  useEffect(() => {
+    if (counted.current !== current?.id) counted.current = 0;
+    if (!current?.id || !status.playing || counted.current) return;
+    counted.current = current.id;
+    if (prefs.current.privateSession) return;
     // Siri Suggestions, Shortcuts and Spotlight offer it again ("play … on LuKaWaves").
     donate(current.title, 'LuKaWaves', `https://app.lukahere.com/track/${current.id}`);
     // With the account's key, so its taste (its mixes) follows it to any phone.
-    api('/api/app/plays', { method: 'POST', body: { track_id: current.id }, token: tokenRef.current }).catch(() => {});
-  }, [current?.id]);
+    api('/api/app/plays', { method: 'POST', body: { track_id: current.id, ...(keyOf(current.id) ? { k: keyOf(current.id) } : {}) }, token: tokenRef.current }).catch(() => {});
+  }, [current?.id, status.playing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // How long each song was really on (pauses don't count), for your listening kept on the phone.
   const onAir = useRef<{ track: Track; since: number; seconds: number; length: number } | null>(null);
@@ -181,7 +199,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (was) {
       if (was.since) was.seconds += (now - was.since) / 1000;
       was.since = 0;
-      was.length = Math.max(was.length, heardRef.current.id === was.track.id ? heardRef.current.duration : 0);
+      was.length = Math.max(was.length, heardOf(was.track.id)?.duration || 0);
       if (was.track.id !== current?.id) {
         if (!prefs.current.privateSession) noteListen(owner.current || 0, was.track.id, was.track.artistId || 0, was.length ? Math.min(was.seconds, was.length + 5) : was.seconds, was.length);
         onAir.current = null;
@@ -244,6 +262,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // While a song is starting, the button already shows "playing" and the engine's first
   // "not playing yet" updates are ignored (they made the button flicker back to play).
   const startingUntil = useRef(0);
+  const pressedAt = useRef(0); const pausedByHand = useRef(false);
+  // The list came to its end: the phone's player is empty then, and play starts the last song again.
+  const ended = useRef(false); const skippedAt = useRef(0);
   const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Crossfade: near the end of a song the next one starts in a second player, the two cross over
   // (equal loudness all the way), and when the song ends the main player takes over the next one at
@@ -318,15 +339,19 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const playlist = createAudioPlaylist({ sources: [], updateInterval: 250, loop: 'none' });
     playlistRef.current = playlist;
     playlist.addListener('playlistStatusUpdate', (next: AudioPlaylistStatus) => {
-      if (next.playing) startingUntil.current = 0;
+      // Right after a press the engine still tells of the moment before it: the press is what counts.
+      if (next.playing && Date.now() > pressedAt.current + 700) startingUntil.current = 0;
       const starting = !next.playing && !next.didJustFinish && Date.now() < startingUntil.current;
-      setStatus({ playing: Boolean(next.playing) || starting, buffering: Boolean(next.isBuffering) || starting });
+      const stopping = pausedByHand.current && Date.now() < pressedAt.current + 700;
+      setStatus({ playing: (Boolean(next.playing) && !stopping) || starting, buffering: Boolean(next.isBuffering) || starting });
       setProgress(next.currentTime ?? 0, next.duration ?? 0);
       fadeTick(playlist, next);
+      // Stop at the end of this song: only the last one of a list says it's over, so it's stopped just before.
+      if (sleepEndRef.current && next.playing && (next.duration ?? 0) > 5 && (next.duration ?? 0) - (next.currentTime ?? 0) < 0.35) { playlist.pause(); startingUntil.current = 0; live.current.finishedOne(); return; }
       if (wantSeek && (next.duration ?? 0) > 0 && queueRef.current[indexRef.current]?.id === wantSeek.id) { const to = wantSeek.at; wantSeek = null; playlistRef.current?.seekTo(to); }
       const run = runRef.current;
       if (next.didJustFinish && run) {
-        if (live.current.finishedOne()) { playlist.pause(); return; }
+        if (live.current.finishedOne()) { ended.current = true; playlist.pause(); return; }
         const last = (next.currentIndex ?? 0) + run.start >= run.end;
         if (last && playlist.loop === 'none') live.current.advance();
       }
@@ -343,6 +368,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const playingNow = queueRef.current[at];
       live.current.showOnLockScreen(playingNow);
       if (playingNow) live.current.remember(playingNow.id);
+      if (sleepEndRef.current && Date.now() - skippedAt.current > 1500) { playlist.pause(); live.current.finishedOne(); }
     });
     return playlist;
   };
@@ -356,7 +382,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const last = queueRef.current[queueRef.current.length - 1];
     if (!last) return [];
     const acc = owner.current || 0;
-    const pool = prefs.current.allTracks.filter((x) => x.kind !== 'video' && playsInApp(x));
+    // With no internet, only what's on the phone.
+    const here = isOnline(); const pool = prefs.current.allTracks.filter((x) => x.kind !== 'video' && playsInApp(x) && (here || Boolean(localSong(x.audioUrl))));
     const ids = upNext(last, pool, heardSongs(acc), {
       likes: new Set(prefs.current.likes), follows: new Set(prefs.current.follows), skip: new Set(queueRef.current.map((x) => x.id)),
       with: playedWith(acc, last.id), near: relatedNow(last.artistId || 0), alike: alikeNow(last.id), count: 12,
@@ -365,6 +392,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     return ids.map((id) => index.get(id)).filter((x): x is Track => Boolean(x));
   };
 
+  // Nothing comes after: it stops there.
+  const atEnd = () => { ended.current = true; startingUntil.current = 0; playlistRef.current?.pause(); setStatus((s) => ({ ...s, playing: false })); };
   const advance = () => {
     const nextIndex = indexRef.current + 1;
     if (fadeRef.current && !fadeRef.current.handing && nextIndex === fadeRef.current.nextIndex && nextIndex < queueRef.current.length) handOver(nextIndex);
@@ -373,13 +402,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     else if (prefs.current.autoplay && queueRef.current.length) {
       // Autoplay: when the list ends, carry on with what fits.
       const more = moreLikeThis();
-      if (!more.length) { setStatus((s) => ({ ...s, playing: false })); return; }
+      if (!more.length) { atEnd(); return; }
       const at = queueRef.current.length;
       queueRef.current = [...queueRef.current, ...more];
-      setQueue(queueRef.current);
+      setQueue(queueRef.current); setBase((b) => [...b, ...more]);
       startAt(at);
     }
-    else setStatus((s) => ({ ...s, playing: false }));
+    else atEnd();
   };
 
   const finishedOne = () => {
@@ -413,7 +442,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const list = queueRef.current;
     const track = list[i];
     if (!track) return;
-    indexRef.current = i;
+    // A place kept for another song (it never loaded) isn't for a later time.
+    if (wantSeek && wantSeek.id !== track.id) wantSeek = null;
+    ended.current = false; indexRef.current = i;
     setIndex(i);
     remember(track.id);
     setStatus({ playing: autoplay, buffering: autoplay });
@@ -430,7 +461,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     modeRef.current = 'file';
     const playlist = ensurePlaylist();
     const run = runRef.current;
-    startingUntil.current = autoplay ? Date.now() + 6000 : 0;
+    startingUntil.current = autoplay ? Date.now() + 6000 : 0; pausedByHand.current = false;
     if (run && i >= run.start && i <= run.end && loadedRef.current === list) {
       quietUntil.current = Date.now() + 400;
       playlist.skipTo(i - run.start);
@@ -487,8 +518,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (!playsInApp(start)) { if (start.externalUrl) Linking.openURL(start.externalUrl); return; }
     // Tapping the song that is already loaded just resumes it.
     const now = queueRef.current[indexRef.current];
-    if (now && now.id === start.id && modeRef.current && options?.shuffle === undefined) {
-      if (!status.playing) { if (modeRef.current === 'file') playlistRef.current?.play(); else ytRef.current?.play(); }
+    if (now && now.id === start.id && modeRef.current && !ended.current && options?.shuffle === undefined) {
+      if (!nowPlaying.current) { pressedAt.current = Date.now(); pausedByHand.current = false; startingUntil.current = Date.now() + 6000; setStatus((s) => ({ ...s, playing: true })); if (modeRef.current === 'file') playlistRef.current?.play(); else ytRef.current?.play(); }
       return;
     }
     setBase(pool);
@@ -502,8 +533,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const toggle = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    const pause = status.playing;
-    startingUntil.current = 0;
+    const pause = nowPlaying.current;
+    pressedAt.current = Date.now(); pausedByHand.current = pause; startingUntil.current = pause ? 0 : Date.now() + 6000;
+    if (!pause && ended.current) { startAt(indexRef.current + 1 < queueRef.current.length ? indexRef.current + 1 : indexRef.current); return; }
     // The button answers at once; the engine's own update follows.
     setStatus((s) => ({ ...s, playing: !pause }));
     if (pause) cancelFade();
@@ -513,6 +545,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const seek = useCallback((seconds: number) => {
     cancelFade();
+    // After the end: from that second again.
+    if (ended.current && queueRef.current[indexRef.current]) { startAt(indexRef.current, false); pendingSeek(queueRef.current[indexRef.current].id, seconds); return; }
     setProgress(seconds);
     if (modeRef.current === 'file') playlistRef.current?.seekTo(seconds);
     else ytRef.current?.seek(seconds);
@@ -524,12 +558,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (!queueRef.current.length) { playList([track], track.id); return; }
     const at = playNext ? indexRef.current + 1 : queueRef.current.length;
     const list = [...queueRef.current.slice(0, at), track, ...queueRef.current.slice(at)];
+    const now = queueRef.current[indexRef.current];
+    if (fadeRef.current && fadeRef.current.nextIndex >= at) cancelFade();
     queueRef.current = list;
     setQueue(list);
+    setBase((b) => putIn(b, track, playNext ? now : undefined));
     const run = runRef.current;
     const playlist = playlistRef.current;
     if (modeRef.current === 'file' && playlist && run && at <= run.end + 1 && at > run.start && track.audioUrl) {
-      try { playlist.insert({ uri: localSong(track.audioUrl) || track.audioUrl }, at - run.start); run.end += 1; } catch { /* plays when reached */ }
+      const file = (x: Track) => ({ uri: localSong(x.audioUrl) || x.audioUrl });
+      try { slipIn(playlist, at - run.start, run.end - run.start + 1, file(track), list.slice(at + 1, run.end + 2).map(file)); run.end += 1; } catch { /* plays when reached */ }
     } else if (run && at <= run.end) run.end += 1;
     Haptics.selectionAsync().catch(() => {});
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -542,6 +580,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (!track || at <= indexRef.current) return null;
     if (fadeRef.current && fadeRef.current.nextIndex >= at) cancelFade();
     queueRef.current = queueRef.current.filter((_, i) => i !== at);
+    if (!queueRef.current.includes(track)) setBase((b) => b.filter((x) => x !== track));
     const run = runRef.current;
     if (run && at >= run.start && at <= run.end) {
       try { playlistRef.current?.remove(at - run.start); } catch { /* it's skipped when reached */ }
@@ -553,19 +592,19 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const moveToNext = useCallback((at: number) => { if (at <= indexRef.current + 1) return; const track = takeOut(at); if (track) addToQueue(track, true); }, [addToQueue]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const next = useCallback(() => {
-    cancelFade();
+    cancelFade(); skippedAt.current = Date.now();
     const run = runRef.current;
-    if (modeRef.current === 'file' && playlistRef.current && run && indexRef.current < run.end) playlistRef.current.next();
+    if (modeRef.current === 'file' && playlistRef.current && run && indexRef.current < run.end) { quietUntil.current = 0; playlistRef.current.next(); }
     else advance();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const previous = useCallback(() => {
-    cancelFade();
+    cancelFade(); skippedAt.current = Date.now();
     // Like music apps: a few seconds in, "previous" starts the song again.
     if (positionRef.current > 3 || indexRef.current === 0) { seek(0); return; }
     const run = runRef.current;
-    if (modeRef.current === 'file' && playlistRef.current && run && indexRef.current > run.start) playlistRef.current.previous();
+    if (modeRef.current === 'file' && playlistRef.current && run && indexRef.current > run.start) { quietUntil.current = 0; playlistRef.current.previous(); }
     else startAt(indexRef.current - 1);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seek]);
@@ -589,7 +628,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const wasPlaying = status.playing;
       dropPlaylist();
       startAt(at, wasPlaying);
-      playlistRef.current?.seekTo(position);
+      // Told once the song has loaded: asked before that it can be lost, and the song would start over.
+      pendingSeek(now.id, position);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [base, status.playing]);
@@ -670,14 +710,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // A song stuck loading (the connection dropped and came back) starts again from where it was.
   useEffect(() => {
     if (!status.playing || !status.buffering || modeRef.current !== 'file') return;
-    const t = setTimeout(() => {
-      if (!isOnline() || !queueRef.current[indexRef.current]) return;
+    // (Still no connection: looked at again until there is.)
+    let t: ReturnType<typeof setTimeout>; const again = () => {
+      if (!queueRef.current[indexRef.current]) return;
+      if (!isOnline()) { t = setTimeout(again, 3000); return; }
       const at = positionRef.current;
       const track = queueRef.current[indexRef.current];
       dropPlaylist();
       startAt(indexRef.current, true);
       if (at > 1) pendingSeek(track.id, at);
-    }, 15000);
+    };
+    t = setTimeout(again, 15000);
     return () => clearTimeout(t);
   }, [status.playing, status.buffering, current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -692,6 +735,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       ids: queueRef.current.map((x) => x.id), index: indexRef.current, at: positionRef.current, history: mine.current.history, recents: mine.current.recents,
     })).catch(() => {});
     // Silence and empty the player before the other account's comes in.
+    cancelFade();
     startingUntil.current = 0;
     playlistRef.current?.pause();
     playlistRef.current?.clear();
@@ -720,6 +764,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const setSleep = useCallback((minutes: number | 'end' | null) => {
     if (sleepTimer.current) clearTimeout(sleepTimer.current);
     sleepTimer.current = null;
+    if (minutes === 'end') cancelFade();
     sleepEndRef.current = minutes === 'end';
     setSleepAtEnd(minutes === 'end');
     if (typeof minutes === 'number') {
@@ -743,7 +788,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const at = queueRef.current.length;
       const list = [...queueRef.current, ...more];
       const run = runRef.current; const playlist = playlistRef.current;
-      queueRef.current = list; setQueue(list);
+      queueRef.current = list; setQueue(list); setBase((b) => [...b, ...more]);
       if (playlist && run && run.end === at - 1) {
         try { more.forEach((x) => playlist.add({ uri: localSong(x.audioUrl) || x.audioUrl })); run.end = list.length - 1; loadedRef.current = list; } catch { /* they start one by one when reached */ }
       }

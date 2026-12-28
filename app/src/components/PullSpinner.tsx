@@ -20,7 +20,7 @@ export function usePullToRefresh(onRefresh?: () => Promise<unknown> | unknown) {
   const [refreshing, setRefreshing] = useState(false);
   const latest = useRef(onRefresh);
   latest.current = onRefresh;
-  const tap = () => { if (Platform.OS === 'ios') require('expo-haptics').impactAsync(require('expo-haptics').ImpactFeedbackStyle.Light).catch(() => {}); };
+  const tap = () => { if (Platform.OS === 'ios') require('../lib/haptics').impactAsync(require('../lib/haptics').ImpactFeedbackStyle.Light).catch(() => {}); };
   const start = async () => {
     if (!latest.current) { busy.value = 0; return; }
     setRefreshing(true);

@@ -1,10 +1,10 @@
 // Song lists that aren't playlists: Listen later, Listening history, and a mood (?kind=mood&m=calm).
-import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { downloadsVersion, isDownloaded, subscribeDownloads } from '../lib/songCache';
 import { Alert, View } from 'react-native';
-import { ListHeader } from '../components/ListHeader';
+import { IconTile } from '../components/MusicParts';
+import { listTop } from '../components/ListHeader';
 import { Page, useGrowing } from '../components/Page';
 import { useTrackMenu } from '../components/TrackMenu';
 import { TrackRow } from '../components/TrackRow';
@@ -13,13 +13,12 @@ import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { forgetListens } from '../lib/listens';
 import { useCatalog, type Track } from '../lib/catalog';
-import { moodEmoji, useLists, type Mood } from '../lib/extras';
+import { useLists } from '../lib/extras';
 import { useSettings } from '../lib/settings';
-import { ground } from '../lib/themes';
 
 export default function ShelfScreen() {
   const { kind, m } = useLocalSearchParams<{ kind: 'later' | 'history' | 'mood' | 'downloads' | 'albums' | 'page' | 'likes'; m?: string }>();
-  const { t, colors } = useSettings();
+  const { t } = useSettings();
   const account = useAccount();
   const catalog = useCatalog();
   const menu = useTrackMenu();
@@ -44,7 +43,6 @@ export default function ShelfScreen() {
     : catalog.tracks.filter((x) => x.mood === m);
   const title = kind === 'later' ? t('listenLater') : kind === 'page' ? t('allTracks') : kind === 'likes' ? t('likesTitle') : kind === 'albums' ? t('albums') : kind === 'downloads' ? t('downloads') : kind === 'history' ? t('history') : t(('mood_' + m) as any);
   const grow = useGrowing(list.length);
-  const icon = kind === 'later' ? 'time' : kind === 'downloads' ? 'arrow-down-circle' : 'albums';
 
   const clear = () => Alert.alert(t('clearHistory'), undefined, [
     { text: t('cancel'), style: 'cancel' },
@@ -52,18 +50,12 @@ export default function ShelfScreen() {
   ]);
 
   return (
-    <Page inTabs={false} top={false} pullColor={ground(colors, '#2a2c31', '#dcdde1')} onNearEnd={grow.more}>
-      <ListHeader
-        title={title}
-        subtitle={t('tracks', { n: list.length })}
-        list={list}
-        art={(
-          <LinearGradient colors={['#3b3d44', '#0d0e10']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 220, height: 220, borderRadius: 8, alignItems: 'center', justifyContent: 'center' }}>
-            {kind === 'mood' ? <T size={80}>{moodEmoji[m as Mood] || '🎵'}</T> : <Icon name={icon as any} size={80} color="#fff" />}
-          </LinearGradient>
-        )}
-        actions={kind === 'history' && list.length ? <Press onPress={clear} hitSlop={10}><Icon name="trash-outline" size={22} color={colors.muted} /></Press> : null}
-      />
+    <Page inTabs={false} onNearEnd={grow.more} wave={listTop({
+      title, subtitle: t('songsCount', { n: list.length }), list, cover: list[0]?.cover, ratio: list[0]?.coverRatio,
+      art: kind === 'later' ? <IconTile icon="w-t-recent" size={128} radius={28} /> : list[0] ? undefined : null,
+      actions: kind === 'history' && list.length ? <Press onPress={clear} hitSlop={10} accessibilityLabel={t('clearHistory')}><Icon name="trash-outline" size={24} /></Press> : null,
+    })}>
+      <View style={{ height: 15 }} />
       {!account.listener && !['mood', 'downloads', 'page', 'likes'].includes(kind) ? (
         <Press onPress={() => router.push('/account')} style={{ padding: 24 }}><T muted style={{ textAlign: 'center' }}>{t('emptyLibrary')}</T></Press>
       ) : list.length ? list.slice(0, grow.shown).map((track) => <TrackRow key={track.id} track={track} list={list} onMenu={menu.open} />)

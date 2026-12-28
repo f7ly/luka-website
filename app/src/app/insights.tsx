@@ -1,9 +1,9 @@
 // Your insights (like SoundCloud): plays over the last 7, 30 or 90 days against the period before,
 // likes and comments, a bar for each day, and your top listeners.
-import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { TopListeners } from '../components/TopListeners';
 import { GlassIcon, Icon, Press, T } from '../components/ui';
 import { useAccount } from '../lib/account';
@@ -28,7 +28,7 @@ export default function Insights() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, flexDirection: dir, alignItems: 'center', gap: 12 }}>
-        <GlassIcon icon="chevron-back" flip onPress={() => router.back()} />
+        <GlassIcon icon="chevron-back" flip onPress={() => goBack()} />
         <T weight="bold" size={20}>{t('yourInsights')}</T>
       </View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: insets.bottom + 120 }}>

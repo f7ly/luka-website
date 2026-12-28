@@ -5,7 +5,7 @@ export type Doc = { title: string; updated: string; parts: [string, string][] };
 export const DOCS: Record<'privacy' | 'terms', Record<'en' | 'ar', Doc>> = {
   privacy: {
     en: {
-      title: 'Privacy Policy', updated: 'Last updated: December 26, 2026',
+      title: 'Privacy Policy', updated: 'Last updated: December 28, 2026',
       parts: [
         ['What we collect', 'Your account details (email, name, username, photo, bio and links; if you use Google, Telegram or Discord to sign in, the name, username, email, photo and account number it gives us; if you use your phone number, the number); the country your account was created in (shown on your account’s page); what you post (waves, photos, captions, comments, messages and playlists); and how you use LuKaWaves (what you play, watch, search for, like, save and follow), so we can run the app and suggest music and waves you may like.'],
         ['How we use it', 'To sign you in (with a phone number, we send you a code on WhatsApp, and tell you there when we reply to your ticket), show your profile and posts to the people you choose, deliver messages, send the notifications you turn on, keep the app safe (spam, reports and blocked accounts) and improve recommendations. We do not sell your personal information.'],
@@ -17,7 +17,7 @@ export const DOCS: Record<'privacy' | 'terms', Record<'en' | 'ar', Doc>> = {
       ],
     },
     ar: {
-      title: 'سياسة الخصوصية', updated: 'آخر تحديث: 26 ديسمبر 2026',
+      title: 'سياسة الخصوصية', updated: 'آخر تحديث: 28 ديسمبر 2026',
       parts: [
         ['وش نجمع', 'بيانات حسابك (الإيميل، الاسم، اسم المستخدم، الصورة، النبذة والروابط، وإذا دخلت بـ Google أو Telegram أو Discord: الاسم واسم المستخدم والإيميل والصورة ورقم الحساب اللي يعطونا إياها، وإذا دخلت برقم جوالك: الرقم)، والدولة اللي انشئ فيها حسابك (تطلع بصفحة حسابك)، واللي تنشره (الموجات، الصور، الوصف، التعليقات، الرسائل والقوائم)، وطريقة استخدامك لـ LuKaWaves (وش تسمع وتشوف وتبحث عنه وتعجبك وتحفظ وتتابع)، عشان نشغّل التطبيق ونقترح لك أغاني وموجات تناسبك.'],
         ['ليش نستخدمها', 'عشان تسجّل دخولك (وإذا كان برقم الجوال نرسل لك كود على واتساب، وننبهك فيه إذا رددنا على تذكرتك)، ونعرض بروفايلك ومنشوراتك للي تختارهم، ونوصّل رسائلك، ونرسل الإشعارات اللي تفعّلها، ونحمي التطبيق (السبام والبلاغات والحظر)، ونحسّن الاقتراحات. ما نبيع بياناتك الشخصية.'],

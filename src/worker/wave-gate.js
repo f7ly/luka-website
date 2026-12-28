@@ -1,7 +1,7 @@
 // The gate: a new wave is only its maker's until it has been checked (its file, its pictures and words
 // against the rules, its sound). Sound: it goes out to everyone. Against the rules: it's taken down by
 // itself, and its maker sees why and can only delete it.
-import { followersAmong } from './ties.js';
+import { followedAmong } from './ties.js';
 import { likeName, mentionsOf } from './names.js';
 import { ringWave } from './live-changes.js';
 import { noteStrike } from './judge.js';
@@ -18,7 +18,7 @@ export const verdict = (seen, fine) => (seen.hits.length ? seen.hits.join(',') :
 
 /** Moves a wave on from what's known about it; gives its state. */
 export async function settleWave(db, id, env = null) {
-  const w = ((await db.select('app_waves', 'select=id,kind,account_id,status,caption,overlays,visibility,people,reply_comment_id,created_at,gate_at,content_checked_at,check_file,check_rules,poster_path,tell_out&id=eq.' + Number(id) + '&limit=1')) || [])[0];
+  const w = ((await db.select('app_waves', 'select=id,kind,account_id,status,caption,overlays,visibility,people,people_asked,reply_comment_id,created_at,gate_at,content_checked_at,check_file,check_rules,poster_path,tell_out&id=eq.' + Number(id) + '&limit=1')) || [])[0];
   if (!w || !['checking', 'live', 'scheduled', 'processing'].includes(w.status)) return w?.status || null;
   const why = against(w.check_rules) ? w.check_rules : w.check_file === 'bad' ? 'file' : '';
   if (why) {
@@ -75,13 +75,14 @@ export async function tellPeople(db, w) {
   const mentioned = named.filter((x) => x !== me && !blocks.has(x));
   const [rules, fans] = mentioned.length ? await Promise.all([
     db.select('app_wave_settings', 'select=account_id,mentions&account_id=in.(' + mentioned.join(',') + ')').then((r) => new Map((r || []).map((x) => [Number(x.account_id), x.mentions]))),
-    followersAmong(db, me, mentioned),
+    followedAmong(db, me, mentioned),
   ]) : [new Map(), new Set()];
   // Nobody hears of a wave they can't open.
-  const sees = await whoSees(db, w, [...mentioned, ...(w.people || []), ...asked, answered]);
+  const sees = await whoSees(db, w, [...mentioned, ...(w.people || []), ...(w.people_asked || []), ...asked, answered]);
   const list = [
     ...asked.filter((x) => x !== me && !blocks.has(x) && sees.has(x)).map((x) => ({ title: 'You were tagged', body: maker + ' wants to share a wave with you', listener_id: x })),
     ...(w.visibility === 'me' ? [] : (w.people || []).map(Number).filter((x) => x && !blocks.has(x) && sees.has(x)).map((x) => ({ title: 'You were tagged', body: maker + ' tagged you in a wave', listener_id: x }))),
+    ...(w.visibility === 'me' ? [] : (w.people_asked || []).map(Number).filter((x) => x && !blocks.has(x) && sees.has(x)).map((x) => ({ title: 'You were tagged', body: maker + ' wants to tag you in a wave', listener_id: x }))),
     ...mentioned.filter((x) => sees.has(x)).filter((x) => rules.get(x) !== 'none' && (rules.get(x) !== 'followers' || fans.has(x))).map((x) => ({ title: 'You were mentioned', body: maker + ' mentioned you in a wave', listener_id: x })),
     ...(answered && !blocks.has(answered) && sees.has(answered) ? [{ title: 'New reply to your comment', body: maker + ' answered your comment with a wave', listener_id: answered }] : []),
   ].map((a) => ({ ...a, body: a.body.slice(0, 140), link }));

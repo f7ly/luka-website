@@ -6,6 +6,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { PageHead } from '../components/kit';
 import { Avatar, Icon, Press, T } from '../components/ui';
 import { compact } from '../lib/social';
@@ -61,7 +62,7 @@ export default function StoryArchive() {
   ) : null;
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <PageHead title={selecting ? t('newHighlight') : t('storyArchive')} onBack={() => router.back()} end={selecting ? (
+      <PageHead title={selecting ? t('newHighlight') : t('storyArchive')} onBack={() => goBack()} end={selecting ? (
           <Press onPress={done} disabled={!chosen.length} hitSlop={10}>
             <T weight="bold" size={16} style={{ color: chosen.length ? colors.text : colors.faint }}>{t('nextWord')}</T>
           </Press>

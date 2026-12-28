@@ -4,6 +4,7 @@ import { router, usePathname } from 'expo-router';
 import { useEffect, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 import { useAccount } from '../lib/account';
+import { myPicture } from '../lib/myProfile';
 import { useFit } from '../lib/screenFit';
 import { useSettings } from '../lib/settings';
 import { useUnread } from '../lib/social';
@@ -51,7 +52,7 @@ function Rail({ width }: { width: number }) {
       <View style={{ flex: 1 }} />
       {me ? (
         <Press onPress={() => waves('profile')} scaleTo={0.97} accessibilityLabel={t('profile')} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: wide ? 'flex-start' : 'center', gap: 12, padding: wide ? 10 : 6, borderRadius: 12, backgroundColor: onWaves && place === 'profile' ? colors.raised : 'transparent' }}>
-          <Avatar name={me.name} uri={me.avatar || undefined} size={38} />
+          <Avatar name={me.name} uri={myPicture(me)} size={38} />
           {wide ? <View style={{ flex: 1 }}><T weight="bold" size={14.5} numberOfLines={1}>{me.name}</T>{me.username ? <T muted size={13} numberOfLines={1}>{'\u2066@' + me.username + '\u2069'}</T> : null}</View> : null}
         </Press>
       ) : null}

@@ -1,5 +1,7 @@
 // The same in a chat of two and a group: polls, starred messages, messages sent later, messages that go by themselves
 // after a while, and a photo that can be looked at once (between two people only).
+import { fileLink } from './closed-files.js';
+import { createSupabaseStorage } from './supabase-db.js';
 import { ACCEPT_FIRST, noticeOf, notTaken, stillAsking } from './requests.js';
 import { tellLive } from './live-notes.js';
 import { filesOf, madeOut } from './messages-more.js';
@@ -35,8 +37,8 @@ export async function votesOn(db, kind, rows, me) {
 export const starsOf = async (db, kind, me, ids) => new Set(ids.length ? nums(await db.select('app_message_stars', 'select=message_id&account_id=eq.' + me + '&kind=eq.' + kind + '&message_id=in.(' + ids.join(',') + ')').catch(() => []), 'message_id') : []);
 
 async function dropFiles(env, paths) {
-  const key = env.SUPABASE_SERVICE_ROLE_KEY || ''; const list = paths.filter((p) => /^dm\/\d+\//.test(String(p || '')));
-  if (list.length) await fetch(String(env.SUPABASE_URL || '').replace(/\/$/, '') + '/storage/v1/object/luka-media', { method: 'DELETE', headers: { apikey: key, ...(key.startsWith('eyJ') ? { authorization: 'Bearer ' + key } : {}), 'content-type': 'application/json' }, body: JSON.stringify({ prefixes: list }) }).catch(() => {});
+  const list = paths.filter((p) => /^dm\/\d+\//.test(String(p || '')));
+  if (list.length) await createSupabaseStorage(env).removeMany(list).catch(() => {});
 }
 
 export async function handleChatMore({ path, method, request, env, ctx, db, me, reply, fail, body, text, allowed }) {
@@ -55,6 +57,7 @@ export async function handleChatMore({ path, method, request, env, ctx, db, me, 
     const hours = Number((await body(request)).hours) || 0; const [a, b] = spot(kind, me, id);
     if (!TIMES.includes(hours)) return fail('Pick one of these.');
     if (await blocked()) return fail('You can\'t send messages to this account.', 403);
+    if (!group && (await stillAsking(db, id, me))) return fail('They haven’t accepted your message yet.', 403);
     if (hours) await db.upsert('app_chat_timers', [{ kind, a, b, hours, set_by: me }], { onConflict: 'kind,a,b', returning: false });
     else await db.remove('app_chat_timers', 'kind=eq.' + kind + '&a=eq.' + a + '&b=eq.' + b, { returning: false });
     ring(); return reply({ hours });
@@ -100,7 +103,7 @@ export async function handleChatMore({ path, method, request, env, ctx, db, me, 
   const mark = m.media.again && !m.media.first ? 'first' : 'opened';
   const had = m.media.kind === 'video' ? 'This video was already opened.' : 'This photo was already opened.';
   if (m.media.opened) return fail(had, 410);
-  const origin = new URL(request.url).origin; const link = (p) => origin + '/media/' + String(p).split('/').map(encodeURIComponent).join('/');
+  const origin = new URL(request.url).origin; const link = (p) => origin + fileLink(p);
   const files = { url: link(m.media.path), kind: m.media.kind, w: m.media.w || 0, h: m.media.h || 0, seconds: m.media.seconds || 0, ...(m.media.poster ? { poster: link(m.media.poster) } : {}), ...madeOut(m.media, origin) };
   if (ahead) return reply({ ...files, first: Boolean(m.media.first) });
   // The first look told again, because its answer was lost: not a second one.

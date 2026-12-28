@@ -3,7 +3,9 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, Share, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar, Cover, GlassIcon, Icon, Press, T, useRow } from '../../components/ui';
+import { placeOf } from '../../lib/coverSize';
+import { goBack } from '../../lib/goBack';
+import { Avatar, GlassIcon, Icon, Press, T, useRow, WholeCover } from '../../components/ui';
 import { useAccount } from '../../lib/account';
 import { API_BASE } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
@@ -40,7 +42,7 @@ export default function JamScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40, paddingHorizontal: 20, gap: 16 }}>
-        <GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} />
+        <GlassIcon icon="close" onPress={() => goBack()} label={t('cancel')} />
         <View style={{ alignItems: 'center', gap: 10, marginTop: 10 }}>
           <View style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="people" size={40} />
@@ -58,7 +60,7 @@ export default function JamScreen() {
           <>
             {track ? (
               <View style={[row, { gap: 12, padding: 12, borderRadius: 14, backgroundColor: colors.raised }]}>
-                <Cover uri={track.cover} ratio={track.coverRatio} size={52} radius={6} />
+                <WholeCover track={track} room={placeOf(52)} radius={13} />
                 <View style={{ flex: 1 }}>
                   <T weight="bold" size={15} numberOfLines={1}>{track.title}</T>
                   <T muted size={13} numberOfLines={1}>{catalog.artistOf(track).name}</T>
@@ -78,7 +80,7 @@ export default function JamScreen() {
               {!jam.mine ? <T muted size={13}>{t('jamGuestHint')}</T> : null}
             </View>
             {jam.mine ? button(t('jamInvite'), () => invite()) : null}
-            {button(jam.mine ? t('jamEnd') : t('jamLeave'), async () => { await leave(); router.back(); }, false)}
+            {button(jam.mine ? t('jamEnd') : t('jamLeave'), async () => { await leave(); goBack(); }, false)}
           </>
         )}
       </ScrollView>

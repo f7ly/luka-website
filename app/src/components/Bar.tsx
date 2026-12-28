@@ -3,7 +3,7 @@ import { PanResponder, Platform, View } from 'react-native';
 import { useSettings } from '../lib/settings';
 import { T } from './ui';
 
-const tick = () => { if (Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); };
+const tick = () => { if (Platform.OS === 'ios') require('../lib/haptics').selectionAsync().catch(() => {}); };
 /** A bar to drag along; what it says stands over the finger, and it's set when let go. */
 export function Bar({ value, say, onEnd, marks, onBegin, onMove, middle }: { /** Filled from its middle. */ middle?: boolean; /** Told as it's touched, and all along. */ onBegin?: () => void; onMove?: (v: number) => void; value: number; say: (v: number) => string; onEnd: (v: number) => void; marks?: string[] }) {
   const { colors } = useSettings(); const wide = useRef(1); const [now, setNow] = useState<number | null>(null); const v = now ?? value; const live = useRef({ onEnd, onBegin, onMove }); live.current = { onEnd, onBegin, onMove }; const begin = useRef(0); const last = useRef(0);

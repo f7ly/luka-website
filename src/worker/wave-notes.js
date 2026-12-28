@@ -1,5 +1,6 @@
 // Notes: a few words (and a song, if you like) over your picture for a day. Yours is one at a time, and only for
 // your friends (you follow each other), or just the close ones among them.
+import { songFor } from './song-gate.js';
 import { profileLook } from './judge.js';
 
 const DAY = 864e5; const nums = (rows, k) => [...new Set((rows || []).map((r) => Number(r[k])).filter(Boolean))];
@@ -11,7 +12,7 @@ export async function handleNotes({ path, method, request, env, db, me, reply, f
   if (!me) return oneX ? reply({ note: null }) : fail('Sign in first.', 401);
   const live = '&expires_at=gt.' + encodeURIComponent(new Date().toISOString());
   if (path === '/api/app/w/notes' && method === 'PUT') {
-    const data = await body(request); const said = text(data.body, 60); const track = Number(data.trackId) || null;
+    const data = await body(request); const said = text(data.body, 60); const track = Number(data.trackId) && (await songFor(db, Number(data.trackId), 0)) ? Number(data.trackId) : null;
     if (!said && !track) return fail('Write a few words.');
     if (!(await allowed('note', 30, 1440))) return fail('That’s a lot of notes today. Try again tomorrow.', 429);
     const no = said ? await profileLook(env, db, me, { words: said }) : ''; if (no) return fail(no);

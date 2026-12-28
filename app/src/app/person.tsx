@@ -5,6 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
+import { goBack } from '../lib/goBack';
 import { PageScroll } from '../lib/pageScroll';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlaylistArt } from '../components/PlaylistArt';
@@ -130,7 +131,7 @@ export default function PersonScreen() {
       </Animated.ScrollView>
       </PageScroll.Provider>
 
-      <Press onPress={() => router.back()} style={{ position: 'absolute', top: insets.top + 8, ...(rtl ? { right: 14 } : { left: 14 }) }} hitSlop={10} accessibilityLabel={t('back')}>
+      <Press onPress={() => goBack()} style={{ position: 'absolute', top: insets.top + 8, ...(rtl ? { right: 14 } : { left: 14 }) }} hitSlop={10} accessibilityLabel={t('back')}>
         <Glass radius={22} interactive style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={22} flip /></Glass>
       </Press>
     </View>

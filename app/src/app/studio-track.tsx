@@ -6,6 +6,7 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { goBack } from '../lib/goBack';
 import { Switch } from '../components/Switch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassIcon, GlassText, Icon, Press, T } from '../components/ui';
@@ -132,14 +133,14 @@ export default function StudioTrack() {
       await api(`/api/app/artist/studio/tracks/${id}`, { method: 'PATCH', body: { title: title.trim(), release, published: visible && (hasSound || Boolean(job && job.state !== 'failed')) }, token: account.token });
       if (file) { sendSong(account.token, { id, title: title.trim(), uri: file.uri, name: file.name, ext: extOf(file.name, file.type), type: file.type, size: file.size, publish: visible }); setFile(null); return; }
       if (visible && !hasSound && !coming) Alert.alert(t('studioSavedHidden'));
-      router.back();
+      goBack();
     } catch (e: any) { Alert.alert(e?.message || t('somethingWrong')); }
     finally { setBusy(''); }
   };
   const remove = () => Alert.alert(track?.title || '', t('studioDeleteAsk'), [
     { text: t('cancel'), style: 'cancel' },
     { text: t('studioDelete'), style: 'default', onPress: async () => {
-      try { await api(`/api/app/artist/studio/tracks/${track?.id}`, { method: 'DELETE', token: account.token }); router.back(); }
+      try { await api(`/api/app/artist/studio/tracks/${track?.id}`, { method: 'DELETE', token: account.token }); goBack(); }
       catch (e: any) { Alert.alert(e?.message || t('somethingWrong')); }
     } },
   ]);
@@ -152,7 +153,7 @@ export default function StudioTrack() {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10, flexDirection: dir, alignItems: 'center', justifyContent: 'space-between' }}>
-        <GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} />
+        <GlassIcon icon="close" onPress={() => goBack()} label={t('cancel')} />
         <T weight="bold" size={16}>{isNew ? t('studioAdd') : t('studioEdit')}</T>
         <GlassText label={t(job && !file && job.state !== 'failed' ? 'done' : 'save')} onPress={save} busy={Boolean(busy)} />
       </View>

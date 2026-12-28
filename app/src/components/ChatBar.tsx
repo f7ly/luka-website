@@ -14,7 +14,7 @@ import { Icon, Press, T } from './ui';
 import { toast } from './WaveSheets';
 
 const TALL = 52, LONGEST = 180, AWAY = 110, UP = 70, BARS = 26;
-const buzz = () => { if (Platform.OS !== 'web') require('expo-haptics').impactAsync(require('expo-haptics').ImpactFeedbackStyle.Medium).catch(() => {}); };
+const buzz = () => { if (Platform.OS !== 'web') require('../lib/haptics').impactAsync(require('../lib/haptics').ImpactFeedbackStyle.Medium).catch(() => {}); };
 
 export function ChatBar({ box, value, onChange, ready, editing, onSend, onCamera, onVoice, onTalk, onPhotos, onStickers, onMore }: { /** A voice note is being recorded, or was. */ onTalk?: (on: boolean) => void;
   box: React.RefObject<any>; value: string; onChange: TextInputProps['onChangeText']; /** There is something to send. */ ready: boolean; editing: boolean;

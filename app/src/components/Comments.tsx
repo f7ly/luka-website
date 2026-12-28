@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, TextInput, View } from 'react-native';
 import { useAccount } from '../lib/account';
+import { myPicture } from '../lib/myProfile';
 import { api, peek } from '../lib/api';
 import { useProgress } from '../lib/player';
 import { useSettings } from '../lib/settings';
@@ -72,7 +73,7 @@ export function Comments({ trackId }: { trackId: number }) {
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}>
           {account.asArtist && account.listener?.artist
             ? <Avatar name={account.listener.artist.name} uri={account.listener.artist.avatar || undefined} size={30} />
-            : <Avatar name={account.listener?.name || '?'} uri={account.listener?.avatar} size={30} />}
+            : <Avatar name={account.listener?.name || '?'} uri={myPicture(account.listener)} size={30} />}
           <TextInput value={draft} onChangeText={setDraft} placeholder={t('commentAt', { time: clock(position) })} placeholderTextColor={colors.faint} maxLength={500} returnKeyType="send" onSubmitEditing={send}
             style={{ flex: 1, height: 38, paddingHorizontal: 12, borderRadius: 19, backgroundColor: colors.bg, color: colors.text, ...font.medium, fontSize: 14, writingDirection: 'auto' as any }} />
           {draft.trim() ? <Press onPress={send} hitSlop={8}><Icon name="arrow-up-circle" size={30} /></Press> : null}

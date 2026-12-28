@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { FollowButton } from '../components/SuggestedPeople';
 import { Avatar, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
@@ -30,7 +31,7 @@ export default function WaveTop() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, flexDirection: dir, alignItems: 'center' }}>
-        <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
+        <GlassIcon icon="chevron-back" flip onPress={() => goBack()} label={t('back')} />
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('topWaves')}</T><View style={{ width: 44 }} />
       </View>
       <View style={{ flexDirection: dir, borderBottomWidth: 0.5, borderBottomColor: colors.line, marginTop: 6 }}>
@@ -46,7 +47,7 @@ export default function WaveTop() {
               <View style={{ flex: 1, gap: 4 }}>
                 <T weight="bold" size={14} numberOfLines={2} style={{ textAlign: rtl ? 'right' : 'left' }}>{w.title || w.caption || w.author.name}</T>
                 <T muted size={12} numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left' }}>{w.title || w.caption ? w.author.name : w.author.username ? '@' + w.author.username : ''}</T>
-                <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}>{([['play-outline', w.views], ['heart-outline', w.likes]] as [any, number][]).map(([icon, n]) => <View key={icon} style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}><Icon name={icon} size={13} color={colors.muted} /><T muted size={12}>{short(n)}</T></View>)}</View>
+                <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}>{([['play-outline', w.views], ['heart-outline', w.likesHidden ? -1 : w.likes]] as [any, number][]).filter(([, n]) => n >= 0).map(([icon, n]) => <View key={icon} style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}><Icon name={icon} size={13} color={colors.muted} /><T muted size={12}>{short(n)}</T></View>)}</View>
               </View>
             </Press>
           </Animated.View>

@@ -1,7 +1,7 @@
 // The row of photos at the bottom of the editor, like TikTok's: tap one to see it, press and hold to
 // pick it up — drag it left or right to change the order, or down onto Delete to take it out — and +
 // to add more. Laid over the whole editor (touches pass through everywhere else).
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '../lib/haptics';
 import { Image } from 'expo-image';
 import { useRef, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';

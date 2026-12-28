@@ -47,7 +47,7 @@ export function AuthorSide({ at, slide, width, wave, open, onClosed, bar }: { at
 export function useAuthorSide({ wave, on, bottom, bar }: { wave?: Wave; on: boolean; /** Not over the progress line. */ bottom: number; bar?: boolean }) {
   const { width } = useWindowDimensions(); const seeking = useSeeking(); const [open, setOpen] = useState(false); const across = useRef<any>(undefined);
   const slide = useSharedValue(0); const began = useSharedValue(0);
-  const came = () => { if (Platform.OS !== 'web') require('expo-haptics').selectionAsync().catch(() => {}); setOpen(true); };
+  const came = () => { if (Platform.OS !== 'web') require('../lib/haptics').selectionAsync().catch(() => {}); setOpen(true); };
   const last = useLastPhoto();
   const gesture = Gesture.Pan().withRef(across).activeOffsetX([-SIDE_FROM, 9999]).failOffsetX(12).failOffsetY([-SIDE_LOST, SIDE_LOST]).maxPointers(1).hitSlop({ bottom: -bottom })
     .enabled(on && !seeking && !open && Boolean(wave?.author) && (last || !(wave?.kind === 'photo' && (wave.photos?.length || 0) > 1)))

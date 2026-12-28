@@ -101,6 +101,6 @@ test('no red of the app\'s own is left: only a like that\'s on, and what people 
     for (const m of line.matchAll(/#([0-9a-f]{6})\b|rgba\((\d+), ?(\d+), ?(\d+)/gi)) if (red(m[1] ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : [m[2], m[3], m[4]].map(Number))) left.push(f + ':' + (n + 1) + ' ' + m[0]);
   });
   assert.deepEqual(left, []);
-  // A wave's like, the heart of a double tap and a comment's like: nowhere else.
-  assert.deepEqual([...new Set(liked)].sort(), ['WaveActions.tsx', 'WaveComments.tsx', 'WaveFeed.tsx', 'wave-comments-inbox.tsx', 'wave-detail.tsx']);
+  // A wave's like, the heart of a double tap, a comment's like and the playing song's: nowhere else.
+  assert.deepEqual([...new Set(liked)].sort(), ['WaveActions.tsx', 'WaveComments.tsx', 'WaveFeed.tsx', 'player.tsx', 'wave-comments-inbox.tsx', 'wave-detail.tsx']);
 });

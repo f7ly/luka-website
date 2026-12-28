@@ -1,4 +1,4 @@
-import '../lib/browser';
+import { cameHome } from '../lib/browser';
 import '../lib/screenFit';
 import { WideFrame } from '../components/WideFrame';
 import { Tour } from '../components/Tour';
@@ -13,6 +13,7 @@ import { ICON_FONTS } from '../components/icons';
 import { WEB_FONTS } from '../lib/webFonts';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, useGlobalSearchParams, usePathname, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useClockGround } from '../lib/clock';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
@@ -30,6 +31,7 @@ import { AffiliatesSync } from '../lib/affiliates';
 import { HiddenSync } from '../components/FullMenu';
 import { ThemeFade } from '../components/ThemeFade';
 import { ThemeSync } from '../lib/myTheme';
+import { PrefsSync } from '../lib/prefsSync';
 import { AppLock } from '../components/AppLock';
 import { WhatsNew } from '../components/WhatsNew';
 import { AccountProvider, useAccount } from '../lib/account';
@@ -38,7 +40,11 @@ import { onAlertOpened, startAlerts } from '../lib/notifications';
 import { askDeviceAccessOnce } from '../lib/permissions';
 import { Handover } from '../components/Handover';
 import { goWaves, setWavesTab, useWavesPlace } from '../lib/wavesNav';
-import { backInPlace, noteRoute, openOnNewest, screenBeforeUpdate, reopenFor, setUpdateBack, watchForUpdates } from '../lib/app-updates';
+import { backInPlace, noteRoute, openingDone, routeNow, startBase, screenBeforeUpdate, reopenFor, setUpdateBack, watchForUpdates } from '../lib/app-updates';
+import { cover } from '../lib/awake';
+import { HOME } from '../lib/start';
+import { endOpeningSound } from '../lib/openingSound';
+import { skipOpening } from '../lib/openingSkip';
 import { PlayerProvider, usePlayer } from '../lib/player';
 import { JamProvider } from '../lib/jam';
 import { useCarPlay } from '../lib/carplay';
@@ -78,7 +84,7 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
   const why = whyStopped(error, Platform.OS !== 'web' || navigator.onLine !== false);
   const [icon, title, hint] = ({ net: ['cloud-offline-outline', 'stoppedNet', 'stoppedNetHint'], update: ['sparkles-outline', 'stoppedUpdate', 'stoppedUpdateHint'], ours: ['cafe-outline', 'stoppedOurs', 'stoppedOursHint'] } as const)[why];
   const again = () => { if (why === 'update' && Platform.OS === 'web') { location.reload(); return; } retry().catch(() => {}); };
-  const home = () => { if (Platform.OS === 'web') { location.href = '/'; return; } try { router.replace('/'); } catch { /* not up yet */ } setTimeout(() => retry().catch(() => {}), 60); };
+  const home = () => { const stuck = routeNow() === HOME; if (Platform.OS === 'web') { location.href = stuck ? '/?music' : '/'; return; } try { router.replace(stuck ? '/' : HOME as any); } catch { /* not up yet */ } setTimeout(() => retry().catch(() => {}), 60); };
   const button = (label: string, onPress: () => void, filled: boolean) => (
     <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => ({ alignSelf: 'stretch', height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.75 : 1, backgroundColor: filled ? ink : dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)' })}>
       <Text style={{ color: filled ? (dark ? '#000' : '#fff') : ink, fontSize: 16, fontWeight: '700' }}>{label}</Text>
@@ -103,7 +109,7 @@ const ground = ({ children, route, options }: any) => <Ground own={route.name ==
 function webNext() {
   if (Platform.OS !== 'web') return '';
   const at = location.pathname + location.search;
-  if (location.pathname === '/') return '';
+  if (cameHome || location.pathname === '/' || location.pathname === HOME) return '';
   try { sessionStorage.setItem('luka.next', at); } catch { /* private mode */ }
   return at;
 }
@@ -121,13 +127,17 @@ const making = (animation: 'slide_from_right' | 'slide_from_bottom') => ({ route
   }
   return { presentation: over ? 'fullScreenModal' : 'card', animation, animationDuration: 300, gestureEnabled: false, contentStyle: { backgroundColor: '#000' } } as const;
 };
-const BLACK = /^\/(wave|story|story-create|wave-post|wave-create|wave-stitch|wave-text|wave-layout|wave-more|wrapped|welcome|signed)$/;
-function Bar() {
-  const { colors } = useSettings(); const at = usePathname(); const place = useWavesPlace();
+const BLACK = /^\/(wave|story|story-create|wave-post|wave-create|wave-stitch|wave-text|wave-layout|wave-more|wrapped)$/;
+function Bar({ clear }: { clear: boolean }) {
+  const { colors } = useSettings(); const at = usePathname(); const place = useWavesPlace(); const over = useClockGround();
+  // (Under the opening it's the opening's own.)
+  if (!clear) return null;
+  if (over !== undefined) return <StatusBar style={over ? 'light' : 'dark'} />;
   return <StatusBar style={colors.dark || BLACK.test(at) || (at === '/waves' && place === 'feed') ? 'light' : 'dark'} />;
 }
 
-function Shell() {
+/** `clear`: the opening is over. Questions and messages of the phone wait for it. */
+function Shell({ clear }: { clear: boolean }) {
   const { colors, ready } = useSettings();
   const pathname = usePathname();
   const params = useGlobalSearchParams();
@@ -161,9 +171,14 @@ function Shell() {
   useEffect(() => { setUpdateBack(colors.bg); SystemUI.setBackgroundColorAsync(colors.bg).catch(() => {}); }, [colors.bg]);
   useEffect(() => watchForUpdates(), []);
   // New frequencies and LuKa's messages, shown by the app itself.
-  useEffect(() => startAlerts(), []);
+  useEffect(() => (clear ? startAlerts() : undefined), [clear]);
   // After the notifications question is answered, the other device permissions, once.
-  useEffect(() => { const id = setTimeout(() => { askDeviceAccessOnce().catch(() => {}); }, 4000); return () => clearTimeout(id); }, []);
+  useEffect(() => { if (!clear) return undefined; const id = setTimeout(() => { askDeviceAccessOnce().catch(() => {}); }, 4000); return () => clearTimeout(id); }, [clear]);
+  // A page that stands over everything (a link to a story, a song from an alert) doesn't wait under the opening; and its
+  // sound ends with the first thing done after it.
+  useEffect(() => { if (!clear && STANDING.has(String(segments[0]))) skipOpening(); }, [clear, segments]);
+  const after = useRef(false);
+  useEffect(() => { if (after.current) endOpeningSound(); else if (clear) after.current = true; }, [clear, pathname, player.playing]);
   useEffect(() => onAlertOpened((id) => {
     const track = catalog.byId(id);
     if (track) { player.playList(catalog.tracks, id); router.push('/player'); }
@@ -171,7 +186,7 @@ function Shell() {
 
   useEffect(() => { if (ready && accountReady) markLaunched(); }, [ready, accountReady]);
   // Just switched to new code: back to the screen you were on.
-  const wentBack = useRef(false);
+  const wentBack = useRef(false); const [placed, setPlaced] = useState(false);
   useEffect(() => {
     if (!ready || !accountReady || wentBack.current) return;
     wentBack.current = true;
@@ -182,15 +197,17 @@ if (back?.waves) {
       const at = feedKept[tab]?.findIndex((w) => w.id === wave) ?? -1; if (at > 0) feedAt[tab] = at;
       setWavesTab(tab); goWaves(place);
     }
+    setPlaced(true);
     setTimeout(() => {
-      if (back && back.path && back.path !== '/') { try { router.push({ pathname: back.path as any, params: back.params }); } catch { /* that screen is gone */ } }
+      if (back && back.path && back.path !== startBase()) { try { router.push({ pathname: back.path as any, params: back.params }); } catch { /* that screen is gone */ } }
       backInPlace();
+      if (back) setTimeout(() => cover(false), 300);
     }, 50);
   }, [ready, accountReady]);
-  if (!ready || !accountReady) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+  if (!ready || !accountReady || !placed) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   return (
     <>
-      <Bar />
+      <Bar clear={clear} />
       {/* The navigation's own colors match the app, so no light edge shows while swiping back. */}
       <ThemeProvider value={{ ...(colors.dark ? DarkTheme : DefaultTheme), colors: { ...(colors.dark ? DarkTheme : DefaultTheme).colors, background: colors.bg, card: colors.bg } }}>
       <Stack id={undefined} screenLayout={ground} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'slide_from_right', animationDuration: 260 }}>
@@ -265,13 +282,14 @@ if (back?.waves) {
       </Stack>
       </ThemeProvider>
       {/* Asked once per account: month and year of birth (never shown). */}
-      <BirthdayGate />
+      {clear ? <BirthdayGate /> : null}
     </>
   );
 }
 
 export default function RootLayout() {
-  const [opened, setOpened] = useState(false);
+  // Under the opening from its first moment, and on its own once it's over.
+  const [opened, setOpened] = useState(false); const [clear, setClear] = useState(false);
   const [ready, failed] = useFonts({ ...ICON_FONTS, ...WEB_FONTS });
   // For words on waves and stories; nothing waits for them.
   useFonts({ TikTokSans_600SemiBold, SpaceGrotesk_700Bold, Cairo_700Bold });
@@ -288,7 +306,7 @@ export default function RootLayout() {
                 <JamProvider>
                   <WideFrame>
                   <TrackMenuProvider>
-                    {opened ? <PageHold><Shell /></PageHold> : <View style={{ flex: 1 }} />}
+                    {opened ? <PageHold><Shell clear={clear} /></PageHold> : <View style={{ flex: 1 }} />}
                     <AccountSlide />
                     <ShareSheetHost />
                     <ToastHost />
@@ -298,11 +316,12 @@ export default function RootLayout() {
                     <HiddenSync />
                     <AffiliatesSync />
                     <ThemeSync />
+                    <PrefsSync />
                     <SwitchOverlay />
                     <AppLock />
-                    <WhatsNew />
+                    {clear ? <WhatsNew /> : null}
                     <ThemeFade />
-                    <Intro onLeave={() => { openingOver(); openOnNewest(() => setOpened(true)); }} />
+                    <Intro onStart={() => setOpened(true)} onLeave={() => { openingOver(); setOpened(true); }} onGone={() => { setClear(true); openingDone(); }} />
                   </TrackMenuProvider>
                   </WideFrame>
                 </JamProvider>

@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Logo } from '../../components/Logo';
 import { Avatar, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../../components/ui';
 import { useAccount } from '../../lib/account';
+import { myPicture } from '../../lib/myProfile';
 import { api, API_BASE } from '../../lib/api';
 import { liveOn, onLive, subscribeLive } from '../../lib/live';
 import { setOpenTicket } from '../../lib/notifications';
@@ -92,7 +93,7 @@ export default function TicketPage() {
     const asset = result.assets[0];
     const video = asset.type === 'video';
     const type = video ? (/\.mov$/i.test(asset.fileName || asset.uri) ? 'video/quicktime' : 'video/mp4') : asset.mimeType === 'image/gif' ? 'image/gif' : asset.mimeType === 'image/png' ? 'image/png' : 'image/jpeg';
-    if ((asset.fileSize || 0) > (video ? 60 : 12) * 1024 * 1024) { Alert.alert(t(video ? 'videoTooBig' : 'photoTooBig')); return; }
+    if ((asset.fileSize || 0) > (video ? 50 : 12) * 1024 * 1024) { Alert.alert(t(video ? 'videoTooBig' : 'photoTooBig')); return; }
     setSending(true);
     try {
       const blob = await (await fetch(asset.uri)).blob();
@@ -157,7 +158,7 @@ export default function TicketPage() {
             <View key={i} style={{ alignItems: mine !== rtl ? 'flex-end' : 'flex-start', gap: 6 }}>
               <View style={[row, { alignItems: 'center', gap: 7 }]}>
                 {mine
-                  ? <Avatar name={me?.name || ''} uri={me?.avatar} size={28} />
+                  ? <Avatar name={me?.name || ''} uri={myPicture(me)} size={28} />
                   : <Logo size={28} />}
                 <T weight="bold" size={15}>{mine ? me?.name : 'LuKa Studio'}</T>
                 {mine && me?.verified ? <VerifiedBadge of={me} tone={me?.verified} size={14} /> : null}

@@ -419,7 +419,7 @@ function Comments({ wave: opened, onClose, part = 0.7, calm, focus }: CommentsPr
     }) }) });
     if (wave.mine && !c.mine) items.push({ icon: 'ban-outline', label: t('blockName', { name: c.person.name }), onPress: () => { const theirs = (x: C) => x.person.id === c.person.id; hide(theirs); orBack(api(`/api/app/s/messages/${c.person.id}/block`, { method: 'POST', token: account.token }), () => setList((l) => putBack(l || [], before, theirs))); } });
     if (c.mine || wave.mine) items.push({ icon: 'trash-outline', label: t('delete'), danger: true, onPress: () => remove(c) });
-    if (Platform.OS !== 'web') require('expo-haptics').impactAsync(require('expo-haptics').ImpactFeedbackStyle.Medium).catch(() => {});
+    if (Platform.OS !== 'web') require('../lib/haptics').impactAsync(require('../lib/haptics').ImpactFeedbackStyle.Medium).catch(() => {});
     setAbout(c.mine ? null : c);
     setMenuFor({ title: c.body ? `${c.person.name}: ${c.body}` : c.person.name, items, ...(c.mine ? {} : { of: c }) });
   };

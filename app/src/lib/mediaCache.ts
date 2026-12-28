@@ -15,6 +15,8 @@ const LIMIT = 300 * 1024 * 1024;
 const INDEX = 'luka.media.index';
 /** `path` is only the file's name: the folder it's in can move with an update. */
 type Entry = { path: string; size: number; used: number; expires: number };
+/** A link's mark changes through the day (`?k=`), the file doesn't: it's kept under its address alone. */
+const bare = (url: string) => url.replace(/\?k=[\w.-]+$/, '');
 const kept = new Map<string, Entry>();
 const flying = new Map<string, Promise<string | null>>();
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -69,6 +71,7 @@ function trim() {
 /** The phone's copy of a file, if it has one (and marks it used). */
 export function cachedFile(url?: string | null): string | null {
   if (!url) return null;
+  url = bare(url);
   const e = kept.get(url);
   if (!e) return null;
   const path = DIR + e.path.split('/').pop();
@@ -78,7 +81,7 @@ export function cachedFile(url?: string | null): string | null {
   return path;
 }
 /** The phone's copy didn't play: gone, and fetched again another time. */
-export const forgetFile = (url: string) => { if (kept.has(url)) drop(url); };
+export const forgetFile = (url: string) => { url = bare(url); if (kept.has(url)) drop(url); };
 
 const nameOf = (url: string) => {
   let h = 2166136261;
@@ -88,7 +91,8 @@ const nameOf = (url: string) => {
 };
 
 /** Fetches a file onto the phone (once, even if asked twice); resolves with its path, or null. */
-export function keepMedia(url: string, until = 0): Promise<string | null> {
+export function keepMedia(link: string, until = 0): Promise<string | null> {
+  const url = bare(link || '');
   if (!DIR || !url || !/^https?:/.test(url)) return Promise.resolve(null);
   const have = cachedFile(url);
   if (have) return Promise.resolve(have);
@@ -100,7 +104,7 @@ export function keepMedia(url: string, until = 0): Promise<string | null> {
     const path = DIR + nameOf(url);
     const part = path + '.part';
     try {
-      const res = await FS.downloadAsync(url, part);
+      const res = await FS.downloadAsync(link, part);
       if (!res || res.status < 200 || res.status >= 300) { await FS.deleteAsync(part, { idempotent: true }).catch(() => {}); return null; }
       const info = await FS.getInfoAsync(part, { size: true });
       const said = Number(res.headers?.['Content-Length'] ?? res.headers?.['content-length']) || 0; const packed = res.headers?.['Content-Encoding'] ?? res.headers?.['content-encoding'];
@@ -124,7 +128,8 @@ export function keepMedia(url: string, until = 0): Promise<string | null> {
 }
 
 /** A file already on the phone (one you just posted) kept as the copy of its address: nothing to download. */
-export async function adoptMedia(url: string, from: string, until = 0) {
+export async function adoptMedia(link: string, from: string, until = 0) {
+  const url = bare(link || '');
   if (!DIR || !url || !/^file:/.test(from) || kept.has(url)) return;
   try {
     await ready;

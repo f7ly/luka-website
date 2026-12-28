@@ -2,6 +2,7 @@
 // at the top, the photos (swipe) or the video, the whole description with its #tags, the sound, and
 // at the bottom "Add comment…" with like, comments, save, share and save-to-phone. The wave plays as
 // in the feed: its trdd, its text and stickers, its filter, trim and speed. A tap pauses it.
+import { goBack } from '../lib/goBack';
 import { TuneLayers } from '../components/TuneTool';
 import { pictureArea } from '../lib/tune';
 import { takenOut } from '../lib/waveClips';
@@ -42,11 +43,11 @@ export default function WaveDetail() {
   const [comments, setComments] = useState<Wave | null>(null);
   const [more, setMore] = useState<Wave | null>(null);
   // Tap to pause (tap again to carry on); it stops while another screen is on top.
-  const [held, setHeld] = useState(false);
+  const waits = !useSettings().flags.wavesAutoplay; const [held, setHeld] = useState(waits);
   const [focused, setFocused] = useState(true);
   useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
   const [saving, setSaving] = useState(false);
-  useEffect(() => { oneWave(Number(id), account.token).then((r) => setBase(r.wave)).catch((e: any) => { if (!stashedWave(Number(id))) { toast(e?.message || t('somethingWrong')); if (router.canGoBack()) router.back(); else router.replace('/waves' as any); } }); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { oneWave(Number(id), account.token).then((r) => setBase(r.wave)).catch((e: any) => { if (!stashedWave(Number(id))) { toast(e?.message || t('somethingWrong')); goBack(); } }); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!wave) return <View style={{ flex: 1, backgroundColor: colors.page, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={colors.muted} /></View>;
   const photos = wave.kind === 'photo' ? (wave.photos?.length ? wave.photos : [wave.video]) : [];
@@ -71,7 +72,7 @@ export default function WaveDetail() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 12, paddingBottom: 8, flexDirection: dir, alignItems: 'center', gap: 10 }}>
-        <Press onPress={() => router.back()} hitSlop={10}><Icon name="chevron-back" size={28} flip /></Press>
+        <Press onPress={() => goBack()} hitSlop={10}><Icon name="chevron-back" size={28} flip /></Press>
         <Press onPress={() => router.push({ pathname: '/wave-profile', params: wave.author.artistId ? { kind: 'artist', id: String(wave.author.artistId) } : { kind: 'person', id: String(wave.author.id) } })} style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 8 }}>
           <Avatar name={wave.author.name} uri={wave.author.avatar || undefined} size={32} />
           <T weight="bold" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{wave.author.name}</T>
@@ -123,7 +124,7 @@ export default function WaveDetail() {
         <Press onPress={() => (wave.allowComments ? setComments(wave) : undefined)} style={{ flex: 1, height: 40, borderRadius: 20, backgroundColor: colors.bg, justifyContent: 'center', paddingHorizontal: 14 }}>
           <T muted size={14} numberOfLines={1}>{wave.allowComments ? t('addComment') : t('commentsOff')}</T>
         </Press>
-        {action(wave.liked ? 'heart' : 'heart-outline', short(wave.likes), like, wave.liked ? LIKED : undefined)}
+        {action(wave.liked ? 'heart' : 'heart-outline', wave.likesHidden ? '' : short(wave.likes), like, wave.liked ? LIKED : undefined)}
         {wave.allowComments ? action('chatbubble-ellipses-outline', short(wave.comments), () => setComments(wave)) : null}
         {action(wave.saved ? 'bookmark' : 'bookmark-outline', short(wave.saves), save, wave.saved ? '#facd00' : undefined)}
         {action('arrow-redo-outline', short(wave.shares), share)}
@@ -131,7 +132,7 @@ export default function WaveDetail() {
       </View>
       <WaveComments wave={comments} onClose={() => setComments(null)} />
       {saving && wave.kind === 'photo' && !wave.mine && Platform.OS !== 'web' ? <StampedPhotos wave={wave} onDone={(f) => keep(f.length ? f : undefined)} /> : null}
-      <WaveMore wave={more} onClose={() => setMore(null)} onRemoved={() => router.back()} />
+      <WaveMore wave={more} onClose={() => setMore(null)} onRemoved={() => goBack()} />
     </View>
   );
 }

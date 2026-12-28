@@ -1,8 +1,8 @@
 // "Playlists on your profile", like Spotify: tick playlists to take them off the profile, add hidden ones back.
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { Page } from '../components/Page';
 import { PlaylistArt } from '../components/PlaylistArt';
 import { PageHead } from '../components/kit';
@@ -33,7 +33,7 @@ export default function ProfilePlaylists() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <PageHead title={t('playlistsOnProfile')} onBack={() => router.back()} />
+      <PageHead title={t('playlistsOnProfile')} onBack={() => goBack()} />
       <Page inTabs={false} top={false}>
         <View style={{ paddingTop: 10, paddingHorizontal: 16 }}>
           <T muted size={14} style={{ marginTop: 6, lineHeight: 20 }}>{t('playlistsOnProfileHint')}</T>

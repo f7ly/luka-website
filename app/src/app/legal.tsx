@@ -1,7 +1,8 @@
 // Privacy Policy and Terms of Service, shown in the app (Settings and privacy → Support & About).
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../lib/goBack';
 import { PageHead } from '../components/kit';
 import { T } from '../components/ui';
 import { DOCS } from '../lib/legalText';
@@ -15,7 +16,7 @@ export default function Legal() {
   const align = rtl ? 'right' as const : 'left' as const;
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <PageHead title={d.title} onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+      <PageHead title={d.title} onBack={() => goBack()} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 20, gap: 18, paddingBottom: insets.bottom + 40 }}>
         <T muted size={13} style={{ textAlign: align }}>{d.updated}</T>
         {d.parts.map(([h, p]) => (

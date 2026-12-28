@@ -1,6 +1,7 @@
 // "Who's listening?" (like Spotify): accounts used on this phone, one tap opens it again.
 // Shown after signing out. Long-press an account to remove it from this phone.
-import { router } from 'expo-router';
+import { goHome, goMusic } from '../lib/goBack';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -13,6 +14,7 @@ import { useSettings } from '../lib/settings';
 export default function Who() {
   const { t, colors } = useSettings();
   const account = useAccount();
+  const { from } = useLocalSearchParams<{ from?: string }>();
   const insets = useSafeAreaInsets();
   const row = useRow();
   // Names, photos and the blue badge may have changed in LuKa Studio since.
@@ -20,7 +22,7 @@ export default function Who() {
 
   const open = async (token: string, email: string, asArtist = false) => {
     const ok = await account.switchTo(token, asArtist);
-    if (ok) router.replace('/');
+    if (ok) { if (from === 'music') goMusic(); else goHome(); }
     else router.push({ pathname: '/account', params: { email } });
   };
   const remove = (id: number, name: string) => Alert.alert(name, t('removeAccountAsk'), [

@@ -20,6 +20,11 @@ export const goWaves = (to: WavesPlace) => { if (place === to) return; place = t
 export const placeNow = () => place;
 export const useWavesPlace = () => useSyncExternalStore((w) => { watchers.add(w); return () => { watchers.delete(w); }; }, placeNow, placeNow);
 
+const homes = new Set<() => void>();
+/** Waves as it opens: the feed, on For You. */
+export function freshWaves() { place = 'feed'; on = 'foryou'; homes.forEach((f) => f()); watchers.forEach((w) => w()); }
+export const onFreshWaves = (f: () => void) => { homes.add(f); return () => { homes.delete(f); }; };
+
 /** How far a wave's maker has come in over the feed (0 to 1): the page under it, its bar too, moves a little the same way and is covered. */
 export const sideAt = makeMutable(0);
 /** How much of the way the page underneath goes. */

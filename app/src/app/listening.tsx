@@ -4,12 +4,13 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { goBack } from '../lib/goBack';
 import { Badges } from '../components/Badges';
 import { Bars } from '../components/Bars';
 import { Count } from '../components/Count';
 import { PageHead } from '../components/kit';
 import { Page } from '../components/Page';
-import { Avatar, Cover, Icon, Press, T, useRow } from '../components/ui';
+import { Avatar, Icon, Press, RowCover, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useCatalog } from '../lib/catalog';
 import { listensSince, useListens } from '../lib/listens';
@@ -40,7 +41,7 @@ export default function Listening() {
   const card = { marginHorizontal: 16, padding: 16, borderRadius: 18, backgroundColor: colors.raised, gap: 10 } as const;
   return (
     <Page inTabs={false} top={false}>
-      <PageHead title={t('yourListening')} onBack={() => router.back()} />
+      <PageHead title={t('yourListening')} onBack={() => goBack()} />
       <View style={[row, { gap: 8, paddingHorizontal: 16, marginTop: 16, marginBottom: 14 }]}>
         {([[7, t('weekWord')], [30, t('monthWord')], [365, t('yearWord')]] as [number, string][]).map(([n, label]) => (
           <Press key={n} haptic onPress={() => setDays(n)} style={{ paddingHorizontal: 18, height: 36, borderRadius: 18, justifyContent: 'center', backgroundColor: days === n ? colors.accent : colors.raised }}>
@@ -93,7 +94,7 @@ export default function Listening() {
               <Animated.View key={s.id} entering={arrive(i)}>
                 <Press onPress={() => player.playList(songs.map((y) => y.x!), s.id)} scaleTo={0.98} style={[row, { gap: 12, paddingVertical: 4 }]}>
                   <T weight="bold" size={15} muted style={{ width: 20, textAlign: 'center' }}>{i + 1}</T>
-                  <Cover uri={s.x!.cover} ratio={s.x!.coverRatio} size={46} radius={6} />
+                  <RowCover track={s.x!} high={46} radius={12} />
                   <View style={{ flex: 1 }}><T weight="medium" size={15} numberOfLines={1}>{s.x!.title}</T><T muted size={12} numberOfLines={1}>{catalog.artistOf(s.x).name}</T></View>
                   <T muted size={13}>{s.minutes} {t('minutesWord')}</T>
                 </Press>
