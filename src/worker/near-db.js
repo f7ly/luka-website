@@ -5,6 +5,7 @@
 import { handleAppApi } from './app-api.js';
 import { OneTrip } from './one-trip.js';
 import { Ahead } from './ahead.js';
+import { askThere } from './second-db.js';
 import { createSupabase } from './supabase-db.js';
 import { forgetNear, Memory, NEAR_ROOM } from './memory.js';
 
@@ -93,6 +94,7 @@ export class NearDb {
   async fetch(request) {
     const began = Date.now();
     const url = new URL(request.url);
+    if (url.pathname === '/time') return new Response('', { status: (await askThere(this.env, url.searchParams.get('which'))) ? 200 : 502 });
     if (url.pathname === '/forget') { this.memory.forget(); return new Response('ok'); }
     const answer = await run(request, { ...this.env, TRIP: new OneTrip(), ...(url.pathname === '/api/app/catalog' ? {} : { MEMORY: this.memory, AHEAD: this.ahead }) }, url, { waitUntil: (job) => this.state.waitUntil(job) });
     if (!answer) return new Response(JSON.stringify({ error: 'Not found.' }), { status: 404, headers: { 'content-type': 'application/json; charset=utf-8' } });
