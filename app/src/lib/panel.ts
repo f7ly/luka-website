@@ -30,6 +30,20 @@ export function usePanel<T>(path: string, every = 20) {
   return { data, failed, load, set: setData };
 }
 
+/** A long list that comes a page at a time and is looked for as you write; `key` is what the server calls it. */
+export function usePages<T extends { id: number }>(road: string, key: string) {
+  const { token } = useAccount(); const [q, setQ] = useState(''); const [find, setFind] = useState('');
+  useEffect(() => { const id = setTimeout(() => setFind(q.trim()), 250); return () => clearTimeout(id); }, [q]);
+  const base = road + (find ? '&q=' + encodeURIComponent(find) : ''); const now = useRef(base); now.current = base; type Page = { more: boolean } & Record<string, T[]>;
+  const [rows, setRows] = useState<T[] | null>(() => peek<any>(base, token)?.[key] || null); const [more, setMore] = useState(false); const [failed, setFailed] = useState(false); const busy = useRef(false); const deep = useRef(false);
+  const load = useCallback(() => api<Page>(base, { token }).then((r) => { if (now.current !== base) return; setFailed(false); setRows((was) => (deep.current && was ? [...r[key], ...was.filter((x) => !r[key].some((y) => y.id === x.id))] : r[key])); if (!deep.current) setMore(r.more); }).catch(() => { if (now.current === base) setFailed(true); }), [base, key, token]);
+  useEffect(() => { deep.current = false; setRows(peek<any>(base, token)?.[key] || null); load(); }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
+  const again = useCallback(() => { deep.current = false; return load(); }, [load]); useFresh(again, { every: 40 });
+  const next = () => { if (!more || busy.current || !rows) return; busy.current = true; api<Page>(base + '&from=' + rows.length, { token }).then((r) => { if (now.current !== base) return; deep.current = true; setRows((was) => [...(was || []), ...r[key].filter((x) => !(was || []).some((y) => y.id === x.id))]); setMore(r.more); }).catch(() => {}).finally(() => { busy.current = false; }); };
+  const [picked, setPicked] = useState<number[]>([]); useEffect(() => setPicked([]), [base]); const flip = (id: number) => setPicked((l) => (l.includes(id) ? l.filter((x) => x !== id) : l.length < 100 ? [...l, id] : l));
+  return { q, setQ, rows, failed, again, next, picked, flip, clear: () => setPicked([]) };
+}
+
 /** Something done from the panel: `said` when it went through, the server's words when it didn't. */
 export function useDo() {
   const { token } = useAccount(); const [busy, setBusy] = useState(false);

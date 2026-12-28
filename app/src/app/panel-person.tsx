@@ -39,6 +39,7 @@ export default function PanelPerson() {
           <View style={{ flexDirection: dir, marginVertical: 24 }}>{([[more.data?.followers, 'pnFollowers'], [more.data?.waves, 'pnWaves'], ...(p.artistId ? [[more.data?.songs, 'pnSongsN']] : [])] as [number | undefined, any][]).map(([n, w]) => <View key={w} style={{ flex: 1, alignItems: 'center' }}><T weight="bold" size={23}>{n === undefined ? '—' : n2(n)}</T><T muted size={14.5}>{t(w)}</T></View>)}</View>
           {can.label ? <MenuRow icon="w-song" label={t('pnLabel')} on={can.label === 'unlabel'} onSwitch={() => act(can.label!)} /> : null}
           {p.artistId ? <MenuRow icon="w-mic" label={t('pnSongs')} onPress={() => router.push({ pathname: '/panel-page', params: { page: 'songs', id: String(p.artistId), name: p.name } })} /> : null}
+          {more.data?.waves ? <MenuRow icon="w-clip" label={t('pnWaves')} onPress={() => router.push({ pathname: '/panel-page', params: { page: 'waves', id: String(p.id), name: p.name } })} /> : null}
           {can.ban ? <MenuRow icon="w-block" label={t(can.ban === 'ban' ? 'pnBan' : 'pnUnban')} danger={can.ban === 'ban'} onPress={() => (can.ban === 'ban' ? setWhy(true) : act('unban'))} /> : null}
           {can.delete ? <MenuRow icon="w-bin" label={t('pnGone')} danger onPress={() => sure(t('pnGoneSure', { name: p.name }), t('pnDelete'), t('cancel'), () => act('delete', { sure: true }))} /> : null}
         </ScrollView>)}

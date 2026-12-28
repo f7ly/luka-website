@@ -230,6 +230,21 @@ const BUILTIN_RPCS = {
     return db.rowsOf('app_tracks').filter((t) => { const a = artist.get(Number(t.artist_id)); const said = (t.title + ' ' + (a?.name || '')).toLowerCase(); return (p_artist ? Number(t.artist_id) === Number(p_artist) : !a?.removed) && words.every((w) => said.includes(w)) && ({ on: t.published === 1, draft: t.published === 0, file: t.published === 1 && !t.media_url && Boolean(t.youtube_id) }[p_state] ?? true); })
       .sort((a, b) => b.id - a.id).slice(p_from, p_from + p_most).map((t) => ({ id: t.id, title: t.title, artist_id: t.artist_id, artist: artist.get(Number(t.artist_id))?.name || '', art: t.artwork_url || '', published: t.published, file: Boolean(t.media_url) }));
   },
+  app_panel_waves: ({ p_q, p_state, p_account, p_from, p_most }, db) => {
+    const held = (w) => db.rowsOf('app_full_holds').some((h) => h.kind === 'wave' && Number(h.ref) === Number(w.id)); const words = String(p_q || '').toLowerCase().split(/\s+/).filter(Boolean);
+    return db.rowsOf('app_waves').map((w) => ({ w, state: { live: 'on', review: 'review', removed: 'off', blocked: 'off', hidden: held(w) ? 'off' : '' }[w.status] || '' }))
+      .filter(({ w, state }) => state && !w.removed_at && !['me', 'friends', 'direct'].includes(w.visibility) && (!p_state || p_state === state) && (!p_account || Number(w.account_id) === Number(p_account)) && words.every((x) => ((w.title || '') + ' ' + (w.caption || '') + ' ' + (faceOf(db, w.account_id)?.name || '')).toLowerCase().includes(x)))
+      .sort((a, b) => String(b.w.created_at).localeCompare(String(a.w.created_at)) || b.w.id - a.w.id).slice(p_from, p_from + p_most).map(({ w, state }) => ({ id: w.id, account_id: w.account_id, kind: w.kind, poster_path: w.poster_path, video_path: w.video_path, text: w.title || w.caption || '', views: w.views, likes: w.likes, comments: w.comments, created_at: w.created_at, state, reports: db.rowsOf('app_wave_reports').filter((r) => Number(r.wave_id) === Number(w.id) && !r.handled).length }));
+  },
+  app_panel_wave_do: ({ p_actor, p_chief, p_refs, p_act }, db) => p_refs.flatMap((id) => {
+    const w = db.rowsOf('app_waves').find((x) => Number(x.id) === id); const holds = db.rowsOf('app_full_holds'); const at = holds.findIndex((h) => h.kind === 'wave' && Number(h.ref) === id); const l = w && db.rowsOf('app_listeners').find((x) => Number(x.id) === Number(w.account_id));
+    if (!w || w.removed_at || ['me', 'friends', 'direct'].includes(w.visibility) || (!p_chief && Number(w.account_id) !== p_actor && (l?.owner_account || [6, 19].includes(Number(w.account_id)) || db.rowsOf('app_affiliates').some((t) => Number(t.main_id) === 19 && Number(t.account_id) === Number(w.account_id))))) return [];
+    const was = { id, account_id: w.account_id, status: w.status, poster_path: w.poster_path };
+    if (p_act === 'hide') { if (w.status !== 'live') return []; holds.push({ kind: 'wave', ref: id, was: {} }); w.status = 'hidden'; }
+    else if (p_act === 'show') { if (w.status === 'live') return []; if (at >= 0) holds.splice(at, 1); w.status = 'live'; }
+    else { w.status = 'removed'; w.removed_at = '2020-01-01T00:00:00Z'; }
+    return [was];
+  }),
   app_panel_sound: (_a, db) => { const m = new Map(); for (const t of db.rowsOf('app_tracks')) { if (!t.artist_id) continue; const c = m.get(t.artist_id) || { id: t.artist_id, tracks: 0, live: 0, ready: 0, waiting: 0, failed: 0 }; m.set(t.artist_id, c); c.tracks++; if (Number(t.published)) { c.live++; c[t.media_url ? 'ready' : Number(t.audio_tries) >= 3 ? 'failed' : 'waiting']++; } } return [...m.values()]; },
   // As supabase/migrations/20270125_more_settings.sql has it.
   app_tag_say: ({ p_wave, p_me, p_yes }, db) => {

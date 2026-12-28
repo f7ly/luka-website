@@ -17,6 +17,7 @@ export function PanelMore({ foot, counts }: { foot: number; counts?: { verify: n
   const { t } = useSettings();
   return (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: foot }}>
+      <MenuRow icon="w-clip" label={t('pnWaves')} onPress={() => pageTo('waves')} />
       <MenuRow icon="w-mic" label={t('pnArtists')} onPress={() => pageTo('artists')} />
       <MenuRow icon="w-shield" label={t('pnVerification')} value={counts?.verify ? n2(counts.verify) : undefined} onPress={() => pageTo('verify')} />
       <MenuRow icon="w-report" label={t('pnReports')} value={counts?.waves ? n2(counts.waves) : undefined} onPress={() => pageTo('reports')} />

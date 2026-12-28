@@ -39,3 +39,34 @@ test('the panel: who waits, songs by any word, and the counts', { skip: !version
     for (const f of ['app_panel_tickets(text, integer)', 'app_panel_songs(text, text, bigint, integer, integer)', 'app_panel_sound()']) { assert.equal(sql(`select has_function_privilege('anon', 'public.${f}', 'execute')`), 'f'); assert.equal(sql(`select has_function_privilege('service_role', 'public.${f}', 'execute')`), 't'); }
   } finally { try { as(bin('pg_ctl'), ['-D', dir + '/db', '-m', 'immediate', 'stop']); } catch { /* not started */ } rmSync(dir, { recursive: true, force: true }); }
 });
+
+const WAVES = `create role anon; create role authenticated; create role service_role;
+create function app_fold(t text) returns text language sql immutable as $$ select replace(lower(coalesce(t, '')), 'أ', 'ا') $$;
+create table app_listeners(id bigint primary key,name text,username text,owner_account boolean default false); create table app_artists(id bigint primary key,name text,username text,wave_name text,wave_username text); create table app_affiliates(account_id bigint,main_id bigint);
+create table app_waves(id bigint primary key,account_id bigint,artist_id bigint,kind text,poster_path text,video_path text,title text,caption text,location text,views int,likes int,comments int,status text,visibility text,removed_at timestamptz,check_file text,check_rules text,created_at timestamptz);
+create table app_wave_reports(wave_id bigint,handled boolean default false); create table app_wave_appeals(wave_id bigint); create table app_full_holds(kind text,ref bigint,was jsonb not null default '{}',primary key(kind,ref)); create table app_full_log(actor_id bigint,kind text,ref bigint,account_id bigint,act text,detail jsonb);
+create function app_full_safe(p bigint) returns boolean language sql stable as $$ select p = 19 or exists (select 1 from app_listeners where id = p and (owner_account or id = 6)) $$;
+insert into app_listeners values (1,'Owner','own',true),(5,'Partner','p',false),(7,'أحمد','ahmad',false),(9,'Second','s',false); insert into app_artists values (3,'x','x','Page',null); insert into app_affiliates values (5,19),(9,19);
+insert into app_waves(id,account_id,artist_id,caption,status,visibility,removed_at,created_at) select id,acc,art,cap,st,vis,gone,now()+id*interval '1 minute' from (values (1,7,null,'بحر','live','everyone',null),(2,7,null,'b','removed',null,null),(3,7,null,'c','live','friends',null),(4,7,null,'d','hidden','everyone',null),(5,7,null,'e','removed','everyone',now()),(6,7,null,'f','scheduled','everyone',null),(7,null,null,'g','review','everyone',null),(8,9,3,'h','live','everyone',null),(9,1,null,'i','live','followers',null)) v(id,acc,art,cap,st,vis,gone);
+insert into app_wave_reports values (1,false),(1,true);
+`;
+test('the waves of the panel: what is in it, and who may touch which', { skip: !version && 'no Postgres here' }, () => {
+  const dir = mkdtempSync('/tmp/fullm-'); chmodSync(dir, 0o777);
+  const bin = (n) => join(home, version, 'bin', n); const root = process.getuid() === 0;
+  const as = (cmd, args, input) => execFileSync(root ? 'runuser' : cmd, root ? ['-u', 'postgres', '--', cmd, ...args] : args, { cwd: dir, input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+  const sql = (q) => as(bin('psql'), ['-h', dir, '-U', 'postgres', '-d', 'postgres', '-qAtX', '-v', 'ON_ERROR_STOP=1'], q).trim();
+  try {
+    as(bin('initdb'), ['-D', dir + '/db', '-U', 'postgres', '-A', 'trust', '-N', '-E', 'UTF8']);
+    as(bin('pg_ctl'), ['-D', dir + '/db', '-w', '-l', dir + '/log', '-o', `-k ${dir} -c listen_addresses= -c fsync=off`, 'start']);
+    const file = readFileSync(new URL('../supabase/migrations/20270215_panel_waves.sql', import.meta.url), 'utf8'); sql(WAVES); sql(file); sql(file);
+    const list = (q = '', state = '', who = 'null', from = 0, most = 51) => JSON.parse(sql(`select app_panel_waves('${q}', '${state}', ${who}, ${from}, ${most})`)).map((r) => r.id);
+    assert.deepEqual(list(), [9, 8, 7, 2, 1], 'not the private, the hidden by its maker, the deleted or the scheduled'); assert.deepEqual(list('', 'on'), [9, 8, 1]); assert.deepEqual(list('', 'off'), [2]); assert.deepEqual(list('', 'review'), [7]);
+    assert.deepEqual(list('احمد'), [2, 1], 'by its maker'); assert.deepEqual(list('بحر'), [1]); assert.deepEqual(list('احمد بحر'), [1]); assert.deepEqual(list('page'), [8]); assert.deepEqual(list('', '', 9), [8]); assert.deepEqual(list('', '', 'null', 1, 2), [8, 7]);
+    assert.equal(JSON.parse(sql('select app_panel_waves()')).find((r) => r.id === 1).reports, 1);
+    const act = (what, ids, actor = 5, chief = false) => JSON.parse(sql(`select app_panel_wave_do(${actor}, ${chief}, array[${ids}]::bigint[], '${what}')`)).map((r) => r.id); const st = (id) => sql(`select status from app_waves where id = ${id}`);
+    assert.deepEqual(act('hide', '1,3,4,5,8,9'), [1], 'a partner leaves the owner\'s, another partner\'s and what is private'); assert.equal(st(1), 'hidden'); assert.deepEqual(list('', 'off'), [2, 1]); assert.deepEqual(act('hide', '1'), []);
+    assert.deepEqual(act('show', '1,2,7'), [1, 2, 7]); assert.deepEqual([st(1), st(2), st(7)], ['live', 'live', 'live']); assert.equal(sql('select count(*) from app_full_holds where ref in (1, 2)'), '0'); assert.deepEqual(act('show', '4'), [], 'its maker hid it, so it is theirs to show');
+    assert.deepEqual(act('hide', '8,9', 1, true), [8, 9]); assert.deepEqual(act('delete', '1,5', 1, true), [1]); assert.equal(sql("select status || (removed_at < now() - interval '31 days') from app_waves where id = 1"), 'removedtrue'); assert.deepEqual(act('show', '1', 1, true), []); assert.deepEqual(act('nothing', '2', 1, true), []);
+    assert.equal(sql("select string_agg(p.proname, ',') from pg_proc p where p.proname like 'app_panel_wave%' and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute') or not has_function_privilege('service_role', p.oid, 'execute'))"), '');
+  } finally { try { as(bin('pg_ctl'), ['-D', dir + '/db', '-m', 'immediate', 'stop']); } catch { /* not started */ } rmSync(dir, { recursive: true, force: true }); }
+});
