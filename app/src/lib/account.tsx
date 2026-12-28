@@ -23,6 +23,10 @@ export type Listener = { id: number; /** Nothing chosen yet: null. */ theme?: My
 export type Playlist = { id: number; name: string; items: number[]; on_profile?: number; collab?: number; invite?: string; mine?: boolean; owner?: { id: number; name: string; username: string }; people?: number };
 export type Saved = { token: string; listener: Listener };
 
+/** 2-step verification: the ticket for its code, where the code went ('phone' or 'email'), and where it can go. */
+export type Step2 = { ticket: string; sentTo: string; digits: number; by: string; can: string[] };
+const step2 = (r: any): Step2 => ({ ticket: String(r.ticket), sentTo: String(r.sentTo || ''), digits: Number(r.digits) || 8, by: String(r.by || 'email'), can: Array.isArray(r.can) ? r.can : ['email'] });
+
 type Account = {
   ready: boolean;
   saved: Saved[];
@@ -49,7 +53,9 @@ type Account = {
   /** Whether it was sent as a request; null when it couldn't be done. */ toggleFollow: (artistId: number) => Promise<boolean | null>;
   toggleLike: (id: number) => Promise<void>;
   /** Returns where the 2-step code went (and the ticket for it) when the account has 2-step on. */
-  signIn: (email: string, password: string) => Promise<{ ticket: string; sentTo: string; digits: number } | void>;
+  signIn: (email: string, password: string, lang?: string) => Promise<Step2 | void>;
+  /** The second step's code again, or by the other way. */
+  stepCode: (ticket: string, by: string, lang?: string) => Promise<Step2>;
   /** Gives the ticket that goes with the code sent to the email: the account is made once it comes back. */
   signUp: (name: string, email: string, password: string, username?: string) => Promise<{ ticket: string; sentTo: string; digits: number }>;
   signInWithApple: (identityToken: string, name: string) => Promise<void>;
@@ -344,11 +350,12 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         try { await call(`/api/app/likes/${id}`, { method: on ? 'PUT' : 'DELETE' }); }
         catch { const back = on ? likesRef.current.filter((x) => x !== id) : [id, ...likesRef.current]; likesRef.current = back; setLikes(back); }
       },
-      signIn: async (email, password) => {
-        const r = await api<any>('/api/app/login', { method: 'POST', body: { email, password } });
-        if (r?.needCode) return { ticket: String(r.ticket), sentTo: String(r.sentTo || ''), digits: Number(r.digits) || 8 };
+      signIn: async (email, password, lang) => {
+        const r = await api<any>('/api/app/login', { method: 'POST', body: { email, password, lang } });
+        if (r?.needCode) return step2(r);
         await begin(r);
       },
+      stepCode: async (ticket, by, lang) => step2(await api<any>('/api/app/two-step/send', { method: 'POST', body: { ticket, by, lang } })),
       signUp: async (name, email, password, username) => { const r = await api<any>('/api/app/signup', { method: 'POST', body: { name, email, password, username } }); return { ticket: String(r.ticket || ''), sentTo: String(r.sentTo || ''), digits: Number(r.digits) || 8 }; },
       sendCode: async (email) => { const r = await api<any>('/api/app/code', { method: 'POST', body: { email } }); return { sentTo: String(r?.sentTo || ''), digits: Number(r?.digits) || 8 }; },
       verifyCode: async (email, code, ticket) => { const r = await api<any>('/api/app/code/verify', { method: 'POST', body: { email, code, ticket, backup: true } }); if (r?.needBackup) return { ticket: String(r.ticket) }; await begin(r); },

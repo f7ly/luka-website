@@ -67,19 +67,41 @@ export async function askCode({ db, env, request, data, fail, reply, listener = 
   if (no === 'far') return fail(listener ? 'This number isn’t supported.' : 'This number isn’t supported. Sign in with your email, Telegram, Google or Discord.');
   if (!phone) return fail('Check the number. It has to be a mobile number.');
   if (!allowed(env, phone)) return fail('This number can’t get a code yet. Sign in another way.', 403);
+  const ticket = random(); const room = await sendCode({ db, env, request, phone, ticket, listener, was: data.was, lang: data.lang });
+  return NOT_SENT[room] ? fail(...NOT_SENT[room]) : reply({ ticket, digits: 6, wait: 60 });
+}
+const LOST = ['We couldn’t send the code on WhatsApp. Try again later, or sign in another way.', 502];
+const NOT_SENT = { full: ['No more codes on WhatsApp today. Sign in another way.', 503], wait: ['Wait a minute, then ask for another code.', 429], many: ['Too many codes for now. Try later, or sign in another way.', 429], lost: LOST };
+
+/** Makes a code for `ticket` and sends it: 'ok', or what stopped it ('full', 'wait', 'many', 'lost'). */
+async function sendCode({ db, env, request, phone, ticket, listener, was, lang }) {
   const who = await whoIsAsking(request); const phoneId = String(request.headers.get('x-luka-device') || '').trim().slice(0, 100);
-  const ticket = random(); const code = sixDigits(); const key = await hashOf(ticket);
-  const room = await db.rpc('app_phone_code_take', { p_ticket: key, p_code: await codeHash(ticket, code), p_phone: await markOf(env, phone), p_device: phoneId ? (await hashOf('luka-device:' + phoneId)).slice(0, 32) : null, p_ip: who.ip || null, p_listener: listener ? Number(listener) : null, p_was: data.was ? await hashOf(String(data.was).slice(0, 80)) : null, p_most: mostOf(env) });
-  if (room === 'full') return fail('No more codes on WhatsApp today. Sign in another way.', 503);
-  if (room === 'wait') return fail('Wait a minute, then ask for another code.', 429);
-  if (room === 'many') return fail('Too many codes for now. Try later, or sign in another way.', 429);
-  if (room !== 'ok') return fail('We couldn’t send the code on WhatsApp. Try again later, or sign in another way.', 502);
-  const { id, no: why, said, state } = env.NOTIFY ? await ours(env, phone, 'code', data.lang, { code }) : await sendFrom(env, val(env, 'WHATSAPP_PHONE_ID'), phone, CODE, code, code);
+  const code = sixDigits(); const key = await hashOf(ticket);
+  const room = await db.rpc('app_phone_code_take', { p_ticket: key, p_code: await codeHash(ticket, code), p_phone: await markOf(env, phone), p_device: phoneId ? (await hashOf('luka-device:' + phoneId)).slice(0, 32) : null, p_ip: who.ip || null, p_listener: listener ? Number(listener) : null, p_was: was ? await hashOf(String(was).slice(0, 80)) : null, p_most: mostOf(env) });
+  if (room !== 'ok') return NOT_SENT[room] ? room : 'lost';
+  const { id, no: why, said, state } = env.NOTIFY ? await ours(env, phone, 'code', lang, { code }) : await sendFrom(env, val(env, 'WHATSAPP_PHONE_ID'), phone, CODE, code, code);
   if (!id && !env.NOTIFY) await keepLast(db, 'failed', { from: val(env, 'WHATSAPP_PHONE_ID'), no: why, said });
   const at = 'ticket_hash=eq.' + key;
-  if (!id) { await db.update('app_phone_codes', at, { used: true, counted: false, state: 'failed' }, { returning: false }).catch(() => {}); return fail('We couldn’t send the code on WhatsApp. Try again later, or sign in another way.', 502); }
+  if (!id) { await db.update('app_phone_codes', at, { used: true, counted: false, state: 'failed' }, { returning: false }).catch(() => {}); return 'lost'; }
   await db.update('app_phone_codes', at, { message_hash: await hashOf(id), ...(state === 'delivered' ? { state } : {}) }, { returning: false }).catch(() => {});
-  return reply({ ticket, digits: 6, wait: 60 });
+  return 'ok';
+}
+
+/** The number on an account, when codes can go to it now; or ''. */
+export async function stepPhone({ db, env, account }) {
+  if (!phoneReady(env)) return '';
+  const phone = ((await db.select('app_sign_ins', 'select=sub&listener_id=eq.' + Number(account) + '&way=eq.phone&limit=1').catch(() => [])) || [])[0]?.sub;
+  return phone && gulf('+' + phone) === phone && allowed(env, phone) ? phone : '';
+}
+/** 2-step verification: the second step's code, to the account's own number. Each one asked for has its own ticket, so the one before stops with it. */
+export async function sendStepCode({ db, env, request, phone, ticket, account, was, lang }) {
+  const room = await sendCode({ db, env, request, phone, ticket, listener: account, was, lang });
+  return room === 'ok' ? { sentTo: shownPhone(phone), digits: 6, wait: 60 } : { no: NOT_SENT[room] };
+}
+/** Whether that was the code sent for this ticket, to this account's number. */
+export async function rightStepCode({ db, ticket, code, account }) {
+  const r = await db.rpc('app_phone_code_try', { p_ticket: await hashOf(ticket), p_code: await codeHash(ticket, code) }).catch(() => null);
+  return r?.said === 'ok' && Number(r.listener) === Number(account);
 }
 
 /** Something happened on a ticket: its person is told on WhatsApp too, when their number is on their account. `kind`: a reply from

@@ -204,3 +204,38 @@ run('our own sender: a ticket opened, answered and moved are each told once', as
   s.db.rows('tickets').push({ id: 56, message: 'My song is missing' }, { id: 57, message: 'أغنيتي missing' }); for (const ticket of [56, 57]) await tell({ ticket }); assert.deepEqual(n.told.slice(-2).map((m) => m.lang), ['en', 'ar'], 'in the language it was written in');
 });
 run('with Meta only, opening and moving a ticket say nothing', async (s, wa) => { const db = createSupabase(s.env); await s.person(7); s.link(7); assert.equal(await tellTicket({ db, env: s.env, ticket: 5, account: 7, kind: 'ticket_new' }), false); assert.equal(wa.sent.length, 0); });
+
+const PASS = 'right-pass-1';
+const EMAIL = '12345678';
+/** Somebody with a password, an email, 2-step on and (`sub`) a number. */
+const stepped = async (s, sub = '966500000001') => {
+  const token = await s.person(7, { email: 'a@x.com', password_hash: 'code$' }); assert.equal((await s.call('POST', '/api/app/me/password', { token, body: { password: PASS, code: EMAIL } })).status, 200);
+  assert.equal((await s.call('POST', '/api/app/me/two-step', { token, body: { on: true, code: EMAIL } })).status, 200); if (sub) s.link(7, sub);
+  const n = sender(s); n.login = (more = {}) => s.call('POST', '/api/app/login', { body: { email: 'a@x.com', password: PASS, lang: 'ar', ...more } }); n.again = (ticket, by) => s.call('POST', '/api/app/two-step/send', { body: { ticket, by, lang: 'ar' } });
+  n.enter = (ticket, code, email = 'a@x.com') => s.call('POST', '/api/app/code/verify', { body: { email, code, ticket } }); n.last = () => n.told.at(-1).values.code; return n;
+};
+run('2-step: the password, then a code to the number on WhatsApp', async (s, wa) => {
+  const n = await stepped(s); const mails = wa.mails.length; const a = (await n.login()).data;
+  assert.deepEqual([a.needCode, a.by, a.can, a.digits, a.sentTo, a.token], [true, 'phone', ['phone', 'email'], 6, '+966 •••• 0001', undefined]); assert.equal(wa.mails.length, mails, 'no email too'); assert.ok(!JSON.stringify(a).includes(n.last()));
+  assert.equal((await n.enter(a.ticket, n.last() === '000000' ? '111111' : '000000')).status, 401); assert.equal((await n.enter('made-up', n.last())).status, 401, 'only with its ticket'); assert.equal((await n.enter(a.ticket, n.last(), 'b@x.com')).status, 401);
+  const r = (await n.enter(a.ticket, n.last())).data; assert.ok(r.token); assert.equal(Number(r.listener.id), 7); assert.equal((await n.enter(a.ticket, n.last())).status, 401, 'once');
+});
+run('2-step: the email instead, and back; the one before stops', async (s, wa) => {
+  const n = await stepped(s); const a = (await n.login()).data; const first = n.last(); const b = (await n.again(a.ticket, 'email')).data; assert.deepEqual([b.by, b.can], ['email', ['phone', 'email']]); assert.equal(wa.mails.at(-1), 'a@x.com');
+  assert.equal((await n.enter(a.ticket, first)).status, 401); assert.equal((await n.again(b.ticket, 'phone')).status, 429, 'not within a minute'); s.later(); const c = (await n.again(b.ticket, 'phone')).data; assert.equal(c.by, 'phone'); assert.equal((await n.enter(b.ticket, EMAIL)).status, 401); assert.ok((await n.enter(c.ticket, n.last())).data.token);
+  const d = (await n.login()).data; assert.equal(d.by, 'email', 'asked too soon for WhatsApp: the email has it'); assert.ok((await n.enter(d.ticket, EMAIL)).data.token);
+  assert.equal((await n.again('made-up', 'email')).status, 410);
+});
+run('2-step: WhatsApp down, no number, or a number not allowed: the email, as before', async (s) => {
+  const n = await stepped(s, ''); const none = (await n.login()).data; assert.deepEqual([none.by, none.can], ['email', ['email']]); assert.equal((await n.again(none.ticket, 'phone')).status, 503);
+  s.link(7); n.answer = () => ({ no: 'link' }); const down = (await n.login()).data; assert.equal(down.by, 'email'); assert.ok((await n.enter(down.ticket, EMAIL)).data.token);
+  s.db.rows('app_sign_ins')[0].sub = '966500000009'; n.told.length = 0; assert.deepEqual((await n.login()).data.can, ['email']); assert.equal(n.told.length, 0);
+});
+run('2-step: coming in with the number itself, the second step is the email and never the same number', async (s) => {
+  const n = await stepped(s); const a = await s.ask(); const r = (await s.check(a.data.ticket, n.last())).data; assert.deepEqual([r.needCode, r.by, r.can, r.token], [true, 'email', ['email'], undefined]);
+  s.later(); assert.equal((await n.again(r.ticket, 'phone')).status, 503); const again = (await n.again(r.ticket, 'email')).data; s.later(); const b = await s.ask(); assert.equal((await n.enter(again.ticket, n.last())).status, 401); void b;
+  assert.ok((await n.enter(again.ticket, EMAIL)).data.token);
+});
+run('2-step: the second step’s ticket opens nothing by itself', async (s) => {
+  const n = await stepped(s); const a = (await n.login()).data; s.use(ONE); const r = await s.check(a.ticket, n.last()); assert.equal(r.status, 403); assert.equal(r.data.token, undefined);
+});

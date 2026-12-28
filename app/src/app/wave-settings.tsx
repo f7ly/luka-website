@@ -25,6 +25,7 @@ import { pausedUntil } from '../lib/notifications';
 import { MenuSheet, toast } from '../components/WaveSheets';
 import { ProveSheet } from '../components/ProveSheet';
 import { SecurityPage } from '../components/SecurityPage';
+import { PhoneRow } from '../components/PhoneRow';
 import { ContentPrefs, WordChips } from '../components/ContentPrefs';
 import { Band, Count, MainButton, MenuRow, Named, PageHead, Pills, SearchBox, SeekScroll } from '../components/kit';
 import { GlassIcon } from '../components/ui';
@@ -80,6 +81,9 @@ export default function WaveSettings({ music = false }: { music?: boolean }) {
     });
   };
   const open = (p: Page) => router.push({ pathname: '/wave-settings', params: { page: p } });
+  // The number on the account, read again each time the page is back on screen.
+  const [sec, setSec] = useState<Security | null>(peek<Security>(SECURITY, account.token) || null); const readSec = () => { api<Security>(SECURITY, { token: account.token }).then(setSec).catch(() => {}); };
+  useFocusEffect(useCallback(() => { if (page === 'account' && account.token) readSec(); }, [page, account.token])); // eslint-disable-line react-hooks/exhaustive-deps
   // Asked for as the page opens, so a tap on Verification goes on at once.
   const mark = useMark();
   useEffect(() => { if (page === 'account' && account.token) api(VERIFY, { token: account.token }).catch(() => {}); }, [page, account.token]);
@@ -332,6 +336,7 @@ export default function WaveSettings({ music = false }: { music?: boolean }) {
             {row('w-person', t('name'), () => router.push({ pathname: '/wave-edit-profile', params: { what: 'name' } }), mine?.name || '')}
             {row('w-at', t('usernameLabel'), () => router.push({ pathname: '/wave-edit-profile', params: { what: 'username' } }), mine?.username ? '@' + mine.username : '')}
             {row('w-mail', t('emailLabel'), () => router.push('/change-email' as any), account.listener?.email || t('addEmail'))}
+            <PhoneRow key="phone" data={sec} onChange={readSec} />
             {row('w-check', t('verification'), openVerify, t(myBadge(account.listener) ? 'verifiedWord' : 'notVerified'))}
           </>)}
           {group('', <>

@@ -12,7 +12,7 @@ import { ringCatalog } from './live-notes.js';
 import { byName, plain } from './find-names.js';
 import { countryOf, keepCountry } from './account-about.js';
 import { NO_VPN, overVpn } from './vpn.js';
-import { handlePhone, phoneOpen, tellTicket, whatsappHook } from './phone.js';
+import { handlePhone, phoneOpen, rightStepCode, sendStepCode, stepPhone, tellTicket, whatsappHook } from './phone.js';
 import { handleOutside, nameOfWay, noMail, openWays, shownMail } from './outside.js';
 import { badge, markAs } from './badge.js';
 import { HANDLE_STYLE, handleLine, handleSpecialAccess, isOfficial, labelsOf, OFFICIAL_MARK } from './labels.js';
@@ -998,15 +998,26 @@ async function appApi(request, env, url, ctx) {
       return reply({ needCode: true, ticket, sentTo: maskEmail(email), digits: await codeDigits(db) });
     }
     const twoStepOn = async (id) => ((await db.select('app_wave_settings', 'select=two_step&account_id=eq.' + Number(id) + '&limit=1').catch(() => [])) || [])[0]?.two_step === true;
+    /** 2-step verification: the second step's code. It goes to the account's number on WhatsApp when it has one, and to its email when it
+     *  hasn't, when WhatsApp can't, or when that's asked for (`by`). Someone who came in with the number itself (`way`) gets it by email.
+     *  `was`: another one instead of the ticket before. */
+    const secondStep = async (listener, { way = '', by = '', was = '', lang = '' } = {}) => {
+      const ticket = toBase64(crypto.getRandomValues(new Uint8Array(24))).replace(/[^a-zA-Z0-9]/g, '');
+      const phone = way === 'phone' ? '' : await stepPhone({ db, env, account: listener.id }); let sent = null;
+      if (phone && by !== 'email') { sent = await sendStepCode({ db, env, request, phone, ticket, account: listener.id, was, lang }); if (sent.no && by === 'phone') return fail(...sent.no); if (sent.no) sent = null; else sent.by = 'phone'; }
+      if (!sent) {
+        if (by === 'phone') return fail('That isn’t available right now.', 503);
+        if ((way || by) && !(await maySendCode(db, listener.email, (await whoIsAsking(request)).ip))) return fail('Too many codes. Wait 15 minutes and try again.', 429);
+        if (!(await sendEmailCode(env, db, listener.email)).ok) return fail('We could not send the code. Try again in a minute.', 502);
+        sent = { by: 'email', sentTo: maskEmail(listener.email), digits: await codeDigits(db) };
+      }
+      await db.insert('app_login_tickets', { ticket_hash: await sha256(ticket), listener_id: listener.id, expires_at: new Date(Date.now() + 15 * 60e3).toISOString(), ...(way === 'phone' ? { proof: 'phone' } : {}) }, { returning: false });
+      if (was) await db.remove('app_login_tickets', 'ticket_hash=eq.' + (await sha256(was)), { returning: false }).catch(() => {});
+      return reply({ needCode: true, ticket, ...(way ? { login: listener.email } : {}), ...sent, can: phone ? ['phone', 'email'] : ['email'] });
+    };
     /** In by somebody else's word (Google, Apple…): they stand for the password, never for the 2-step code. */
     const enter = async (listener, way) => {
-      if (await twoStepOn(listener.id)) {
-        if (!(await maySendCode(db, listener.email, (await whoIsAsking(request)).ip))) return fail('Too many codes. Wait 15 minutes and try again.', 429);
-        const ticket = toBase64(crypto.getRandomValues(new Uint8Array(24))).replace(/[^a-zA-Z0-9]/g, '');
-        await db.insert('app_login_tickets', { ticket_hash: await sha256(ticket), listener_id: listener.id, expires_at: new Date(Date.now() + 15 * 60e3).toISOString() }, { returning: false });
-        if (!(await sendEmailCode(env, db, listener.email)).ok) return fail('We could not send the code. Try again in a minute.', 502);
-        return reply({ needCode: true, ticket, login: listener.email, sentTo: maskEmail(listener.email), digits: await codeDigits(db) });
-      }
+      if (await twoStepOn(listener.id)) return secondStep(listener, { way });
       const runs = (await db.select('app_artists', 'select=id&account_id=eq.' + Number(listener.id) + '&limit=1').catch(() => []))?.[0];
       return reply({ token: await startSession(db, listener.id, request, way), listener: publicListener(listener), asArtist: Boolean(runs) });
     };
@@ -1027,19 +1038,23 @@ async function appApi(request, env, url, ctx) {
         return fail('Wrong email, username or password.', 401);
       }
       await guard.right();
-      // 2-step verification: after the password, a code sent to the email (Supabase Auth sends it).
-      if (await twoStepOn(listener.id)) {
-        const ticket = toBase64(crypto.getRandomValues(new Uint8Array(24))).replace(/[^a-zA-Z0-9]/g, '');
-        await db.insert('app_login_tickets', { ticket_hash: await sha256(ticket), listener_id: listener.id, expires_at: new Date(Date.now() + 15 * 60e3).toISOString() }, { returning: false });
-        const sent = await sendEmailCode(env, db, listener.email);
-        if (!sent.ok) return fail('We could not send the code. Try again in a minute.', 502);
-        return reply({ needCode: true, ticket, sentTo: maskEmail(listener.email), digits: await codeDigits(db) });
-      }
+      // 2-step verification: after the password, a code sent to their number or their email.
+      if (await twoStepOn(listener.id)) return secondStep(listener, { lang: data.lang });
       // An account that runs an artist page opens as the artist (unless the listener @username was typed).
       const typed = String(data.email || '').trim().replace(/^@/, '').toLowerCase();
       const runs = (await db.select('app_artists', 'select=id&account_id=eq.' + Number(listener.id) + '&limit=1').catch(() => []))?.[0];
       const asArtist = Boolean(runs) && typed !== String(listener.username || '').toLowerCase();
       return reply({ token: await startSession(db, listener.id, request, 'password'), listener: publicListener(listener), asArtist });
+    }
+
+    // The second step's code again, or the other way: only for a ticket the first step gave.
+    if (path === '/api/app/two-step/send' && method === 'POST') {
+      if (await consumeRateLimit(request, 'app-step-code', 20, 15 * 60)) return fail('Too many tries. Wait 15 minutes and try again.', 429);
+      const data = await body(request); const was = text(data.ticket, 80); const by = data.by === 'phone' ? 'phone' : 'email';
+      const half = was ? ((await db.select('app_login_tickets', 'select=listener_id,expires_at,proof&ticket_hash=eq.' + (await sha256(was)) + '&limit=1').catch(() => [])) || [])[0] : null;
+      const listener = half && half.proof !== 'code' && Date.parse(half.expires_at) > Date.now() ? (await db.select('app_listeners', 'select=id,email&id=eq.' + Number(half.listener_id) + '&limit=1'))?.[0] : null;
+      if (!listener) return fail('That took too long. Start again.', 410);
+      return secondStep(listener, { way: half.proof === 'phone' ? 'phone' : '', by, was, lang: data.lang });
     }
 
     // Sign in with a code sent by email (Supabase Auth sends the email).
@@ -1074,6 +1089,17 @@ async function appApi(request, env, url, ctx) {
         const handle = String(data.email || '').trim().replace(/^@/, '').toLowerCase();
         const page = (await db.select('app_artists', 'select=id&account_id=eq.' + Number(person.id) + '&limit=1').catch(() => []))?.[0];
         return reply({ token: await startSession(db, person.id, request, given.proof === 'code' ? 'code' : 'password'), listener: publicListener(person), asArtist: Boolean(page) && handle !== String(person.username || '').toLowerCase() });
+      }
+      // The second step's code from WhatsApp: right only with its own ticket, for the account the first step was for.
+      if (code.length === 6 && data.ticket) {
+        const ticket = text(data.ticket, 80); const hash = await sha256(ticket);
+        const half = ((await db.select('app_login_tickets', 'select=listener_id,expires_at,proof&ticket_hash=eq.' + hash + '&limit=1').catch(() => [])) || [])[0];
+        const person = half && !['code', 'phone'].includes(half.proof) && Date.parse(half.expires_at) > Date.now() ? (await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified&id=eq.' + Number(half.listener_id) + '&limit=1'))?.[0] : null;
+        if (person?.email === email && await rightStepCode({ db, ticket, code, account: person.id })) {
+          await db.remove('app_login_tickets', 'ticket_hash=eq.' + hash, { returning: false }).catch(() => {}); await guard.right();
+          const handle = String(data.email || '').trim().replace(/^@/, '').toLowerCase(); const page = (await db.select('app_artists', 'select=id&account_id=eq.' + Number(person.id) + '&limit=1').catch(() => []))?.[0];
+          return reply({ token: await startSession(db, person.id, request, 'password'), listener: publicListener(person), asArtist: Boolean(page) && handle !== String(person.username || '').toLowerCase() });
+        }
       }
       const checked = await supabaseAuth(env, '/verify', { type: 'email', email, token: code });
       if (!checked.ok) { await noteSecurity(db, 'wrong-code', { who }); return fail('That code is wrong or has expired.', 401); }

@@ -4,14 +4,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { openApp } from './app-lib.mjs';
 const read = (p) => readFileSync(new URL('../app/src/' + p, import.meta.url), 'utf8');
-const general = read('app/settings.tsx'); const waves = read('app/wave-settings.tsx'); const security = read('components/SecurityPage.tsx'); const prefs = read('components/ContentPrefs.tsx');
+const general = read('app/settings.tsx'); const waves = read('app/wave-settings.tsx'); const security = read('components/SecurityPage.tsx'); const prefs = read('components/ContentPrefs.tsx'); const phone = read('components/PhoneRow.tsx');
 const parts = (code, from) => { const at = code.indexOf(from); return Object.fromEntries(code.slice(at).split(/\n        ?(?:  )?case '/).slice(1).map((x) => [x.slice(0, x.indexOf("'")), x])); };
 
 test('every setting found is on the page it opens', async () => {
   const { ALL_SETTINGS } = await (await openApp()).lib('settingsIndex'); const G = parts(general, 'const body = ()'); const W = parts(waves, 'switch (page)');
   for (const e of ALL_SETTINGS) {
     const part = e.params?.part; const page = e.params?.page; if (!part && !page) continue;
-    const code = part ? general : page === 'security' ? security : page === 'content' ? waves + prefs : waves;
+    const code = part ? general : page === 'security' ? security : page === 'content' ? waves + prefs : page === 'account' ? waves + phone : waves;
     assert.ok(part ? G[part] !== undefined || general.includes(`case '${part}'`) : waves.includes(`case '${page}'`), 'page ' + (part || page));
     assert.ok(code.includes(`t('${e.word}')`) || code.includes(`'${e.word}'`), `${e.word} on ${part || page}`);
   }
