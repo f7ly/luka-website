@@ -69,3 +69,11 @@ test('the messages are added to an account: the code’s as Meta writes it, the 
     no = true; assert.equal((await call('POST', { do: 'template', id: '77777', name: 'login_code' })).said, 'الاسم مستخدم ');
   }, { ...ENV, WHATSAPP_ACCOUNTS: '77777, 88888' });
 });
+
+test('what Meta said is kept for the owner, with no number, code or key in it', () => {
+  const kept = []; const db = { upsert: async (t, rows) => { kept.push(rows[0]); } }; const real = globalThis.fetch; const said = console.error; console.error = () => {};
+  globalThis.fetch = async () => Response.json({ error: { code: 132001, error_data: { details: 'login_code missing for 966500000001 tok-shh' } } }, { status: 404 });
+  return handleWhatsApp({ request: new Request('https://lukahere.com/api/admin/whatsapp', { method: 'POST', body: JSON.stringify({ do: 'try', id: '22222', phone: '0500000001' }) }), env: ENV, json, db }).then(() => {
+    assert.equal(kept[0].key, 'whatsapp_tried'); const v = JSON.parse(kept[0].value); assert.deepEqual([v.from, v.ok, v.no], ['22222', false, 132001]); assert.match(v.said, /login_code missing/); assert.ok(!/9665|tok-shh/.test(kept[0].value));
+  }).finally(() => { globalThis.fetch = real; console.error = said; });
+});

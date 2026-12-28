@@ -1,7 +1,7 @@
 // LuKa Studio › WhatsApp, for the owner: which numbers the key can send from, how each one is doing at Meta, and the steps Meta
 // has no button for (registering a number, asking for its delivery reports, trying a code). The key never leaves here, and a
 // PIN is passed on and forgotten.
-import { CODE, GRAPH, TICKET, gulf, phoneOpen, sendFrom, sixDigits, val } from './phone.js';
+import { CODE, GRAPH, TICKET, gulf, keepLast, phoneOpen, sendFrom, sixDigits, val } from './phone.js';
 
 const isId = (v) => /^\d{5,25}$/.test(String(v || ''));
 const NUMBER = 'display_phone_number,verified_name,code_verification_status,quality_rating,status,name_status,platform_type';
@@ -67,12 +67,14 @@ async function addMessage(env, id, name) {
   return meta(env, id + '/message_templates', { method: 'POST', body: { name, language: 'ar', ...made } });
 }
 
-export async function handleWhatsApp({ request, env, json }) {
+export async function handleWhatsApp({ request, env, json, db }) {
   if (request.method === 'GET') {
     const typed = new URL(request.url).searchParams.get('account'); const key = await keyState(env);
     const ids = [...new Set([...(isId(typed) ? [typed] : []), ...written(env), ...key.accounts])].slice(0, 6);
     const { accounts: _, ...shown } = key;
-    return json({ key: shown, open: phoneOpen(env), accounts: key.ok ? await Promise.all(ids.map((id) => accountOf(env, id))) : [] });
+    const accounts = key.ok ? await Promise.all(ids.map((id) => accountOf(env, id))) : [];
+    if (db) await keepLast(db, 'state', { key: shown, accounts: accounts.map((a) => ({ ...a, numbers: a.numbers.map(({ phone: _p, ...n }) => n) })) });
+    return json({ key: shown, open: phoneOpen(env), accounts });
   }
   if (request.method !== 'POST') return json({ error: 'Not found' }, 404);
   const data = await request.json().catch(() => ({})); const id = String(data.id || '');
@@ -87,6 +89,7 @@ export async function handleWhatsApp({ request, env, json }) {
   if (data.do === 'try') {
     const phone = gulf(data.phone); if (!phone) return json({ ok: false, no: 0, why: 'phone' });
     const code = sixDigits(); const r = await sendFrom(env, id, phone, CODE, code, code);
+    if (db) await keepLast(db, 'tried', { from: id, ok: Boolean(r.id), no: r.no, said: r.said });
     return done(r.id ? {} : { no: r.no, why: whyOf(r.no) });
   }
   return json({ error: 'Not found' }, 404);
