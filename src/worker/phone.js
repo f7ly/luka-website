@@ -82,20 +82,23 @@ export async function askCode({ db, env, request, data, fail, reply, listener = 
   return reply({ ticket, digits: 6, wait: 60 });
 }
 
-const STATES = { open: 'مفتوحة', in_progress: 'قيد المعالجة', closed: 'مغلقة' };
 /** Something happened on a ticket: its person is told on WhatsApp too, when their number is on their account. `kind`: a reply from
- *  LuKa Studio, or (our own sender only) that it was opened or moved to another `state`. Once in ten minutes for a ticket and
- *  kind, however many there were, and no more in a day than the codes. */
-export async function tellTicket({ db, env, ticket, account, kind = TICKET, state = '' }) {
+ *  LuKa Studio, or (our own sender only) that it was opened (ticket_new) or moved to a state (ticket_in_progress, ticket_closed,
+ *  ticket_open). Once in ten minutes for a ticket and kind, however many there were, and no more in a day than the codes. */
+export async function tellTicket({ db, env, ticket, account, kind = TICKET }) {
   if (!phoneReady(env) || (kind !== TICKET && !env.NOTIFY)) return false;
-  const who = 'ticket' + Number(ticket) + (kind === TICKET ? '' : ':' + kind + (STATES[state] ? ':' + state : ''));
+  const who = 'ticket' + Number(ticket) + (kind === TICKET ? '' : ':' + kind);
   const phone = ((await db.select('app_sign_ins', 'select=sub&listener_id=eq.' + Number(account) + '&way=eq.phone&limit=1').catch(() => [])) || [])[0]?.sub;
   if (!phone || gulf('+' + phone) !== phone || !allowed(env, phone)) return false;
   const since = (minutes) => '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - minutes * 60e3).toISOString());
   const had = async (more, most) => ((await db.select('app_action_marks', 'select=id&kind=eq.ticket-told' + more + '&limit=' + most).catch(() => null)) || { length: most }).length >= most;
   if (await had('&who=eq.' + encodeURIComponent(who) + since(10), 1) || await had(since(1440), Math.max(1, mostOf(env))) || !mostOf(env)) return false;
   await db.insert('app_action_marks', { who, kind: 'ticket-told' }, { returning: false });
-  if (env.NOTIFY) return Boolean((await ours(env, phone, kind, 'ar', { number: Number(ticket), state: STATES[state] || '' })).id);
+  if (env.NOTIFY) {
+    // In the language the ticket was written in.
+    const wrote = ((await db.select('tickets', 'select=message&id=eq.' + Number(ticket) + '&limit=1').catch(() => [])) || [])[0]?.message || '';
+    return Boolean((await ours(env, phone, kind, /[a-z]/i.test(wrote) && !/[\u0600-\u06ff]/.test(wrote) ? 'en' : 'ar', { number: Number(ticket) })).id);
+  }
   return Boolean(await send(env, phone, TICKET, String(ticket), String(ticket)));
 }
 
