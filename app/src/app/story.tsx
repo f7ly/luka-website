@@ -138,6 +138,8 @@ export default function StoryScreen() {
   const step = (what: Parameters<typeof noteStep>[1]) => { if (story && !story.mine) noteStep(story.id, what); };
   const leaving = useRef(false);
   const close = (why?: unknown) => { if (leaving.current) return; leaving.current = true; if (why !== 'end') step('exits'); goBack(); };
+  // Nothing to show (its stories are gone, or the app was just started on it): it closes by itself.
+  useEffect(() => { if (!story) close(); }, [!story]); // eslint-disable-line react-hooks/exhaustive-deps
   const goNext = () => {
     if (!group) return close();
     step(ended.current ? 'done' : 'forward'); ended.current = false;
@@ -633,9 +635,7 @@ export default function StoryScreen() {
     ]);
   };
 
-  if (!group || !story) {
-    return <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }}><Press onPress={close}><T style={{ color: '#fff' }}>{t('back')}</T></Press></View>;
-  }
+  if (!group || !story) return <View style={{ flex: 1, backgroundColor: '#000' }} />;
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const enlarged = Math.max(1, story.layout?.scale || 1);
   const whole = { position: 'absolute' as const, top: 0, left: 0, width: frame.w, height: frame.h };

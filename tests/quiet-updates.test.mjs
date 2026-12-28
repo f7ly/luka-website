@@ -49,3 +49,11 @@ test('your own profile turns the ring while a story goes up, and the story page 
   assert.match(read('components/StoryTray.tsx'), /\{spinning \? <Turning size=\{BOX\} \/> : null\}/);
   assert.doesNotMatch(read('app/story.tsx'), /'w-share', t\('shareOnWord'\)/);
 });
+test('after new code: back on the page you were on, but a story (nothing of it is kept) gives the tab under it', async () => {
+  const { p, lib, stop } = await phone(); stop();
+  p.kv.set('luka.update.backTo', JSON.stringify({ path: '/story', params: { key: 'p7' }, base: '/waves' }));
+  const back = lib.screenBeforeUpdate(); assert.equal(back.path, '/waves'); assert.deepEqual(back.params, {});
+  const two = await phone(); two.stop(); two.p.kv.set('luka.update.backTo', JSON.stringify({ path: '/wave-profile', params: { id: '7' }, base: '/waves' }));
+  assert.equal(two.lib.screenBeforeUpdate().path, '/wave-profile');
+  const page = read('app/story.tsx'); assert.match(page, /if \(!story\) close\(\);/); assert.doesNotMatch(page, /<Press onPress=\{close\}><T/);
+});
