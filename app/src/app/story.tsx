@@ -21,7 +21,7 @@ import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, runOnJS, SlideInDow
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DragSheet } from '../components/DragSheet';
 import { SharpImage } from '../components/SharpImage';
-import { CLOSE_GREEN, sliding, placedBox, StoryBackdrop, storyFrame, StoryLayers, storyZoom } from '../components/StoryLayers';
+import { sliding, placedBox, StoryBackdrop, storyFrame, StoryLayers, storyZoom } from '../components/StoryLayers';
 import { Avatar, Glass, Icon, Press, smallCover, T, tight, VerifiedBadge } from '../components/ui';
 import { useHere } from '../lib/here';
 import { Ring } from '../components/FaceFrame';
@@ -736,9 +736,11 @@ export default function StoryScreen() {
               </View>
             </Press>
             {story.closeFriends ? (
-              <Press disabled={!story.mine} onPress={closeList} hitSlop={8} scaleTo={0.95} accessibilityLabel={t('closeFriends')} style={{ flexDirection: dir, alignItems: 'center', gap: 4, paddingHorizontal: 8, height: 26, borderRadius: 13, backgroundColor: CLOSE_GREEN }}>
-                <Icon name="star" size={11} color="#fff" />
-                <T weight="bold" size={11} style={{ color: '#fff' }}>{t('closeFriends')}</T>
+              <Press disabled={!story.mine} onPress={closeList} hitSlop={8} scaleTo={0.95} accessibilityLabel={t('closeFriends')}>
+                <Glass light scheme="dark" radius={14} style={{ flexDirection: dir, alignItems: 'center', gap: 5, paddingHorizontal: 10, height: 28 }}>
+                  <Icon name="star" size={11} color="#fff" />
+                  <T weight="bold" size={11.5} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 4 }}>{t('closeFriends')}</T>
+                </Glass>
               </Press>
             ) : null}
             {story.hidden ? <Icon name="eye-off-outline" size={20} color="#fff" /> : null}

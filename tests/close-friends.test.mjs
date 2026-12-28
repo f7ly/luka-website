@@ -19,7 +19,7 @@ test('adding and taking off is kept, and only they see a story for close friends
   assert.equal((await call('DELETE', '/api/app/w/close-friends', one, { id: 2 })).status, 200); assert.equal(await sees(), false);
 });
 test('the green mark on your own story opens the list, and so does its menu', () => {
-  const s = read('app/story.tsx'); assert.match(s, /disabled=\{!story\.mine\} onPress=\{closeList\}/); assert.match(s, /story\.closeFriends \? \[\['star-outline', t\('closeFriends'\), 'friends'\]\]/);
+  const s = read('app/story.tsx'); assert.match(s, /disabled=\{!story\.mine\} onPress=\{closeList\}/); assert.match(s, /onPress=\{closeList\}[^>]*>\s*<Glass light/); assert.doesNotMatch(s, /CLOSE_GREEN/); assert.match(s, /story\.closeFriends \? \[\['star-outline', t\('closeFriends'\), 'friends'\]\]/);
 });
 test('a tap anywhere on a person picks them; nothing goes up to an empty or unknown list', () => {
   const s = read('app/wave-settings.tsx'); assert.match(s, /personRow\(p, tick\(true, p\), \(\) => set\(p, false\)\)/); assert.equal((s.match(/personRow\(p, tick\([a-z]+, p\)\)/g) || []).length, 0);
