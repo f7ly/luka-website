@@ -1,6 +1,6 @@
 // A trial with no number linked. Each round, on Cloudflare itself: the session is brought back from storage, a WhatsApp Web
 // connection is opened as far as the QR, and a message goes between two made-up phones kept in storage. It stops by itself.
-import { DurableObject } from 'cloudflare:workers';
+import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 import makeWASocket, { Browsers, Curve, addTransactionCapability, generateSignalPubKey as open5 } from '@whiskeysockets/baileys';
 import { makeLibSignalRepository } from '../node_modules/@whiskeysockets/baileys/lib/Signal/libsignal.js';
 import { store } from './store.js';
@@ -66,10 +66,19 @@ export class Trial extends DurableObject {
   leave() { this.ctx.abort('trial: starting again from storage'); }
 }
 
+/** The only door in, and only the site's own Worker can knock on it: there's no address on the web for any of this. */
+export class Notify extends WorkerEntrypoint {
+  #it() { return this.env.ALERTS.getByName('alerts'); }
+  send(what) { return this.#it().send(what); }
+  look() { return this.#it().look(); }
+  setWords(kind, lang, text) { return this.#it().setWords(kind, lang, text); }
+  relink() { return this.#it().relink(this.env.WHATSAPP_NUMBER); }
+}
+
 export default {
   async scheduled(controller, env) {
     // One clock for everything (a free account has five in all, and the site has four).
-    if (env.ASK) await env.ALERTS.getByName('alerts').tick(env.ASK, env.WHATSAPP_NUMBER, env.TRY_NUMBER).then((all) => { for (const o of all) console.log(JSON.stringify({ number: 'alerts', ...o })); }).catch((e) => console.error(JSON.stringify({ number: 'alerts', failed: String(e?.message || e).slice(0, 200) })));
+    await env.ALERTS.getByName('alerts').tick(env.ASK, env.WHATSAPP_NUMBER, env.TRY_NUMBER).then((all) => { for (const o of all) console.log(JSON.stringify({ number: 'alerts', ...o })); }).catch((e) => console.error(JSON.stringify({ number: 'alerts', failed: String(e?.message || e).slice(0, 200) })));
     if (new Date(controller.scheduledTime).getUTCMinutes() % 10) return;
     const one = () => env.TRIAL.getByName('one'); const long = new Date(controller.scheduledTime).getUTCMinutes() === 0;
     try { await one().round(long ? 60 : 15); } catch (e) { console.error(JSON.stringify({ trial: 'failed', said: String(e?.stack || e).slice(0, 500) })); }
