@@ -26,6 +26,13 @@ export default function ChangeEmail() {
   const ok = /^\S+@\S+\.\S{2,}$/.test(value) && value !== account.listener?.email?.toLowerCase();
   const start = rtl ? 'right' as const : 'left' as const;
   const proved = async (proof: Proof) => { setSent(await api('/api/app/me/email', { method: 'POST', token: account.token, body: { email: value, ...proof } })); setAsk(false); };
+  /** The first email needs only its own code; anything else is asked about first. */
+  const next = async () => {
+    if (!ok || busy) return;
+    if (account.listener?.email) { setAsk(true); return; }
+    setBusy(true); setError('');
+    try { await proved({}); } catch (e: any) { if (e?.status === 403) setAsk(true); else setError(e?.message || t('somethingWrong')); } finally { setBusy(false); }
+  };
   const confirm = async (v: string) => {
     if (busy || !sent) return;
     setBusy(true); setError('');
@@ -42,10 +49,10 @@ export default function ChangeEmail() {
           <CodeBoxes value={code} onChange={setCode} digits={sent.digits} onFull={confirm} busy={busy} wrong={wrong} />
           <T size={15.5} style={{ marginTop: 14, color: error ? colors.danger : colors.muted, textAlign: start }}>{error || t('codeSent', { email: sent.sentTo })}</T>
           {busy ? <ActivityIndicator color={colors.muted} style={{ marginTop: 14 }} /> : null}
-        </View> : <BigField latin value={email} onChange={setEmail} hint={t('newEmail')} note={error || (account.listener?.email ? t('changeEmailNote', { email: account.listener.email }) : '')} bad={Boolean(error)} autoFocus autoCapitalize="none" keyboardType="email-address" textContentType="emailAddress" maxLength={254} onSubmitEditing={() => { if (ok) setAsk(true); }} />}
+        </View> : <BigField latin value={email} onChange={(v) => { setError(''); setEmail(v); }} hint={t('newEmail')} note={error || (account.listener?.email ? t('changeEmailNote', { email: account.listener.email }) : '')} bad={Boolean(error)} autoFocus autoCapitalize="none" keyboardType="email-address" textContentType="emailAddress" maxLength={254} onSubmitEditing={next} />}
       </Asked>
       <View style={{ flex: 1 }} />
-      {sent ? null : <View style={{ alignItems: rtl ? 'flex-start' : 'flex-end', paddingHorizontal: 22, paddingBottom: 18 }}><OnButton label={t('continue')} off={!ok} onPress={() => setAsk(true)} /></View>}
+      {sent ? null : <View style={{ alignItems: rtl ? 'flex-start' : 'flex-end', paddingHorizontal: 22, paddingBottom: 18 }}><OnButton label={t('continue')} off={!ok} busy={busy} onPress={next} /></View>}
       <ProveSheet open={ask} onClose={() => setAsk(false)} onProof={proved} title={t('proveTitle')} note={t('proveEmailNote')} action={t('continue')} />
     </KeyboardAvoidingView>
   );

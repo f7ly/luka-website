@@ -140,7 +140,10 @@ export async function handleSecurity({ path, method, request, db, env, later, li
     const email = String(data.email || '').trim().toLowerCase().slice(0, 254);
     if (!validEmail(email)) return fail('Enter a valid email.');
     if (email === String(listener.email).toLowerCase()) return fail('That’s your email already.');
-    const no = await notYou(data); if (no) return no;
+    if (await consumeRateLimit(request, 'app-new-email', 20, 15 * 60)) return fail('Too many tries. Wait 15 minutes and try again.', 429);
+    // The first one, with no password either: the code sent to it is all that's asked.
+    const first = noMail(listener.email) && !hasPassword(await secretOf());
+    const no = first ? null : await notYou(data); if (no) return no;
     if ((await db.select('app_listeners', 'select=id&email=eq.' + encodeURIComponent(email) + '&limit=1'))?.length) return fail('This email already has an account.', 409);
     const unsent = await send(email); if (unsent) return unsent;
     const ticket = secret();
