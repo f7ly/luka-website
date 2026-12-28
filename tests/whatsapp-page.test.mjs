@@ -2,7 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { handleWhatsApp, whyOf } from '../src/worker/whatsapp-admin.js';
+import { setup } from './helpers.mjs';
+import { createSupabase } from '../src/worker/supabase-db.js';
+import { handleWhatsApp, watchReady, whyOf } from '../src/worker/whatsapp-admin.js';
 
 const ENV = { WHATSAPP_TOKEN: 'tok-shh', WHATSAPP_APP_SECRET: 'app-shh', WHATSAPP_VERIFY_TOKEN: 'word-shh', WHATSAPP_PHONE_ID: '11111' };
 const json = (d, status = 200) => Response.json(d, { status });
@@ -78,4 +80,22 @@ test('what Meta said is kept for the owner, with no number, code or key in it', 
     assert.equal(kept[0].key, 'app_whatsapp_tried'); assert.match(readFileSync(new URL('../src/worker/index.js', import.meta.url), 'utf8'), /PRIVATE_SETTING = \/\^\(_\|app_/); // (kept from the public site)
     const v = JSON.parse(kept[0].value); assert.deepEqual([v.from, v.ok, v.no], ['22222', false, 132001]); assert.match(v.said, /login_code missing/); assert.ok(!/9665|tok-shh/.test(kept[0].value));
   }).finally(() => { globalThis.fetch = real; console.error = said; });
+});
+
+test('the owner is told once when the code’s message is ready on the number that sends, not another account’s', async () => {
+  const real = globalThis.fetch; const s = setup(); let ours = 'PENDING'; let asked = 0;
+  const env = { ...s.env, ...ENV, WHATSAPP_ACCOUNTS: '88888,77777' }; const inner = globalThis.fetch;
+  globalThis.fetch = async (u, init) => {
+    const at = new URL(String(u?.url || u)); if (at.hostname !== 'graph.facebook.com') return inner(u, init); asked++;
+    const [, , id, what] = at.pathname.split('/');
+    if (what === 'phone_numbers') return Response.json({ data: [{ id: id === '77777' ? '11111' : '22222', status: 'CONNECTED' }] });
+    if (what === 'message_templates') return Response.json({ data: [{ name: 'login_code', language: 'ar', status: id === '77777' ? ours : 'APPROVED' }] });
+    return Response.json({ name: 'x', data: [] });
+  };
+  try {
+    s.db.seed('app_listeners', [{ id: 1, owner_account: true }, { id: 2, owner_account: false }]); const db = createSupabase(env); const notes = () => s.db.rows('app_system_notes').map((n) => n.account_id);
+    assert.equal(await watchReady(env, db), 'PENDING'); assert.deepEqual(notes(), []);
+    ours = 'APPROVED'; assert.equal(await watchReady(env, db), 'APPROVED'); assert.deepEqual(notes(), [1]);
+    const n = asked; assert.equal(await watchReady(env, db), null); assert.equal(asked, n, 'and then it stops looking'); assert.deepEqual(notes(), [1]);
+  } finally { globalThis.fetch = real; s.done(); }
 });

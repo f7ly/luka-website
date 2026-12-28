@@ -1,6 +1,8 @@
 // LuKa Studio › WhatsApp, for the owner: which numbers the key can send from, how each one is doing at Meta, and the steps Meta
 // has no button for (registering a number, asking for its delivery reports, trying a code). The key never leaves here, and a
 // PIN is passed on and forgotten.
+import { ownersOf } from './labels.js';
+import { systemNote } from './system-notes.js';
 import { CODE, GRAPH, TICKET, gulf, keepLast, phoneOpen, sendFrom, sixDigits, val } from './phone.js';
 
 const isId = (v) => /^\d{5,25}$/.test(String(v || ''));
@@ -93,4 +95,17 @@ export async function handleWhatsApp({ request, env, json, db }) {
     return done(r.id ? {} : { no: r.no, why: whyOf(r.no) });
   }
   return json({ error: 'Not found' }, 404);
+}
+
+/** Looks whether the code's message is ready on the number that sends, and tells the owner once: ready, or refused. */
+export async function watchReady(env, db) {
+  if (!written(env).length || !val(env, 'WHATSAPP_TOKEN') || phoneOpen(env)) return null;
+  const kept = await db.select('settings', 'select=value&key=eq.app_whatsapp_told&limit=1'); let was = ''; try { was = JSON.parse(kept?.[0]?.value || '{}').said || ''; } catch { /* nothing told yet */ }
+  if (was === 'APPROVED') return null;
+  const ours = (await Promise.all(written(env).map((id) => accountOf(env, id)))).find((a) => a.numbers.some((n) => n.using));
+  const now = ours?.templates?.[CODE] || '';
+  if (!['APPROVED', 'REJECTED'].includes(now) || now === was) return now || null;
+  await db.upsert('settings', [{ key: 'app_whatsapp_told', value: JSON.stringify({ at: new Date().toISOString(), said: now }) }], { onConflict: 'key', returning: false });
+  for (const owner of await ownersOf(db)) await systemNote(db, owner, 'text', { title: 'LuKaWaves', body: now === 'APPROVED' ? 'الدخول برقم الجوال جاهز ✅ جرّب رقمك الحين.' : 'رسالة كود الدخول انرفضت. افتح صفحة واتساب في لوحة التحكم.' });
+  return now;
 }
