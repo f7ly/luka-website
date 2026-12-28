@@ -829,7 +829,7 @@ export default {
         const legal = ['GET', 'HEAD'].includes(request.method) && path.match(/^\/(terms|privacy)\/?$/);
         if (legal) return legalPage(request, url, legal[1]);
         if (path.startsWith('/app-updates/') && env.ASSETS) return env.ASSETS.fetch(request);
-        if ((path === '/assets/IMG_4316.png' || /^\/assets\/(brand|voice)\//.test(path)) && env.ASSETS) return env.ASSETS.fetch(request);
+        if ((path === '/assets/IMG_4316.png' || /^\/assets\/(brand|voice|stickers)\//.test(path)) && env.ASSETS) return env.ASSETS.fetch(request);
         if (path === '/robots.txt') return appRobots(url);
         if (path === '/sitemap.xml') return await appSitemap(env, url);
         // Everything else is the app itself, running in the browser (public/web). Screens are app

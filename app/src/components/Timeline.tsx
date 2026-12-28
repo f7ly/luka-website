@@ -18,6 +18,7 @@ import { Bar } from './Bar';
 import { Main, Round } from './EditorParts';
 import { clock } from '../lib/waves';
 import { Icon, Press, T } from './ui';
+import { pictureUri } from '../lib/movingStickers';
 
 const PX = 43; // one second along the line
 const STRIP = 64; const ROW = 42; const TOOLS = 73;
@@ -181,7 +182,7 @@ export function Timeline({ player, files, each, onMore, shape, clips, onClips, o
               {words.map((o, i) => { const s = span(o, i); const on = word === i; return (
                 <View key={'w' + i} style={{ height: ROW - 4 }}>
                   <View style={{ position: 'absolute', left: s.from * PX, width: Math.max(4, (s.to - s.from) * PX), top: 0, bottom: 0 }}>
-                    <Pressable onPress={() => { setPicked(null); setPanel(''); setWord(on ? null : i); }} style={{ flex: 1, borderRadius: on ? 0 : 14, paddingHorizontal: 13, justifyContent: 'center', overflow: 'hidden', backgroundColor: colors.inSheet, borderTopWidth: on ? 2.5 : 0, borderBottomWidth: on ? 2.5 : 0, borderColor: colors.over }}><T weight="bold" size={13} numberOfLines={1} style={{ color: colors.text, textAlign: 'left' }}>{o.text}</T></Pressable>
+                    <Pressable onPress={() => { setPicked(null); setPanel(''); setWord(on ? null : i); }} style={{ flex: 1, borderRadius: on ? 0 : 14, paddingHorizontal: 13, justifyContent: 'center', overflow: 'hidden', backgroundColor: colors.inSheet, borderTopWidth: on ? 2.5 : 0, borderBottomWidth: on ? 2.5 : 0, borderColor: colors.over }}>{o.pic ? <Image source={{ uri: pictureUri(o.pic.u) }} autoplay={false} style={{ width: 24, height: 24 }} contentFit="contain" /> : <T weight="bold" size={13} numberOfLines={1} style={{ color: colors.text, textAlign: 'left' }}>{o.text}</T>}</Pressable>
                     {on ? <>
                       <GestureDetector gesture={wordPuller(i, 'from')}><View collapsable={false} style={[grip('a'), { position: 'absolute', left: -16, top: 0, bottom: 0, height: undefined }]}><Icon name="chevron-back" size={13} color={colors.overText} /></View></GestureDetector>
                       <GestureDetector gesture={wordPuller(i, 'to')}><View collapsable={false} style={[grip('b'), { position: 'absolute', right: -16, top: 0, bottom: 0, height: undefined }]}><Icon name="chevron-forward" size={13} color={colors.overText} /></View></GestureDetector>

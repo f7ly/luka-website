@@ -16,7 +16,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CoverPicker } from '../components/CoverPicker';
-import { PlaceSheet, PostSettings, StickersSheet } from '../components/EditorSheets';
+import { PlaceSheet, PostSettings } from '../components/EditorSheets';
+import { StickersSheet } from '../components/StickersSheet';
 import { Main, Round, SideTool, TrddPill } from '../components/EditorParts';
 import { SoundPage } from '../components/SoundPage';
 import { WordSpot } from '../components/WordSpot';
@@ -493,7 +494,7 @@ function WavePost({ phone }: { phone: Palette }) {
   const who = asArtist && artist ? artist : account.listener; const some = (l: Tagged[]) => (l.length > 1 ? t('taggedMany', { name: l[0].name, n: l.length - 1 }) : l[0]?.name || '');
   const [whoIcon, whoWord] = ({ everyone: ['w-globe', t('everyone')], followers: ['w-people', t('followersOnly')], friends: ['w-star', t('closeFriends')], me: ['w-lock', t('onlyMe')] } as const)[visibility];
 
-  const put = (o: Overlay) => { if (timeline) record(t(o.style === 'emoji' ? 'stickers' : 'text')); setOverlays((l) => [...l, named(o)].slice(0, 10)); setPanel(''); };
+  const put = (o: Overlay) => { if (overlays.length >= 10) { toast(t('mostOnWave')); return; } if (timeline) record(t(o.style === 'emoji' ? 'stickers' : 'text')); setOverlays((l) => [...l, named(o)].slice(0, 10)); setPanel(''); };
   const write = (text = '') => { setWordsMenu(null); setPanel(''); setEditing({ index: -1, o: { ...NEW_WORDS, text } }); };
   /** Written again: they go up from where they are. */
   const rewrite = (i: number) => { const o = overlays[i]; setWordsMenu(null); setEditing({ index: i, o: toWrite(o), from: timeline ? null : { x: o.x * screen.width, y: cardTop + o.y * cardH, scale: o.size / (o.base || o.size), rotate: o.rotate || 0 } }); };
@@ -671,7 +672,7 @@ function WavePost({ phone }: { phone: Palette }) {
         { icon: 'chatbubble-outline', label: t('allowComments'), on: comments, set: setComments }, { icon: 'albums-outline', label: t('allowReuseContent'), hint: t('allowReuseHint'), on: reuse, set: setReuse }, { icon: 'download-outline', label: t('waveDownloads'), on: downloads, set: setDownloads },
         { icon: 'color-wand-outline', label: t('aiGenerated'), hint: t('aiGeneratedHint'), on: ai, set: setAi, more: true },
       ]} />
-      <StickersSheet open={panel === 'stickers'} onClose={() => setPanel('')} onEmoji={(e) => put({ ...NEW_WORDS, text: e, style: 'emoji', size: 64 })} pills={[
+      <StickersSheet open={panel === 'stickers'} onClose={() => setPanel('')} onEmoji={(e) => put({ ...NEW_WORDS, text: e, style: 'emoji', size: 64 })} onPicture={(pic, e) => put({ ...NEW_WORDS, text: e, style: 'emoji', size: 84, pic })} pills={[
         { key: 'mention', label: '@' + t('mentionWord'), lit: true, onPress: () => write('@') }, { key: 'hashtag', label: '#' + t('hashtagWord'), onPress: () => write('#') },
         { key: 'time', label: clockNow(), lit: true, big: true, onPress: () => put({ ...NEW_WORDS, text: clockNow(), style: 'box', size: 34, base: 34 }) },
         { key: 'place', label: t('placeWord'), icon: 'w-place', wide: 1, onPress: () => setPanel('place') },
