@@ -2,6 +2,8 @@
 // password, or a code sent to the account's email, so a phone left open can't give the account away.
 import { codeDigits, maySendCode, noteSecurity, tries, whoIsAsking } from './account-guard.js';
 import { systemNote } from './system-notes.js';
+import { askCode, phoneOpen, phoneReady, shownPhone } from './phone.js';
+import { ownersOf } from './labels.js';
 import { byWay, changeWay, nameOfWay, noMail, shownMail, waysOf } from './outside.js';
 
 const HOW_MANY = 8;
@@ -29,7 +31,7 @@ export async function useBackupCode(db, account, code, sha256) {
 /** Answers null when it isn't one of these. `help`: what app-api.js keeps for itself. */
 export async function handleSecurity({ path, method, request, db, env, later, listener, body, reply, fail, help, /** Only asked whether it's really them, with this in hand. */ prove }) {
   const deleting = path === '/api/app/account' && method === 'DELETE';
-  if (!deleting && !prove && !/^\/api\/app\/me\/(security|prove-code|two-step|backup-codes|email|email\/confirm|ways\/(google|telegram|discord)(\/off)?)$/.test(path)) return null;
+  if (!deleting && !prove && !/^\/api\/app\/me\/(security|prove-code|two-step|backup-codes|email|email\/confirm|ways\/(google|telegram|discord|phone)(\/off)?)$/.test(path)) return null;
   const { sha256, passwordMatches, sendEmailCode, supabaseAuth, maskEmail, validEmail } = help;
   const me = Number(listener.id);
   const who = await whoIsAsking(request);
@@ -78,7 +80,10 @@ export async function handleSecurity({ path, method, request, db, env, later, li
       list(db.select('app_backup_codes', 'select=code_hash&account_id=eq.' + me + '&used_at=is.null&limit=20')),
       list(db.select('app_sessions', 'select=token_hash&listener_id=eq.' + me + '&expires_at=gt.' + encodeURIComponent(new Date().toISOString()) + '&limit=50')),
       list(db.select('app_security_log', 'select=id,kind,place,created_at&account_id=eq.' + me + '&order=id.desc&limit=60')), waysOf(db, me).catch(() => [])]);
-    return reply({ email: shownMail(listener.email), hasPassword: hasPassword(h), twoStep: on, ways, backupLeft: codes.length, devices: phones.length, log: log.map((r) => ({ id: Number(r.id), kind: r.kind, place: r.place || '', at: r.created_at })) });
+    // The number is told to its own person only, and never whole.
+    const phone = ways.includes('phone') ? shownPhone(((await db.select('app_sign_ins', 'select=sub&listener_id=eq.' + me + '&way=eq.phone&limit=1').catch(() => [])) || [])[0]?.sub) : '';
+    const phoneOn = phoneOpen(env) || (phoneReady(env) && (await ownersOf(db)).includes(me));
+    return reply({ email: shownMail(listener.email), hasPassword: hasPassword(h), twoStep: on, ways, phone, phoneOn, backupLeft: codes.length, devices: phones.length, log: log.map((r) => ({ id: Number(r.id), kind: r.kind, place: r.place || '', at: r.created_at })) });
   }
   if (method !== 'POST') return null;
   if (path === '/api/app/me/prove-code') {
@@ -89,6 +94,8 @@ export async function handleSecurity({ path, method, request, db, env, later, li
   const wayAt = path.match(/^\/api\/app\/me\/ways\/(\w+)(\/off)?$/);
   if (wayAt) {
     const no = await notYou(data); if (no) return no;
+    // A number is added, or changed for another, once the code sent to it comes back.
+    if (wayAt[1] === 'phone' && !wayAt[2]) return askCode({ db, env, request, data, fail, reply, listener: me });
     return changeWay({ db, env, me, listener, way: wayAt[1], off: Boolean(wayAt[2]), hasPassword: hasPassword(await secretOf()), data, reply, fail,
       done: async () => { await noteSecurity(db, 'way-off', { account: me, who }); later(systemNote(db, me, 'wayOff', { way: nameOfWay(wayAt[1]) }, { link: '/wave-settings?page=security' })); } });
   }

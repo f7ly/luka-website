@@ -83,6 +83,9 @@ export async function watchSignIns(db) {
   const hour = encodeURIComponent(new Date(Date.now() - 36e5).toISOString());
   await db.remove('app_signups', 'expires_at=lt.' + encodeURIComponent(new Date().toISOString()), { returning: false }).catch(() => {});
   await db.remove('app_security_log', 'created_at=lt.' + encodeURIComponent(new Date(Date.now() - 90 * DAY).toISOString()), { returning: false }).catch(() => {});
+  // A number's codes, and tries that were left half-way.
+  await db.remove('app_phone_codes', 'created_at=lt.' + encodeURIComponent(new Date(Date.now() - 2 * DAY).toISOString()), { returning: false }).catch(() => {});
+  await db.remove('app_sign_in_tries', 'expires_at=lt.' + encodeURIComponent(new Date().toISOString()), { returning: false }).catch(() => {});
   const [wrong, made] = await Promise.all([
     db.count('app_security_log', 'select=id&kind=in.(wrong-password,wrong-code)&created_at=gt.' + hour).catch(() => 0),
     db.count('app_security_log', 'select=id&kind=eq.signup&created_at=gt.' + hour).catch(() => 0),

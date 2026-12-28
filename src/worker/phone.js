@@ -1,0 +1,136 @@
+// Signing in with a phone number. The code is ours: made here, kept only as a hash, and sent from LuKaWaves' own number with
+// WhatsApp's Cloud API. Once it comes back right, the rest is the same as the other ways in (outside.js). Every code costs
+// money, so the database counts them before any is sent (app_phone_code_take).
+import { hashOf, whoIsAsking } from './account-guard.js';
+import { beginPhone } from './outside.js';
+import { markOf } from './phone-secret.js';
+import { keyOfPlace, readPhone } from '../../app/src/lib/gulf.ts';
+
+const KEYS = ['WHATSAPP_TOKEN', 'WHATSAPP_APP_SECRET', 'WHATSAPP_VERIFY_TOKEN', 'WHATSAPP_PHONE_ID'];
+const GRAPH = 'https://graph.facebook.com/v24.0/';
+/** Their names at WhatsApp: the code (Authentication), and a new reply on a ticket (Utility). */
+const CODE = 'login_code'; const TICKET = 'ticket_reply';
+const val = (env, k) => String(env[k] || '').trim();
+const enc = new TextEncoder();
+
+/** Whether there's anything to send with. */
+export const phoneReady = (env) => KEYS.every((k) => Boolean(val(env, k)));
+/** For everyone, once it's said so (WHATSAPP_OPEN = yes). Until then only the numbers in WHATSAPP_TEST_NUMBERS are sent to. */
+export const phoneOpen = (env) => phoneReady(env) && /^(yes|on|true|1)$/i.test(val(env, 'WHATSAPP_OPEN'));
+/** Codes in a day, for the whole app. */
+const mostOf = (env) => { const v = val(env, 'WHATSAPP_DAILY_LIMIT'); return /^\d{1,6}$/.test(v) ? Number(v) : 50; };
+
+/** The number as it's kept (9665…, 9715…), or '' when it isn't a Gulf mobile. One written there with no key is a Saudi one. */
+const gulf = (typed, key) => readPhone(typed, String(key || '')).phone || '';
+const allowed = (env, phone) => phoneOpen(env) || val(env, 'WHATSAPP_TEST_NUMBERS').split(/[,;\n]+/).some((x) => gulf(x) === phone);
+/** What its own person sees of it. */
+export const shownPhone = (phone) => (phone ? '+' + String(phone).slice(0, 3) + ' •••• ' + String(phone).slice(-4) : '');
+
+const random = () => [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('');
+/** Six digits, evenly picked. */
+const sixDigits = () => { let s = ''; while (s.length < 6) for (const b of crypto.getRandomValues(new Uint8Array(12))) if (b < 250 && s.length < 6) s += b % 10; return s; };
+const codeHash = (ticket, code) => hashOf('phone:' + ticket + ':' + code);
+
+/** Sends one of them: the message's own number at WhatsApp, or null. `button`: what goes in its first button. */
+async function send(env, phone, name, said, button) {
+  try {
+    // The templates are kept in Arabic only.
+    const answer = await fetch(GRAPH + encodeURIComponent(val(env, 'WHATSAPP_PHONE_ID')) + '/messages', {
+      method: 'POST', signal: AbortSignal.timeout(12000), headers: { authorization: 'Bearer ' + val(env, 'WHATSAPP_TOKEN'), 'content-type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to: phone, type: 'template', template: { name, language: { code: 'ar' },
+        components: [{ type: 'body', parameters: [{ type: 'text', text: said }] }, { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: button }] }] } }),
+    });
+    const told = await answer.json().catch(() => null);
+    const r = answer.ok && told?.messages?.[0]?.id ? { id: String(told.messages[0].id) } : { no: Number(told?.error?.code) || answer.status };
+    // Only the kind of error: never the number or the code.
+    if (!r.id) console.error('whatsapp not sent', name, r.no);
+    return r.id || null;
+  } catch (e) { console.error('whatsapp not sent', name, String(e?.name || 'failed')); return null; }
+}
+
+/** Asks for a code. The answer is the same whoever the number belongs to. `listener`: adding it to that account. */
+export async function askCode({ db, env, request, data, fail, reply, listener = null }) {
+  if (!phoneReady(env)) return fail('That isn’t available right now.', 503);
+  // Before anything is counted or sent: a mobile, as long as they are in its country, in one of the six.
+  const { phone, no } = readPhone(data.phone, String(data.key || ''));
+  if (no === 'far') return fail(listener ? 'This number isn’t supported.' : 'This number isn’t supported. Sign in with your email, Telegram, Google or Discord.');
+  if (!phone) return fail('Check the number. It has to be a mobile number.');
+  if (!allowed(env, phone)) return fail('This number can’t get a code yet. Sign in another way.', 403);
+  const who = await whoIsAsking(request); const phoneId = String(request.headers.get('x-luka-device') || '').trim().slice(0, 100);
+  const ticket = random(); const code = sixDigits(); const key = await hashOf(ticket);
+  const room = await db.rpc('app_phone_code_take', { p_ticket: key, p_code: await codeHash(ticket, code), p_phone: await markOf(env, phone), p_device: phoneId ? (await hashOf('luka-device:' + phoneId)).slice(0, 32) : null, p_ip: who.ip || null, p_listener: listener ? Number(listener) : null, p_was: data.was ? await hashOf(String(data.was).slice(0, 80)) : null, p_most: mostOf(env) });
+  if (room === 'full') return fail('No more codes on WhatsApp today. Sign in another way.', 503);
+  if (room === 'wait') return fail('Wait a minute, then ask for another code.', 429);
+  if (room === 'many') return fail('Too many codes for now. Try later, or sign in another way.', 429);
+  if (room !== 'ok') return fail('We couldn’t send the code on WhatsApp. Try again later, or sign in another way.', 502);
+  const id = await send(env, phone, CODE, code, code);
+  const at = 'ticket_hash=eq.' + key;
+  if (!id) { await db.update('app_phone_codes', at, { used: true, counted: false, state: 'failed' }, { returning: false }).catch(() => {}); return fail('We couldn’t send the code on WhatsApp. Try again later, or sign in another way.', 502); }
+  await db.update('app_phone_codes', at, { message_hash: await hashOf(id) }, { returning: false }).catch(() => {});
+  return reply({ ticket, digits: 6, wait: 60 });
+}
+
+/** LuKa Studio answered a ticket: its person is told on WhatsApp too, when their number is on their account. Once in ten
+ *  minutes for a ticket however many replies, and no more in a day than the codes. */
+export async function tellTicket({ db, env, ticket, account }) {
+  if (!phoneReady(env)) return false;
+  const phone = ((await db.select('app_sign_ins', 'select=sub&listener_id=eq.' + Number(account) + '&way=eq.phone&limit=1').catch(() => [])) || [])[0]?.sub;
+  if (!phone || gulf('+' + phone) !== phone || !allowed(env, phone)) return false;
+  const since = (minutes) => '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - minutes * 60e3).toISOString());
+  const had = async (more, most) => ((await db.select('app_action_marks', 'select=id&kind=eq.ticket-told' + more + '&limit=' + most).catch(() => null)) || { length: most }).length >= most;
+  if (await had('&who=eq.ticket' + Number(ticket) + since(10), 1) || await had(since(1440), Math.max(1, mostOf(env))) || !mostOf(env)) return false;
+  await db.insert('app_action_marks', { who: 'ticket' + Number(ticket), kind: 'ticket-told' }, { returning: false });
+  return Boolean(await send(env, phone, TICKET, String(ticket), String(ticket)));
+}
+
+/** Answers null when it isn't one of these. `goOn`: the rest of coming in, once the number is theirs. */
+export async function handlePhone({ path, method, db, env, request, body, reply, fail, tooMany, goOn }) {
+  // For the phones this isn't shown to everyone on yet.
+  if (path === '/api/app/phone/ready' && method === 'GET') return reply({ on: phoneReady(env), key: keyOfPlace(request.cf?.country) });
+  if (!/^\/api\/app\/phone\/(code|check|state)$/.test(path) || method !== 'POST') return null;
+  const step = path.slice(15);
+  if (await tooMany(step === 'state' ? 200 : 40)) return fail('Too many tries. Wait 15 minutes and try again.', 429);
+  const data = await body();
+  if (step === 'code') return askCode({ db, env, request, data, fail, reply });
+  const ticket = String(data.ticket || '').slice(0, 80); const key = await hashOf(ticket);
+  if (step === 'state') return reply({ state: ((await db.select('app_phone_codes', 'select=state&ticket_hash=eq.' + key + '&limit=1')) || [])[0]?.state || 'sent' });
+  const code = String(data.code || '').replace(/\D/g, '');
+  if (code.length !== 6) return fail('That code is wrong.', 401);
+  const r = await db.rpc('app_phone_code_try', { p_ticket: key, p_code: await codeHash(ticket, code) });
+  if (r?.said === 'wrong') return fail('That code is wrong.', 401);
+  if (r?.said === 'spent') return fail('Too many wrong tries. Ask for a new code.', 429);
+  if (r?.said !== 'ok') return fail('That code has expired. Ask for a new one.', 410);
+  // Only its hash is kept: the phone says the number again, and it has to be that one.
+  const phone = gulf(data.phone, data.key);
+  if (!phone || await markOf(env, phone) !== r.phone) return fail('That code has expired. Ask for a new one.', 410);
+  return goOn(await beginPhone({ db, env, phone, listener: r.listener || null, lang: data.lang }));
+}
+
+const same = async (a, b) => (await hashOf('t:' + a)) === (await hashOf('t:' + b));
+/** WhatsApp tells how a message went. Only that is read: what people write to the number is never looked at or kept. */
+export async function whatsappHook({ request, url, db, env }) {
+  const plain = (said, status = 200) => new Response(said, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+  if (!phoneReady(env)) return plain('', 404);
+  if (request.method === 'GET') {
+    const word = url.searchParams.get('hub.challenge') || '';
+    const right = url.searchParams.get('hub.mode') === 'subscribe' && await same(url.searchParams.get('hub.verify_token') || '', val(env, 'WHATSAPP_VERIFY_TOKEN'));
+    return right && /^[\w-]{1,200}$/.test(word) ? plain(word) : plain('', 403);
+  }
+  if (request.method !== 'POST') return plain('', 405);
+  if (Number(request.headers.get('content-length')) > 4e6) return plain('', 413);
+  const raw = await request.arrayBuffer();
+  const sign = /^sha256=([0-9a-f]{64})$/i.exec(request.headers.get('x-hub-signature-256') || '')?.[1];
+  const key = await crypto.subtle.importKey('raw', enc.encode(val(env, 'WHATSAPP_APP_SECRET')), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  if (!sign || !(await crypto.subtle.verify('HMAC', key, Uint8Array.from(sign.match(/../g), (x) => parseInt(x, 16)), raw))) return plain('', 401);
+  let told = null; try { told = JSON.parse(new TextDecoder().decode(raw)); } catch { /* nothing to read */ }
+  const all = [].concat(told?.entry || []).flatMap((e) => [].concat(e?.changes || [])).filter((c) => c?.field === 'messages' && String(c.value?.metadata?.phone_number_id) === val(env, 'WHATSAPP_PHONE_ID')).flatMap((c) => [].concat(c.value.statuses || []));
+  for (const s of all.slice(0, 100)) {
+    const state = { delivered: 'delivered', read: 'delivered', failed: 'failed' }[s?.status];
+    if (!state || !s.id) continue;
+    if (state === 'failed') console.error('whatsapp code not delivered', Number(s.errors?.[0]?.code) || 0);
+    // One that arrived stays arrived, whatever order these come in.
+    const mark = async () => db.update('app_phone_codes', 'message_hash=eq.' + await hashOf(String(s.id)) + (state === 'failed' ? '&state=eq.sent' : ''), { state });
+    if (!(await mark())?.length && state === 'failed') { await new Promise((r) => setTimeout(r, 1200)); await mark(); }
+  }
+  return plain('ok');
+}

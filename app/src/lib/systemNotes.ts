@@ -23,7 +23,7 @@ export function whyOf(data: Record<string, any>, t: (k: WordKey, v?: any) => str
 export function saidOf(n: { kind: string; data: Record<string, any> }, t: (k: WordKey, v?: any) => string): { title: string; body: string } {
   if (n.kind === 'text' || !(('sys_' + n.kind) in KEYS)) return { title: String(n.data?.title || 'LuKaWaves'), body: String(n.data?.body || '') };
   const kind = n.kind === 'reportDone' && n.data?.removed ? 'reportDone2' : n.kind === 'soundLinked' && n.data?.story ? 'soundLinked2' : n.kind === 'songReady' && n.data?.out ? 'songReady2' : n.kind;
-  const v = { name: n.data?.name || '', n: Number(n.data?.n || 0).toLocaleString('en-US'), song: n.data?.song || '', text: n.data?.text || '', way: n.data?.way || '', where: n.data?.where ? ' (' + n.data.where + ')' : '' };
+  const v = { name: n.data?.name || '', n: Number(n.data?.n || 0).toLocaleString('en-US'), song: n.data?.song || '', text: n.data?.text || '', way: n.data?.way === 'Phone number' ? t('phoneNumber') : n.data?.way || '', where: n.data?.where ? ' (' + n.data.where + ')' : '' };
   return { title: t(('sys_' + n.kind) as WordKey, v), body: t(('sysSaid_' + kind) as WordKey, v) };
 }
 const KEYS = Object.fromEntries(Object.keys(LOOKS).map((k) => ['sys_' + k, true]));

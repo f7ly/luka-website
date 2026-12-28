@@ -30,14 +30,14 @@ export function Asked({ title, children }: { title: string; children: ReactNode 
 }
 
 /** One line, written big: it gets smaller as what's written grows. `end`: at its far side. */
-export function BigField({ input, value, onChange, hint, lead = '', end, latin, note, bad, ...rest }: { input?: Ref<any>; value: string; onChange: (v: string) => void; hint?: string; /** Before what's written, like @. */ lead?: string; end?: ReactNode; /** Always from the left: an email, a username. */ latin?: boolean; /** One line under it. */ note?: string; bad?: boolean } & Omit<Partial<TextInputProps>, 'value' | 'onChange' | 'onChangeText' | 'style'>) {
-  const { colors, rtl, font } = useSettings(); const { width } = useWindowDimensions(); const right = rtl && !(latin && value);
-  const long = (value ? lead + value : hint || '').length; const size = Math.max(20, Math.min(36, Math.floor((Math.min(width, 520) - 44 - (end ? 44 : 0)) / Math.max(1, long * (rtl && !latin ? 0.5 : 0.54)))));
+export function BigField({ input, value, onChange, hint, lead = '', leadOn, onLead, leadLabel, end, latin, note, bad, ...rest }: { input?: Ref<any>; value: string; onChange: (v: string) => void; hint?: string; /** Before what's written, like @. */ lead?: string; /** It shows with nothing written too. */ leadOn?: boolean; /** Tapped to choose another. */ onLead?: () => void; leadLabel?: string; end?: ReactNode; /** Always from the left: an email, a username. */ latin?: boolean; /** One line under it. */ note?: string; bad?: boolean } & Omit<Partial<TextInputProps>, 'value' | 'onChange' | 'onChangeText' | 'style'>) {
+  const { colors, rtl, font } = useSettings(); const { width } = useWindowDimensions(); const right = rtl && !(latin && (value || leadOn));
+  const long = (value ? lead + value : (leadOn ? lead : '') + (hint || '')).length; const size = Math.max(20, Math.min(36, Math.floor((Math.min(width, 520) - 44 - (end ? 44 : 0) - (onLead ? 24 : 0)) / Math.max(1, long * (rtl && !latin ? 0.5 : 0.54)))));
   const face = { ...font.bold, fontSize: size, letterSpacing: rtl ? 0 : -size * 0.04 };
   return (
     <>
       <View style={{ height: 48, marginTop: 24, flexDirection: right ? 'row-reverse' : 'row', alignItems: 'center' }}>
-        {lead && value ? <T weight="bold" maxFontSizeMultiplier={1} style={{ ...face, lineHeight: size * 1.25 }}>{lead}</T> : null}
+        {lead && (value || leadOn) ? (onLead ? <Press onPress={onLead} hitSlop={12} accessibilityLabel={leadLabel} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginRight: 10 }}><T weight="bold" maxFontSizeMultiplier={1} style={{ ...face, lineHeight: size * 1.25 }}>{lead.trim()}</T><Icon name="w-down" size={18} color={colors.muted} /></Press> : <T weight="bold" maxFontSizeMultiplier={1} style={{ ...face, lineHeight: size * 1.25 }}>{lead}</T>) : null}
         <TextInput ref={input} value={value} onChangeText={onChange} placeholder={hint} placeholderTextColor={FAINT(colors.dark)} selectionColor={colors.solid} cursorColor={colors.solid} maxFontSizeMultiplier={1} autoCorrect={false} {...rest}
           style={{ flex: 1, minWidth: 0, height: 48, padding: 0, color: colors.text, ...face, textAlign: right ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
         {end}

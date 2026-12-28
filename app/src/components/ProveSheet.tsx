@@ -11,7 +11,7 @@ import { CodeBoxes } from './CodeBoxes';
 import { Press, T } from './ui';
 
 export type Proof = { password?: string; code?: string };
-export type Security = { email: string; hasPassword: boolean; twoStep: boolean; backupLeft: number; devices: number; ways?: Way[]; log: { id: number; kind: string; place: string; at: string }[] };
+export type Security = { email: string; hasPassword: boolean; twoStep: boolean; backupLeft: number; devices: number; ways?: Way[]; /** Its last four, for its own person. */ phone?: string; phoneOn?: boolean; log: { id: number; kind: string; place: string; at: string }[] };
 export const SECURITY = '/api/app/me/security';
 
 export function ProveSheet({ open, title, note, action, danger, codeOnly, onClose, onProof }: { open: boolean; title: string; note?: string; /** The button's words. */ action: string; danger?: boolean; /** Only the email's code will do. */ codeOnly?: boolean; onClose: () => void; /** Throws when it's refused: said here, and tried again. */ onProof: (proof: Proof) => Promise<void> }) {
