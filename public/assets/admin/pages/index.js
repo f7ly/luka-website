@@ -30,11 +30,12 @@ import tickets from './tickets.js';
 import team from './team.js';
 import history from './history.js';
 import server from './server.js';
+import whatsapp from './whatsapp.js';
 
 export default [
   home,
   work, credits, player, files,
   website, profile, accounts, app,
   numbers, promo, milestones, youtube,
-  tickets, team, history, server,
+  tickets, team, history, whatsapp, server,
 ];

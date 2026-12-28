@@ -1,0 +1,75 @@
+// LuKa Studio › WhatsApp, for the owner: which numbers the key can send from, how each one is doing at Meta, and the steps Meta
+// has no button for (registering a number, asking for its delivery reports, trying a code). The key never leaves here, and a
+// PIN is passed on and forgotten.
+import { CODE, GRAPH, TICKET, gulf, phoneOpen, sendFrom, sixDigits, val } from './phone.js';
+
+const isId = (v) => /^\d{5,25}$/.test(String(v || ''));
+const NUMBER = 'display_phone_number,verified_name,code_verification_status,quality_rating,status,name_status,platform_type';
+
+/** What went wrong, in a word the page has a sentence for. */
+const WHY = {
+  key: [190, 102, 463, 467, 401], allowed: [3, 10, 200, 294, 299, 131005, 403], id: [100, 33, 803, 404], list: [131030], pay: [131042, 131044],
+  template: [132001, 132000, 132005, 132007, 132012, 132015, 132016, 132018], register: [133010, 131045], pin: [133005], pinWait: [133008, 133009],
+  verify: [133006], many: [133016, 4, 80007, 130429, 131048, 131056, 429], gone: [133015], reach: [131026, 131049, 130472], stopped: [368, 131031, 130497], same: [131021], busy: [1, 2, 131000, 131016, 133000, 133004, 0, 500, 502, 503],
+};
+export const whyOf = (no) => Object.keys(WHY).find((k) => WHY[k].includes(Number(no))) || 'other';
+
+async function meta(env, at, { method = 'GET', body } = {}) {
+  try {
+    const answer = await fetch(GRAPH + at, { method, signal: AbortSignal.timeout(10000), headers: { authorization: 'Bearer ' + val(env, 'WHATSAPP_TOKEN'), ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const told = await answer.json().catch(() => null);
+    if (answer.ok && !told?.error) return { data: told || {} };
+    const no = Number(told?.error?.code) || answer.status;
+    console.error('whatsapp page', method, no);
+    return { no, why: whyOf(no) };
+  } catch { return { no: 0, why: 'busy' }; }
+}
+
+/** The key as Meta sees it: whether it still works, until when, and the WhatsApp accounts it was given. */
+async function keyState(env) {
+  if (!val(env, 'WHATSAPP_TOKEN')) return { set: false, ok: false, accounts: [] };
+  const r = await meta(env, 'debug_token?' + new URLSearchParams({ input_token: val(env, 'WHATSAPP_TOKEN') }));
+  if (r.why) return { set: true, ok: false, no: r.no, why: r.why, accounts: [] };
+  const d = r.data.data || {}; const scopes = d.scopes || [];
+  return {
+    set: true, ok: d.is_valid === true, ...(d.is_valid === true ? {} : { no: Number(d.error?.code) || 190, why: 'key' }),
+    until: Number(d.expires_at) > 0 ? new Date(Number(d.expires_at) * 1000).toISOString() : '',
+    missing: ['whatsapp_business_messaging', 'whatsapp_business_management'].filter((x) => !scopes.includes(x)),
+    accounts: [...new Set((d.granular_scopes || []).filter((x) => /^whatsapp_business/.test(x.scope)).flatMap((x) => x.target_ids || []).map(String))].filter(isId).slice(0, 6),
+  };
+}
+
+async function accountOf(env, id) {
+  const [about, numbers, templates, apps] = await Promise.all([meta(env, id + '?fields=name'), meta(env, id + '/phone_numbers?limit=20&fields=' + NUMBER), meta(env, id + '/message_templates?limit=100&fields=name,status,language'), meta(env, id + '/subscribed_apps')]);
+  const state = (name) => (templates.data?.data || []).find((t) => t.name === name && t.language === 'ar')?.status || '';
+  return {
+    id, name: String(about.data?.name || ''), ...(numbers.why ? { no: numbers.no, why: numbers.why } : {}),
+    // null: it couldn't be read.
+    reports: apps.why ? null : (apps.data?.data || []).length > 0, templates: templates.why ? null : { [CODE]: state(CODE), [TICKET]: state(TICKET) },
+    numbers: (numbers.data?.data || []).filter((n) => isId(n.id)).map((n) => ({ id: String(n.id), phone: String(n.display_phone_number || ''), name: String(n.verified_name || ''), status: String(n.status || ''), nameStatus: String(n.name_status || ''), quality: String(n.quality_rating || ''), verified: n.code_verification_status === 'VERIFIED', cloud: n.platform_type === 'CLOUD_API', using: String(n.id) === val(env, 'WHATSAPP_PHONE_ID') })),
+  };
+}
+
+export async function handleWhatsApp({ request, env, json }) {
+  if (request.method === 'GET') {
+    const typed = new URL(request.url).searchParams.get('account'); const key = await keyState(env);
+    const ids = [...new Set([...(isId(typed) ? [typed] : []), ...key.accounts])].slice(0, 6);
+    const { accounts: _, ...shown } = key;
+    return json({ key: shown, open: phoneOpen(env), accounts: key.ok ? await Promise.all(ids.map((id) => accountOf(env, id))) : [] });
+  }
+  if (request.method !== 'POST') return json({ error: 'Not found' }, 404);
+  const data = await request.json().catch(() => ({})); const id = String(data.id || '');
+  if (!isId(id)) return json({ ok: false, no: 100, why: 'id' });
+  const done = (r) => json(r.why ? { ok: false, no: r.no, why: r.why } : { ok: true });
+  if (data.do === 'register') {
+    if (!/^\d{6}$/.test(String(data.pin || ''))) return json({ ok: false, no: 0, why: 'sixDigits' });
+    return done(await meta(env, id + '/register', { method: 'POST', body: { messaging_product: 'whatsapp', pin: String(data.pin) } }));
+  }
+  if (data.do === 'reports') return done(await meta(env, id + '/subscribed_apps', { method: 'POST' }));
+  if (data.do === 'try') {
+    const phone = gulf(data.phone); if (!phone) return json({ ok: false, no: 0, why: 'phone' });
+    const code = sixDigits(); const r = await sendFrom(env, id, phone, CODE, code, code);
+    return done(r.id ? {} : { no: r.no, why: whyOf(r.no) });
+  }
+  return json({ error: 'Not found' }, 404);
+}
