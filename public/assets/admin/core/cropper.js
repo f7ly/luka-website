@@ -25,13 +25,11 @@ export async function cropSquare(file) {
     layer.innerHTML = `
       <section class="modal crop-box" role="dialog" aria-modal="true">
         <div class="modal-head"><h3></h3></div>
-        <p class="crop-hint muted"></p>
         <div class="crop-frame"><canvas></canvas><span class="crop-grid" aria-hidden="true"></span></div>
         <label class="crop-zoom"><span></span><input type="range" dir="ltr" min="1" max="4" step="0.01" value="1"></label>
         <div class="form-actions"></div>
       </section>`;
     layer.querySelector('h3').textContent = t('Crop the cover');
-    layer.querySelector('.crop-hint').textContent = t('Drag the picture to place it in the square.');
     layer.querySelector('.crop-zoom span').textContent = t('Zoom');
     const canvas = layer.querySelector('canvas');
     const ctx = canvas.getContext('2d');

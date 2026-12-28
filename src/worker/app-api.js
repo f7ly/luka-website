@@ -2726,6 +2726,19 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
   const db = createSupabase(env);
   const manager = ['owner', 'admin'].includes(role);
   try {
+    // Studio's first page: how much is in the app, what's missing its sound, and the newest songs with how they're heard.
+    if (path === '/api/admin/app/overview' && request.method === 'GET') {
+      const day = (back) => new Date(Date.now() - back * 864e5).toISOString().slice(0, 10); const n = (table, query) => db.count(table, query).catch(() => 0);
+      const hidden = ((await db.select('app_artists', 'select=id&removed=is.true')) || []).map((a) => Number(a.id)); const mine = hidden.length ? '&or=(artist_id.is.null,artist_id.not.in.(' + hidden.join(',') + '))' : '';
+      const [songs, artists, people, listens, before, waiting, failed, latest] = await Promise.all([
+        n('app_tracks', 'select=id&published=eq.1' + mine), n('app_artists', 'select=id&published=eq.1&removed=not.is.true&or=(listener_page.is.null,listener_page.eq.0)'), n('app_listeners', 'select=id'),
+        n('app_track_listens', 'select=day&day=gt.' + day(30)), n('app_track_listens', 'select=day&day=gt.' + day(60) + '&day=lte.' + day(30)),
+        n('app_tracks', 'select=id&published=eq.1&media_url=eq.&youtube_id=neq.&audio_tries=lt.3' + mine), n('app_tracks', 'select=id&published=eq.1&media_url=eq.&youtube_id=neq.&audio_tries=gte.3' + mine),
+        db.select('app_tracks', 'select=id,title,artist_id,artwork_url,published,media_url,created_at' + mine + '&order=id.desc&limit=8')]);
+      const rows = latest || []; const ids = [...new Set(rows.map((r) => Number(r.artist_id)).filter(Boolean))];
+      const [names, heard] = await Promise.all([ids.length ? db.select('app_artists', 'select=id,name&id=in.(' + ids.join(',') + ')') : [], Promise.all(rows.map((r) => n('app_track_listens', 'select=day&track_id=eq.' + Number(r.id))))]);
+      return json({ songs, artists, people, listens, before, waiting, failed, latest: rows.map((r, i) => ({ id: Number(r.id), title: r.title, artist: (names || []).find((a) => Number(a.id) === Number(r.artist_id))?.name || '', art: r.artwork_url || '', state: !Number(r.published) ? 'draft' : r.media_url ? 'published' : 'file', heard: heard[i], at: r.created_at })) });
+    }
     // Audio files for YouTube frequencies: how many are done, and the YouTube sign-in the puller uses.
     // Audio files, artist by artist: how many are done, waiting or failed, and what can be done.
     if (path === '/api/admin/app/audio' && request.method === 'GET') {

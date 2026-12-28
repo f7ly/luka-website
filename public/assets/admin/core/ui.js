@@ -3,16 +3,14 @@
  * always escaped. Pages compose these instead of writing markup by hand.
  */
 import { $, html, raw, render } from './dom.js';
+import { date, num } from './format.js';
 import { t } from './i18n.js';
 
 /* ---------- Layout ---------- */
 
-export const pageHeading = (title, { intro = '', actions = '' } = {}) => html`
+export const pageHeading = (title, { actions = '' } = {}) => html`
   <header class="page-heading">
-    <div>
-      <h2>${title}</h2>
-      ${intro ? html`<p>${intro}</p>` : ''}
-    </div>
+    <h2>${title}</h2>
     ${actions ? html`<div class="heading-actions">${actions}</div>` : ''}
   </header>`;
 
@@ -27,7 +25,7 @@ export const panel = (title, body, { note = '', aside = '', className = '' } = {
   </section>`;
 
 export const kpi = (label, value, note = '') => html`
-  <article class="kpi"><small>${label}</small><strong>${value}</strong>${note ? html`<span>${note}</span>` : ''}</article>`;
+  <article class="kpi"><small>${label}</small><div><strong>${value}</strong>${note ? html`<span>${note}</span>` : ''}</div></article>`;
 
 export const kpis = (items) => html`<div class="grid kpis">${items}</div>`;
 
@@ -212,17 +210,26 @@ export function toast(message, { error = false } = {}) {
 
 /* ---------- Charts ---------- */
 
-export function barChart(rows, { valueKey = 'visits', labelKey = 'visit_date', limit = 30 } = {}) {
+/** A line over its days; a day says its number under the pointer or the finger. */
+export function lineChart(rows, { valueKey = 'visits', labelKey = 'visit_date', limit = 30 } = {}) {
   if (!rows.length) return empty(t('No visits yet'));
-  const max = Math.max(1, ...rows.map((row) => Number(row[valueKey] || 0)));
+  const shown = rows.slice(-limit).map((row) => ({ day: String(row[labelKey] || '').slice(0, 10), value: Number(row[valueKey] || 0) }));
+  const max = Math.max(1, ...shown.map((x) => x.value)) * 1.08;
+  const at = shown.map((x, i) => [((i + 0.5) / shown.length) * 100, 100 - (x.value / max) * 100]);
+  const line = at.map(([x, y], i) => {
+    if (!i) return `M${x.toFixed(2)},${y.toFixed(2)}`;
+    const [px, py] = at[i - 1]; const mid = ((px + x) / 2).toFixed(2);
+    return `C${mid},${py.toFixed(2)} ${mid},${y.toFixed(2)} ${x.toFixed(2)},${y.toFixed(2)}`;
+  }).join(' ');
+  const [first, last] = [at[0][0].toFixed(2), at.at(-1)[0].toFixed(2)];
   return html`
-    <div class="chart-bars" role="img" aria-label="${t('Visits per day')}">
-      ${rows.slice(-limit).map((row) => {
-        const value = Number(row[valueKey] || 0);
-        return html`<div class="chart-bar" style="height:${Math.max(3, (value / max) * 100)}%">
-          <span>${String(row[labelKey] || '').slice(5)} · ${value.toLocaleString('en-US')}</span>
-        </div>`;
-      })}
+    <div class="chart" role="img" aria-label="${t('Visits per day')}">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id="chartFade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+        <path d="${line} L${last},100 L${first},100Z" fill="url(#chartFade)"/>
+        <path d="${line}" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <div class="chart-days">${shown.map((x) => html`<i><span dir="auto">${date(x.day)}: ${num(x.value)}</span></i>`)}</div>
     </div>
-    <div class="chart-legend"><span><i></i>${t('Visits per day')}</span></div>`;
+    <div class="chart-foot"><span dir="auto">${date(shown[0].day)}</span><span dir="auto">${date(shown.at(-1).day)}</span></div>`;
 }

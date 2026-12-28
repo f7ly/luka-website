@@ -5,10 +5,7 @@ import { date, num } from '../core/format.js';
 import { t } from '../core/i18n.js';
 import { reload } from '../core/router.js';
 import { getSession, isOwner } from '../core/session.js';
-import {
-  badge, button, cancelButton, closeModal, empty, formActions, input, kpi, kpis, notice, openModal,
-  pageHeading, panel, select, table, toast,
-} from '../core/ui.js';
+import { badge, button, cancelButton, closeModal, empty, formActions, input, kpi, kpis, openModal, pageHeading, panel, select, table, toast } from '../core/ui.js';
 
 const ROLE_HELP = [
   ['Owner', 'Everything, including the team and maintenance mode.'],
@@ -46,7 +43,7 @@ async function load(view) {
   const count = (status) => members.filter((m) => m.status === status).length;
   render(view, html`
     ${pageHeading(t('Team'), {
-      intro: t('Invite people to help and give each one only the access they need. Every request is checked against their role.'),
+      
       actions: button(t('Invite someone'), { action: 'invite', kind: 'primary' }),
     })}
     ${kpis([
@@ -57,7 +54,7 @@ async function load(view) {
     ])}
     ${members.length
       ? table([t('Member'), t('Role'), t('Status'), t('Last active'), ''], members.map(row))
-      : empty(t('No team members yet'), t('Invite someone you trust.'))}
+      : empty(t('No team members yet'))}
     ${panel(t('What each role can do'), ROLE_HELP.map(([name, text]) => html`
       <div class="list-row"><div class="grow"><b>${t(name)}</b><small>${t(text)}</small></div></div>`), { className: 'role-list' })}`);
 }
@@ -69,7 +66,6 @@ const inviteForm = () => openModal(t('Invite someone'), html`
       ${input(t('Email'), 'email', '', { type: 'email', required: true })}
       ${select(t('Role'), 'role', 'editor', roleOptions(), { wide: true })}
     </div>
-    ${notice(t('They get an email with a link, choose a password, then sign in with their email.'))}
     ${formActions(cancelButton(), button(t('Send invitation'), { type: 'submit', kind: 'primary' }))}
   </form>`);
 
@@ -81,7 +77,6 @@ const editForm = (m) => openModal(t('Change access'), html`
       ${select(t('Role'), 'role', m.role, roleOptions())}
       ${select(t('Status'), 'status', m.status, [['invited', t('Invitation sent')], ['active', t('Active')], ['suspended', t('Suspended')]])}
     </div>
-    <p class="hint">${t('Changing the role or suspending signs them out right away.')}</p>
     ${formActions(cancelButton(), button(t('Save'), { type: 'submit', kind: 'primary' }))}
   </form>`);
 

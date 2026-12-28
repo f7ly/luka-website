@@ -84,14 +84,13 @@ async function homeTab() {
             ${select(t('Big card'), 'featured_id', String(config.featured_id || ''), [['', t('The newest song')], ...songs.map((song) => [String(song.id), song.title])], { wide: true })}
             ${input(t('Greeting in Arabic'), 'greeting_ar', config.greeting_ar || '', { placeholder: 'مساء الخير', wide: true })}
             ${input(t('Greeting in English'), 'greeting_en', config.greeting_en || '', { placeholder: 'Good evening', wide: true })}
-            ${textarea(t('Note on the home screen'), 'notice', config.notice || '', { rows: 2, hint: t('Shows in a glass box under the greeting. Leave empty to hide it.') })}
-          </div>`, { note: t('Empty greetings use “Good morning” or “Good evening” by the time of day.') })}
+            ${textarea(t('Note on the home screen'), 'notice', config.notice || '', { rows: 2})}
+          </div>`)}
         ${panel(t('Sections'), html`
-          <p class="muted list-note">${t('Turn sections on or off and move them up or down.')}</p>
           <ul class="media-list">
             ${config.sections.map((section, i) => html`
               <li class="media-row">
-                <div class="media-info grow">${toggle('section_' + section.id, t(byId[section.id][1]), t(byId[section.id][2]), section.on)}</div>
+                <div class="media-info grow">${toggle('section_' + section.id, t(byId[section.id][1]), '', section.on)}</div>
                 <div class="media-actions">
                   <button class="row-btn" type="button" data-action="move-up" data-id="${i}" aria-label="${t('Move up')}" ${i === 0 ? 'disabled' : ''}>↑</button>
                   <button class="row-btn" type="button" data-action="move-down" data-id="${i}" aria-label="${t('Move down')}" ${i === config.sections.length - 1 ? 'disabled' : ''}>↓</button>
@@ -194,14 +193,14 @@ function openListenerForm(person) {
     <form id="appListenerForm" data-id="${person.id}" novalidate>
       <div class="form-grid">
         ${input(t('Name'), 'name', person.name || '', { wide: true })}
-        ${input(t('Username'), 'username', person.username || '', { placeholder: '@username', hint: t('Their @username in the app. Anything you write is allowed here; if someone else has it, you\'re asked first.') })}
+        ${input(t('Username'), 'username', person.username || '', { placeholder: '@username'})}
         <input type="hidden" name="avatar_url" value="${person.avatar_url || ''}">
-        ${fileInput(t('Photo'), 'avatar_file', 'image/*', { compact: true, hint: person.avatar_url ? t('Leave empty to keep the current photo.') : '' })}
-        ${person.avatar_url ? toggle('remove_avatar', t('Remove the photo'), t('Shows the first letter of the name instead.'), false) : ''}
-        ${Number(person.verified) === 4 ? '' : toggle('verified', t('Verified user'), t('Shows the blue badge next to their name in the app.'), Number(person.verified))}
-        ${role() === 'owner' && Number(person.verified) !== 4 ? toggle('special', t('Special Access'), t('A label under their name, and a black badge.'), Boolean(person.special)) : ''}
+        ${fileInput(t('Photo'), 'avatar_file', 'image/*', { compact: true})}
+        ${person.avatar_url ? toggle('remove_avatar', t('Remove the photo'), '', false) : ''}
+        ${Number(person.verified) === 4 ? '' : toggle('verified', t('Verified user'), '', Number(person.verified))}
+        ${role() === 'owner' && Number(person.verified) !== 4 ? toggle('special', t('Special Access'), '', Boolean(person.special)) : ''}
         ${role() === 'owner' && person.special ? html`
-          ${toggle('can_ban', t('May ban accounts'), t('From the menu on a profile. Ten a day; the owner has no limit.'), person.special.can_ban)}
+          ${toggle('can_ban', t('May ban accounts'), '', person.special.can_ban)}
           ${toggle('can_verify', t('May give the blue badge'), '', person.special.can_verify)}
           ${toggle('can_label', t('May give the Artist label'), '', person.special.can_label)}` : ''}
       </div>
@@ -281,7 +280,7 @@ async function audioTab() {
     ${data.signInExpiredAt ? notice(t('The YouTube sign-in ran out on {d}. Pulling is stopped until you save new cookies below. No song lost its tries.', { d: new Date(data.signInExpiredAt).toLocaleString() }), { error: true }) : ''}
     ${can('managers') ? importPanel() : ''}
     ${panel(t('Artists'), rows.length ? html`<ul class="media-list">${rows}</ul>` : empty(t('No artists yet.')), {
-      note: t('The puller runs every hour, one artist at a time: whoever has the fewest songs left goes first. Finished artists are never touched again.'),
+      
       aside: button(t('Refresh'), { action: 'audio-refresh' }),
     })}
     ${panel(t('YouTube sign-in for pulling audio'), owner ? html`
@@ -291,7 +290,7 @@ async function audioTab() {
           ${textarea(t('cookies.txt from YouTube'), 'cookies', '', { rows: 6, placeholder: '# Netscape HTTP Cookie File', wide: true })}
         </div>
         ${formActions(button(t('Save'), { type: 'submit', kind: 'primary' }))}
-      </form>` : notice(t('Only the owner can do this.')), { note: t('Use a second YouTube account, not your main one. The file is kept on the server and is never shown again.') })}`;
+      </form>` : notice(t('Only the owner can do this.')))}`;
 }
 
 // Your own files: many at once from the phone, or links to them. Each finds its song by name; you
@@ -305,7 +304,7 @@ function importPanel() {
       ${textarea(t('Or paste links, one on each line'), 'own_links', '', { rows: 3, placeholder: 'https://drive.google.com/file/d/…', wide: true })}
     </div>
     ${formActions(button(t('Find their songs'), { action: 'own-find', kind: 'primary' }))}
-    <div id="ownFiles"></div>`, { note: t('Sound files, or a video (its sound is what plays). Google Drive, Dropbox, OneDrive or the file’s own link, open to anyone with it. 48 MB at most each. Only music you own or have permission for.') });
+    <div id="ownFiles"></div>`);
 }
 function paintBringing() {
   const box = document.getElementById('ownFiles');
@@ -426,7 +425,7 @@ async function alertsTab() {
         ${select(t('Opens this song when tapped'), 'itemId', '', [['', t('Just open the app')], ...songs.map((song) => [String(song.id), song.title])], { wide: true })}
       </div>
       ${formActions(button(t('Send to everyone'), { type: 'submit', kind: 'primary' }))}
-    </form>`, { note: t('Publishing a song or frequency in the app sends an alert on its own.') });
+    </form>`);
 }
 
 
@@ -440,10 +439,10 @@ const trackRow = (item, { showArtist = true } = {}) => html`
       <small>
         ${t(KINDS.find(([k]) => k === item.kind)?.[1] || 'Frequency')}
         ${showArtist && artistName(item.artist_id) ? html` · ${artistName(item.artist_id)}` : ''}
-        · ${item.media_url ? fileName(item.media_url) : item.youtube_id ? t('Plays from YouTube') : html`<span class="badge warn">${t('Needs a file')}</span>`}
+        ${item.media_url ? '' : item.youtube_id ? html` · ${t('Plays from YouTube')}` : html` · <span class="badge warn">${t('Needs a file')}</span>`}
       </small>
     </div>
-    <span class="badge ${Number(item.published) ? 'good' : ''}">${Number(item.published) ? t('Published') : t('Draft')}</span>
+    <span class="badge state ${Number(item.published) ? 'good' : ''}">${Number(item.published) ? t('Published') : t('Draft')}</span>
     <div class="media-actions">
       ${rowButton('words', item.id, t('Lyrics'))}
       ${rowButton('edit', item.id, t('Edit'))}
@@ -462,31 +461,28 @@ function contentTab() {
       ${[['all', t('All')], ...[['frequency', t('Frequencies')], ['audio', t('Songs')], ['video', t('Videos')]], ['draft', t('Drafts') + (drafts ? ` (${drafts})` : '')]].map(([key, label]) => html`
         <button class="seg" type="button" role="tab" aria-selected="${key === contentFilter}" data-action="filter" data-id="${key}">${label}</button>`)}
     </div>
-    <p class="muted list-note">${t('Only what you publish here shows in the app. The website Player is separate.')}</p>
     ${shown.length ? html`<ul class="media-list">${shown.map((item) => trackRow(item))}</ul>` : empty(t('Nothing here yet'))}`;
 }
 
 function openTrackForm(item = {}) {
-  const fromYouTube = Boolean(item.youtube_id);
   const modal = openModal(item.id ? t('Edit item') : t('Add to the app'), html`
     <form id="appTrackForm" data-id="${item.id || ''}" novalidate>
-      ${fromYouTube ? html`<p class="muted list-note">${t('From the artist channel. It plays from YouTube while the app is open. Add an audio file if you want it to keep playing in the background and on the lock screen.')}</p>` : ''}
       <div class="form-grid">
         ${segmented(t('Type'), 'kind', item.kind || 'frequency', KINDS.map(([k, l]) => [k, t(l)]))}
         ${select(t('Artist'), 'artist_id', String(item.artist_id || artists[0]?.id || ''), [['', t('No artist')], ...artists.map((a) => [String(a.id), a.name])], { wide: true })}
         ${input(t('Title'), 'title', item.title || '', { wide: true })}
         <div class="field wide">
-          ${fileInput(t('Audio or video file'), 'media_file', AUDIO_TYPES + ',video/*', { compact: true, hint: item.media_url ? `${t('Current file:')} ${fileName(item.media_url)}` : t('Optional when there is a YouTube link.') })}
+          ${fileInput(t('Audio or video file'), 'media_file', AUDIO_TYPES + ',video/*', { compact: true, hint: item.media_url ? `${t('Current file:')} ${fileName(item.media_url)}` : '' })}
         </div>
         <input type="hidden" name="media_url" value="${item.media_url || ''}">
-        ${input(t('YouTube link (optional)'), 'youtube_url', item.youtube_id ? 'https://youtu.be/' + item.youtube_id : '', { type: 'url', wide: true, placeholder: 'https://youtu.be/…', hint: t('Plays from YouTube when there is no file.') })}
+        ${input(t('YouTube link (optional)'), 'youtube_url', item.youtube_id ? 'https://youtu.be/' + item.youtube_id : '', { type: 'url', wide: true, placeholder: 'https://youtu.be/…'})}
         <input type="hidden" name="artwork_url" value="${item.artwork_url || ''}">
         <div class="field wide">
           ${item.artwork_url ? html`<img class="art-preview" src="${item.artwork_url}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:12px">` : ''}
-          ${fileInput(t('Cover image (optional)'), 'artwork_file', 'image/*', { compact: true, hint: item.artwork_url ? t('Leave empty to keep the current cover.') : '' })}
+          ${fileInput(t('Cover image (optional)'), 'artwork_file', 'image/*', { compact: true})}
         </div>
         <div class="field wide">
-          ${fileInput(t('Video in the player (optional)'), 'canvas_file', 'video/*,.mp4,.mov', { compact: true, hint: item.canvas_url ? `${t('Current file:')} ${fileName(item.canvas_url)}` : t('Plays silently in place of the cover, in time with the song. 25 MB is plenty.') })}
+          ${fileInput(t('Video in the player (optional)'), 'canvas_file', 'video/*,.mp4,.mov', { compact: true, hint: item.canvas_url ? `${t('Current file:')} ${fileName(item.canvas_url)}` : '' })}
           ${item.canvas_url ? toggle('canvas_gone', t('Remove the video'), '', 0) : ''}
         </div>
         ${textarea(t('Description (optional)'), 'description', item.description || '', { rows: 3 })}
@@ -554,13 +550,11 @@ function artistsTab(artistId) {
           ${button(t('Back'), { action: 'artists-back' })}
         </div>
       </div>
-      ${drafts.length ? html`<p class="muted list-note">${t('{n} drafts are waiting. Publish them all, or open one to edit it first.', { n: drafts.length })}</p>` : ''}
       ${tracks.length ? html`<ul class="media-list">${tracks.map((item) => trackRow(item, { showArtist: false }))}</ul>` : empty(artist.channel_url ? t('No videos yet. Check the channel.') : t('Nothing here yet'))}`;
   }
   // Users who sent up a song have a page for it too: they're with the users, not here.
   const pages = artists.filter((a) => !Number(a.listener_page));
   return html`
-    <p class="muted list-note">${t('Each artist has a page in the app. Add a YouTube channel and new videos come here as drafts every hour.')}</p>
     ${pages.length ? html`<ul class="media-list">${pages.map((a) => html`
       <li class="media-row">
         ${a.avatar_url ? html`<img class="art-thumb" src="${a.avatar_url}" alt="" style="border-radius:50%">` : html`<div class="art-thumb" style="border-radius:50%">${a.name.slice(0, 1)}</div>`}
@@ -581,20 +575,20 @@ function openArtistForm(artist = {}) {
     <form id="appArtistForm" data-id="${artist.id || ''}" novalidate>
       <div class="form-grid">
         <input type="hidden" name="name" value="${artist.name && artist.name !== '…' ? artist.name : ''}">
-        ${artist.id ? input(t('Username'), 'username', artist.username || '', { placeholder: '@username', hint: t('The artist\'s @username in the app. Anything you write is allowed here; if someone else has it, you\'re asked first.') }) : ''}
-        ${textarea(t('YouTube channel (optional)'), 'channel_url', artist.channel_url || '', { rows: 2, placeholder: 'https://www.youtube.com/@…', hint: t('The artist\'s YouTube channel.') })}
-        ${textarea(t('YouTube Music (Topic)'), 'topic_url', artist.topic_url || '', { rows: 2, placeholder: 'https://music.youtube.com/channel/…', hint: t('From YouTube Music: the artist page, or a playlist such as Music videos or an album. One link per line.') })}
-        ${input(t('Spotify, Apple Music or Deezer (optional)'), 'spotify_url', artist.spotify_url || '', { placeholder: 'https://open.spotify.com/artist/…', hint: t('The artist page on Spotify: every album and single comes in with its real name, cover and date. The sound is then found on the artist\'s YouTube and pulled for artists who agreed.') })}
-        ${textarea(t('About'), 'bio', artist.bio || '', { rows: 4, hint: t('The name, photo, cover and about come from the links by themselves.') })}
+        ${artist.id ? input(t('Username'), 'username', artist.username || '', { placeholder: '@username'}) : ''}
+        ${textarea(t('YouTube channel (optional)'), 'channel_url', artist.channel_url || '', { rows: 2, placeholder: 'https://www.youtube.com/@…'})}
+        ${textarea(t('YouTube Music (Topic)'), 'topic_url', artist.topic_url || '', { rows: 2, placeholder: 'https://music.youtube.com/channel/…'})}
+        ${input(t('Spotify, Apple Music or Deezer (optional)'), 'spotify_url', artist.spotify_url || '', { placeholder: 'https://open.spotify.com/artist/…'})}
+        ${textarea(t('About'), 'bio', artist.bio || '', { rows: 4})}
         <input type="hidden" name="avatar_url" value="${artist.avatar_url || ''}">
         <input type="hidden" name="cover_url" value="${artist.cover_url || ''}">
-        ${fileInput(t('Own picture (optional)'), 'avatar_file', 'image/*,.gif', { compact: true, hint: t('Leave empty to use the picture from YouTube. A GIF moves in the app.') })}
+        ${fileInput(t('Own picture (optional)'), 'avatar_file', 'image/*,.gif', { compact: true})}
         <input type="hidden" name="sort_order" value="${artist.sort_order ?? 0}">
         ${segmented(t('Visibility'), 'published', String(artist.published ?? 1), [['1', t('Published')], ['0', t('Hidden')]])}
-        ${toggle('verified', t('Verified artist'), t('Shows the blue badge next to the name in the app.'), Number(artist.verified))}
-        ${toggle('owner', t('Owner'), t('The app owner: a black badge with "Owner" instead of the blue one.'), Number(artist.owner))}
-        ${toggle('audio_ok', t('Pull the sound files'), t('Their sound is copied into the app, so it keeps playing in the background.'), Number(artist.audio_ok))}
-        ${toggle('auto_publish', t('Publish new videos on their own'), t('New videos from the links go live in the app right away. Turn off to get them as drafts.'), Number(artist.auto_publish ?? 1))}
+        ${toggle('verified', t('Verified artist'), '', Number(artist.verified))}
+        ${toggle('owner', t('Owner'), '', Number(artist.owner))}
+        ${toggle('audio_ok', t('Pull the sound files'), '', Number(artist.audio_ok))}
+        ${toggle('auto_publish', t('Publish new videos on their own'), '', Number(artist.auto_publish ?? 1))}
       </div>
       ${artist.id ? artistAccessHtml(artist) : ''}
       ${statusLine()}
@@ -608,7 +602,7 @@ function artistAccessHtml(artist) {
   const who = artist.account ? `${artist.account.name}${artist.account.username ? ' (@' + artist.account.username + ')' : ''}` : '#' + linked;
   return html`<div class="artist-access" data-artist-access="${artist.id}" style="margin-top:18px;padding:14px;border:1px solid var(--line, #333);border-radius:12px">
     <strong>${t('LuKa for Artists')}</strong>
-    <p class="muted" style="margin:6px 0 10px">${linked ? t('Managed from the app by {who}.', { who }) : artist.invite_code ? t('Send this code to the artist. They open the app, tap For Artists and enter it.') : t('Give the artist their own page in the app: stats, picture and about.')}</p>
+    ${linked ? html`<p class="muted" style="margin:6px 0 10px">${t('Managed from the app by {who}.', { who })}</p>` : ''}
     ${!linked && artist.invite_code ? html`<div style="display:flex;gap:10px;align-items:center;margin-bottom:10px"><code style="font-size:20px;letter-spacing:3px">${artist.invite_code}</code>${button(t('Copy'), { action: 'artist-invite-copy', id: artist.invite_code })}</div>` : ''}
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       ${linked ? button(t('Unlink account'), { action: 'artist-unlink', id: artist.id, kind: 'danger' }) : button(artist.invite_code ? t('New code') : t('Create invite code'), { action: 'artist-invite', id: artist.id })}
@@ -622,7 +616,7 @@ function openLinkForm(artist) {
   openModal(t('Add from a link'), html`
     <form id="appLinkForm" data-id="${artist.id}" novalidate>
       <div class="form-grid">
-        ${input(t('Song, album or playlist link'), 'url', '', { wide: true, placeholder: 'YouTube · YouTube Music · Spotify · Apple Music · Deezer', hint: t('A song, a playlist or an album. It is added to {name}.', { name: artist.name }) })}
+        ${input(t('Song, album or playlist link'), 'url', '', { wide: true, placeholder: 'YouTube · YouTube Music · Spotify · Apple Music · Deezer'})}
         ${segmented(t('Add as'), 'release', '0', [['0', t('Frequencies')], ['1', t('Releases')]])}
       </div>
       ${statusLine()}
@@ -743,7 +737,7 @@ async function load(view, params = {}) {
     : previewTab();
   render(view, html`
     ${pageHeading(t('App'), {
-      intro: t('Everything in the iPhone app comes from here. It is separate from the website.'),
+      
       actions: currentTab === 'preview' ? [button(t('Reload'), { action: 'reload-app' }), button(t('Open full screen'), { action: 'open-app' })]
         : currentTab === 'content' ? button(t('Add to the app'), { action: 'add-track', kind: 'primary' })
         : currentTab === 'artists' && !currentArtist ? button(t('Add artist'), { action: 'add-artist', kind: 'primary' })
@@ -827,11 +821,11 @@ export default {
     // Checks every file of the artist, then: all there → Complete; something missing or still
     // waiting → pulling turns on for this artist and it goes first in the next run.
     'audio-verify': async (id) => {
-      let offset = 0; let missing = 0; let checked = 0;
+      let offset = 0; let checked = 0;
       toast(t('Checking the files…'));
       for (let i = 0; i < 200 && offset !== null; i++) {
         const answer = await api(`/api/admin/app/audio/artists/${id}/verify?offset=${offset}`, { method: 'POST' });
-        missing += answer.missing; checked += answer.checked; offset = answer.next;
+        checked += answer.checked; offset = answer.next;
       }
       const data = await api('/api/admin/app/audio');
       audioArtists = data.artists || [];

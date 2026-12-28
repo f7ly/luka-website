@@ -1,22 +1,10 @@
 /* LuKa Studio — styles for the pieces pages are built from (cards, lists, forms). */
 
-/* Overview */
-.today-strip {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px;
-}
-.today-item {
-  display: flex; align-items: center; gap: 14px;
-  padding: 16px 18px; border-radius: var(--r-lg);
-  color: var(--wool); text-decoration: none; text-align: start; cursor: pointer;
-  transition: transform .35s var(--spring), border-color .3s;
-}
-.today-item:active { transform: scale(.98); }
-.today-item:hover { border-color: var(--line-strong); transform: translateY(-2px); }
-.today-item strong { font: 600 32px/1 var(--font-display); min-width: 40px; letter-spacing: -.03em; }
-.today-item.is-alert strong { color: var(--sadu); }
-.today-item.is-warn strong { color: var(--ochre); }
-.today-item small { display: block; color: var(--wool-dim); font-size: 13px; }
-@media(max-width:800px) { .today-strip { grid-template-columns: 1fr; } }
+/* Home */
+.needs .list-row svg { width: 23px; height: 23px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.kpi .up { color: #30d158; } .kpi .down { color: #ff6961; }
+.songs .title-cell small { max-width: 34ch; } .songs .table-title { display: block; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media(max-width:800px) { .songs table { min-width: 0; } .songs .far, .songs th:nth-child(n+3) { display: none; } .songs .table-title { max-width: 46vw; } .songs td:nth-child(2) { text-align: end; padding: 0; } .songs th:nth-child(2) { text-align: end; } }
 
 /* Catalog */
 .title-cell { display: flex; align-items: center; gap: 12px; }
@@ -28,12 +16,11 @@
 .release-chip { display: inline-flex; align-items: center; gap: 10px; padding: 6px 14px 6px 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--ink-2); cursor: pointer; }
 html[dir="rtl"] .release-chip { padding: 6px 6px 6px 14px; }
 .release-chip img, .release-chip .chip-art { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; background: var(--ink-4); display: grid; place-items: center; font-size: 13px; }
-.release-chip.active { border-color: var(--sadu); background: var(--sadu-soft); }
+.release-chip.active { border-color: #fff; background: #fff; color: #000; }
 .checklist { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 18px; }
 
 /* Player library */
 .library-toolbar .tab { min-height: 36px; }
-.library-toolbar .tab.active { background: var(--ink-3); border-color: var(--wool-dim); }
 .library-current, .library-cover-preview { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; color: var(--wool-dim); }
 .library-cover-preview img { width: 54px; height: 54px; border-radius: var(--r-sm); object-fit: cover; }
 .library-check { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13.5px; color: var(--wool-dim); }
@@ -50,13 +37,7 @@ html[dir="rtl"] .release-chip { padding: 6px 6px 6px 14px; }
 .file-name img, .file-name .file-kind { width: 40px; height: 40px; border-radius: var(--r-sm); object-fit: cover; background: var(--ink-4); display: grid; place-items: center; font-size: 12px; color: var(--wool-dim); }
 
 /* Homepage */
-.maintenance-card {
-  display: flex; align-items: center; gap: 18px;
-  padding: 20px 22px; margin-bottom: 18px;
-  border-radius: var(--r-lg);
-  border-color: rgba(48,209,88,.35); background: linear-gradient(180deg, rgba(48,209,88,.16), rgba(48,209,88,.05));
-}
-.maintenance-card.is-on { border-color: rgba(255,214,10,.4); background: linear-gradient(180deg, rgba(255,214,10,.15), rgba(255,214,10,.04)); }
+.maintenance-card { display: flex; align-items: center; gap: 18px; padding-bottom: 24px; margin-bottom: 6px; }
 .maintenance-card .grow { flex: 1; }
 .maintenance-card b { display: block; font: 600 19px/1.3 var(--font-display); }
 .maintenance-card small { color: var(--wool-dim); }
@@ -64,7 +45,7 @@ html[dir="rtl"] .release-chip { padding: 6px 6px 6px 14px; }
 .form-section-title:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
 
 /* Artist profile */
-.profile-preview { display: grid; justify-items: center; text-align: center; gap: 6px; padding: 26px 18px; border-radius: var(--r-lg); background: radial-gradient(120% 90% at 50% 0%, rgba(255,255,255,.08), transparent 60%), var(--well); box-shadow: var(--lit); }
+.profile-preview { display: grid; justify-items: center; text-align: center; gap: 6px; padding: 10px 0 26px; }
 .profile-preview .avatar { width: 76px; height: 76px; font-size: 28px; overflow: hidden; }
 .profile-preview .avatar img { width: 100%; height: 100%; object-fit: cover; }
 .profile-preview h3 { margin: 6px 0 0; font: 600 24px/1.2 var(--font-display); }
@@ -79,13 +60,12 @@ html[dir="rtl"] .release-chip { padding: 6px 6px 6px 14px; }
 /* Messages */
 .ticket-inbox-toolbar { display: flex; gap: 10px; margin-bottom: 14px; }
 .ticket-search-wrap { flex: 1; }
-.ticket-inbox-toolbar input, .ticket-inbox-toolbar select { width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--ink); }
+.ticket-inbox-toolbar input, .ticket-inbox-toolbar select { width: 100%; min-height: 42px; padding: 8px 12px; border: 0; border-radius: 12px; background: var(--ink); }
 .ticket-inbox-toolbar select { width: auto; }
 .ticket-list-heading { display: flex; justify-content: space-between; color: var(--wool-dim); font-size: 13.5px; margin-bottom: 8px; }
-.ticket-cards { display: grid; gap: 10px; }
-.ticket-card { display: flex; align-items: center; gap: 16px; padding: 16px 18px; border-radius: var(--r-lg); transition: transform .35s var(--spring), border-color .3s; }
-.ticket-card:hover { transform: translateY(-2px); border-color: var(--line-strong); }
-.ticket-card.is-waiting { box-shadow: var(--lit), var(--drop), inset 3px 0 0 var(--sadu); }
+.ticket-cards { display: grid; }
+.ticket-card { display: flex; align-items: center; gap: 16px; padding: 16px 0; border-top: 1px solid var(--edge); }
+.ticket-card.is-waiting .ticket-number::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-inline-end: 8px; border-radius: 50%; background: #ff453a; }
 .ticket-card-main { flex: 1; min-width: 0; }
 .ticket-card-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ticket-number { color: var(--wool-dim); font-size: 13px; }
@@ -98,7 +78,7 @@ html[dir="rtl"] .release-chip { padding: 6px 6px 6px 14px; }
 .ticket-card-foot { display: flex; gap: 16px; color: var(--wool-faint); font-size: 12.5px; }
 .ticket-empty { padding: 26px; text-align: center; color: var(--wool-dim); }
 .quick-reply-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: 10px; align-items: start; margin-bottom: 10px; }
-.quick-reply-item input, .quick-reply-item textarea { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--ink); }
+.quick-reply-item input, .quick-reply-item textarea { width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 12px; background: var(--ink); }
 .quick-reply-item textarea { min-height: 44px; resize: vertical; }
 @media(max-width:800px) {
   .ticket-card { flex-direction: column; align-items: stretch; }
@@ -109,7 +89,7 @@ html[dir="rtl"] .release-chip { padding: 6px 6px 6px 14px; }
 .role-list .list-row b { font-family: var(--font-display); }
 
 /* Activity */
-td:first-child { white-space: nowrap; color: var(--wool-dim); }
+td:first-child { white-space: nowrap; }
 
 /* System health */
 .health-ok { color: #a9d8b5; }
@@ -126,7 +106,7 @@ pre { white-space: pre-wrap; direction: ltr; text-align: left; color: var(--wool
 .align-start { align-items: start; }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
 .tabs .tab { min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--wool-dim); cursor: pointer; }
-.tabs .tab.active { background: var(--ink-3); border-color: var(--wool-dim); color: var(--wool); }
+.tabs .tab.active { background: #fff; border-color: #fff; color: #000; font-weight: 600; }
 .lookup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
 .form-group-title { grid-column: 1 / -1; margin: 10px 0 -4px; padding-top: 14px; border-top: 1px solid var(--line); font: 600 16px/1.3 var(--font-display); }
 .form-group-title:first-child { border-top: 0; padding-top: 0; margin-top: 0; }

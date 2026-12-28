@@ -90,7 +90,7 @@ async function load(view, params) {
   now = null; closePhoto(); if (params?.id) { await one(view, Number(params.id)); return; }
   const d = await api(API);
   render(view, html`<div class="vf-list">${pageHeading(t('Verification requests'), { actions: button(t('Refresh'), { action: 'refresh' }) })}
-    ${panel('', html`<label class="switch-row"><span class="grow"><b>${t('Open to everyone')}</b><small>${t('Off: only you have the page in the app.')}</small></span><span class="switch"><input type="checkbox" id="verifyOpen" ${d.open ? raw('checked') : ''}><span></span></span></label>`)}
+    ${panel('', html`<label class="switch-row"><span class="grow"><b>${t('Open to everyone')}</b></span><span class="switch"><input type="checkbox" id="verifyOpen" ${d.open ? raw('checked') : ''}><span></span></span></label>`)}
     ${panel(t('New'), d.requests.length ? html`<ul class="media-list">${d.requests.map((r) => person(r.who, dateTime(r.at), html`${r.kind === 'renamed' ? html`<span class="badge warn">${t('New name')}</span>` : ''}${button(t('Open'), { action: 'open', id: r.id, kind: 'small' })}`))}</ul>` : empty(t('No requests now')))}
     ${d.reports.length ? panel(t('Reports about accounts'), html`<ul class="media-list">${d.reports.map((r) => person(r.who, html`${r.reasons.map((x) => t(WHY[x] || x)).join(lang() === 'ar' ? '، ' : ', ')}${r.by?.username ? html` · ${at(r.by.username)}` : ''}${r.note ? html` · ${r.note}` : ''}`, html`${r.like ? html`<span class="badge bad">${t('Passing for')} ${at(r.like.username || r.like.name)}</span>` : ''}${button(t('Done'), { action: 'handled', id: r.id, kind: 'small' })}`))}</ul>`) : ''}
     ${panel(t('Verified accounts'), html`<ul class="media-list">${d.verified.map((p) => person(p, '', p.fixed ? '' : button(t('Take the badge'), { action: 'take', id: p.id, kind: 'small' })))}</ul>`)}
@@ -138,7 +138,7 @@ const take = (id) => openModal(t('Take the badge'), html`<form id="takeForm" dat
 
 export default {
   id: 'verify',
-  title: 'Verification requests',
+  title: 'Verification',
   group: 'admin',
   access: 'owner',
   icon: ICONS.shield,

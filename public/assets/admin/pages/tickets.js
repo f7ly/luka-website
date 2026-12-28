@@ -90,7 +90,7 @@ async function load(view) {
   const count = (status) => tickets.filter((tk) => tk.status === status).length;
 
   render(view, html`
-    ${pageHeading(t('Messages'), { intro: t('Support tickets sent from the website. Messages waiting for your reply are listed first.') })}
+    ${pageHeading(t('Messages'))}
     ${kpis([
       kpi(t('Waiting for reply'), num(tickets.filter(isWaiting).length)),
       kpi(t('In progress'), num(count('in_progress'))),
@@ -109,18 +109,15 @@ async function load(view) {
         </select>
       </div>
       <div class="ticket-list-heading"><span id="ticketResultCount"></span></div>
-      <div id="ticketCards" class="ticket-cards"></div>`,
-      { note: t('Closed tickets are deleted automatically one day after they close.') })}
+      <div id="ticketCards" class="ticket-cards"></div>`)}
     ${panel(t('Auto replies'), html`
       <div class="list-row">
         <div class="grow">
           <b>${!ai.ready ? t('Waiting for its key') : ai.on ? t('On: auto replies answer new tickets from the app first') : t('Off: tickets wait for you')}</b>
-          <small>${t('It hands the ticket to you when the listener asks for a person, and stops on a ticket as soon as you reply.')}</small>
         </div>
         ${ai.ready ? button(ai.on ? t('Turn off') : t('Turn on'), { action: 'toggle-ai', id: ai.on ? 'off' : 'on', kind: ai.on ? '' : 'primary' }) : ''}
       </div>`)}
-    ${panel(t('Quick replies'), quickReplies(Array.isArray(saved.quickReplies) ? saved.quickReplies : []),
-      { note: t('Saved answers you can insert while replying to a ticket.') })}`);
+    ${panel(t('Quick replies'), quickReplies(Array.isArray(saved.quickReplies) ? saved.quickReplies : []))}`);
 
   refreshList(view);
   reportTickets(tickets);

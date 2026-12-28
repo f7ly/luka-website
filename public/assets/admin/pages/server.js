@@ -22,7 +22,7 @@ async function load(view) {
 
   render(view, html`
     ${pageHeading(t('System health'), {
-      intro: t('Checks the database, file storage and sign-in setup. Run it again after changing settings in Cloudflare or Supabase.'),
+      
       actions: button(t('Run checks again'), { action: 'refresh' }),
     })}
     ${kpis([
@@ -45,16 +45,14 @@ async function load(view) {
         kpi(t('Waves posted'), num(usage.waves || 0), t('last 7 days')),
       ])}
       ${table([t('Day'), t('Active'), t('New accounts')], usage.daily.slice(0, 14).map((d) => html`
-        <tr><td dir="ltr" class="start">${d.day}</td><td>${num(d.active)}</td><td>${num(d.joined)}</td></tr>`))}`,
-      { note: t('People who opened the app signed in, counted once a day per phone.') }) : ''}
+        <tr><td dir="ltr" class="start">${d.day}</td><td>${num(d.active)}</td><td>${num(d.joined)}</td></tr>`))}`) : ''}
     ${speed ? panel(t('App speed (last 7 days)'), html`
       ${kpis([
         kpi(t('Opening time'), speed.launch.count ? (speed.launch.avg / 1000).toFixed(1) + 's' : '—', speed.launch.count ? num(speed.launch.count) + ' ' + t('opens') : t('No data yet')),
         kpi(t('Crash-free sessions'), speed.crashFree == null ? '—' : speed.crashFree + '%', num(speed.sessions) + ' ' + t('sessions')),
       ])}
       ${speed.api.length ? table([t('Request'), t('Average'), t('Times'), t('Slow (over 1s)'), t('Failed')], speed.api.map((r) => html`
-        <tr><td dir="ltr" class="start">${r.name}</td><td>${num(r.avg)} ms</td><td>${num(r.count)}</td><td>${num(r.slow)}</td><td>${num(r.errors)}</td></tr>`)) : empty(t('No data yet'))}`,
-      { note: t('Measured on people’s phones: how fast the app opens and answers.') }) : ''}
+        <tr><td dir="ltr" class="start">${r.name}</td><td>${num(r.avg)} ms</td><td>${num(r.count)}</td><td>${num(r.slow)}</td><td>${num(r.errors)}</td></tr>`)) : empty(t('No data yet'))}`) : ''}
     ${updates?.current ? panel(t('App updates'), html`
       <p>${t('Latest update')}: <b>${dateTime(updates.current.at)}</b> · ${updates.rolledBack ? html`<span class="badge bad">${t('Rolled back')}</span>` : html`${t('Reaches')} <b>${updates.current.percent}%</b> ${t('of phones')}`}</p>
       <div class="row-actions">
@@ -62,8 +60,7 @@ async function load(view) {
           ${[10, 50, 100].map((n) => button(n + '%', { action: 'percent', id: n, kind: updates.current.percent === n ? '' : 'ghost' }))}
           ${updates.previous ? button(t('Roll back'), { action: 'rollback', kind: 'danger' }) : ''}`}
       </div>
-      <p class="text-muted">${t('New updates start at')}: ${[100, 10].map((n) => button(n + '%', { action: 'start', id: n, kind: updates.start === n ? '' : 'ghost' }))}</p>`,
-      { note: t('Release a new update to some phones first, or send everyone back to the one before it.') }) : ''}
+      <p class="text-muted">${t('New updates start at')}: ${[100, 10].map((n) => button(n + '%', { action: 'start', id: n, kind: updates.start === n ? '' : 'ghost' }))}</p>`) : ''}
     ${guard ? panel(t('Protection'), html`
       ${kpis([
         kpi(t('Unsafe files stopped'), num(guard.files), t('last 7 days')),
@@ -71,28 +68,26 @@ async function load(view) {
         kpi(t('Accounts protected'), num(guard.locked), t('last 7 days')),
       ])}
       ${guard.latest.length ? table([t('What'), t('Account'), t('Where'), t('When')], guard.latest.map((r) => html`
-        <tr><td class="start"><span class="badge ${r.kind === 'bad-file' || r.kind === 'locked' ? 'bad' : ''}">${stopped[r.kind] || r.kind}</span></td><td dir="ltr">${r.who || '—'}</td><td>${r.place || '—'}</td><td>${dateTime(r.at)}</td></tr>`)) : empty(t('Nothing was stopped'))}`,
-      { note: t('Every uploaded picture, video, sound and link is looked at from the inside, and again within minutes.') }) : ''}
+        <tr><td class="start"><span class="badge ${r.kind === 'bad-file' || r.kind === 'locked' ? 'bad' : ''}">${stopped[r.kind] || r.kind}</span></td><td dir="ltr">${r.who || '—'}</td><td>${r.place || '—'}</td><td>${dateTime(r.at)}</td></tr>`)) : empty(t('Nothing was stopped'))}`) : ''}
     ${switches ? panel(t('App switches'), html`<ul class="media-list">
-      ${[['live', t('Instant messages and alerts'), t('Off: phones check every few seconds instead.')], ['wavesPosting', t('Posting waves'), t('Off: nobody can post a new wave; drafts are kept.')], ['messages', t('Sending messages'), t('Off: nobody can send a message.')], ['signups', t('New accounts'), t('Off: nobody can make a new account.')]].map(([key, name, note]) => html`
-        <li class="media-row"><div class="media-info grow"><b>${name}</b><small>${note}</small></div>
+      ${[['live', t('Instant messages and alerts')], ['wavesPosting', t('Posting waves')], ['messages', t('Sending messages')], ['signups', t('New accounts')]].map(([key, name]) => html`
+        <li class="media-row"><div class="media-info grow"><b>${name}</b></div>
           <span class="badge ${switches[key] ? 'good' : 'bad'}">${switches[key] ? t('On') : t('Paused')}</span>
-          ${button(switches[key] ? t('Pause') : t('Turn on'), { action: 'flip', id: key, kind: switches[key] ? 'ghost' : '' })}</li>`)}</ul>`,
-      { note: t('Pause part of the app for everyone at once, without an update. Phones pick it up within a few minutes.') }) : ''}
+          ${button(switches[key] ? t('Pause') : t('Turn on'), { action: 'flip', id: key, kind: switches[key] ? 'ghost' : '' })}</li>`)}</ul>`) : ''}
     ${panel(t('App and server errors'), errors.length ? table([t('Error'), t('Where'), t('Times'), t('Last seen'), ''], errors.map((e) => html`
       <tr><td class="start"><span class="badge ${e.source === 'server' || e.source === 'app-crash' ? 'bad' : ''}">${kind(e.source)}</span>
         <details><summary dir="ltr">${e.message}</summary><pre dir="ltr" style="white-space:pre-wrap;max-height:220px;overflow:auto">${e.stack || ''}</pre></details></td>
         <td dir="ltr">${e.place || '—'}${e.app_version ? ' · ' + e.app_version : ''}</td><td>${num(e.count)}</td><td>${dateTime(e.last_at)}</td>
         <td>${button(t('Fixed'), { action: 'fixed', id: e.id, kind: 'ghost' })}</td></tr>`)) : empty(t('No errors')),
-      { note: t('Errors caught on phones and on the server, counted by kind. Fix it, then press Fixed.'), aside: badge(errors.length ? 'error' : 'ready') })}
+      { aside: badge(errors.length ? 'error' : 'ready') })}
     ${panel(t('Database tables'), rows.length ? table([t('Table'), t('Status'), t('Rows')], rows) : empty(t('No results returned')),
-      { note: t('Each table is checked and counted'), aside: badge(report.ok ? 'ready' : 'error') })}
+      { aside: badge(report.ok ? 'ready' : 'error') })}
     ${panel(t('Connected services'), html`<ul class="media-list">
-      ${[['audioPuller', t('Audio puller (GitHub key)'), t('Starts pulling audio every hour when songs are waiting.')], ['supportAi', t('Auto replies (support)'), t('Answers app tickets first, if a key is added.')]].map(([key, name, note]) => {
+      ${[['audioPuller', t('Audio puller (GitHub key)')], ['supportAi', t('Auto replies (support)')]].map(([key, name]) => {
         const s = report.services?.[key] || {};
-        return html`<li class="media-row"><div class="media-info grow"><b>${name}</b><small>${note}${s.detail ? ' · ' + s.detail : ''}</small></div><span class="badge ${!s.set ? '' : s.ok ? 'good' : 'bad'}">${!s.set ? t('Not added') : s.ok ? t('Working') : t('Needs attention')}</span></li>`;
+        return html`<li class="media-row"><div class="media-info grow"><b>${name}</b>${s.detail ? html`<small>${s.detail}</small>` : ''}</div><span class="badge ${!s.set ? '' : s.ok ? 'good' : 'bad'}">${!s.set ? t('Not added') : s.ok ? t('Working') : t('Needs attention')}</span></li>`;
       })}</ul>`)}
-    ${panel(t('Technical details'), html`<pre>${JSON.stringify(details, null, 2)}</pre>`, { note: t('Share this if someone is helping you fix a problem') })}`);
+    ${panel(t('Technical details'), html`<pre>${JSON.stringify(details, null, 2)}</pre>`)}`);
 }
 
 export default {

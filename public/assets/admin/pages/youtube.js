@@ -19,7 +19,7 @@ async function load(view) {
     ${panel(t('Channel'), html`
       <div class="list-row">
         <div class="grow"><b>${status.channelTitle || t('No channel connected')}</b>
-          <small>${status.channelId || t('Sign in with the Google account that owns your channel.')}</small></div>
+          ${status.channelId ? html`<small>${status.channelId}</small>` : ''}</div>
         ${status.connected
           ? button(t('Disconnect'), { action: 'disconnect', kind: 'danger' })
           : button(t('Connect YouTube'), { action: 'connect', kind: 'primary' })}
@@ -33,8 +33,8 @@ async function load(view) {
           ${select(t('Who can see it'), 'privacyStatus', 'private', [['private', t('Private')], ['unlisted', t('Unlisted')], ['public', t('Public')]])}
           ${textarea(t('Description'), 'description')}
           ${input(t('Tags (separate with commas)'), 'tags')}
-          ${input(t('Category number'), 'categoryId', '10', { type: 'number', hint: t('10 is Music.') })}
-          ${input(t('Publish at (optional)'), 'publishAt', '', { type: 'datetime-local', hint: t('Scheduled videos stay private until then.') })}
+          ${input(t('Category number'), 'categoryId', '10', { type: 'number'})}
+          ${input(t('Publish at (optional)'), 'publishAt', '', { type: 'datetime-local'})}
           ${fileInput(t('Video file'), 'video', 'video/*', { required: true })}
           <div class="field wide">${toggle('madeForKids', t('Made for kids'), '', false)}</div>
         </div>

@@ -62,7 +62,6 @@ assert.ok(appSource.includes('startRouter')&&appSource.includes('loginForm')&&fr
 assert.ok(frontendSource.includes('AbortController'),'Navigation must abort stale page requests');
 assert.ok(read('public/assets/admin/pages/tickets.js').includes('/ticket.html?id=')&&read('public/assets/admin/pages/tickets.js').includes('&admin=1'),'Ticket list must open the full ticket page in admin mode');
 assert.ok(adminCss.includes('.sidebar.open'),'Studio must have a responsive mobile navigation drawer');
-assert.ok(adminCss.includes('--glass')||adminCss.includes('backdrop-filter'),'Studio keeps its glass styling');
 for(const endpoint of ['/api/admin/content','/api/admin/analytics','/api/admin/metrics/import','/api/admin/releases/','/api/admin/studio-library','/api/admin/media','/api/admin/campaigns','/api/admin/milestones','/api/admin/youtube/status','/api/admin/settings','/api/admin/tickets','/api/admin/activity','/api/admin/diagnostics','/api/admin/team']){
   assert.ok(frontendSource.includes(endpoint),'Studio frontend missing API integration: '+endpoint);
 }

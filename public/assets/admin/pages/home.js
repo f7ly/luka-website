@@ -1,114 +1,55 @@
-/** Home: what needs attention today, then visits, health and recent work. */
+/** Home: the month in four numbers, the visits, what's waiting for an answer, and the newest songs. */
 import { api } from '../core/api.js';
-import { html, render } from '../core/dom.js';
-import { date, num, riyadhHour } from '../core/format.js';
+import { html, raw, render } from '../core/dom.js';
+import { date, num } from '../core/format.js';
 import { t } from '../core/i18n.js';
-import { fromSettings } from '../core/maintenance.js';
-import { reportTickets } from '../core/notifications.js';
+import { reportTickets, requestsCount } from '../core/notifications.js';
+import { can } from '../core/session.js';
 import { isWaiting } from '../core/tickets.js';
 import { openItemForm, saveItem } from './work.js';
-import { badge, barChart, button, empty, kpi, kpis, notice, pageHeading, panel, thumb } from '../core/ui.js';
+import { badge, button, empty, kpi, kpis, lineChart, notice, pageHeading, panel, table, thumb } from '../core/ui.js';
 
-const SOURCES = {
-  content: '/api/admin/content',
-  analytics: '/api/admin/analytics?range=30',
-  plays: '/api/admin/metrics?range=30&metric=plays',
-  tickets: '/api/admin/tickets',
-  health: '/api/admin/diagnostics',
-  promo: '/api/admin/campaigns',
-  settings: '/api/admin/settings',
+const SOURCES = { content: '/api/admin/content', analytics: '/api/admin/analytics?range=30', app: '/api/admin/app/overview', tickets: '/api/admin/tickets', health: '/api/admin/diagnostics' };
+const ICONS = {
+  tickets: '<path d="M4 5h16v11H9l-5 4z"/>', verify: '<path d="M12 3l7.500 3v5.500c0 4.700-3.200 8-7.500 9.500-4.300-1.500-7.500-4.800-7.500-9.500V6z"/><path d="m8.700 12 2.300 2.300 4.300-4.600"/>',
+  app: '<path d="M12 4 2.800 20h18.400z"/><path d="M12 10v4.500M12 17.200v.1"/>', work: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/>', server: '<path d="M3 12h4l2-6 4 12 2-6h6"/>',
 };
 
 /** Loads every source; one failing source never blanks the page. */
 async function loadSources() {
   const entries = Object.entries(SOURCES);
   const results = await Promise.allSettled(entries.map(([, path]) => api(path)));
-  const data = {};
-  let failed = 0;
-  results.forEach((result, i) => {
-    if (result.status === 'fulfilled') data[entries[i][0]] = result.value;
-    else { data[entries[i][0]] = {}; failed += 1; }
-  });
-  return { data, failed };
+  return { data: Object.fromEntries(entries.map(([key], i) => [key, results[i].value || {}])), failed: results.filter((r) => r.status === 'rejected').length };
 }
-
-const todayTile = (target, value, title, line, tone) => html`
-  <a class="today-item ${tone}" href="#/${target}">
-    <strong>${value}</strong>
-    <span><b>${title}</b><small>${line}</small></span>
-  </a>`;
-
-function healthSummary(report) {
-  if (!report?.checks) return empty(t('Health check unavailable'));
-  const broken = Object.keys(report.checks).filter((key) => !report.checks[key]);
-  if (!broken.length) {
-    return html`<div class="list-row"><div class="grow"><b>${t('Everything is working')}</b>
-      <small>${t('{n} checks passed', { n: Object.keys(report.checks).length })}</small></div>${badge('ready')}</div>`;
-  }
-  return broken.slice(0, 6).map((key) => html`
-    <div class="list-row"><div class="grow"><b>${key.replaceAll('_', ' ')}</b><small>${t('This check failed')}</small></div>${badge('error')}</div>`);
-}
+const change = (now, was) => { if (!was || !now) return ''; const by = Math.round(((now - was) / was) * 100); return by ? html`<b class="${by > 0 ? 'up' : 'down'}" dir="ltr">${by > 0 ? '+' : ''}${by}%</b>` : ''; };
+const state = (s) => (s === 'file' ? html`<span class="badge warn">${t('Waiting for its file')}</span>` : badge(s));
 
 async function load(view) {
   const { data, failed } = await loadSources();
-  const items = data.content.content || [];
-  const tickets = data.tickets.tickets || [];
-  const campaigns = data.promo.campaigns || [];
-  const visits = data.analytics;
-  const plays = (data.plays.metrics || []).reduce((sum, row) => sum + Number(row.value || 0), 0);
-  const published = items.filter((item) => Number(item.published) === 1).length;
-  const drafts = items.length - published;
-  const waiting = tickets.filter(isWaiting).length;
-  const maintenance = fromSettings(data.settings.settings);
+  const { app } = data; const visits = data.analytics; const items = data.content.content || []; const tickets = data.tickets.tickets || [];
   if (data.tickets.tickets) reportTickets(tickets);
-
-  const hour = riyadhHour();
-  const greeting = t(hour >= 4 && hour < 12 ? 'Good morning, {name}' : 'Good evening, {name}', {
-    name: data.settings.settings?.artist_name || 'LuKa',
-  });
+  const drafts = items.filter((item) => Number(item.published) !== 1).length;
+  const broken = Object.values(data.health.checks || {}).filter((ok) => !ok).length;
+  const missing = Number(app.failed || 0) + Number(app.waiting || 0);
+  const needs = [
+    ['tickets', tickets.filter(isWaiting).length, 'Messages waiting for your reply', 'Open'], ['verify', can('owner') ? requestsCount() : 0, 'Verification requests', 'Review'],
+    ['app', missing, 'Songs without their file', 'Open'], ['work', drafts, 'Drafts', 'Open'], ['server', broken, 'System checks failing', 'Open'],
+  ].filter(([, n]) => n);
 
   render(view, html`
-    ${pageHeading(greeting, {
-      actions: [button(t('Refresh'), { action: 'reload' }), button(t('Add release'), { action: 'add', kind: 'primary' })],
-    })}
-    ${failed ? notice(t('{n} sources could not load. The rest of the page is up to date.', { n: failed })) : ''}
-
-    <div class="today-strip">
-      ${todayTile('tickets', num(waiting), t('Messages waiting'),
-        waiting ? t('Visitors are waiting for your reply') : t('Every message has a reply'), waiting ? 'is-alert' : '')}
-      ${todayTile('work', num(drafts), t('Drafts'),
-        drafts ? t('Saved but not on the website yet') : t('Everything in the catalog is published'), drafts ? 'is-warn' : '')}
-      ${todayTile('website', maintenance ? '●' : '✓', maintenance ? t('Maintenance on') : t('Website is live'),
-        maintenance ? t('Visitors see the maintenance screen') : t('Visitors see the full website'), maintenance ? 'is-warn' : '')}
-    </div>
-
+    ${pageHeading(t('Home'), { actions: button(t('Add release'), { action: 'add', kind: 'primary' }) })}
+    ${failed ? notice(t('{n} sources could not load.', { n: failed }), { error: true }) : ''}
     ${kpis([
-      kpi(t('Visits in the last 30 days'), num(visits.periodVisits), t('{n} the 30 days before', { n: num(visits.previousPeriodVisits) })),
-      kpi(t('All-time visits'), num(visits.totalVisits)),
-      kpi(t('On the website'), num(published), t('{n} items in the catalog', { n: num(items.length) })),
-      kpi(t('Imported plays'), num(plays)),
+      kpi(t('Visits in 30 days'), num(visits.periodVisits), change(visits.periodVisits, visits.previousPeriodVisits)),
+      kpi(t('Listens in 30 days'), num(app.listens), change(app.listens, app.before)),
+      kpi(t('Songs in the app'), num(app.songs)),
+      kpi(t('Users'), num(app.people)),
     ])}
-
-    <div class="grid two">
-      ${panel(t('Website visits'), barChart(visits.daily || []))}
-      ${panel(t('Server'), healthSummary(data.health), { aside: button(t('Details'), { go: 'server', kind: 'small' }) })}
-      ${panel(t('Latest in the catalog'),
-        items.length
-          ? items.slice(0, 5).map((item) => html`
-              <div class="list-row">${thumb(item.artwork_url)}
-                <div class="grow"><b>${item.title}</b><small>${item.kind === 'visual' ? t('Visual') : t('Release')} · ${date(item.created_at)}</small></div>
-                ${badge(Number(item.published) ? 'published' : 'draft')}
-              </div>`)
-          : empty(t('The catalog is empty')),
-        { aside: button(t('My work'), { go: 'work', kind: 'small' }) })}
-      ${panel(t('Promo'),
-        campaigns.length
-          ? campaigns.slice(0, 5).map((campaign) => html`
-              <div class="list-row"><div class="grow"><b>${campaign.title}</b>
-                <small>${campaign.start_date ? date(campaign.start_date) : t('No start date')}</small></div>${badge(campaign.status)}</div>`)
-          : empty(t('No campaigns yet')),
-        { aside: button(t('Promo'), { go: 'promo', kind: 'small' }) })}
-    </div>`);
+    ${panel(t('Visits'), lineChart(visits.daily || []))}
+    ${needs.length ? panel(t('Needs you'), html`<div class="needs">${needs.map(([to, n, title, act]) => html`
+      <a class="list-row" href="#/${to}"><svg viewBox="0 0 24 24" aria-hidden="true">${raw(ICONS[to])}</svg><b class="grow">${t(title)}</b><b class="nav-count">${num(n)}</b><span class="btn small">${t(act)}</span></a>`)}</div>`) : ''}
+    ${panel(t('Latest songs'), (app.latest || []).length ? table([t('Song'), t('Status'), t('Listens'), t('Added')], app.latest.map((s) => html`
+      <tr><td><div class="title-cell">${thumb(s.art)}<div class="grow"><b class="table-title">${s.title}</b><small>${s.artist}</small></div></div></td><td>${state(s.state)}</td><td class="far"><b>${num(s.heard)}</b></td><td class="far muted">${date(s.at)}</td></tr>`)) : empty(t('No songs yet')), { aside: button(t('Show all'), { go: 'app', kind: 'small' }), className: 'songs' })}`);
 }
 
 export default {
@@ -118,10 +59,6 @@ export default {
   access: 'workspace',
   icon: '<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z"/>',
   load,
-  actions: {
-    add: () => openItemForm({ kind: 'release' }),
-  },
-  forms: {
-    itemForm: saveItem,
-  },
+  actions: { add: () => openItemForm({ kind: 'release' }) },
+  forms: { itemForm: saveItem },
 };

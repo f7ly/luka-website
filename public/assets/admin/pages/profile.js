@@ -80,7 +80,7 @@ function imageBlock(label, fileName, urlName, url) {
       <div class="image-body">
         ${url ? html`<img class="image-thumb" src="${url}" alt="">` : html`<span class="image-thumb is-empty" aria-hidden="true">L</span>`}
         <div class="image-fields">
-          ${fileInput(t('Upload a picture'), fileName, 'image/*', { wide: true, compact: true, hint: url ? t('Leave empty to keep the current picture.') : '' })}
+          ${fileInput(t('Upload a picture'), fileName, 'image/*', { wide: true, compact: true})}
           ${input(t('Or paste a link'), urlName, url, { type: 'url', placeholder: 'https://', wide: true })}
         </div>
       </div>
@@ -130,8 +130,8 @@ async function load(view) {
 
           <h4 class="form-group-title">${t('Card player')}</h4>
           ${input(t('Artist name in the player'), 'audioArtist', config.audioArtist || 'LuKa', { wide: true })}
-          ${textarea(t('Songs in the card player'), 'playlist', playlist, {
-            hint: t('Playlist tracks (one per line: Title | link). Links must start with https:// or be a /media/ file from Files.'),
+          ${textarea(t('Songs in the card player'), 'playlist', playlist, { placeholder: 'Title | https://…',
+            
           })}
         </div>
         ${formActions(button(t('Preview'), { action: 'preview' }), button(t('Save'), { type: 'submit', kind: 'primary' }))}

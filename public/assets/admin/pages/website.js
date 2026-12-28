@@ -65,11 +65,11 @@ const START_SCREEN = ['intro_enabled', 'Show the start screen', 'The opening ani
 const SWITCHES = [...SECTIONS, START_SCREEN];
 
 const isOn = (value) => !['false', '0'].includes(String(value ?? ''));
-const switchRow = (settings) => ([key, title, note]) => toggle(key, t(title), t(note), isOn(settings[key]));
+const switchRow = (settings) => ([key, title, note]) => toggle(key, t(title), '', isOn(settings[key]));
 
 function textField(settings, [key, label, placeholder, kind]) {
   if (kind === 'long') return textarea(t(label), key, settings[key], { placeholder, rows: 3 });
-  return input(t(label), key, settings[key], { placeholder, hint: kind === 'link' ? t('A full address (https://…) or a part of this page (#streaming).') : '' });
+  return input(t(label), key, settings[key], { placeholder});
 }
 
 function maintenanceCard(on) {
@@ -78,11 +78,10 @@ function maintenanceCard(on) {
     <div class="maintenance-card ${on ? 'is-on' : ''}">
       <div class="grow">
         <b>${on ? t('Maintenance is on') : t('The website is live')}</b>
-        <small>${on ? t('Visitors see the maintenance screen. You still see the full site while signed in as the owner.') : t('Everyone can see the full website.')}</small>
       </div>
       ${manage
         ? button(on ? t('Open the website') : t('Turn maintenance on'), { action: on ? 'open-site' : 'close-site', kind: on ? 'primary' : '' })
-        : html`<span class="muted">${t('Only the owner or an admin can change this.')}</span>`}
+        : ''}
     </div>`;
 }
 
@@ -108,7 +107,7 @@ async function load(view) {
             ${TEXT_GROUPS.map(([title, fields]) => html`
               <h4 class="form-group-title">${t(title)}</h4>
               ${fields.map((field) => textField(settings, field))}`)}
-          </div>`, { note: t('Leave a field empty to keep the current wording on the site.') })}
+          </div>`)}
         <div class="stack">
           ${panel(t('Start screen'), switchRow(settings)(START_SCREEN))}
           ${panel(t('Sections on the homepage'), SECTIONS.map(switchRow(settings)))}

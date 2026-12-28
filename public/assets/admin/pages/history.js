@@ -9,11 +9,11 @@ import { reload } from '../core/router.js';
 async function load(view) {
   const { activity = [] } = await api('/api/admin/activity?limit=100');
   render(view, html`
-    ${pageHeading(t('Activity log'), { intro: t('Every change made in the studio, newest first. The last 100 changes are shown.') })}
+    ${pageHeading(t('Activity log'))}
     ${activity.length
       ? table([t('When'), t('Action'), t('What changed'), ''], activity.map((x) => html`
           <tr><td>${dateTime(x.created_at)}</td><td>${badge(x.action === 'invited' ? 'invited_action' : x.action)}</td><td>${x.detail}</td><td>${x.undo ? button(t('Undo'), { action: 'undo', id: x.undo }) : ''}</td></tr>`))
-      : empty(t('Nothing recorded yet'), t('Changes you make appear here.'))}`);
+      : empty(t('Nothing recorded yet'))}`);
 }
 
 export default {

@@ -70,7 +70,7 @@ async function load(view, params) {
       ${Object.entries(COLLECTIONS).map(([key, info]) => html`
         <button class="seg" type="button" role="tab" aria-selected="${key === collection}" data-action="collection" data-id="${key}">${t(info.name)}</button>`)}
     </div>
-    <p class="muted list-note">${t(COLLECTIONS[collection].note)} ${t('{n} items', { n: num(items.length) })}</p>
+    <p class="muted list-note">${t('{n} items', { n: num(items.length) })}</p>
     ${items.length
       ? html`<ul class="media-list">${rows}</ul>`
       : html`<div class="empty-state"><b>${t('Nothing here yet')}</b><span>${t('Use Add to put the first one in.')}</span></div>`}`);
@@ -113,7 +113,7 @@ function openItemForm(item = {}) {
         ${input(t('Order'), 'sort_order', item.sort_order ?? 0, { type: 'number' })}
         ${textarea(t('Description (optional)'), 'description', item.description, { rows: 3 })}
         <div class="field wide" data-cover>
-          ${fileInput(t('Cover image (optional)'), 'artwork_file', 'image/*', { compact: true, hint: item.artwork_url ? t('Leave empty to keep the current cover.') : '' })}
+          ${fileInput(t('Cover image (optional)'), 'artwork_file', 'image/*', { compact: true})}
         </div>
         ${segmented(t('Visibility'), 'published', String(item.published ?? 1), [['1', t('Published')], ['0', t('Draft')]])}
       </div>

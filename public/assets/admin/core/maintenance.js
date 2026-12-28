@@ -1,9 +1,9 @@
+import { $ } from './dom.js';
 /**
  * Maintenance mode: stored as the `maintenance_mode` setting ('on' / 'off').
  * The public site reads it; a site that never saved it stays in maintenance.
  */
 import { api } from './api.js';
-import { $ } from './dom.js';
 import { t } from './i18n.js';
 import { can } from './session.js';
 import { confirmAction, toast } from './ui.js';
