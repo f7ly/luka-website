@@ -9,8 +9,10 @@ const web = async (fn, say) => { const real = globalThis.fetch; const calls = []
 test('each page goes over once, from one to the other with its own key; what’s secret stays', () => web(async (calls) => {
   const db = fakeDb({ pages: [['app_waves', '', 'id', 0], ['app_sessions', '', '', 0], ['app_private', '', '', 0], ['app_tracks', 'id,title', 'id', 1000]] });
   assert.equal(await copyOn(env, db), 4); assert.equal(calls.length, 4);
-  assert.match(calls[0][1], /^https:\/\/one\.test\/rest\/v1\/app_waves\?select=\*&order=id&limit=1000&offset=0$/); assert.equal(calls[0][2].apikey, 'k1');
-  assert.equal(calls[1][0], 'POST'); assert.doesNotMatch(calls[1][1], /one\.test/); assert.equal(calls[1][2].apikey, 'k2'); assert.match(calls[2][1], /select=id,title.*offset=1000/);
+  // (They go side by side: found by what they are, not by their turn.)
+  const reads = calls.filter((c) => c[0] === 'GET'); const puts = calls.filter((c) => c[0] === 'POST'); assert.equal(reads.length, 2); assert.equal(puts.length, 2);
+  assert.match(reads[0][1], /^https:\/\/one\.test\/rest\/v1\/app_waves\?select=\*&order=id&limit=1000&offset=0$/); assert.match(reads[1][1], /select=id,title.*offset=1000/); for (const c of reads) assert.equal(c[2].apikey, 'k1');
+  for (const c of puts) { assert.doesNotMatch(c[1], /one\.test/); assert.equal(c[2].apikey, 'k2'); }
   assert.equal(db.box.plan.at, 4); assert.equal(await copyOn(env, db), 0); assert.equal(calls.length, 4);
 }));
 test('one that fails is noted without what was in it; no key or no plan: nothing', () => web(async (calls) => {
