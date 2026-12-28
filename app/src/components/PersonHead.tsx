@@ -2,8 +2,7 @@
 // other. Over a background picture it comes down onto the end of it. The page and what stands in for it while a wave is still
 // moving draw the same one, so nothing jumps when one takes the other's place.
 import { LinearGradient } from 'expo-linear-gradient';
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
-import { useEffect, useState, type ReactNode, type Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import type { Tied } from '../lib/affiliates';
 import { useSettings } from '../lib/settings';
@@ -15,23 +14,15 @@ import { HandleLine, Icon, Press, T, VerifiedBadge } from './ui';
 /** Where it starts, under the top of the screen: with a background picture, and without. How tall that picture is. */
 export const headAt = (top: number, banner: boolean) => top + (banner ? 109 : 63);
 export const bannerTall = (top: number) => top + 171;
-/** The @username's line. A tap on it brings down when the account was made (`since`), and another puts it away. */
-export function HandleTap({ children, since, label }: { children: ReactNode; since?: ReactNode; label?: string }) {
-  const { rtl } = useSettings(); const [open, setOpen] = useState(false); const still = useReducedMotion(); const at = useSharedValue(0);
-  useEffect(() => { at.value = withTiming(open ? 1 : 0, { duration: still ? 0 : 240, easing: Easing.out(Easing.cubic) }); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const drop = useAnimatedStyle(() => ({ height: at.value * 24, opacity: at.value, transform: [{ translateY: (at.value - 1) * 7 }] }));
-  if (!since) return <>{children}</>;
-  return (
-    <View style={{ maxWidth: '100%', alignItems: rtl ? 'flex-end' : 'flex-start' }}>
-      <Press onPress={() => setOpen(!open)} hitSlop={{ top: 6, bottom: 8, left: 12, right: 24 }} scaleTo={0.97} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }} style={{ maxWidth: '100%' }}>{children}</Press>
-      <Animated.View pointerEvents={open ? 'auto' : 'none'} accessibilityElementsHidden={!open} importantForAccessibility={open ? 'auto' : 'no-hide-descendants'} style={[{ overflow: 'hidden', alignItems: rtl ? 'flex-end' : 'flex-start' }, drop]}>{since}</Animated.View>
-    </View>
-  );
+/** The @username's line: a tap on it opens what's known about the account. */
+export function HandleTap({ children, onPress }: { children: ReactNode; onPress?: () => void }) {
+  const { t } = useSettings();
+  return <Press onPress={onPress} disabled={!onPress} hitSlop={{ top: 6, bottom: 8, left: 12, right: 24 }} scaleTo={onPress ? 0.97 : 1} accessibilityHint={onPress ? t('aboutAccount') : undefined} style={{ maxWidth: '100%' }}>{children}</Press>;
 }
 export type Numbers = { following: number; followers: number; likes: number };
 
-export function PersonHead({ of, since, numbers, tied = 0, shut, locked, ring, turn, onDrawn, faceRef, note, onFace, onHold, faceLabel, onFollowing, onFollowers, onTied, onMain, onMark }: {
-  of: WaveAuthor; /** Comes under the @username with a tap on it. */ since?: ReactNode; numbers: Numbers; /** Accounts that belong to it. */ tied?: number; /** Blocked: no numbers, and the picture is grey. */ shut?: boolean; locked?: boolean;
+export function PersonHead({ of, onHandle, numbers, tied = 0, shut, locked, ring, turn, onDrawn, faceRef, note, onFace, onHold, faceLabel, onFollowing, onFollowers, onTied, onMain, onMark }: {
+  of: WaveAuthor; /** A tap on the @username. */ onHandle?: () => void; numbers: Numbers; /** Accounts that belong to it. */ tied?: number; /** Blocked: no numbers, and the picture is grey. */ shut?: boolean; locked?: boolean;
   ring: FaceRing; turn?: number; onDrawn?: () => void; faceRef?: Ref<any>; note?: ReactNode; onFace?: () => void; onHold?: () => void; faceLabel?: string;
   onFollowing?: () => void; onFollowers?: () => void; onTied?: () => void; /** A tap on the mark. */ onMark?: () => void; onMain?: (m: Tied) => void;
 }) {
@@ -50,7 +41,7 @@ export function PersonHead({ of, since, numbers, tied = 0, shut, locked, ring, t
           <T weight="bold" size={four ? 28 : 30} numberOfLines={1} accessibilityRole="header" style={{ flexShrink: 1, lineHeight: 38 }}>{of.name}</T>
           {of.verified ? <Press onPress={onMark} disabled={!onMark} hitSlop={12} scaleTo={0.9}><VerifiedBadge tone={of.verified} size={21} owner={of.owner} /></Press> : null}
         </View>
-        <HandleTap key={of.id} since={since} label={'@' + (of.username || '')}><HandleLine username={of.username} labels={of.labels} of={of} onMain={onMain} size={15} strong /></HandleTap>
+        <HandleTap onPress={onHandle}><HandleLine username={of.username} labels={of.labels} of={of} onMain={onMain} size={15} strong /></HandleTap>
         <View style={{ flexDirection: dir, flexWrap: 'wrap', columnGap: narrow ? 8 : four ? 11 : 26, rowGap: 6, marginTop: 11, ...(four ? { [rtl ? 'marginLeft' : 'marginRight']: -7 } : {}) }}>
           {stat(numbers.following, t('followingTab'), onFollowing)}
           {stat(numbers.followers, t(numbers.followers === 1 ? 'followerOne' : 'followers'), onFollowers)}

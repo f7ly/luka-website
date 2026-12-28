@@ -47,7 +47,6 @@ import { dropWavesBy, waveById, wavesBy } from '../lib/wavesDb';
 import { appear } from '../lib/motion';
 import { sayWhy } from '../lib/sayWhy';
 import { useSettings, Wearing } from '../lib/settings';
-import { monthYear } from '../lib/saudiDate';
 import { paletteOf, wornAs, type MyTheme } from '../lib/themes';
 import { Ground } from '../components/Backdrop';
 import { short, type Wave, type WaveAuthor } from '../lib/waves';
@@ -327,12 +326,8 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   };
   const list = useMemo(() => allIn(tab), [tab, tagged, data, parts]); // eslint-disable-line react-hooks/exhaustive-deps
   const going = useMemo(() => (leaving ? allIn(leaving.tab) : []), [leaving, tagged, data, parts]); // eslint-disable-line react-hooks/exhaustive-deps
-  // When the account was made: it comes under the @username with a tap on it, and a tap on this opens what's known about it.
-  const since = data?.joinedAt && a?.id ? (
-    <Press onPress={() => router.push({ pathname: '/account-about' as any, params: { id: String(a.id) } })} hitSlop={5} accessibilityLabel={t('aboutAccount')} style={{ height: 24, paddingTop: 5, flexDirection: dir, alignItems: 'center', gap: 5 }}>
-      <Icon name="w-calendar" size={15} color={colors.muted} /><T muted size={14} numberOfLines={1}>{t('joinedWhen', { when: monthYear(data.joinedAt, lang, true) })}</T><Icon name="w-next-b" flip size={11} color={colors.muted} />
-    </Press>
-  ) : null;
+  // A tap on the @username: about this account (when it was made, and the rest).
+  const aboutIt = data?.joinedAt && a?.id ? () => router.push({ pathname: '/account-about' as any, params: { id: String(a.id) } }) : undefined;
   const emptyOf = (tab: Tab) => tab === 'waves' ? (data?.mine ? t('shareYourDay') : t('noWavesTheirs')) : tab === 'private' ? t('noPrivateWaves') : tab === 'tagged' ? t('noTagged') : tab === 'reposts' ? t('noReposts') : tab === 'saved' ? t('noSavedWaves') : t('noLikedWaves');
   // (Not known yet: its place is kept, so the buttons beside it don't move.)
   const bellThere = Boolean(data && !data.mine && account.token && a?.id && !a.gone && !data.blocked && !data.locked && (data.bell !== undefined || (!answered && !data.private)));
@@ -468,7 +463,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
               {a?.verified ? <Press onPress={() => mark.open(a.id)} hitSlop={10} scaleTo={0.9}><VerifiedBadge tone={a.verified} size={18} owner={a.owner} /></Press> : null}
               {data?.mine ? <View><Icon name="caret-down" size={13} />{others ? <View style={{ position: 'absolute', top: -5, right: -5, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand }} /> : null}</View> : null}
             </Press>
-            <HandleTap key={a?.id} since={since} label={'@' + (a?.username || '')}><HandleLine username={a?.username} labels={a?.labels} of={a} onMain={toMain} size={14} /></HandleTap>
+            <View style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', maxWidth: '100%' }}><HandleTap onPress={aboutIt}><HandleLine username={a?.username} labels={a?.labels} of={a} onMain={toMain} size={14} /></HandleTap></View>
           </View>
         </View>
         <View style={{ flexDirection: dir, flexWrap: 'wrap', columnGap: four ? 16 : 22, rowGap: 6, paddingHorizontal: 22, marginTop: 17 }}>
@@ -478,7 +473,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
           {stat(data?.stats.posts ?? ((data?.stats.followers ?? 0) < 0 ? -1 : data?.waves.length ?? 0), t('postsTab'), () => setTab('waves'))}
         </View>
         </> : data && a ? (
-          <PersonHead of={a} since={since} numbers={data.stats} tied={theirs.length} shut={data.blocked} locked={data.private} ring={watch} turn={ringTurn(ringKey, latest)} onDrawn={() => ringDrawn(ringKey, latest)} faceRef={faceRef} onMain={toMain} onMark={a.id ? () => mark.open(a.id) : undefined}
+          <PersonHead of={a} onHandle={aboutIt} numbers={data.stats} tied={theirs.length} shut={data.blocked} locked={data.private} ring={watch} turn={ringTurn(ringKey, latest)} onDrawn={() => ringDrawn(ringKey, latest)} faceRef={faceRef} onMain={toMain} onMark={a.id ? () => mark.open(a.id) : undefined}
             onFace={a.gone ? undefined : watch ? watchStories : openFace} onHold={a.gone ? undefined : openFace} faceLabel={t(watch ? 'storyWord' : 'profilePhoto')}
             note={a.id && !a.gone && !data.blocked && !data.locked && account.token ? <ProfileNote account={a.id} name={a.name} mine={false} over tail={rtl ? 'right' : 'left'} /> : null}
             onFollowing={a.id ? () => people('following') : undefined} onFollowers={a.id ? () => people('followers') : undefined} onTied={() => router.push({ pathname: '/affiliates' as any, params: { id: String(a.id) } })} />
