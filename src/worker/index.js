@@ -1,3 +1,4 @@
+import { songPicture } from './song-picture.js';
 import { legalPage } from './legal-pages.js';
 import { withListeners } from './faces.js';
 import { badge } from './badge.js';
@@ -1048,6 +1049,7 @@ export default {
 
       // --- Media Serving ---
       if (path.startsWith('/media/') && request.method === 'GET') {
+        const cover = await songPicture(path, ctx); if (cover) return cover;
         let key = '';
         try { key = decodeURIComponent(path.slice('/media/'.length)); } catch { return textResponse('Not found', 404); }
         // Never let a crafted path step outside the media bucket.
