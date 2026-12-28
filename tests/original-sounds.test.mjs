@@ -35,3 +35,19 @@ test("the sound's cover is its wave's own picture, also when someone else uses i
     assert.doesNotMatch(await cover(6), /v5-cover/); assert.doesNotMatch(await cover(8), /v7-cover/);
   } finally { s.done(); }
 });
+
+test("a wave's own sound can be saved, and shows with your saved sounds while the wave can be seen", async () => {
+  const s = setup();
+  try {
+    await s.person(10); const b = await s.person(11);
+    s.wave(1, 10, { own_sound_path: 'waves/10/v1-sound.m4a' }); s.wave(2, 10, { own_sound_path: 'waves/10/v2-sound.m4a', visibility: 'me' }); s.wave(3, 10);
+    const save = async (id, how = 'POST') => (await s.call(how, `/api/app/w/sounds/${id}/save`, { token: b })).status;
+    const mine = async () => (await s.call('GET', '/api/app/w/sounds', { token: b })).data;
+    assert.equal(await save(-1), 200); assert.equal(await save(-2), 404); assert.equal(await save(-3), 404); assert.equal(await save(-99), 404);
+    let r = await mine(); assert.deepEqual(r.saved, [-1]); assert.equal(r.originals[0].by, 'Person 10'); assert.match(r.originals[0].url, /v1-sound\.m4a$/); assert.equal(r.originals[0].open, true);
+    s.db.rows('app_waves').find((w) => w.id === 1).visibility = 'me';
+    r = await mine(); assert.deepEqual(r.saved, []); assert.equal(r.originals, undefined);
+    s.db.rows('app_waves').find((w) => w.id === 1).visibility = 'everyone';
+    assert.equal(await save(-1, 'DELETE'), 200); assert.deepEqual((await mine()).saved, []);
+  } finally { s.done(); }
+});
