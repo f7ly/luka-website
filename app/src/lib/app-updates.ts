@@ -1,9 +1,8 @@
 // Over-the-air updates, applied by themselves: no closing and opening the app. New code is looked
 // for when the app opens, when you come back to it, and every minute while it's open. Once it's
-// downloaded the app switches to it at the first quiet moment (straight away if you're away from the
-// app, unless a song is playing there; otherwise when you're not typing, posting or editing) and comes back exactly where
-// you were: the same screen, the song playing on from the same second. The opening isn't played again. Nothing flashes:
-// a picture of the screen stands still over it all while the code changes, then fades into the same screen (Handover.tsx).
+// downloaded it waits: the app never changes its code while it's on screen (that stops everything for seconds). It switches
+// a moment after you've left the app, unless a song is playing, something is going up or half made, and comes back exactly
+// where you were. If you never leave it, the new code is simply there the next time the app is opened.
 // The server also says so over the live connection the moment there is new code. In the browser the
 // page reads itself again when it's out of sight or nothing is playing.
 import * as Updates from 'expo-updates';
@@ -26,7 +25,7 @@ let route: { path: string; params: Record<string, string> } = { path: HOME, para
 /** The tab last on screen: what's under the page you're on. */
 let base = HOME;
 // Screens where you're in the middle of making something: the switch waits until you leave them.
-const MAKING = /^\/(story-create|wave-create|wave-post|wave-camera|wave-gallery|wave-more|wave-edit-profile|edit-profile|studio|chat|ticket|new-message|support|account)/;
+const MAKING = /^\/(story|wave-create|wave-post|wave-camera|wave-gallery|wave-more|wave-edit-profile|edit-profile|studio|chat|ticket|new-message|support|account)/;
 // Chats keep what you were writing, so away from the app they don't hold it.
 const KEPT = /^\/chat/;
 
@@ -58,17 +57,8 @@ function busyNow() {
 let behind = '#000000';
 /** The app's own background, for the moment before the picture is up. */
 export const setUpdateBack = (color: string) => { behind = color; };
-/** How the phone covers the app while the code changes: the picture of the screen, on the app's own background (its own way
- *  is a white flash). Not `imageFullScreen`: that one is see-through until the picture has loaded. */
-const covered = (picture: string) => ({ reloadScreenOptions: { backgroundColor: behind, fade: true, spinner: { enabled: false }, ...(picture ? { image: { url: picture }, imageResizeMode: 'cover' as const } : {}) } });
-async function pictureNow(): Promise<string> {
-  if (AppState.currentState !== 'active') return '';
-  try {
-    const shot = require('react-native-view-shot').captureScreen({ format: 'jpg', quality: 0.95, result: 'tmpfile' }) as Promise<string>;
-    const uri = await Promise.race([shot, new Promise<string>((no) => setTimeout(() => no(''), 1500))]);
-    return uri ? (uri.startsWith('file:') ? uri : 'file://' + uri) : '';
-  } catch { return ''; }
-}
+/** What's there while the code changes: the app's own background (the phone's own way is a white flash). */
+const covered = () => ({ reloadScreenOptions: { backgroundColor: behind, fade: true, spinner: { enabled: false } } });
 /** Where you were in Waves: which page of its bar, which tab, and the wave on screen. */
 function wavesNow() {
   try {
@@ -85,23 +75,30 @@ async function switchNow() {
     for (const f of before) { try { await f(); } catch { /* best effort */ } }
     await Storage.setItem(SKIP_OPENING, '1');
     await Storage.setItem(BACK_TO, JSON.stringify({ ...route, base, waves: wavesNow() }));
-    const picture = await pictureNow();
-    if (picture) await Storage.setItem(COVER, picture);
-    await Updates.reloadAsync(covered(picture));
+    // Back in the app meanwhile: another time.
+    if (!away()) throw new Error('on screen');
+    await Updates.reloadAsync(covered());
   } catch {
     switching = false;
     Storage.removeItem(SKIP_OPENING).catch(() => {});
-    Storage.removeItem(BACK_TO).catch(() => {}); Storage.removeItem(COVER).catch(() => {});
-    if (!retry) retry = setTimeout(applyWhenQuiet, 15000);
+    Storage.removeItem(BACK_TO).catch(() => {});
+    if (away() && !retry) retry = setTimeout(() => { retry = null; applyWhenQuiet(); }, 15000);
   }
 }
 
-/** Switch to the downloaded code at the first quiet moment. */
-function applyWhenQuiet() {
-  if (!waiting || !opened || switching) return;
+/** Out of the app altogether (not the phone's own panels pulled over it, or the app switcher). */
+const away = () => AppState.currentState === 'background';
+/** A look at something else for a second is no time to switch. */
+const LEFT = 800;
+/** Switch to the downloaded code, only while nobody is looking. */
+function applyWhenQuiet(due = 0) {
   if (retry) { clearTimeout(retry); retry = null; }
+  if (!waiting || !opened || switching || !away()) return;
+  const wait = (ms: number) => { const at = Date.now() + ms; retry = setTimeout(() => { retry = null; applyWhenQuiet(at); }, ms); };
+  // The phone stops an app that's away: a clock that goes off late means you're just coming back.
+  if (!due || Date.now() - due > 1500) { wait(LEFT); return; }
   if (!busyNow()) { switchNow(); return; }
-  retry = setTimeout(applyWhenQuiet, 4000);
+  wait(4000);
 }
 
 async function fetchIfNew() {
@@ -177,14 +174,14 @@ export function watchForUpdates() {
   const told = onLive((note) => { if (note.t === 'update') setTimeout(fetchIfNew, Math.random() * 2000); });
   const sub = AppState.addEventListener('change', (state) => {
     if (state === 'active') fetchIfNew();
-    else applyWhenQuiet(); // away from the app: the best moment to switch
+    applyWhenQuiet(); // (only when it's really left; back in the app, what was about to happen is let go)
   });
   const shown = Keyboard.addListener('keyboardDidShow', () => { keyboard = true; });
-  const hidden = Keyboard.addListener('keyboardDidHide', () => { keyboard = false; applyWhenQuiet(); });
+  const hidden = Keyboard.addListener('keyboardDidHide', () => { keyboard = false; });
   return () => { clearInterval(every); told(); sub.remove(); shown.remove(); hidden.remove(); if (retry) clearTimeout(retry); };
 }
 
-/** The opening is over. New code that came in while it played is switched to like any other: at a quiet moment, unseen. */
+/** The opening is over: from here on, new code may be switched to when the app is left. */
 export function openingDone() { opened = true; applyWhenQuiet(); }
 
 /** True once, right after starting on new code: the opening isn't played again. */

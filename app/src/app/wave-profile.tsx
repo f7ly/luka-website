@@ -54,7 +54,7 @@ import { BIG_BOX, BIG_EDGE, FACE_BOX, FACE_EDGE, ProfilePicture, type FaceRing }
 import { ProfileNote } from '../components/Notes';
 import { ringDrawn, ringTurn } from '../lib/ring';
 import { useSideways } from '../lib/seeking';
-import { handStories, storiesOf, type StoryGroup } from '../lib/stories';
+import { handStories, storiesOf, useStories, useStoryPosting, type StoryGroup } from '../lib/stories';
 import { listDrafts } from '../lib/waveDraft';
 import { startWave } from '../lib/waveDraft';
 import { PullSpinner, usePullToRefresh } from '../components/PullSpinner';
@@ -185,9 +185,14 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const place = useWavesPlace();
   useFresh(() => { load(); if (account.token && id) storiesOf(which, Number(id), account.token).then((l) => { knownStories.set(which + id + (account.token || ''), l); setStories(l); setAsked1(true); }); }, { on: !me || place === 'profile' });
   // Their stories: a ring around the picture, tap to watch (like Instagram).
-  const [stories, setStories] = useState<StoryGroup[]>(() => knownStories.get(which + id + (account.token || '')) || []); const [asked1, setAsked1] = useState(false);
+  const [asOf, setStories] = useState<StoryGroup[]>(() => knownStories.get(which + id + (account.token || '')) || []); const [asked1, setAsked1] = useState(false);
   // Asked again each time the profile is back on screen, so the ring goes grey once you've watched.
   useFocusEffect(useCallback(() => { if (account.token && id) storiesOf(which, Number(id), account.token).then((l) => { knownStories.set(which + id + (account.token || ''), l); setStories(l); setAsked1(true); }); }, [which, id, account.token])); // eslint-disable-line react-hooks/exhaustive-deps
+  // Yours: as your own list has them, so one going up is here at once, and stays once it's there.
+  const tray = useStories(); const goingUp = useStoryPosting() === 'up' && Boolean(data?.mine);
+  const own = data?.mine ? tray.find((g) => g.mine && (which === 'artist' ? Number(g.owner.artistId) === Number(id) : !g.owner.artistId)) : undefined;
+  const stories = useMemo(() => (own ? [own] : asOf), [own, asOf]); const wasUp = useRef(false);
+  useEffect(() => { if (wasUp.current && !goingUp && account.token && id) storiesOf(which, Number(id), account.token).then((l) => { knownStories.set(which + id + (account.token || ''), l); setStories(l); }); wasUp.current = goingUp; }, [goingUp]); // eslint-disable-line react-hooks/exhaustive-deps
   // Yours: drafts on this phone and waves waiting for their time, like TikTok's Drafts tile.
   const [waiting, setWaiting] = useState({ drafts: 0, scheduled: 0, /** Whose drafts. */ of: 0 });
   useEffect(() => {
@@ -453,7 +458,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
         <View style={{ flexDirection: dir, paddingHorizontal: 22, gap: 16, alignItems: 'center' }}>
           <View ref={faceRef} collapsable={false}>
             {/* (One button either way, so the picture isn't put up again when a story turns out to be there.) */}
-            <Press onPress={watch ? watchStories : openFace} onLongPress={watch ? openFace : undefined} disabled={!watch && data?.author.gone} scaleTo={0.96} accessibilityLabel={t(watch ? 'yourStory' : 'profilePhoto')}><ProfilePicture uri={a?.avatar || undefined} name={a?.name || ''} ring={watch} who={a?.id} turn={ringTurn(ringKey, latest)} onDrawn={() => ringDrawn(ringKey, latest)} /></Press>
+            <Press onPress={watch ? watchStories : openFace} onLongPress={watch ? openFace : undefined} disabled={!watch && data?.author.gone} scaleTo={0.96} accessibilityLabel={t(watch ? 'yourStory' : 'profilePhoto')}><ProfilePicture uri={a?.avatar || undefined} name={a?.name || ''} ring={watch} spinning={goingUp} who={a?.id} turn={ringTurn(ringKey, latest)} onDrawn={() => ringDrawn(ringKey, latest)} /></Press>
             {a?.id && !a.gone && !data?.blocked && !data?.locked && account.token ? <View pointerEvents="box-none" style={{ position: 'absolute', bottom: FACE_BOX - 7, [rtl ? 'right' : 'left']: -2, width: 180, alignItems: rtl ? 'flex-end' : 'flex-start' }}><ProfileNote account={a.id} name={a.name} mine={Boolean(data?.mine)} wide tail={rtl ? 'right' : 'left'} /></View> : null}
             {data?.mine ? (
               <Press onPress={() => startWave(router.push)} hitSlop={6} accessibilityLabel={t('upload')} style={{ position: 'absolute', right: -1, bottom: 0 }}>

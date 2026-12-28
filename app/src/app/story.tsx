@@ -80,7 +80,7 @@ export default function StoryScreen() {
   useEffect(() => {
     const mineNow = latest.find((g) => g.mine);
     const at = list.findIndex((g) => g.mine);
-    if (!mineNow || at < 0 || from === 'profile') return;
+    if (!mineNow || at < 0 || (from === 'profile' && !list[at].stories.some((x) => x.id < 0))) return;
     const showing = gi === at ? list[at].stories[si] : null;
     if (showing && showing.id < 0 && !mineNow.stories.some((x) => x.id === showing.id)) return;
     if (mineNow.stories.map((x) => x.id + ':' + x.uploading + ':' + x.failed).join() === list[at].stories.map((x) => x.id + ':' + x.uploading + ':' + x.failed).join()) return;
@@ -800,11 +800,10 @@ export default function StoryScreen() {
                   <View style={{ flex: 1 }} />
                   <View style={{ flexDirection: dir, gap: 24 }}>
                     {([
-                      ['w-share', t('shareOnWord'), shareOn],
                       ['w-at', t('mentionWord'), () => setMentionOpen(true)],
                       ['w-more', t('more'), () => setOwnMenu(true)],
                       ['w-plane', t('send'), () => setSendOpen(true)],
-                    ] as const).map(([icon, label, on]) => <Press key={label} onPress={on} scaleTo={0.88} hitSlop={10} accessibilityLabel={label}><Icon name={icon} size={30} color="#fff" flip={icon === 'w-share'} /></Press>)}
+                    ] as const).map(([icon, label, on]) => <Press key={label} onPress={on} scaleTo={0.88} hitSlop={10} accessibilityLabel={label}><Icon name={icon} size={30} color="#fff" /></Press>)}
                   </View>
                 </View>
               ) : canReply ? (
