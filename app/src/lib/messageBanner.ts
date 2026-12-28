@@ -15,13 +15,13 @@ export async function sayMessage(alert: { id: number; title: string; body: strin
   const link = alert.link || '';
   const [, kind, id] = link.match(/^\/(chat|group)\?id=(\d+)/) || [];
   if (!show || !kind) return false;
-  // The picture and the streak, unless the connection is slow: then what the phone already knows.
   const known = kind === 'chat' ? peek<{ threads: Thread[] }>('/api/app/s/inbox', token)?.threads?.find((x) => x.person.id === Number(id)) : undefined;
-  const glance = await Promise.race([
-    api<Glance>(`/api/app/s/glance?${kind}=${id}`, { token }).catch(() => null),
-    new Promise<null>((done) => setTimeout(() => done(null), 1500)),
-  ]);
+  const card = (glance: Glance | null) => show?.({ ...NOTHING, ...(known ? { person: known.person, streak: known.streak || null } : {}), ...(glance || {}), key: alert.id, title: alert.title, body: alert.body, link });
+  const more = api<Glance>(`/api/app/s/glance?${kind}=${id}`, { token }).catch(() => null);
+  // Someone the phone knows: said at once, and what was sent joins it a moment later.
+  if (known) { card(null); more.then((g) => { if (g) card(g); }); return true; }
+  const glance = await Promise.race([more, new Promise<null>((done) => setTimeout(() => done(null), 700))]);
   if (!show) return false;
-  show({ ...NOTHING, ...(known ? { person: known.person, streak: known.streak || null } : {}), ...(glance || {}), key: alert.id, title: alert.title, body: alert.body, link });
+  card(glance);
   return true;
 }

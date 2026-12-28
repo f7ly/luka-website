@@ -4,14 +4,16 @@
 // time); in the background it is closed, and the app's own checks carry on as before.
 import { AppState, Platform } from 'react-native';
 import { API_BASE } from './api';
+import type { Alert } from './notifications';
 
-export type LiveNote = { t: 'message' | 'seen' | 'read' | 'typing' | 'alert' | 'ticket' | 'group' | 'group-typing' | 'story' | /** New code for the app is out. */ 'update' | /** The songs changed. */ 'catalog' | /** Something of yours changed: look again. */ 'fresh'; what?: 'stories' | 'waves'; id?: number; name?: string; group?: number; from?: number; to?: number; by?: number; with?: number; at?: number; v?: string };
+export type LiveNote = { t: 'message' | 'seen' | 'read' | 'typing' | 'alert' | 'ticket' | 'group' | 'group-typing' | 'story' | /** New code for the app is out. */ 'update' | /** The songs changed. */ 'catalog' | /** Something of yours changed: look again. */ 'fresh'; what?: 'stories' | 'waves'; id?: number; name?: string; group?: number; from?: number; to?: number; by?: number; with?: number; at?: number; v?: string; /** The alert itself: said without asking for it. */ alert?: Alert; /** A message of plain words, shown in its open chat at once. */ said?: { id: number; body: string; at: string } };
 
 const listeners = new Set<(note: LiveNote) => void>();
 const watchers = new Set<() => void>();
 let socket: WebSocket | null = null;
 let token: string | null = null;
 let connected = false;
+let silent: ReturnType<typeof setTimeout> | null = null;
 let tries = 0;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let pingTimer: ReturnType<typeof setInterval> | null = null;
@@ -35,6 +37,8 @@ function setConnected(next: boolean) {
 }
 
 function stop() {
+  if (silent) clearTimeout(silent);
+  silent = null;
   if (retryTimer) clearTimeout(retryTimer);
   if (pingTimer) clearInterval(pingTimer);
   retryTimer = null;
@@ -70,9 +74,15 @@ function open() {
     setConnected(true);
     // A small ping now and then keeps phone networks from dropping a quiet connection.
     if (pingTimer) clearInterval(pingTimer);
-    pingTimer = setInterval(() => { try { ws.send('ping'); } catch { /* closing */ } }, 25000);
+    // Nothing back within 8 seconds: the line is dead (the phone moved between Wi‑Fi and mobile data), so a new one is opened.
+    pingTimer = setInterval(() => {
+      try { ws.send('ping'); } catch { /* closing */ }
+      if (silent) clearTimeout(silent);
+      silent = setTimeout(() => { if (socket !== ws) return; stop(); tries = 0; open(); }, 8000);
+    }, 25000);
   };
   ws.onmessage = (event) => {
+    if (socket === ws && silent) { clearTimeout(silent); silent = null; }
     const data = String(event.data || '');
     if (!data || data === 'pong') return;
     let note: LiveNote;
