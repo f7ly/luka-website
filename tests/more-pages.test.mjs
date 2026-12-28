@@ -60,3 +60,12 @@ test('search goes on past 60 waves, with nothing twice', async () => {
     assert.equal(got.length, 450); assert.equal(new Set(got.map((w) => w.id)).size, 450);
   } finally { s.done(); }
 });
+
+test('names in a group are read on a light page too', async () => {
+  const { readFileSync } = await import('node:fs'); const src = readFileSync(new URL('../app/src/app/group.tsx', import.meta.url), 'utf8');
+  const deep = src.match(/const DEEP = \[([^\]]+)\]/)[1].match(/#[0-9a-f]{6}/g); const tones = src.match(/const TONES = \[([^\]]+)\]/)[1].match(/#[0-9a-f]{6}/g);
+  const lum = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((n, c, i) => n + c * [0.2126, 0.7152, 0.0722][i], 0);
+  assert.equal(deep.length, tones.length);
+  for (const c of deep) assert.ok(1.05 / (lum(c) + 0.05) >= 4.5, c + ' on white');
+  for (const c of tones) assert.ok((lum(c) + 0.05) / 0.05 >= 4.5, c + ' on black');
+});

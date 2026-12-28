@@ -19,6 +19,8 @@ import { useSettings } from '../lib/settings';
 import { refreshUnread, type Msg } from '../lib/social';
 
 const TONES = ['#ff8a65', '#4fc3f7', '#aed581', '#ba68c8', '#ffd54f', '#f06292', '#4db6ac', '#9fa8da'];
+/** The same ones, deep enough to read on a light page. */
+const DEEP = ['#c4431c', '#0277a8', '#4d7c1f', '#8e24aa', '#946200', '#c2185b', '#00796b', '#4a5ab5'];
 
 export default function Group() {
   const params = useLocalSearchParams<{ id: string; /** A line found by searching. */ at?: string }>(); const id = Number(params.id); const path = `/api/app/s/groups/${id}`; const place = useMemo(() => ({ id, group: true }), [id]);
@@ -54,7 +56,7 @@ export default function Group() {
   return (
     <ChatView place={place} me={me} messages={d?.messages || []} loaded={Boolean(d)} draftKey={me + ':g' + id} name={name} foundAt={params.at} reload={() => load(true)} patch={patch} onLeft={() => loadGroups(token)} onTyping={() => { api(path + '/typing', { method: 'POST', token }).catch(() => {}); }}
       typing={typing ? writer || true : null} seen={seen ? { id: seen.m.id, faces: seen.faces, onPress: () => setReaders(seen.m) } : null}
-      nameOf={(m) => <T weight="semi" size={12.5} style={{ color: TONES[(m.by?.id || 0) % TONES.length], paddingHorizontal: 8, marginBottom: 3 }}>{m.by?.name}</T>} noteOf={(m) => groupNote(t, m.note!, m.mine, m.by?.name || '', m.body)}
+      nameOf={(m) => <T weight="semi" size={12.5} style={{ color: (colors.dark ? TONES : DEEP)[(m.by?.id || 0) % TONES.length], paddingHorizontal: 8, marginBottom: 3 }}>{m.by?.name}</T>} noteOf={(m) => groupNote(t, m.note!, m.mine, m.by?.name || '', m.body)}
       more={(m) => ({ readers: m.mine ? () => setReaders(m as GroupMsg) : undefined, extra: m.mine ? [] : [{ icon: 'w-report', label: t('reportChat'), danger: true, onPress: () => { api(`${path}/report/${m.id}`, { method: 'POST', token }).catch(() => {}); toast(t('reportSent')); } }] })}
       head={<ChatHead onBack={() => (router.canGoBack() ? router.back() : router.replace('/messages'))} face={<GroupFace faces={others} size={44} />} name={name} line={typing ? t('someoneTyping', { name: typing }) : d ? t('peopleN', { n: people.length }) : ''} onPress={() => setInfo(true)} end={<GlassIcon icon="ellipsis-horizontal" onPress={() => setInfo(true)} label={t('groupInfo')} />} />}>
       <ReadersSheet m={readers} onClose={() => setReaders(null)} people={people} read={d?.read || []} me={me} />

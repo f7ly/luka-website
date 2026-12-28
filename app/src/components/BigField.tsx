@@ -32,7 +32,7 @@ export function Asked({ title, children }: { title: string; children: ReactNode 
 /** One line, written big: it gets smaller as what's written grows. `end`: at its far side. */
 export function BigField({ input, value, onChange, hint, lead = '', leadOn, onLead, leadLabel, end, latin, note, bad, ...rest }: { input?: Ref<any>; value: string; onChange: (v: string) => void; hint?: string; /** Before what's written, like @. */ lead?: string; /** It shows with nothing written too. */ leadOn?: boolean; /** Tapped to choose another. */ onLead?: () => void; leadLabel?: string; end?: ReactNode; /** Always from the left: an email, a username. */ latin?: boolean; /** One line under it. */ note?: string; bad?: boolean } & Omit<Partial<TextInputProps>, 'value' | 'onChange' | 'onChangeText' | 'style'>) {
   const { colors, rtl, font } = useSettings(); const { width } = useWindowDimensions(); const right = rtl && !(latin && (value || leadOn));
-  const long = (value ? lead + value : (leadOn ? lead : '') + (hint || '')).length; const size = Math.max(20, Math.min(36, Math.floor((Math.min(width, 520) - 44 - (end ? 44 : 0) - (onLead ? 24 : 0)) / Math.max(1, long * (rtl && !latin ? 0.5 : 0.54)))));
+  const long = (value ? lead + value : (leadOn ? lead : '') + (hint || '')).length; const size = Math.max(20, Math.min(36, Math.floor((Math.min(width, 520) - 44 - (end ? 44 : 0) - (onLead ? 24 : 0)) / Math.max(1, long * (rtl ? (latin ? 0.61 : 0.5) : 0.54)))));
   const face = { ...font.bold, fontSize: size, letterSpacing: rtl ? 0 : -size * 0.04 };
   return (
     <>

@@ -14,3 +14,11 @@ test('trending says how many waves each hashtag has and shows one of them', asyn
   assert.equal(sea.count, 2); assert.match(sea.cover, /waves\/7\/\d\.jpg/);
   assert.equal(r.words.find((w) => w.tag === 'night').count, 1); assert.equal(r.city, undefined);
 });
+
+test('the search button over a wave has words in it, never only an emoji', async () => {
+  const { stripTypeScriptTypes } = await import('node:module'); const { readFileSync } = await import('node:fs');
+  const { searchFor } = await import('data:text/javascript,' + encodeURIComponent(stripTypeScriptTypes(readFileSync(new URL('../app/src/lib/waveSearch.ts', import.meta.url), 'utf8'))));
+  assert.equal(searchFor({ tags: [], location: '', title: '😉' }), ''); assert.equal(searchFor({ tags: ['🔥'], location: '…', title: '😉 !!' }), '');
+  assert.equal(searchFor({ tags: [], location: '', title: '😉' }, 'Echo'), 'Echo');
+  assert.equal(searchFor({ tags: ['fyp', 'بحر_جدة'], location: '', title: '😉' }), 'بحر جدة'); assert.equal(searchFor({ tags: [], location: '', title: 'ليلة حلوة 😉' }), 'ليلة حلوة 😉');
+});
