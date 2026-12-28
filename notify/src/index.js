@@ -69,7 +69,7 @@ export class Trial extends DurableObject {
 export default {
   async scheduled(controller, env) {
     // One clock for everything (a free account has five in all, and the site has four).
-    if (env.ASK) await env.ALERTS.getByName('alerts').tick(env.ASK, env.WHATSAPP_NUMBER).catch((e) => console.error(JSON.stringify({ number: 'alerts', failed: String(e?.message || e).slice(0, 200) })));
+    if (env.ASK) await env.ALERTS.getByName('alerts').tick(env.ASK, env.WHATSAPP_NUMBER).then((all) => { for (const o of all) console.log(JSON.stringify({ number: 'alerts', ...o })); }).catch((e) => console.error(JSON.stringify({ number: 'alerts', failed: String(e?.message || e).slice(0, 200) })));
     if (new Date(controller.scheduledTime).getUTCMinutes() % 10) return;
     const one = () => env.TRIAL.getByName('one'); const long = new Date(controller.scheduledTime).getUTCMinutes() === 0;
     try { await one().round(long ? 60 : 15); } catch (e) { console.error(JSON.stringify({ trial: 'failed', said: String(e?.stack || e).slice(0, 500) })); }

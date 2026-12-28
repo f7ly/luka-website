@@ -6,15 +6,15 @@ import { store } from './store.js';
 
 const quiet = { level: 'silent', trace() {}, debug() {}, info() {}, warn() {}, error() {}, fatal() {}, child() { return quiet; } };
 const GB = 0.128; const MOST = 1500; 
-// Cloudflare only shows a line once the call it was said in is over: what's said between two calls is told by the next one.
-const told = []; const tell = () => { for (const o of told.splice(0)) console.log(JSON.stringify({ number: 'alerts', ...o })); };
+// What's said here is given back to the clock, which writes it down: a line of this object's own shows only once all its work is over.
+const told = [];
 const say = (o) => { told.push({ at: new Date().toISOString(), ...o }); };
 const why = (e) => String(e?.message || e).replace(/\d{7,}/g, '…').slice(0, 200);
 
 export class Alerts extends DurableObject {
   #busy = false;
   /** `ask`: what to do and when it was asked ("link:…", "test:…", "forget:…"). Each is done once, and an old one isn't done at all. */
-  async tick(ask, phone) { try { await this.#tick(ask, phone); } finally { tell(); } }
+  async tick(ask, phone) { try { await this.#tick(ask, phone); } catch (e) { say({ failed: why(e) }); } return told.splice(0); }
   async #tick(ask, phone) {
     const [what, at] = String(ask || '').split(':'); const db = this.ctx.storage;
     if (this.#busy || !Number(at) || Date.now() - Number(at) > 20 * 60e3 || (await db.get('did')) === ask) return;
