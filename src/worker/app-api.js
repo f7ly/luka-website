@@ -25,6 +25,7 @@ import { noticeOf, notTaken } from './requests.js';
 import { closeAppeal, waveMoved, waveReportsDone } from './wave-appeals.js';
 import { systemNote } from './system-notes.js';
 import { handleSecurity, useBackupCode } from './account-security.js';
+import { dropIdPhotos, handleVerify } from './verify.js';
 import { contentIdApi } from './content-id.js';
 import { alikeTracks } from './vectors.js';
 import { apartFrom, blockBetween, blockersOf, lockedOnes, pausedOnes, sure } from './blocks.js';
@@ -117,6 +118,8 @@ async function wipeFiles(env, id, avatar) {
     await storage.removeMany(keys).catch(() => {});
   }
   if (/^\/media\/listeners\//.test(avatar || '')) await storage.remove(avatar.slice('/media/'.length)).catch(() => {});
+  // A picture of their ID, if one was waiting: it goes now, not with the next round.
+  await dropIdPhotos(createSupabase(env), storage).catch(() => {});
 }
 async function listenerFrom(request, db) {
   const header = request.headers.get('authorization') || '';
@@ -447,6 +450,11 @@ async function appApi(request, env, url, ctx) {
     }
     // The catalog's change number (see bumpCatalog).
     if (path === '/api/app/version') return reply({ v: await catalogVersion(env) });
+    if (path.startsWith('/api/app/verify')) {
+      const asker = request.headers.get('authorization') ? await listenerFrom(request, db) : null;
+      const said = await handleVerify({ path, method, request, db, env, listener: asker, me: Number(asker?.id) || 0, reply, fail, later: (job) => later(ctx, job) });
+      if (said) return said;
+    }
     // Pre-saves, lyrics, polls, questions, listen later and the rest (app-extras.js).
     const extra = await handleExtras(request, env, url, ctx, { db, listenerFrom, mediaUrl, bump: bumpCatalog });
     if (extra) return extra;

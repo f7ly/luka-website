@@ -1,5 +1,6 @@
 // Settings: one open list with a wide line between its groups, each row opening its own page. Every page is this screen with
 // ?page=…, so the back gesture walks back through them.
+import { useMark } from '../components/VerifiedSheet';
 import { goBack, goHome } from '../lib/goBack';
 import { askHere } from '../lib/social';
 import Constants from 'expo-constants';
@@ -15,6 +16,7 @@ import { SwitchAccount } from '../components/SwitchAccount';
 import { inWaves, useAccount } from '../lib/account';
 import { myBadge, myPicture } from '../lib/myProfile';
 import { api, making, peek } from '../lib/api';
+import { VERIFY, type Verify } from '../components/VerifyParts';
 import { useSettings } from '../lib/settings';
 import { forgetTaste } from '../lib/waves';
 import { baseOf } from '../lib/themes';
@@ -78,6 +80,14 @@ export default function WaveSettings({ music = false }: { music?: boolean }) {
     });
   };
   const open = (p: Page) => router.push({ pathname: '/wave-settings', params: { page: p } });
+  // Asked for as the page opens, so a tap on Verification goes on at once.
+  const mark = useMark();
+  useEffect(() => { if (page === 'account' && account.token) api(VERIFY, { token: account.token }).catch(() => {}); }, [page, account.token]);
+  const openVerify = async () => {
+    const v = peek<Verify>(VERIFY, account.token) || await api<Verify>(VERIFY, { token: account.token }).catch(() => null);
+    if (!v?.can) Alert.alert(t('verification'), myBadge(account.listener) ? t('verifiedByLuka') : t('yourAccountIsNotVerified'));
+    else if (v.marked && !v.again) mark.open(account.listener?.id); else router.push('/verify' as any);
+  };
 
   // What each page loads.
   const sources: Partial<Record<Page, string>> = {
@@ -321,8 +331,8 @@ export default function WaveSettings({ music = false }: { music?: boolean }) {
           {group('', <>
             {row('w-person', t('name'), () => router.push({ pathname: '/wave-edit-profile', params: { what: 'name' } }), mine?.name || '')}
             {row('w-at', t('usernameLabel'), () => router.push({ pathname: '/wave-edit-profile', params: { what: 'username' } }), mine?.username ? '@' + mine.username : '')}
-            {row('w-mail', t('emailLabel'), () => router.push('/change-email' as any), account.listener?.email || '')}
-            {row('w-check', t('verification'), () => Alert.alert(t('verification'), myBadge(account.listener) ? t('verifiedByLuka') : t('yourAccountIsNotVerified')), t(myBadge(account.listener) ? 'verifiedWord' : 'notVerified'))}
+            {row('w-mail', t('emailLabel'), () => router.push('/change-email' as any), account.listener?.email || t('addEmail'))}
+            {row('w-check', t('verification'), openVerify, t(myBadge(account.listener) ? 'verifiedWord' : 'notVerified'))}
           </>)}
           {group('', <>
             {row('w-download', t('downloadYourData'), async () => {
@@ -368,7 +378,7 @@ export default function WaveSettings({ music = false }: { music?: boolean }) {
       <View style={{ flex: 1, backgroundColor: colors.page }}>
         {header(titles[page])}
         <SeekScroll label={at ? t(at) : undefined} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 10, paddingBottom: insets.bottom + 60 }}>{body}</SeekScroll>
-        {offSheet}
+        {offSheet}{mark.sheet}
         <ProveSheet open={leaving} danger title={t('deleteAccount')} note={t('deleteAccountAsk')} action={t('deleteAccount')} onClose={() => setLeaving(false)} onProof={async (proof) => { await account.deleteAccount(proof); setLeaving(false); goHome(); }} />
         <MenuSheet open={ask} onClose={() => setAsk(false)} title={t('refreshFeedHint')} items={[{ icon: 'w-reload', label: t('refreshFeed'), danger: true, onPress: () => { api('/api/app/w/settings', { method: 'PATCH', body: { feed_reset: true }, token: account.token }).then(() => { forgetTaste(); toast(t('refreshFeedDone')); }).catch(() => toast(t('somethingWrong'))); } }]} />
       </View>

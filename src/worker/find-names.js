@@ -46,9 +46,9 @@ export function nameFits(typed, name, username) {
   return every(alike) ? 10 : 0;
 }
 
-/** Best first; as good as each other: the marked ones, then the shorter name. */
+/** The marked ones first, where the name begins the way it was typed; then the best, then the shorter name. */
 export const byName = (typed, list) => list.map((p, i) => ({ p, i, s: nameFits(typed, p.name, p.username) })).filter((x) => x.s > 0)
-  .sort((a, b) => b.s - a.s || Number(Boolean(b.p.verified)) - Number(Boolean(a.p.verified)) || String(a.p.name).length - String(b.p.name).length || a.i - b.i).map((x) => x.p);
+  .sort((a, b) => Number(Boolean(b.p.verified) && b.s >= 50) - Number(Boolean(a.p.verified) && a.s >= 50) || b.s - a.s || Number(Boolean(b.p.verified)) - Number(Boolean(a.p.verified)) || String(a.p.name).length - String(b.p.name).length || a.i - b.i).map((x) => x.p);
 
 /** How well a hashtag fits: itself, then what begins with it, then what has it inside (three letters or more). */
 export function tagFits(typed, tag) { const q = joined(typed); const g = joined(tag); return !q ? 0 : g === q ? 3 : g.startsWith(q) ? 2 : q.length > 2 && g.includes(q) ? 1 : 0; }

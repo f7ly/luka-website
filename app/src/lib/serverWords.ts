@@ -3,6 +3,14 @@
 import { shownLang, translate } from './i18n';
 
 const AR: Record<string, string> = {
+  'Your request is already in.': 'طلبك موجود عندنا.',
+  'Your account is verified already.': 'حسابك موثّق من قبل.',
+  'You can’t apply again yet.': 'ما تقدر تقدّم مرة ثانية للحين.',
+  'That link isn’t from the right site.': 'الرابط مو من نفس الموقع.',
+  'Add at least one account.': 'أضف حساب واحد على الأقل.',
+  'Take a photo of your ID.': 'صوّر هويتك.',
+  'Choose your ID.': 'اختر هويتك.',
+  'Too many tries. Wait a little and try again.': 'محاولات كثيرة. انتظر شوي وجرّب مرة ثانية.',
   'A message can be changed for an hour.': 'الرسالة تتعدّل خلال ساعة من إرسالها.',
   'Add the sound file first.': 'أضف ملف الصوت أول.',
   'Comments are off for this track.': 'التعليقات مقفلة على هالتردد.',

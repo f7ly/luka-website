@@ -1,5 +1,6 @@
 // Another listener's profile, opened from search: their picture (a GIF moves), name, blue badge,
 // and the playlists they chose to show on their profile.
+import { useMark } from '../components/VerifiedSheet';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -47,8 +48,8 @@ export default function PersonScreen() {
 
   const songsOf = (list: List) => list.items.map((x) => catalog.byId(x)).filter((x): x is Track => Boolean(x));
 
-  const mine = Boolean(person && Number(account.listener?.id) === Number(person.id));
-  const badge = (size: number) => (person?.verified ? <VerifiedBadge tone={person.verified} size={size} /> : null);
+  const mark = useMark(); const mine = Boolean(person && Number(account.listener?.id) === Number(person.id));
+  const badge = (size: number) => (person?.verified ? <Press onPress={() => mark.open(person.id)} hitSlop={10} scaleTo={0.9}><VerifiedBadge tone={person.verified} size={size} /></Press> : null);
   const follow = async () => {
     if (!person) return;
     const on = !followsPerson(person.id, person.isFollowing);
@@ -101,6 +102,7 @@ export default function PersonScreen() {
           })}
         </View>
       ) : null}
+      {mark.sheet}
     </Page>
   );
 }

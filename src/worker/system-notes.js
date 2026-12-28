@@ -11,6 +11,7 @@
 //  soundLinked {song, artist}  your clip's sound is this song           soundFound {song}  your song is in a clip
 //  reportGot, reportDone {removed}  a report of yours   signIn {where}, passwordNew   your account
 //  songReady {song, out}, songFailed {song, note}   the sound file an artist sent
+//  verifyYes, verifyNo {why, text}, verifyAgain, verifyTaken {text}   asking to be verified (verify.js)
 //  welcome             a new account                 text {title, body}   anything else, as written
 const SAID = {
   waveDown: 'Your wave was taken down: it breaks the community rules. Delete it.',
@@ -45,6 +46,10 @@ const SAID = {
   twoStepOff: '🔐 2-step verification was turned off.',
   songReady: '🎵 Your song’s sound file is ready.',
   songFailed: 'Your song’s sound file couldn’t be used. Open it to see why.',
+  verifyYes: 'Your account is verified.',
+  verifyNo: 'We looked at your verification request. Open it to see why it wasn’t accepted.',
+  verifyAgain: 'You can apply for verification again now.',
+  verifyTaken: 'Your verified badge was removed.',
   welcome: 'Welcome to LuKaWaves.',
 };
 // Kept in the list without ringing the phone.

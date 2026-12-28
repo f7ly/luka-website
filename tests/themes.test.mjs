@@ -95,12 +95,15 @@ test('no red of the app\'s own is left: only a like that\'s on, and what people 
   const red = ([r, g, b]) => r > 200 && g < 110 && b < 110 && r - Math.max(g, b) > 100; const left = []; const liked = [];
   for (const f of files('app/src')) readFileSync(f, 'utf8').split('\n').forEach((line, n) => {
     if (line === "export const LIKED = '#FF3347';" && f === 'app/src/lib/theme.ts') return;
+    // The approved drawing of asking to be verified: what was wrong, beside the reason.
+    if (line === "export const WRONG = '#ff5a52';" && f === 'app/src/components/VerifyParts.tsx') return;
     if (/^import .*\bLIKED\b.*lib\/theme'/.test(line)) liked.push(f.split('/').pop());
     if (picked.test(line)) return;
     if (/style: 'destructive'|destructiveButtonIndex/.test(line)) left.push(f + ':' + (n + 1));
     for (const m of line.matchAll(/#([0-9a-f]{6})\b|rgba\((\d+), ?(\d+), ?(\d+)/gi)) if (red(m[1] ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : [m[2], m[3], m[4]].map(Number))) left.push(f + ':' + (n + 1) + ' ' + m[0]);
   });
   assert.deepEqual(left, []);
+  assert.deepEqual(files('app/src').filter((f) => /\bWRONG\b/.test(readFileSync(f, 'utf8'))).filter((f) => !/(VerifyParts|\/verify|IdCheck|IdCamera)\.tsx$/.test(f)), []);
   // A wave's like, the heart of a double tap, a comment's like and the playing song's: nowhere else.
   assert.deepEqual([...new Set(liked)].sort(), ['WaveActions.tsx', 'WaveComments.tsx', 'WaveFeed.tsx', 'player.tsx', 'wave-comments-inbox.tsx', 'wave-detail.tsx']);
 });

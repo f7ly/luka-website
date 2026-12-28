@@ -274,6 +274,7 @@ if (back?.waves) {
         <Stack.Screen name="wave-search" options={{ animation: 'fade' }} />
         <Stack.Screen name="system" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="wave-activity" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="verify" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="wave-settings" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="wave-note" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="wave-edit-profile" options={{ animation: 'slide_from_right' }} />

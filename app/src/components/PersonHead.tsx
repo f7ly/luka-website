@@ -16,10 +16,10 @@ export const headAt = (top: number, banner: boolean) => top + (banner ? 109 : 63
 export const bannerTall = (top: number) => top + 171;
 export type Numbers = { following: number; followers: number; likes: number };
 
-export function PersonHead({ of, numbers, tied = 0, shut, locked, ring, turn, onDrawn, faceRef, note, onFace, onHold, faceLabel, onFollowing, onFollowers, onTied, onMain }: {
+export function PersonHead({ of, numbers, tied = 0, shut, locked, ring, turn, onDrawn, faceRef, note, onFace, onHold, faceLabel, onFollowing, onFollowers, onTied, onMain, onMark }: {
   of: WaveAuthor; numbers: Numbers; /** Accounts that belong to it. */ tied?: number; /** Blocked: no numbers, and the picture is grey. */ shut?: boolean; locked?: boolean;
   ring: FaceRing; turn?: number; onDrawn?: () => void; faceRef?: Ref<any>; note?: ReactNode; onFace?: () => void; onHold?: () => void; faceLabel?: string;
-  onFollowing?: () => void; onFollowers?: () => void; onTied?: () => void; onMain?: (m: Tied) => void;
+  onFollowing?: () => void; onFollowers?: () => void; onTied?: () => void; /** A tap on the mark. */ onMark?: () => void; onMain?: (m: Tied) => void;
 }) {
   const { t, rtl } = useSettings(); const { width } = useWindowDimensions(); const dir = rtl ? 'row-reverse' as const : 'row' as const; const four = tied > 0 && !shut; const narrow = four && width < 390;
   const stat = (n: number, label: string, onPress?: () => void) => (
@@ -34,7 +34,7 @@ export function PersonHead({ of, numbers, tied = 0, shut, locked, ring, turn, on
         <View style={{ maxWidth: '100%', flexDirection: dir, alignItems: 'center', gap: 7 }}>
           {locked ? <Icon name="w-lock" size={23} /> : null}
           <T weight="bold" size={four ? 28 : 30} numberOfLines={1} accessibilityRole="header" style={{ flexShrink: 1, lineHeight: 38 }}>{of.name}</T>
-          {of.verified ? <VerifiedBadge tone={of.verified} size={21} owner={of.owner} /> : null}
+          {of.verified ? <Press onPress={onMark} disabled={!onMark} hitSlop={12} scaleTo={0.9}><VerifiedBadge tone={of.verified} size={21} owner={of.owner} /></Press> : null}
         </View>
         <HandleLine username={of.username} labels={of.labels} of={of} onMain={onMain} size={15} strong />
         <View style={{ flexDirection: dir, flexWrap: 'wrap', columnGap: narrow ? 8 : four ? 11 : 26, rowGap: 6, marginTop: 11, ...(four ? { [rtl ? 'marginLeft' : 'marginRight']: -7 } : {}) }}>

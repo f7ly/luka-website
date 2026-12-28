@@ -29,6 +29,7 @@ import { GLIDE, TABS_TALL, TabPills, type TabFace } from '../components/TabPill'
 import { SuggestedCards } from '../components/SuggestedPeople';
 import { BannerFade, bannerTall, headAt, PageNote, PersonHead } from '../components/PersonHead';
 import { useFullMenu, type Full } from '../components/FullMenu';
+import { useMark } from '../components/VerifiedSheet';
 import { MenuSheet, reportReasons, toast, type MenuItem } from '../components/WaveSheets';
 import { useAffiliates, type Tied } from '../lib/affiliates';
 import { API_BASE, ApiError, api, keepAnswer, making, peek } from '../lib/api';
@@ -148,7 +149,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const goes = useAnimatedStyle(() => ({ transform: [{ translateX: leaving ? -slide.value * leaving.way * width : 0 }] }), [leaving, width]);
   const [busy, setBusy] = useState(false);
   const [folders, setFolders] = useState(false);
-  const [menu, setMenu] = useState<{ title?: string; items: MenuItem[] } | null>(null);
+  const [menu, setMenu] = useState<{ title?: string; items: MenuItem[] } | null>(null); const mark = useMark();
   const [suggest, setSuggest] = useState(false);
   usePeopleFollows();
   // Waves they're tagged in, asked for when that tab opens.
@@ -244,7 +245,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   };
   const reportUser = () => {
     if (!a?.id || !account.token) { router.push('/account'); return; }
-    setMenu({ title: t('reportAccount'), items: reportReasons(t as any, (reason) => { api(`/api/app/s/messages/${a.id}/report`, { method: 'POST', body: { reasons: [reason] }, token: account.token }).then(() => toast(t('reportSent'))).catch(() => {}); }) });
+    setMenu({ title: t('reportAccount'), items: reportReasons(t as any, (reason) => { api(`/api/app/s/messages/${a.id}/report`, { method: 'POST', body: { reasons: [reason] }, token: account.token }).then(() => toast(t('reportSent'))).catch(() => {}); }, true) });
   };
   // The bell: on or off at once; what it was comes back if the change didn't go through.
   const ringBell = () => {
@@ -458,7 +459,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
             <Press onPress={() => setSwitcher(true)} disabled={!data?.mine} scaleTo={0.97} accessibilityLabel={data?.mine ? t('switchAccount') : a?.name || ''} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', maxWidth: '100%', flexDirection: dir, alignItems: 'center', gap: 6 }}>
               {data?.private ? <LockIcon size={18} /> : null}
               <T weight="bold" size={23} numberOfLines={2} style={{ flexShrink: 1, lineHeight: 29, textAlign: rtl ? 'right' : 'left' }}>{a?.name || ''}</T>
-              {a?.verified ? <VerifiedBadge tone={a.verified} size={18} owner={a.owner} /> : null}
+              {a?.verified ? <Press onPress={() => mark.open(a.id)} hitSlop={10} scaleTo={0.9}><VerifiedBadge tone={a.verified} size={18} owner={a.owner} /></Press> : null}
               {data?.mine ? <View><Icon name="caret-down" size={13} />{others ? <View style={{ position: 'absolute', top: -5, right: -5, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand }} /> : null}</View> : null}
             </Press>
             <HandleLine username={a?.username} labels={a?.labels} of={a} onMain={toMain} size={14} />
@@ -471,7 +472,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
           {stat(data?.stats.posts ?? ((data?.stats.followers ?? 0) < 0 ? -1 : data?.waves.length ?? 0), t('postsTab'), () => setTab('waves'))}
         </View>
         </> : data && a ? (
-          <PersonHead of={a} numbers={data.stats} tied={theirs.length} shut={data.blocked} locked={data.private} ring={watch} turn={ringTurn(ringKey, latest)} onDrawn={() => ringDrawn(ringKey, latest)} faceRef={faceRef} onMain={toMain}
+          <PersonHead of={a} numbers={data.stats} tied={theirs.length} shut={data.blocked} locked={data.private} ring={watch} turn={ringTurn(ringKey, latest)} onDrawn={() => ringDrawn(ringKey, latest)} faceRef={faceRef} onMain={toMain} onMark={a.id ? () => mark.open(a.id) : undefined}
             onFace={a.gone ? undefined : watch ? watchStories : openFace} onHold={a.gone ? undefined : openFace} faceLabel={t(watch ? 'storyWord' : 'profilePhoto')}
             note={a.id && !a.gone && !data.blocked && !data.locked && account.token ? <ProfileNote account={a.id} name={a.name} mine={false} over tail={rtl ? 'right' : 'left'} /> : null}
             onFollowing={a.id ? () => people('following') : undefined} onFollowers={a.id ? () => people('followers') : undefined} onTied={() => router.push({ pathname: '/affiliates' as any, params: { id: String(a.id) } })} />
@@ -546,6 +547,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
       {data?.mine ? <SwitchAccount open={switcher} onClose={() => setSwitcher(false)} /> : null}
       <BigPicture open={big} mine={Boolean(data?.mine)} link={link} onClose={() => setBig(null)} onChange={changeBig} />
       {backMenu.sheet}{fitter.page}
+      {mark.sheet}
       <MenuSheet open={Boolean(menu)} onClose={() => setMenu(null)} title={menu?.title} items={menu?.items || []} />
       {fullMenu.sheet}
       <PullSpinner y={pulled} hold={pull.hold} busy={pull.busy} refreshing={pull.refreshing} top={top + 42} light={Boolean(data?.background)} />
