@@ -36,7 +36,7 @@ import { chainSticker, joinChain, openChain } from './story-chains.js';
 import { bestTimes } from './best-times.js';
 import { handlePartners, invitePartners, partnersOf, sharedWaves } from './wave-partners.js';
 import { consumeRateLimit } from './rate-limit.js';
-import { songFor } from './song-gate.js';
+import { openSongs, songFor } from './song-gate.js';
 import { carried, dressed, extraEdits, FILTER_KEYS, handleWavesMore, TEXT_MOVES } from './waves-more.js';
 import { putTogether, qualityOf, tasteSay } from './waves-rank.js';
 import { switchOn } from './app-config.js';
@@ -1600,8 +1600,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     }
     const trackId = Number(data.trackId) || null;
     if (trackId) {
-      const tr = ((await db.select('app_tracks', 'select=id,published,private&id=eq.' + trackId + '&limit=1').catch(() => [])) || [])[0];
-      if (!tr || !Number(tr.published) || Number(tr.private)) return fail('That song can’t be used.');
+      if (!(await openSongs(db, [trackId])).length) return fail('That song can’t be used.');
     }
     const stickers = await cleanStickers(data.stickers, trackId);
     const drawing = new RegExp('^waves/' + me + '/[a-z0-9]+-draw\\.png$').test(text(data.drawing, 200)) ? text(data.drawing, 200) : null;
@@ -2301,8 +2300,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const soundWave = Number(data.trackId) < 0 ? await soundToUse(db, -Number(data.trackId), mayReuse) : null;
     if (Number(data.trackId) < 0 && !soundWave) return fail('That sound can’t be used.');
     if (trackId) {
-      const t = ((await db.select('app_tracks', 'select=id,published,private&id=eq.' + trackId + '&limit=1').catch(() => [])) || [])[0];
-      if (!t || !Number(t.published) || Number(t.private)) return fail('That sound can’t be used.');
+      if (!(await openSongs(db, [trackId])).length) return fail('That sound can’t be used.');
     }
     const row = {
       ...(soundWave ? { sound_wave_id: soundWave } : {}),
@@ -2511,6 +2509,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const out = rows.filter((r) => r.token_hash !== hash && (!deviceX[1] || r.token_hash.slice(0, 16) === deviceX[1]));
     if (deviceX[1] && !out.length) return fail('This device is already signed out.', 404);
     if (out.length) await db.remove('app_sessions', 'listener_id=eq.' + me + '&token_hash=in.(' + out.map((r) => r.token_hash).join(',') + ')', { returning: false });
+    // Live lets every phone go; the ones still signed in come back by themselves.
+    if (out.length) ctx.waitUntil(shutLive(env, me));
     return reply({ ok: true, out: out.length });
   }
   // Download your data: your profile, waves, comments and settings as one file.

@@ -48,11 +48,11 @@ export default function Artist() {
   const [shown, setShown] = useState(5);
   const [posts, setPosts] = useState<Post[]>([]);
   const extras = useArtistExtras(artist.id);
-  useEffect(() => { api<{ posts: Post[] }>(`/api/app/posts?artist=${artist.id}`).then((r) => setPosts(r.posts || [])).catch(() => {}); }, [artist.id]);
+  const account = useAccount();
+  useEffect(() => { api<{ posts: Post[] }>(`/api/app/posts?artist=${artist.id}`, { token: account.token }).then((r) => setPosts(r.posts || [])).catch(() => {}); }, [artist.id, account.token]);
   const screen = useWindowDimensions();
   useEffect(() => { if (artist.id) player.visitArtist(artist.id); }, [artist.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const playingHere = player.current && songs.some((item) => item.id === player.current?.id);
-  const account = useAccount();
   const following = account.isFollowing(artist.id);
   // Like Spotify's "monthly listeners": YouTube subscribers for channel artists (refreshed on every
   // sync), listeners in the app for YouTube Music / Topic artists.

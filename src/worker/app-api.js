@@ -20,6 +20,8 @@ import { catalogChanges } from './catalog-delta.js';
 import { codeDigits, learnDigits, maySendCode, noteSecurity, tries, warnOfTries, leaked, weakPassword, whoIsAsking } from './account-guard.js';
 import { profileLook } from './judge.js';
 import { handleSafetyAdmin } from './safety-admin.js';
+import { isRestricted } from './restricts.js';
+import { noticeOf, notTaken } from './requests.js';
 import { closeAppeal, waveMoved, waveReportsDone } from './wave-appeals.js';
 import { systemNote } from './system-notes.js';
 import { handleSecurity, useBackupCode } from './account-security.js';
@@ -1457,6 +1459,8 @@ async function appApi(request, env, url, ctx) {
       const artist = Number(url.searchParams.get('artist')) || 0;
       if (!artist) return reply({ posts: [] });
       if (!(await openArtists(db, [artist])).size) return reply({ posts: [] });
+      const viewer = request.headers.get('authorization') ? await listenerFrom(request, db) : null;
+      if (viewer && await blockBetween(db, viewer.id, ((await db.select('app_artists', 'select=account_id&id=eq.' + artist + '&limit=1')) || [])[0]?.account_id)) return reply({ posts: [] });
       const rows = (await db.select('app_posts', 'select=id,artist_id,body,image_url,track_id,created_at,poll&artist_id=eq.' + artist + '&order=created_at.desc&limit=30').catch(() => [])) || [];
       return reply({ posts: rows.map((r) => postOut(env, url, r)) });
     }
@@ -1563,7 +1567,9 @@ async function appApi(request, env, url, ctx) {
     // Posts from the artists this listener follows (for Home).
     if (path === '/api/app/posts/feed' && method === 'GET') {
       const follows = (await db.select('app_follows', 'select=artist_id&listener_id=eq.' + me).catch(() => [])) || [];
-      const ids = follows.map((f) => Number(f.artist_id));
+      const here = [...(await openArtists(db, follows.map((f) => f.artist_id)))];
+      const [runBy, apart] = await Promise.all([here.length ? db.select('app_artists', 'select=id,account_id&id=in.(' + here.join(',') + ')') : [], apartFrom(db, me)]);
+      const ids = (runBy || []).filter((a) => !apart.has(Number(a.account_id))).map((a) => Number(a.id));
       if (!ids.length) return reply({ posts: [] });
       const since = new Date(Date.now() - 30 * 864e5).toISOString();
       const rows = (await db.select('app_posts', 'select=id,artist_id,body,image_url,track_id,created_at,poll&artist_id=in.(' + ids.join(',') + ')&created_at=gte.' + since + '&order=created_at.desc&limit=20').catch(() => [])) || [];
@@ -1655,6 +1661,8 @@ async function appApi(request, env, url, ctx) {
           const text1 = text(data.body, 1000);
           const image = /^\/media\/posts\//.test(String(data.image || '')) ? String(data.image) : '';
           if (!text1 && !image) return fail('Write something or add a photo.');
+          // Each one tells every follower.
+          if (((await db.select('app_posts', 'select=id&artist_id=eq.' + aid + '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - 864e5).toISOString()) + '&limit=20')) || []).length >= 20) return fail('Slow down a little.', 429);
           const trackId = Number(data.track_id) || null;
           // A poll: 2 to 4 answers.
           const options = (Array.isArray(data.poll) ? data.poll : []).map((o) => text(o, 60)).filter(Boolean).slice(0, 4);
@@ -1939,6 +1947,7 @@ async function appApi(request, env, url, ctx) {
       // Everyone else signed in to this account is signed out.
       await db.remove('app_sessions', 'listener_id=eq.' + me + '&token_hash=neq.' + encodeURIComponent(hash), { returning: false }).catch(() => {});
       await noteSecurity(db, 'password', { account: me, who });
+      later(ctx, shutLive(env, me));
       later(ctx, systemNote(db, me, 'passwordNew', {}, { link: '/wave-settings?page=devices' }));
       return reply({ ok: true });
     }
@@ -2011,7 +2020,7 @@ async function appApi(request, env, url, ctx) {
     if (runs && method === 'DELETE') await db.remove('app_people_follows', 'follower_id=eq.' + me + '&followee_id=eq.' + Number(followPerson[1]), { returning: false });
     const followMatch = runs ? [path, String(runs)] : path.match(/^\/api\/app\/follows\/(\d+)$/);
     if (followMatch && method === 'PUT') {
-      const page = ((await db.select('app_artists', 'select=id,account_id&id=eq.' + Number(followMatch[1]) + '&limit=1').catch(() => [])) || [])[0];
+      const page = ((await sure(() => db.select('app_artists', 'select=id,account_id&id=eq.' + Number(followMatch[1]) + '&limit=1'))) || [])[0];
       const owner = Number(page?.account_id) || 0;
       if (owner === me) return reply({ ok: true }); // your own page isn't followed
       const had = ((await db.select('app_follows', 'select=artist_id&listener_id=eq.' + me + '&artist_id=eq.' + Number(followMatch[1]) + '&limit=1').catch(() => [])) || []).length > 0;
@@ -2044,12 +2053,16 @@ async function appApi(request, env, url, ctx) {
       if (Number(to.id) === me) return fail("You can't send a song to yourself.");
       const shut = (await sure(() => db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + toId + '),and(blocker_id.eq.' + toId + ',blocked_id.eq.' + me + '))&limit=1'))) || [];
       if (shut.length) return fail('You can\'t send messages to this account.', 403);
+      const no = await notTaken(db, me, toId); if (no) return fail(no, 403);
       const since = new Date(Date.now() - 864e5).toISOString();
       const sent = (await db.select('app_gifts', 'select=id&from_id=eq.' + me + '&created_at=gte.' + since + '&limit=40').catch(() => [])) || [];
       if (sent.length >= 30) return fail('That is a lot of gifts for one day. Try again tomorrow.', 429);
       await db.insert('app_gifts', { from_id: me, to_id: Number(to.id), item_id: itemId, note }, { returning: false });
       const from = listener.name || (listener.username ? '@' + listener.username : 'LuKa');
-      await db.insert('app_alerts', { title: String(from + ' 🎁').slice(0, 60), body: String(note ? `${note} · ${track.title}` : track.title).slice(0, 180), item_id: itemId, listener_id: Number(to.id) }, { returning: false }).catch(() => {});
+      // Someone they limited isn't heard; a note from someone they don't know waits in their gifts, like a message would.
+      const say = (await isRestricted(db, toId, me)) ? null : await noticeOf(db, toId, me, note, note);
+      const words = say && note && say.link !== '/message-requests' ? `${note} · ${track.title}` : track.title;
+      if (say) await db.insert('app_alerts', { title: String(from + ' 🎁').slice(0, 60), body: String(words).slice(0, 180), item_id: itemId, listener_id: Number(to.id) }, { returning: false }).catch(() => {});
       return reply({ ok: true });
     }
     if (path === '/api/app/gifts' && method === 'GET') {
@@ -2869,12 +2882,12 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
     }
     if (path === '/api/admin/app/waves' && request.method === 'GET') {
       const [waves, reports, total] = await Promise.all([
-        db.select('app_waves', 'select=id,account_id,artist_id,video_path,poster_path,caption,views,likes,status,created_at&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []),
+        db.select('app_waves', 'select=id,account_id,artist_id,video_path,poster_path,caption,views,likes,status,created_at' + (manager ? '' : '&visibility=eq.everyone') + '&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []),
         db.select('app_wave_reports', 'select=wave_id,reason&handled=eq.false&order=created_at.desc&limit=1000').then((r) => r || []).catch(() => []),
         db.count('app_waves', 'select=id&status=eq.live').catch(() => 0),
       ]);
       const reportedIds = [...new Set(reports.map((r) => Number(r.wave_id)))].filter((x) => !waves.some((w) => Number(w.id) === x));
-      const extra = reportedIds.length ? ((await db.select('app_waves', 'select=id,account_id,artist_id,video_path,poster_path,caption,views,likes,status,created_at&id=in.(' + reportedIds.join(',') + ')').catch(() => [])) || []) : [];
+      const extra = reportedIds.length ? ((await db.select('app_waves', 'select=id,account_id,artist_id,video_path,poster_path,caption,views,likes,status,created_at' + (manager ? '' : '&visibility=eq.everyone') + '&id=in.(' + reportedIds.join(',') + ')').catch(() => [])) || []) : [];
       const all = [...extra, ...waves];
       const people = [...new Set(all.map((w) => Number(w.account_id)))];
       const pages = [...new Set(all.map((w) => Number(w.artist_id)).filter(Boolean))];
@@ -2927,7 +2940,7 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
       const given = new Map((special || []).map((x) => [Number(x.account_id), { can_ban: Boolean(x.can_ban), can_verify: Boolean(x.can_verify), can_label: Boolean(x.can_label) }]));
       const counts = {};
       for (const row of likes || []) counts[row.item_id] = (counts[row.item_id] || 0) + 1;
-      return json({ listeners: (listeners || []).map((l) => ({ ...l, special: given.get(Number(l.id)) || false })), devices: (tokens || []).length, likes: counts, playlists: (lists || []).length });
+      return json({ listeners: (listeners || []).map((l) => ({ ...l, email: manager ? l.email : '', special: given.get(Number(l.id)) || false })), devices: (tokens || []).length, likes: counts, playlists: (lists || []).length });
     }
     const listenerMatch = path.match(/^\/api\/admin\/app\/listeners\/(\d+)$/);
     // Edit a listener from the dashboard: name, picture, and the blue badge shown in the app.

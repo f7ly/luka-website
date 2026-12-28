@@ -12,7 +12,7 @@ import { TRACK_COLUMNS, studioArtistOf } from './app-extras.js';
 import { tellLive } from './live-notes.js';
 import { cardsOf } from './faces.js';
 import { handleMessagesMore, isShot, mediaIn, mediaOut, mediaWord, reactionsOf, sentBefore } from './messages-more.js';
-import { partWays, songFor } from './song-gate.js';
+import { openSongs, partWays, songFor } from './song-gate.js';
 import { switchOn } from './app-config.js';
 import { carriedMedia, hiddenOf, presenceOf } from './message-actions.js';
 import { profileLook } from './judge.js';
@@ -108,7 +108,11 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
         for (const r of rows) plays[r.track_id] = (plays[r.track_id] || 0) + 1;
       }
     }
-    return reply({ bio: row?.bio || '', city: row?.city || '', spotlight: Array.isArray(row?.spotlight) ? row.spotlight.map(Number) : [], likes: nums(likes, 'item_id'), reposts: nums(reposts, 'track_id'), plays });
+    const spotlight = Array.isArray(row?.spotlight) ? row.spotlight.map(Number) : [];
+    // To others, only songs everyone can hear.
+    const heard = pid === me ? null : new Set(await openSongs(db, [...spotlight, ...nums(likes, 'item_id'), ...nums(reposts, 'track_id'), ...Object.keys(plays)]));
+    const open = (list) => (heard ? list.filter((id) => heard.has(id)) : list);
+    return reply({ bio: row?.bio || '', city: row?.city || '', spotlight: open(spotlight), likes: open(nums(likes, 'item_id')), reposts: open(nums(reposts, 'track_id')), plays: heard ? Object.fromEntries(Object.entries(plays).filter(([id]) => heard.has(Number(id)))) : plays });
   }
 
   // A private song opened from its link.

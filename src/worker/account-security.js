@@ -1,6 +1,7 @@
 // The Security page: what protects the account, and the changes that need it to be really you. Those ask for the
 // password, or a code sent to the account's email, so a phone left open can't give the account away.
 import { codeDigits, maySendCode, noteSecurity, tries, whoIsAsking } from './account-guard.js';
+import { shutLive } from './live-notes.js';
 import { systemNote } from './system-notes.js';
 import { askCode, phoneOpen, phoneReady, shownPhone } from './phone.js';
 import { ownersOf } from './labels.js';
@@ -42,6 +43,7 @@ export async function handleSecurity({ path, method, request, db, env, later, li
   const others = async () => {
     const mine = await sha256((request.headers.get('authorization') || '').slice(7).trim());
     await db.remove('app_sessions', 'listener_id=eq.' + me + '&token_hash=neq.' + encodeURIComponent(mine), { returning: false });
+    later(shutLive(env, me));
   };
   /** What stops this change, or null when it's really them. `codeOnly`: the email itself has to be proven to work. */
   const notYou = async (data, codeOnly = false) => {
