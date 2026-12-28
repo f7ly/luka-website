@@ -7,6 +7,7 @@ import { isOfficial, labelsOf } from './labels.js';
 import { savedLink } from './closed-files.js';
 import { handlePanelSong } from './panel-song.js';
 import { handlePanelWaves } from './panel-waves.js';
+import { shownMail } from './outside.js';
 import { REASONS } from './powers.js';
 
 const OFFICIAL = 19;
@@ -76,7 +77,7 @@ export async function handlePartnerPanel({ request, env, url, ctx, db, me, json,
       ].sort((a, b) => ['ticket', 'verify', 'wave', 'draft'].indexOf(a.kind) - ['ticket', 'verify', 'wave', 'draft'].indexOf(b.kind)) });
   }
 
-  // Everyone with an account. (No e-mails or phone numbers: nothing here needs them.)
+  // Everyone with an account. (E-mails and phone numbers are on one account's own page, for the owner's accounts and LuKaWaves only.)
   if (rest === 'people' && method === 'GET') {
     const [people, pages, ties, tags] = await Promise.all([
       list(db.select('app_listeners', 'select=id,name,username,avatar_url,verified,locked,owner_account,created_at&order=created_at.desc&limit=1000')),
@@ -99,8 +100,8 @@ export async function handlePartnerPanel({ request, env, url, ctx, db, me, json,
     const can = async () => { const labels = await labelsOf(db, id); return { ...(fixed ? {} : { verify: Number(them.verified) || Number(page?.verified) ? 'unverify' : 'verify' }), ...(labels.some((l) => l !== 'artist') ? {} : { label: labels.includes('artist') ? 'unlabel' : 'label' }), ...(safe ? {} : { ban: banned ? 'unban' : 'ban', delete: 'delete' }) }; };
     if (method === 'GET') {
       const n = (table, q) => db.count(table, q).catch(() => 0);
-      const [followers, waves, songs, may] = await Promise.all([page ? n('app_follows', 'select=listener_id&artist_id=eq.' + Number(page.id)) : n('app_people_follows', 'select=follower_id&followee_id=eq.' + id), n('app_waves', 'select=id&status=eq.live&account_id=eq.' + id), page ? n('app_tracks', 'select=id&published=eq.1&artist_id=eq.' + Number(page.id)) : 0, can()]);
-      return json({ id, artistId: page ? Number(page.id) : null, followers, waves, songs, banned, since: them.created_at, can: may });
+      const [followers, waves, songs, may, info] = await Promise.all([page ? n('app_follows', 'select=listener_id&artist_id=eq.' + Number(page.id)) : n('app_people_follows', 'select=follower_id&followee_id=eq.' + id), n('app_waves', 'select=id&status=eq.live&account_id=eq.' + id), page ? n('app_tracks', 'select=id&published=eq.1&artist_id=eq.' + Number(page.id)) : 0, can(), who.chief ? db.rpc('app_panel_account', { p_id: id }).catch(() => null) : null]);
+      return json({ id, artistId: page ? Number(page.id) : null, followers, waves, songs, banned, since: them.created_at, can: may, ...(info ? { info: { ...info, email: shownMail(info.email || '') || '', phone: info.phone ? '+' + String(info.phone).replace(/^\+/, '') : '' } } : {}) });
     }
     if (method === 'POST') {
       const data = await request.json().catch(() => ({})); const act = String(data.act || ''); const may = await can();

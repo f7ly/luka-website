@@ -141,3 +141,10 @@ run('waves: found, hidden, shown and deleted, one or several; the owner\'s only 
   assert.deepEqual((await go({ ids: [1, 2, 3], act: 'hide' })).data.done, [1]); assert.equal(w(1).status, 'hidden'); assert.equal((await go({ ids: [3], act: 'hide' })).status, 403); assert.equal((await go({ ids: [3], act: 'hide' }, 1)).status, 200);
   assert.deepEqual((await go({ ids: [1, 4], act: 'show' })).data.done, [1, 4]); assert.equal((await go({ ids: [1], act: 'delete' })).status, 400); assert.equal((await go({ ids: [1], act: 'delete', sure: true })).status, 200); assert.ok(w(1).removed_at); assert.equal((await go({ ids: [], act: 'hide' })).status, 400); assert.equal((await go({ ids: [4], act: 'hide' }, 9)).status, 403);
 });
+
+run('one account\'s details: the owner and LuKaWaves have them, a partner does not', async (s) => {
+  const t = await everyone(s); const l = s.db.rows('app_listeners').find((x) => x.id === 9); l.email = 'nine@example.test'; l.password_hash = 'secret-hash'; s.db.seed('app_sign_ins', [{ way: 'phone', sub: '96555550000', listener_id: 9, created_at: '2026-12-01T00:00:00Z' }, { way: 'google', sub: '123', listener_id: 9, created_at: '2026-12-02T00:00:00Z' }]);
+  for (const who of [1, 19]) { const got = (await ask(s, 'GET', '/people/9', t[who])).data; assert.deepEqual([got.info.email, got.info.phone, got.info.password, got.info.ways.map((w) => w.way)], ['nine@example.test', '+96555550000', true, ['phone', 'google']]); assert.doesNotMatch(JSON.stringify(got), /secret-hash|"123"/); }
+  const less = await ask(s, 'GET', '/people/9', t[5]); assert.equal(less.status, 200); assert.equal(less.data.info, undefined); assert.doesNotMatch(JSON.stringify(less.data), /example\.test|5555/); assert.equal((await ask(s, 'GET', '/people/1', t[9])).status, 403);
+  l.email = 'abc@telegram.lukahere'; assert.equal((await ask(s, 'GET', '/people/9', t[1])).data.info.email, '', 'one made up for a sign-in without an email');
+});

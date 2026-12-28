@@ -70,3 +70,29 @@ test('the waves of the panel: what is in it, and who may touch which', { skip: !
     assert.equal(sql("select string_agg(p.proname, ',') from pg_proc p where p.proname like 'app_panel_wave%' and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute') or not has_function_privilege('service_role', p.oid, 'execute'))"), '');
   } finally { try { as(bin('pg_ctl'), ['-D', dir + '/db', '-m', 'immediate', 'stop']); } catch { /* not started */ } rmSync(dir, { recursive: true, force: true }); }
 });
+
+const ONE = `create role anon; create role authenticated; create role service_role;
+create table app_listeners(id bigint primary key,email text,password_hash text,born date,country text,city text,created_at timestamptz default now(),username_at timestamptz); create table app_wave_settings(account_id bigint,private boolean,two_step boolean); create table app_paused(account_id bigint,paused_at timestamptz);
+create table app_sign_ins(sub text,listener_id bigint,created_at timestamptz default now(),way text); create table app_presence(account_id bigint primary key references app_listeners(id) on delete cascade,seen_at timestamptz); create table app_sessions(listener_id bigint,expires_at timestamptz,created_at timestamptz default now(),made_by text,place text,phone text);
+create table app_people_follows(follower_id bigint); create table app_follows(listener_id bigint); create table app_listener_plays(listener_id bigint,plays int,last_at timestamptz); create table app_wave_likes(account_id bigint); create table app_likes(listener_id bigint); create table app_wave_comments(account_id bigint);
+create table app_message_reports(reported_id bigint); create table app_wave_reports(wave_id bigint); create table app_waves(id bigint,account_id bigint); create table tickets(listener_id bigint);
+insert into app_listeners(id,email,password_hash) values (1,'a@b.test','hash!'); insert into app_wave_settings values (1,true,false); insert into app_sign_ins(sub,listener_id,way) values ('965',1,'phone'),('7',1,'google'); insert into app_sessions(listener_id,expires_at,phone) values (1,now()+interval '1 day','iPhone'),(1,now()-interval '1 day','Android');
+insert into app_people_follows values (1); insert into app_follows values (1); insert into app_listener_plays values (1,3,now()),(1,4,now()); insert into app_wave_likes values (1); insert into app_wave_comments values (1); insert into app_message_reports values (1); insert into app_waves values (5,1); insert into app_wave_reports values (5); insert into tickets values (1);
+`;
+test('an accounts visits, and its details', { skip: !version && 'no Postgres here' }, () => {
+  const dir = mkdtempSync('/tmp/fullm-'); chmodSync(dir, 0o777);
+  const bin = (n) => join(home, version, 'bin', n); const root = process.getuid() === 0;
+  const as = (cmd, args, input) => execFileSync(root ? 'runuser' : cmd, root ? ['-u', 'postgres', '--', cmd, ...args] : args, { cwd: dir, input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+  const sql = (q) => as(bin('psql'), ['-h', dir, '-U', 'postgres', '-d', 'postgres', '-qAtX', '-v', 'ON_ERROR_STOP=1'], q).trim();
+  try {
+    as(bin('initdb'), ['-D', dir + '/db', '-U', 'postgres', '-A', 'trust', '-N', '-E', 'UTF8']);
+    as(bin('pg_ctl'), ['-D', dir + '/db', '-w', '-l', dir + '/log', '-o', `-k ${dir} -c listen_addresses= -c fsync=off`, 'start']);
+    const file = readFileSync(new URL('../supabase/migrations/20270216_account_facts.sql', import.meta.url), 'utf8'); sql(ONE); sql(file); sql(file);
+    const here = (min) => sql(`insert into app_presence values (1, timestamptz '2026-12-28 10:00+00' + interval '${min} minutes') on conflict (account_id) do update set seen_at = excluded.seen_at`);
+    for (const m of [0, 1, 2, 4, 30, 31]) here(m);
+    assert.equal(sql("select string_agg(extract(epoch from left_at - came_at)::int::text, ',' order by came_at) from app_opens"), '240,60', 'two visits: four minutes, then one');
+    const x = JSON.parse(sql('select app_panel_account(1)')); assert.deepEqual([x.email, x.phone, x.password, x.private, x.opens.length, x.ways.length, x.phones.length, x.following, x.plays, x.likes, x.comments, x.reports, x.tickets], ['a@b.test', '965', true, true, 2, 2, 1, 2, 7, 1, 1, 2, 1]);
+    assert.equal(sql('select app_panel_account(99) is null'), 't'); assert.ok(!JSON.stringify(x).includes('hash!'));
+    assert.equal(sql("select has_function_privilege('anon', 'app_panel_account(bigint)', 'execute') or has_function_privilege('authenticated', 'app_panel_account(bigint)', 'execute') or has_table_privilege('anon', 'app_opens', 'select')"), 'f'); sql('delete from app_listeners where id = 1'); assert.equal(sql('select count(*) from app_opens'), '0');
+  } finally { try { as(bin('pg_ctl'), ['-D', dir + '/db', '-m', 'immediate', 'stop']); } catch { /* not started */ } rmSync(dir, { recursive: true, force: true }); }
+});
