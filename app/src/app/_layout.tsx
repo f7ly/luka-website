@@ -43,7 +43,7 @@ import { ClosedHere } from '../components/ClosedHere';
 import { useClosed } from '../lib/closed';
 import { Handover } from '../components/Handover';
 import { goWaves, setWavesTab, useWavesPlace } from '../lib/wavesNav';
-import { backInPlace, noteRoute, openingDone, routeNow, startBase, screenBeforeUpdate, reopenFor, setUpdateBack, watchForUpdates } from '../lib/app-updates';
+import { backInPlace, getsFirst, noteRoute, openingDone, routeNow, startBase, screenBeforeUpdate, reopenFor, setUpdateBack, watchForUpdates } from '../lib/app-updates';
 import { cover } from '../lib/awake';
 import { HOME } from '../lib/start';
 import { endOpeningSound } from '../lib/openingSound';
@@ -81,7 +81,7 @@ if (Platform.OS !== 'web') {
 export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
   // A new version came out while this page was open: it opens again on it by itself.
   const [reopening] = useState(() => reopenFor(error));
-  useEffect(() => { if (!reopening) reportError(error); }, [error]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!reopening) reportError(error, { screen: true }); }, [error]); // eslint-disable-line react-hooks/exhaustive-deps
   if (reopening) return <View style={{ flex: 1, backgroundColor: '#000' }} />;
   // (Drawn by itself: whatever stopped may be what gives the other pages their colours and words.)
   const kept = readNow('luka.lang'); const lang = kept === 'ar' || kept === 'en' ? kept : shownLang(); const dark = startsDark(); const ink = dark ? '#fff' : '#111';
@@ -153,6 +153,7 @@ function Shell({ clear }: { clear: boolean }) {
   useEffect(() => { noteRoute(pathname, params as any); }, [pathname, JSON.stringify(params)]); // eslint-disable-line react-hooks/exhaustive-deps
   const { token, ready: accountReady, saved, listener } = useAccount();
   useKeptReady(listener, token);
+  const mine = [listener?.id, ...saved.map((x) => x.listener.id)].filter(Boolean).join(); useEffect(() => { if (accountReady) getsFirst(mine.split(',').map((id) => ({ id: Number(id) }))); }, [accountReady, mine]);
   // And the other accounts on this phone, so going to one has nothing to wait for.
   const others = useRef(saved); others.current = saved; const here = listener?.id || 0;
   useEffect(() => { if (!accountReady || !here) return; const go = () => readyOthers(others.current, here, 9 * 60000); const first = setTimeout(go, 9000); const tick = setInterval(go, 10 * 60000); return () => { clearTimeout(first); clearInterval(tick); }; }, [accountReady, here]);

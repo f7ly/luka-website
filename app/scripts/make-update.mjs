@@ -8,6 +8,8 @@
 //   public/app-updates/<runtime>/manifest.json     what /api/app/updates/manifest hands to the app
 //   public/app-updates/<runtime>/previous.json     the update before it (for gradual releases and
 //                                                   rolling back from LuKa Studio), with its bundle kept
+//   public/app-updates/<runtime>/history.json      the last ones, each with its own <id>.json and bundle: a new update reaches
+//                                                   the owners' phones first, and the others stay on the one they were given
 import { createHash, randomUUID } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -41,13 +43,18 @@ const assets = ios.assets.map(({ path, ext }) => {
 // The current update becomes "previous" (its bundle stays); older bundles go.
 const dir = join(site, runtime);
 const currentFile = join(dir, 'manifest.json');
-let keep = '';
+const read = (f) => JSON.parse(readFileSync(f, 'utf8'));
+const before = [];
 if (existsSync(currentFile)) {
-  const current = JSON.parse(readFileSync(currentFile, 'utf8'));
+  const current = read(currentFile); const known = join(dir, 'history.json'); const older = join(dir, 'previous.json');
+  before.push(current, ...(existsSync(older) ? [read(older)] : []));
+  if (existsSync(known)) for (const x of read(known)) if (!before.some((b) => b.id === x.id) && existsSync(join(dir, `${x.id}.json`))) before.push(read(join(dir, `${x.id}.json`)));
   writeFileSync(join(dir, 'previous.json'), JSON.stringify(current));
-  keep = String(current.launchAsset?.url || '').split('/').pop();
 }
-for (const old of readdirSync(dir)) if (old.endsWith('.bundle') && old !== keep) rmSync(join(dir, old));
+const kept = before.filter((m, i) => i < 5 && existsSync(join(dir, String(m.launchAsset?.url || '').split('/').pop())));
+const stay = new Set(['manifest.json', 'previous.json', 'history.json', ...kept.flatMap((m) => [`${m.id}.json`, m.launchAsset.url.split('/').pop()])]);
+for (const old of readdirSync(dir)) if (!stay.has(old)) rmSync(join(dir, old));
+for (const m of kept) writeFileSync(join(dir, `${m.id}.json`), JSON.stringify(m));
 const bundleFrom = join(exportDir, ios.bundle);
 const id = randomUUID();
 cpSync(bundleFrom, join(site, runtime, `${id}.bundle`));
@@ -61,5 +68,6 @@ const manifest = {
   metadata: {},
   extra: { expoClient: config },
 };
-writeFileSync(join(site, runtime, 'manifest.json'), JSON.stringify(manifest));
+writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest));
+writeFileSync(join(dir, 'history.json'), JSON.stringify([manifest, ...kept].map((m) => ({ id: m.id, createdAt: m.createdAt }))));
 console.log(`Update ${id} for runtime ${runtime}: ${assets.length} assets.`);

@@ -25,6 +25,7 @@ import { isRestricted } from './restricts.js';
 import { noticeOf, notTaken } from './requests.js';
 import { closeAppeal, waveMoved, waveReportsDone } from './wave-appeals.js';
 import { systemNote } from './system-notes.js';
+import { HOLD, keptUpdates, release, stageOf, stopIfBroken, updateFor } from './app-releases.js';
 import { handleSecurity, useBackupCode } from './account-security.js';
 import { dropIdPhotos, handleVerify } from './verify.js';
 import { contentIdApi } from './content-id.js';
@@ -467,6 +468,7 @@ async function appApi(request, env, url, ctx) {
         place: e.place ? String(e.place).slice(0, 200) : null, account: who ? Number(who.id) : null, device,
         version: e.version ? String(e.version).slice(0, 40) : null, platform: e.platform ? String(e.platform).slice(0, 20) : null,
       }));
+      jobs.push(stopIfBroken({ db, env, url, account: who?.id, errors: list, read: readRollout, save: saveRollout }).catch(() => {}));
       if (ctx?.waitUntil) ctx.waitUntil(Promise.all(jobs)); else await Promise.all(jobs);
       return reply({ ok: true });
     }
@@ -1237,32 +1239,23 @@ async function appApi(request, env, url, ctx) {
       const platform = request.headers.get('expo-platform') || url.searchParams.get('platform') || 'ios';
       const none = () => new Response(null, { status: 204, headers: { 'expo-protocol-version': '1', 'expo-sfv-version': '0', 'cache-control': 'private, max-age=0' } });
       if (!runtime || platform !== 'ios' || !env.ASSETS) return none();
-      const file = await env.ASSETS.fetch(new Request(new URL(`/app-updates/${runtime}/manifest.json`, url.origin).toString()));
-      if (!file.ok) return none();
-      let manifest = await file.json();
-      // Gradual releases and rolling back (LuKa Studio › System health › App updates): a new update can
-      // reach a share of phones first (the same phones each time), and a bad one can be rolled back,
-      // which hands everyone the update before it again as a new one.
-      const prevFile = await env.ASSETS.fetch(new Request(new URL(`/app-updates/${runtime}/previous.json`, url.origin).toString())).catch(() => null);
-      const previous = prevFile?.ok ? await prevFile.json().catch(() => null) : null;
+      const list = await keptUpdates(env, url, runtime);
+      if (!list.length) return none();
+      // The owners' phones first, then everyone; a share of phones, stopping and taking back: app-releases.js, and LuKa Studio › System health.
       const rollout = await readRollout(db);
-      const back = rollout.rollback?.[runtime];
-      if (back && back.of === manifest.id && previous) {
-        manifest = { ...previous, id: back.id, createdAt: back.at };
-      } else {
-        let state = rollout.runtimes?.[runtime];
-        if (!state || state.id !== manifest.id) {
-          state = { id: manifest.id, percent: Number.isFinite(rollout.start) ? rollout.start : 100, since: new Date().toISOString() };
-          rollout.runtimes = { ...(rollout.runtimes || {}), [runtime]: state };
-          // The first phone to find it: every open app is told, so none waits for its own check.
-          later(ctx, saveRollout(db, rollout).then(() => ringUpdate(db, env)));
-        }
-        if (previous && state.percent < 100) {
-          const client = request.headers.get('eas-client-id') || request.headers.get('expo-client-id') || '';
-          const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(client + ':' + manifest.id)));
-          if (!client || (digest[0] * 256 + digest[1]) % 100 >= state.percent) manifest = previous;
-        }
+      let state = rollout.runtimes?.[runtime];
+      if (!state || state.id !== list[0].id) {
+        state = { id: list[0].id, percent: Number.isFinite(rollout.start) ? rollout.start : 100, since: new Date().toISOString() };
+        rollout.runtimes = { ...(rollout.runtimes || {}), [runtime]: state };
+        // The first phone to find it: every open app is told, so none waits for its own check.
+        later(ctx, saveRollout(db, rollout).then(() => ringUpdate(db, env)));
       }
+      const client = request.headers.get('eas-client-id') || request.headers.get('expo-client-id') || '';
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(client + ':' + list[0].id)));
+      const share = () => state.percent >= 100 || Boolean(client && (digest[0] * 256 + digest[1]) % 100 < state.percent);
+      const early = /(^|,)\s*luka-first="1"/.test(request.headers.get('expo-extra-params') || '');
+      const manifest = await updateFor(list, rollout, runtime, { early, share });
+      if (!manifest) return none();
       const full = (asset) => ({ ...asset, url: new URL(asset.url, url.origin).toString() });
       manifest.launchAsset = full(manifest.launchAsset);
       manifest.assets = (manifest.assets || []).map(full);
@@ -2935,19 +2928,20 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
       const runtime = String(url.searchParams.get('runtime') || '6').replace(/[^\w.-]/g, '');
       const load = async (name) => { const r = await env.ASSETS?.fetch(new Request(new URL(`/app-updates/${runtime}/${name}.json`, url.origin).toString())).catch(() => null); return r?.ok ? r.json().catch(() => null) : null; };
       const [current, previous] = await Promise.all([load('manifest'), load('previous')]);
-      const rollout = await readRollout(db);
+      let rollout = await readRollout(db);
       if (request.method === 'PATCH') {
         if (!manager) return json({ error: 'Only managers can do this.' }, 403);
         let data = {}; try { data = (await request.json()) ?? {}; } catch { /* empty */ }
         if ([10, 25, 50, 100].includes(Number(data.start))) rollout.start = Number(data.start);
         if (current && [10, 25, 50, 100].includes(Number(data.percent))) rollout.runtimes = { ...(rollout.runtimes || {}), [runtime]: { id: current.id, percent: Number(data.percent), since: rollout.runtimes?.[runtime]?.since || new Date().toISOString() } };
-        if (data.rollback === true && current && previous) rollout.rollback = { ...(rollout.rollback || {}), [runtime]: { of: current.id, id: crypto.randomUUID(), at: new Date().toISOString() } };
-        if (data.rollback === false && rollout.rollback) delete rollout.rollback[runtime];
+        const what = data.rollback === true ? previous && 'back' : data.rollback === false ? 'undo' : data.open === true ? 'open' : data.stop === true ? 'stop' : '';
+        if (what && current) rollout = release(rollout, runtime, current, what);
         await saveRollout(db, rollout);
+        if (what && what !== 'stop') await ringUpdate(db, env);
       }
       const state = rollout.runtimes?.[runtime];
       return json({ runtime, start: Number.isFinite(rollout.start) ? rollout.start : 100,
-        current: current ? { id: current.id, at: current.createdAt, percent: state?.id === current.id ? state.percent : (Number.isFinite(rollout.start) ? rollout.start : 100) } : null,
+        current: current ? { id: current.id, at: current.createdAt, percent: state?.id === current.id ? state.percent : (Number.isFinite(rollout.start) ? rollout.start : 100), stage: stageOf(rollout, runtime, current), opens: new Date(Date.parse(current.createdAt) + HOLD).toISOString() } : null,
         previous: previous ? { id: previous.id, at: previous.createdAt } : null,
         rolledBack: Boolean(current && rollout.rollback?.[runtime]?.of === current.id) });
     }

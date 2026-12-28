@@ -7,7 +7,7 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { api } from './api';
 
-type Caught = { message: string; stack?: string; place?: string; fatal?: boolean; version?: string; platform?: string };
+type Caught = { message: string; stack?: string; place?: string; fatal?: boolean; /** A page that didn't draw. */ screen?: boolean; version?: string; platform?: string };
 const QUEUE = 'luka.errors.queue';
 let place = '';
 let queue: Caught[] = [];
@@ -43,12 +43,12 @@ function schedule(ms: number) { if (!timer) timer = setTimeout(flush, ms); }
 export const clean = (s: string) => s.replace(/([?&](?:token|apikey|api_key|key|signature|sig|x-amz-[a-z-]+)=)[^\s&"',;)}\]]+/gi, '$1…').replace(/eyJ[\w-]{8,}\.[\w-]+(?:\.[\w-]*)?/g, '…');
 
 /** Keeps an error to send. Returns once it is safely on the phone. */
-export function reportError(error: any, extra: { place?: string; fatal?: boolean } = {}) {
+export function reportError(error: any, extra: { place?: string; fatal?: boolean; screen?: boolean } = {}) {
   const message = clean(String(error?.message || error || 'Unknown error')).slice(0, 500);
   const key = message + '|' + (extra.place || place);
   if (seen.has(key)) return Promise.resolve();
   seen.add(key);
-  queue.push({ message, stack: error?.stack ? clean(String(error.stack)).slice(0, 4000) : undefined, place: extra.place || place, fatal: extra.fatal, version: version(), platform: Platform.OS });
+  queue.push({ message, stack: error?.stack ? clean(String(error.stack)).slice(0, 4000) : undefined, place: extra.place || place, fatal: extra.fatal, screen: extra.screen, version: version(), platform: Platform.OS });
   if (queue.length > 20) queue = queue.slice(-20);
   schedule(4000);
   return persist();

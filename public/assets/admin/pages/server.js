@@ -54,10 +54,12 @@ async function load(view) {
       ${speed.api.length ? table([t('Request'), t('Average'), t('Times'), t('Slow (over 1s)'), t('Failed')], speed.api.map((r) => html`
         <tr><td dir="ltr" class="start">${r.name}</td><td>${num(r.avg)} ms</td><td>${num(r.count)}</td><td>${num(r.slow)}</td><td>${num(r.errors)}</td></tr>`)) : empty(t('No data yet'))}`) : ''}
     ${updates?.current ? panel(t('App updates'), html`
-      <p>${t('Latest update')}: <b>${dateTime(updates.current.at)}</b> · ${updates.rolledBack ? html`<span class="badge bad">${t('Rolled back')}</span>` : html`${t('Reaches')} <b>${updates.current.percent}%</b> ${t('of phones')}`}</p>
+      <p>${t('Latest update')}: <b>${dateTime(updates.current.at)}</b> · ${updates.rolledBack ? html`<span class="badge bad">${t('Rolled back')}</span>` : updates.current.stage === 'first' ? html`<b>${t('On your phones only')}</b> · ${t('Everyone gets it at')} ${dateTime(updates.current.opens)}` : updates.current.stage === 'stopped' ? html`<span class="badge bad">${t('Stopped')}</span> ${t('On your phones only')}` : html`${t('Reaches')} <b>${updates.current.percent}%</b> ${t('of phones')}`}</p>
       <div class="row-actions">
         ${updates.rolledBack ? button(t('Undo the rollback'), { action: 'unroll' }) : html`
-          ${[10, 50, 100].map((n) => button(n + '%', { action: 'percent', id: n, kind: updates.current.percent === n ? '' : 'ghost' }))}
+          ${updates.current.stage === 'all' ? '' : button(t('Send to everyone now'), { action: 'open' })}
+          ${updates.current.stage === 'first' ? button(t('Stop it here'), { action: 'stop', kind: 'ghost' }) : ''}
+          ${updates.current.stage !== 'all' ? '' : [10, 50, 100].map((n) => button(n + '%', { action: 'percent', id: n, kind: updates.current.percent === n ? '' : 'ghost' }))}
           ${updates.previous ? button(t('Roll back'), { action: 'rollback', kind: 'danger' }) : ''}`}
       </div>
       <p class="text-muted">${t('New updates start at')}: ${[100, 10].map((n) => button(n + '%', { action: 'start', id: n, kind: updates.start === n ? '' : 'ghost' }))}</p>`) : ''}
@@ -100,6 +102,8 @@ export default {
   actions: {
     percent: async (n) => { await api('/api/admin/app/updates', { method: 'PATCH', body: { percent: Number(n) } }); reload(); },
     start: async (n) => { await api('/api/admin/app/updates', { method: 'PATCH', body: { start: Number(n) } }); reload(); },
+    open: async () => { await api('/api/admin/app/updates', { method: 'PATCH', body: { open: true } }); reload(); },
+    stop: async () => { await api('/api/admin/app/updates', { method: 'PATCH', body: { stop: true } }); reload(); },
     rollback: async () => { if (!confirm(t('Send every phone back to the update before this one?'))) return; await api('/api/admin/app/updates', { method: 'PATCH', body: { rollback: true } }); reload(); },
     unroll: async () => { await api('/api/admin/app/updates', { method: 'PATCH', body: { rollback: false } }); reload(); },
     flip: async (key) => { const now = (await api('/api/admin/app/config')).flags?.[key] !== false; if (now && !confirm(t('Pause this for everyone?'))) return; await api('/api/admin/app/config', { method: 'PATCH', body: { flags: { [key]: !now } } }); reload(); },
