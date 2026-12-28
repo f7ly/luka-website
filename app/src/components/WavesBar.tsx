@@ -1,23 +1,25 @@
-// The bar under Waves: Home, Friends, the +, Inbox (with a dot while something waits) and your profile.
+// The bar under Waves: Home, Friends, the +, Inbox (with a dot while something waits) and your profile; and
+// Studio beside it, for LuKaWaves and its partners alone.
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import Animated, { FadeOut, ZoomIn } from 'react-native-reanimated';
 import { useAccount } from '../lib/account';
+import { usePartner } from '../lib/panel';
 import { useSettings } from '../lib/settings';
 import { useUnread } from '../lib/social';
 import { startWave } from '../lib/waveDraft';
 import { useBadge } from '../lib/waves';
 import { whoNow } from '../lib/who';
 import { goWaves, tapWaves, useWavesPlace, useWavesTab } from '../lib/wavesNav';
-import { barTop, BottomBar } from './BottomBar';
+import { barTop, BottomBar, type BarItem } from './BottomBar';
 import { Icon, Press, T } from './ui';
 
 export const wavesBarTop = barTop;
 
 export function WavesBar({ inset, on }: { inset: number; /** Drawn over a page that isn't the one Waves is on: that page's place. */ on?: 'profile' }) {
   const { t, colors } = useSettings();
-  const account = useAccount();
+  const account = useAccount(); const partner = usePartner();
   const tab = useWavesTab();
   const now = useWavesPlace(); const place = on || now;
   const home = place === 'feed' && tab !== 'friends', friends = place === 'feed' && tab === 'friends';
@@ -48,10 +50,11 @@ export function WavesBar({ inset, on }: { inset: number; /** Drawn over a page t
   const talks = bubble && place !== 'inbox' && news.length > 0;
   const say = dark ? colors.over : colors.solid; const sayInk = dark ? colors.overText : colors.solidText;
   return (
-    <BottomBar inset={inset} dark={place === 'feed'} fade={place !== 'feed'} plus={{ label: t('postWave'), onPress: () => (me ? startWave(router.push) : signIn()) }} items={[
+    <BottomBar inset={inset} dark={place === 'feed'} film={place === 'feed'} fade={place !== 'feed'} plus={{ label: t('postWave'), onPress: () => (me ? startWave(router.push) : signIn()) }} items={[
       { key: 'home', icon: 'w-home', iconOn: 'w-home-on', label: t('home'), on: home, onPress: () => feed('foryou') },
       { key: 'friends', icon: 'w-people', iconOn: 'w-people-on', label: t('friends'), on: friends, onPress: () => feed('friends') },
       { key: 'inbox', icon: 'w-inbox', iconOn: 'w-inbox-on', label: waiting ? `${t('inboxWord')}, ${waiting}` : t('inboxWord'), on: place === 'inbox', onPress: () => (me ? goWaves('inbox') : signIn()), dot: waiting > 0 },
+      ...(partner ? [{ key: 'studio', icon: 'w-grid', iconOn: 'w-grid-on', label: t('studioTab'), on: false, onPress: () => router.push('/panel') } as BarItem] : []),
       { key: 'profile', icon: 'w-person', iconOn: 'w-person-on', label: t('profile'), on: place === 'profile', onPress: () => (me ? goWaves('profile') : signIn()) },
     ]}>
       {(middle) => (talks ? (
