@@ -482,6 +482,8 @@ const words = {
   stories: ['Stories', 'ستوري'],
   instagramStories: ['Stories', 'ستوري انستا'],
   asPicture: ['Picture', 'كصورة'],
+  accountsFull: ['5 accounts at most', 'الحد 5 حسابات'],
+  accountsFullHint: ['Press and hold an account on “Who’s listening?” to remove it, then add another.', 'اضغط مطوّل على حساب في صفحة «مين يسمع؟» عشان تحذفه، بعدين أضف غيره.'],
   removeAccount: ['Remove from this phone', 'احذفه من الجوال'],
   removeAccountAsk: ['It will no longer show here. You can log in again any time.', 'ما راح يطلع هنا بعدين، وتقدر تسجّل دخول فيه وقت ما تبي.'],
   listeningVisibility: ['Listening visibility', 'ظهور اللي تسمعه'],

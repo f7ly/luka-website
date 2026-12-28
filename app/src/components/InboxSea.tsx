@@ -116,7 +116,9 @@ function Float({ story, close, who, name, uri, label, note, hint, seen, faded, p
   const said = note ? (note.body || song?.title || '').replace(/\s+/g, ' ') : hint;
   return (
     <Animated.View style={[{ position: 'absolute', left: at - size / 2, top: ABOVE * k, width: size, height: size, opacity: faded ? 0.45 : 1 }, float]}>
-      <Press onPress={onPress} onLongPress={onLongPress} scaleTo={0.94} accessibilityLabel={label} style={{ width: size, height: size, borderRadius: size / 2, boxShadow: colors.dark ? '0px 10px 18px rgba(0,0,0,0.55)' : '0px 8px 16px rgba(0,0,0,0.2)' }}>
+      {/* (The shadow is a thing of its own, under everything: on the button it fell over the green dot, which sits past the picture's edge.) */}
+      <View pointerEvents="none" style={{ position: 'absolute', width: size, height: size, borderRadius: size / 2, boxShadow: colors.dark ? '0px 10px 18px rgba(0,0,0,0.55)' : '0px 8px 16px rgba(0,0,0,0.2)' }} />
+      <Press onPress={onPress} onLongPress={onLongPress} scaleTo={0.94} accessibilityLabel={label} style={{ width: size, height: size, borderRadius: size / 2 }}>
         <StoryRing uri={uri} name={name} size={size} fresh={!seen} close={close} none={!story} who={who} spinning={going} />
       </Press>
       {plus ? <Press onPress={onPlus} hitSlop={8} accessibilityLabel={plusLabel} style={{ position: 'absolute', right: -3, bottom: -2, width: 26, height: 26 }}><OnEdge size={26} rim={3} color={colors.solid}><Icon name={plus} size={15} color={colors.solidText} /></OnEdge></Press> : null}

@@ -224,9 +224,11 @@ export function Avatar({ name, uri, size }: { name: string; uri?: string; size: 
   if (uri === 'gone') return <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: '#c9cacd', alignItems: 'center' }}><View style={{ marginTop: size * 0.24, width: size * 0.34, height: size * 0.34, borderRadius: size, backgroundColor: '#f1f1f2' }} /><View style={{ marginTop: size * 0.06, width: size * 0.74, height: size * 0.6, borderRadius: size, backgroundColor: '#f1f1f2' }} /></View>;
   const src = uri ? lighter(absoluteUrl(uri), flags.dataSaver) ?? '' : '';
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: logo ? '#000' : colors.accent, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: logo ? '#000' : src ? colors.raised : colors.accent, alignItems: 'center', justifyContent: 'center' }}>
       {src
-        ? <Image source={{ uri: src }} style={logo ? { width: '70%', height: '70%' } : StyleSheet.absoluteFill} contentFit="cover" transition={200} cachePolicy="memory-disk" />
+        ? <><Image source={{ uri: src }} style={logo ? { width: '70%', height: '70%' } : StyleSheet.absoluteFill} contentFit="cover" transition={200} cachePolicy="memory-disk" />
+          {/* A dark picture on a dark page (or a light one on a light page) keeps its round edge. */}
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: size / 2, borderWidth: size >= 40 ? 1 : StyleSheet.hairlineWidth, borderColor: colors.dark ? 'rgba(255,255,255,0.13)' : 'rgba(0,0,0,0.08)' }]} /></>
         : <Text style={{ ...font.bold, fontSize: size * 0.42, color: colors.accentText }}>{(name || '?').slice(0, 1).toUpperCase()}</Text>}
     </View>
   );

@@ -24,6 +24,7 @@ import { Intro } from '../components/Intro';
 import { ShareSheetHost } from '../components/ShareSheet';
 import { DownloadsSync } from '../lib/downloadSync';
 import { useKeptReady } from '../lib/keepReady';
+import { readyOthers } from '../lib/accountsReady';
 import { AccountSlide, PageHold } from '../components/AccountSlide';
 import { SwitchOverlay } from '../components/SwitchOverlay';
 import { TrackMenuProvider } from '../components/TrackMenu';
@@ -149,6 +150,9 @@ function Shell({ clear }: { clear: boolean }) {
   useEffect(() => { noteRoute(pathname, params as any); }, [pathname, JSON.stringify(params)]); // eslint-disable-line react-hooks/exhaustive-deps
   const { token, ready: accountReady, saved, listener } = useAccount();
   useKeptReady(listener, token);
+  // And the other accounts on this phone, so going to one has nothing to wait for.
+  const others = useRef(saved); others.current = saved; const here = listener?.id || 0;
+  useEffect(() => { if (!accountReady || !here) return; const go = () => readyOthers(others.current, here, 9 * 60000); const first = setTimeout(go, 9000); const tick = setInterval(go, 10 * 60000); return () => { clearTimeout(first); clearInterval(tick); }; }, [accountReady, here]);
   // Waves' first page loads at launch, so the tab opens with waves ready.
   useEffect(() => { if (accountReady) setTimeout(() => primeFeed(token).catch(() => {}), 600); }, [accountReady, token]);
   const segments = useSegments();

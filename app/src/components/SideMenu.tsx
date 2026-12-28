@@ -7,6 +7,7 @@ import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { myPicture } from '../lib/myProfile';
+import { addAccount, readyOthers } from '../lib/accountsReady';
 import { api } from '../lib/api';
 import { startUpload } from '../lib/upload';
 import { askName } from './TrackMenu';
@@ -18,7 +19,7 @@ import { Avatar, Icon, Press, T, tight, useRow, VerifiedBadge } from './ui';
 import { Wave } from './Wave';
 
 export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { t, colors: own, rtl } = useSettings(); const colors = ofMusic(own);
+  const { t, colors: own, rtl, lang } = useSettings(); const colors = ofMusic(own);
   const account = useAccount();
   const insets = useSafeAreaInsets();
   const row = useRow();
@@ -29,7 +30,7 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
   const [shown, setShown] = useState(false);
   const p = useSharedValue(0);
   useEffect(() => {
-    if (open && me) preloadProfileCounts(me.id);
+    if (open && me) { preloadProfileCounts(me.id); readyOthers(account.saved, me.id, 45000); }
     if (open) { setShown(true); p.value = withTiming(1, { duration: 520, easing: Easing.out(Easing.cubic) }); }
     else p.value = withTiming(0, { duration: 380, easing: Easing.in(Easing.cubic) }, (done) => { if (done) runOnJS(setShown)(false); });
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -83,7 +84,7 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
                   </Press>
                 );
               })}
-              <Press onPress={() => go(() => router.push('/welcome'))} scaleTo={0.92} accessibilityLabel={t('addAccount')} style={{ alignItems: 'center', gap: 6, width: 66 }}>
+              <Press onPress={() => go(() => addAccount(account.saved, lang, () => router.push('/welcome')))} scaleTo={0.92} accessibilityLabel={t('addAccount')} style={{ alignItems: 'center', gap: 6, width: 66 }}>
                 <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: over.raised, alignItems: 'center', justifyContent: 'center' }}>
                   <Icon name="add" size={22} />
                 </View>

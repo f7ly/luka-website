@@ -9,16 +9,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Icon, Press, T, VerifiedBadge, useRow } from '../components/ui';
 import { Logo } from '../components/Logo';
 import { useAccount } from '../lib/account';
+import { addAccount, readyOthers } from '../lib/accountsReady';
 import { useSettings } from '../lib/settings';
 
 export default function Who() {
-  const { t, colors } = useSettings();
+  const { t, colors, lang } = useSettings();
   const account = useAccount();
   const { from } = useLocalSearchParams<{ from?: string }>();
   const insets = useSafeAreaInsets();
   const row = useRow();
   // Names, photos and the blue badge may have changed in LuKa Studio since.
-  useEffect(() => { account.refreshSaved().catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { account.refreshSaved().catch(() => {}); readyOthers(account.saved, account.listener?.id || 0, 45000); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = async (token: string, email: string, asArtist = false) => {
     // Already in the app: only another account of yours.
@@ -64,7 +65,7 @@ export default function Who() {
           )}
         </Animated.View>
       ))}
-      <Press haptic onPress={() => router.push('/welcome')} scaleTo={0.97} style={[row, { gap: 18, alignItems: 'center' }]}>
+      <Press haptic onPress={() => addAccount(account.saved, lang, () => router.push('/welcome'), true)} scaleTo={0.97} style={[row, { gap: 18, alignItems: 'center' }]}>
         <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="w-plus-b" size={24} />
         </View>

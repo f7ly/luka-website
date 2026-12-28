@@ -31,14 +31,16 @@ let token: string | null = null;
 const listeners = new Set<() => void>();
 const check = () => {
   if (!token) { unread = 0; listeners.forEach((l) => l()); return; }
+  const asked = token;
   api<{ unread: number }>('/api/app/s/unread', { token }).then((r) => {
+    if (asked !== token) return;
     // Something new came in: fetch the conversations now, so Messages opens with them already there.
     if (r.unread !== unread) { unread = r.unread; listeners.forEach((l) => l()); loadInbox(); }
   }).catch(() => {});
 };
 setInterval(() => { if (AppState.currentState === 'active' && !liveOn()) check(); }, 20000);
 onLive((note) => { if (note.t === 'message' || note.t === 'read' || note.t === 'group') { check(); loadInbox(); } });
-export const syncUnread = (next: string | null) => { if (next !== token) { inbox = null; asking = 0; chats.clear(); setHere([]); } token = next; setLiveToken(next); check(); loadInbox(); here(); };
+export const syncUnread = (next: string | null) => { if (next !== token) { inbox = null; asking = 0; chats.clear(); setHere([]); unread = (next && peek<{ unread: number }>('/api/app/s/unread', next)?.unread) || 0; setTimeout(() => listeners.forEach((l) => l()), 0); } token = next; setLiveToken(next); check(); loadInbox(); here(); };
 export const refreshUnread = check;
 export const useUnread = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => unread, () => unread);
 

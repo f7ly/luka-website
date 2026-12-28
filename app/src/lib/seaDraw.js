@@ -68,7 +68,7 @@ vec3 wat(vec2 p,float T){float d=(p.y-HZ)/100.+.003;float z=.5/d;vec2 w=vec2((p.
       for (let L = 0; L < 2; L++) for (let i = 0; i < N; i++) {
         const u = i / (N - 1); c.beginPath();
         for (let x = -6; x <= 400; x += 5) { const tw = 0.5 - 0.5 * Math.cos(Math.PI * u + (L ? 1 : 0) * 0.9 * Math.sin(T * x / 300 + T * t)); const a = top(x, t), b = bot(x + (L ? 90 : 0), t) + (L ? 6 : 0); const y = a + (b - a) * tw + 7 * Math.sin(u * 4 + T * x / 250 - T * (L ? 1 : 2) * t) * u; if (x < 0) c.moveTo(x, y); else c.lineTo(x, y); }
-        const f = Math.pow(Math.abs(Math.cos(u * Math.PI * 1.5 + T * t * (L ? 1 : -1))), 2); c.globalAlpha = (L ? 0.10 : 0.16) + f * (L ? 0.22 : 0.42); c.lineWidth = 0.9; c.stroke();
+        const f = Math.pow(Math.abs(Math.cos(u * Math.PI * 1.5 + T * t * (L ? 1 : -1))), 2); c.globalAlpha = (L ? 0.10 : 0.16) + f * (L ? 0.22 : 0.42); /* The one behind is drawn soft: two sets of threads this fine, crossing, made a pattern of their own. */ c.lineWidth = L ? 1.8 : 1.15; c.globalAlpha *= L ? 0.5 : 0.8; c.stroke();
       }
       c.globalAlpha = 1; c.lineWidth = 3; c.beginPath(); for (let x = -6; x <= 400; x += 4) c.lineTo(x, top(x, t)); c.stroke();
     };

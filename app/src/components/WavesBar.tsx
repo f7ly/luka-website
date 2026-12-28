@@ -8,6 +8,7 @@ import { useSettings } from '../lib/settings';
 import { useUnread } from '../lib/social';
 import { startWave } from '../lib/waveDraft';
 import { useBadge } from '../lib/waves';
+import { whoNow } from '../lib/who';
 import { goWaves, tapWaves, useWavesPlace, useWavesTab } from '../lib/wavesNav';
 import { barTop, BottomBar } from './BottomBar';
 import { Icon, Press, T } from './ui';
@@ -26,12 +27,14 @@ export function WavesBar({ inset, on }: { inset: number; /** Drawn over a page t
   const feed = (to: 'foryou' | 'friends') => { if (place !== 'feed') { goWaves('feed'); if ((to === 'friends') !== (tab === 'friends')) tapWaves(to); } else tapWaves(to); };
   const badge = useBadge();
   const unread = useUnread();
-  const waiting = badge.activity + badge.requests + badge.system.unread + (Number(unread) || 0);
   const me = account.listener;
+  // (Drawn for an account that's still coming in: what's waiting is the other one's.)
+  const ours = !me || me.id === whoNow();
+  const waiting = ours ? badge.activity + badge.requests + badge.system.unread + (Number(unread) || 0) : 0;
   const signIn = () => router.push('/account');
   // Something new since you last saw the bar: a bubble over the Inbox says what, for a few seconds, then it's the dot again.
   const kinds = badge.kinds;
-  const news = ([['paper-plane', Number(unread) || 0], ['heart', kinds?.likes || 0], ['chatbubble', kinds?.comments || 0], ['person', (kinds?.followers || 0) + badge.requests]] as [any, number][]).filter(([, n]) => n > 0).slice(0, 3);
+  const news = ([['paper-plane', Number(unread) || 0], ['heart', kinds?.likes || 0], ['chatbubble', kinds?.comments || 0], ['person', (kinds?.followers || 0) + badge.requests]] as [any, number][]).filter(([, n]) => ours && n > 0).slice(0, 3);
   const said = useRef(0); const [bubble, setBubble] = useState(false);
   const total = news.reduce((n, [, k]) => n + k, 0);
   useEffect(() => {

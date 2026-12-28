@@ -7,13 +7,13 @@ import { Easing, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { inWaves, useAccount } from '../lib/account';
 import { dipped, slideTo } from '../lib/accountSlide';
-import { warm } from '../lib/api';
+import { addAccount, readyOthers } from '../lib/accountsReady';
 import { useSettings } from '../lib/settings';
 import { Panel } from './Panel';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 
 export function SwitchAccount({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { colors, t, rtl } = useSettings();
+  const { colors, t, rtl, lang } = useSettings();
   const account = useAccount();
   const insets = useSafeAreaInsets();
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
@@ -23,7 +23,7 @@ export function SwitchAccount({ open, onClose }: { open: boolean; onClose: () =>
     if (!open) return;
     // Names, pictures and what's waiting in each, as they are now; and their pages, so they come in full.
     account.refreshSaved().catch(() => {});
-    account.saved.filter((x) => x.token && x.listener.id !== account.listener?.id).slice(0, 4).forEach((x) => warm(`/api/app/w/profile/${x.listener.artist ? 'artist/' + Number(x.listener.artist.id) : 'person/' + Number(x.listener.id)}`, x.token));
+    readyOthers(account.saved, account.listener?.id || 0, 45000);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { dipped.value = 0; }, []);
   return (
@@ -48,7 +48,7 @@ export function SwitchAccount({ open, onClose }: { open: boolean; onClose: () =>
               </Press>
             );
           })}
-          <Press onPress={() => { onClose(); router.push('/welcome'); }} style={{ flexDirection: dir, alignItems: 'center', gap: 14, paddingHorizontal: 14, height: 66 }}>
+          <Press onPress={() => { onClose(); addAccount(account.saved, lang, () => router.push('/welcome')); }} style={{ flexDirection: dir, alignItems: 'center', gap: 14, paddingHorizontal: 14, height: 66 }}>
             <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={25} /></View>
             <T weight="bold" size={16.5}>{t('addAccount')}</T>
           </Press>
