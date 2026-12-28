@@ -8,18 +8,17 @@ const waves = (page: string, on: WordKey, list: [WordKey, IconName, string?][]):
 const own = (word: WordKey, icon: IconName, path: string, on: WordKey, me = false, more = ''): Entry => ({ word, icon, path, on, me, more });
 
 export const ALL_SETTINGS: Entry[] = [
-  ...app('account', 'account', true, [['editProfile', 'w-person'], ['downloadYourData', 'w-download', 'export'], ['deleteAccount', 'w-trash']]),
   ...app('content', 'contentDisplay', false, [['language', 'w-globe', 'english arabic العربية'], ['textSizeWord', 'w-doc', 'font'], ['hapticsWord', 'w-phone', 'haptics']]),
   ...app('privacy', 'listeningPrivacy', true, [['privateSession', 'w-eye-off'], ['newOnProfile', 'w-person'], ['playlistsOnProfile', 'w-person'], ['clearHistory', 'w-history'], ['trackingLabel', 'w-eye']]),
   ...app('playback', 'playback', false, [['autoplay', 'w-volume'], ['crossfade', 'w-volume'], ['songVideo', 'w-play-line', 'canvas video'], ['blackPlayer', 'w-volume', 'canvas'], ['backgroundPlay', 'w-volume']]),
   ...app('notifications', 'notificationsWord', false, [['pauseAll', 'w-bell'], ['releaseAlerts', 'w-song'], ['quietHours', 'w-moon', 'do not disturb'], ['openSettings', 'w-settings']]),
-  ...app('notifications', 'notificationsWord', true, [['directMessages', 'w-plane'], ['groupsWord', 'w-people'], ['storiesWord', 'w-add-story'], ['likesWord', 'w-heart'], ['commentsTitle', 'w-inbox'], ['mentionsTitle', 'w-at'], ['newFollowers', 'w-add-person']], { of: 'waves' }),
+  ...app('notifications', 'notificationsWord', true, [['directMessages', 'w-plane'], ['groupsWord', 'w-people'], ['storiesWord', 'w-add-story'], ['likesWord', 'w-heart'], ['commentsTitle', 'w-inbox'], ['mentionsTitle', 'w-at'], ['newFollowers', 'w-add-person']]),
   ...app('storage', 'dataStorage', false, [['dataSaver', 'w-download'], ['downloadsSpace', 'w-download'], ['removeAllDownloads', 'w-trash'], ['songCacheLabel', 'w-download'], ['clearCache', 'w-trash']]),
   ...app('about', 'aboutApp', false, [['versionLabel', 'w-info'], ['appUpdate', 'w-info'], ['website', 'w-globe'], ['privacyPolicy', 'w-lock'], ['termsOfService', 'w-doc']]),
   own('equalizer', 'w-sliders', '/equalizer', 'musicWord', false, 'eq bass'), own('lookRow', 'w-palette', '/app-themes', 'musicWord', false, 'theme dark light mode داكن فاتح ثيم'),
-  own('switchAccount', 'w-swap', '/who', 'settingsTitle', true),
+  own('editProfile', 'w-person', '/edit-profile', 'musicWord', true), own('switchAccount', 'w-swap', '/who', 'settingsTitle', true),
   own('supportLabel', 'w-help', '/support', 'supportAbout', false, 'help ticket'),
-  ...waves('account', 'account', [['name', 'w-person'], ['usernameLabel', 'w-at'], ['emailLabel', 'w-mail'], ['verification', 'w-check'], ['pauseAccount', 'w-pause']]),
+  ...waves('account', 'account', [['name', 'w-person'], ['usernameLabel', 'w-at'], ['emailLabel', 'w-mail'], ['verification', 'w-check'], ['downloadYourData', 'w-download', 'export'], ['pauseAccount', 'w-pause'], ['deleteAccount', 'w-trash']]),
   ...waves('security', 'securityTitle', [['password', 'w-key'], ['twoStepVerification', 'w-phone', '2fa'], ['backupCodes', 'w-doc'], ['appLock', 'w-face-id', 'face id passcode'], ['signInWays', 'w-key', 'google telegram discord جوجل قوقل تليقرام ديسكورد'], ['logOutOfOtherDevices', 'w-sign-out', 'devices sessions'], ['securityLog', 'w-history']]),
   ...waves('private', 'privacySafety', [['privateAccount', 'w-lock']]),
   ...waves('close', 'privacySafety', [['closeFriends', 'w-star']]), ...waves('blocked', 'privacySafety', [['blockedWord', 'w-block']]), ...waves('restricted', 'privacySafety', [['restrictedAccounts', 'w-eye-off']]), ...waves('muted', 'privacySafety', [['mutedList', 'w-mute']]),

@@ -1,6 +1,6 @@
 // The app's own server: app.lukahere.com (part of the LuKa project, separate from the website).
 // The app never holds database keys.
-import { inWords } from './serverWords';
+import { inWords, noNet } from './serverWords';
 import { withKey } from './songKey';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
@@ -159,7 +159,7 @@ async function sendAll(base: string, path: string, method: string, body: unknown
   let response: Response;
   try {
     response = await sendRaw(base, path, method, body, token, mark);
-  } catch (problem) { timeRequest(method, path, Date.now() - began, true); throw problem; }
+  } catch (problem) { timeRequest(method, path, Date.now() - began, true); throw noNet(problem); }
   timeRequest(method, path, Date.now() - began, response.status >= 500);
   let data: any = null;
   try { data = await response.json(); } catch { data = null; }

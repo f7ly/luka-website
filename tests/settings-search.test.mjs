@@ -28,8 +28,19 @@ test('typed either way it comes up, its own name first, and account things only 
   assert.equal(findSettings('delete account', false).length, 0); assert.equal(first('delete account'), 'deleteAccount'); assert.equal(first('   '), undefined);
 });
 
-test('nothing is offered twice: a choice on the main list isn’t on the account page too, and the language isn’t part of the account', () => {
-  const page = (code, from, name) => code.slice(code.indexOf(`case '${name}':`, code.indexOf(from))).split(/\n {6,8}case '/)[0];
-  const mine = page(general, 'const body = ()', 'account'); for (const w of ['switchAccount', 'securityDevices']) { assert.ok(!mine.includes(`t('${w}')`), w); assert.ok(general.includes(`t('${w}')`), w); }
-  const theirs = page(waves, 'switch (page)', 'account'); for (const w of ['switchAccount', 'language']) { assert.ok(!theirs.includes(`t('${w}')`), w); assert.equal(waves.split(`t('${w}')`).length, 2, w); }
+test('every choice has one place: one account page, one page of alerts, one for the language and one for help, the same from both lists', () => {
+  assert.ok(!general.includes("case 'account'") && general.includes("wave('account')"), 'one account page');
+  for (const w of ['language', 'switchAccount', 'deleteAccount', 'downloadYourData', 'pauseAccount', 'quietHours', 'emailLabel']) {
+    const both = [...(general + waves).matchAll(new RegExp(`(?:row|item|linkRow|switchRow|say)\\((?:'[^']*', |\\{ icon: '[^']*', label: )?t\\('${w}'\\)`, 'g'))].length;
+    assert.ok(both <= 1, w + ' is offered ' + both + ' times');
+  }
+  // The same name and the same page, whichever list it's opened from.
+  for (const [w, to] of [['notificationsWord', 'notifications'], ['contentDisplay', 'content'], ['aboutApp', 'about']]) { assert.ok(waves.includes(`t('${w}')`) && waves.includes(`part: '${to}' }`), w); assert.ok(general.includes(`openPart('${to}')`), w); }
+  for (const w of ['account', 'securityTitle', 'supportLabel']) assert.ok(waves.includes(`t('${w}')`) && general.includes(`t('${w}')`), w);
+});
+
+test('with no internet the app says so itself, not in the phone’s own words; an answer of the server stays as it is', async () => {
+  const { noNet } = await (await openApp()).lib('serverWords');
+  for (const said of ['Network request failed', 'Failed to fetch', 'The Internet connection appears to be offline.']) assert.match(noNet(new TypeError(said)).message, /^(No internet|ما فيه نت)/);
+  assert.equal(noNet(Object.assign(new Error('Failed to fetch'), { status: 500 })).message, 'Failed to fetch'); assert.equal(noNet(new Error('Pick a name')).message, 'Pick a name');
 });

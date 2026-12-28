@@ -51,7 +51,7 @@ export default function Support() {
   if (!me) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.page }}>
-        <PageHead title={t('helpCenter')} onBack={() => goBack()} />
+        <PageHead title={t('supportLabel')} onBack={() => goBack()} />
         <View style={{ paddingHorizontal: 22, paddingTop: 22 }}>
         <T weight="bold" size={28}>{t('supportOpen')}</T>
         <T muted size={15} style={{ marginTop: 10 }}>{t('supportSignIn')}</T>
@@ -65,7 +65,7 @@ export default function Support() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.page }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <PageHead title={t('helpCenter')} onBack={() => goBack()} />
+      <PageHead title={t('supportLabel')} onBack={() => goBack()} />
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 18, paddingHorizontal: 20, paddingBottom: insets.bottom + 40 }}>
 
 

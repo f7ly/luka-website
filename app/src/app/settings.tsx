@@ -5,29 +5,27 @@ import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import { clearVideoCacheAsync, getCurrentVideoCacheSize } from 'expo-video';
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams } from 'expo-router';
-import { Alert, Linking, Platform, Share, View } from 'react-native';
-import { goBack, goHome } from '../lib/goBack';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { Alert, Linking, Platform, View } from 'react-native';
+import { goBack } from '../lib/goBack';
 import { Band, MenuRow, Named, PageHead, Pills, SearchBox, SeekScroll } from '../components/kit';
 import { Panel } from '../components/Panel';
 import { lockAvailable, useAppLockSetting } from '../components/AppLock';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { IconName } from '../components/icons';
 import { Avatar, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
-import { ProveSheet } from '../components/ProveSheet';
 import { useAccount } from '../lib/account';
-import { myBadge, myPicture } from '../lib/myProfile';
+import { myArtist, myBadge, myPicture } from '../lib/myProfile';
 import { usePlayer } from '../lib/player';
 import { clearSongCache, downloadsSupported, removeAllDownloads, songSpace } from '../lib/songCache';
 import { baseOf } from '../lib/themes';
 import { useSettings } from '../lib/settings';
-import { api } from '../lib/api';
 import type { WordKey } from '../lib/i18n';
 import { findSettings } from '../lib/settingsIndex';
 import { pauseAlerts, pausedUntil, quietHours, setQuietHours, type Quiet } from '../lib/notifications';
 import { clearMedia, mediaSpace } from '../lib/mediaCache';
 
-type Part = 'account' | 'content' | 'privacy' | 'playback' | 'notifications' | 'storage' | 'about';
+type Part = 'content' | 'privacy' | 'playback' | 'notifications' | 'storage' | 'about';
 
 export default function SettingsScreen() {
   const settings = useSettings();
@@ -39,9 +37,8 @@ export default function SettingsScreen() {
   const row = useRow();
   const me = account.listener;
   // One screen for the list and for each part of it, like Spotify: /settings, then /settings?part=account.
-  const { part, of, at } = useLocalSearchParams<{ part?: Part; /** The row it was opened for, from a search. */ at?: WordKey; /** Waves' own alerts, opened from Waves' settings. */ of?: 'waves' }>();
+  const { part, at } = useLocalSearchParams<{ part?: Part; /** The row it was opened for, from a search. */ at?: WordKey; }>();
   const [query, setQuery] = useState('');
-  const [leaving, setLeaving] = useState(false);
   const [quietOpen, setQuietOpen] = useState(false); const [looking, setLooking] = useState(false);
   const [paused, setPaused] = useState(0);
   useEffect(() => { pausedUntil().then(setPaused); }, [part]);
@@ -65,7 +62,6 @@ export default function SettingsScreen() {
   const item = ({ icon, label, hint, onPress, danger }: { icon?: IconName; label: string; hint?: string; onPress?: () => void; danger?: boolean }) => <MenuRow key={label} tall={64} icon={icon} label={label} hint={hint} danger={danger} onPress={onPress} />;
 
   const parts: { key: Part; icon: IconName; label: string; hint: string; needsAccount?: boolean }[] = [
-    { key: 'account', icon: 'person-circle-outline', label: t('account'), hint: t('accountSub'), needsAccount: true },
     { key: 'content', icon: 'musical-note-outline', label: t('contentDisplay'), hint: t('contentSub') },
     { key: 'privacy', icon: 'lock-closed-outline', label: t('listeningPrivacy'), hint: t('privacySub'), needsAccount: true },
     { key: 'playback', icon: 'volume-medium-outline', label: t('playback'), hint: t('playbackSub') },
@@ -87,17 +83,6 @@ export default function SettingsScreen() {
 
   const body = () => {
     switch (part) {
-      case 'account': return me ? (
-        <>
-          {item({ icon: 'w-person', label: t('editProfile'), onPress: () => router.push('/edit-profile') })}
-          {item({ icon: 'w-mail', label: t('emailLabel'), hint: me.email, onPress: () => router.push('/change-email' as any) })}
-          {item({ icon: 'w-download', label: t('downloadYourData'), hint: t('downloadYourDataHint'), onPress: async () => {
-            try { const r = await api('/api/app/w/export', { token: account.token }); await Share.share({ message: JSON.stringify(r, null, 2), title: t('lukaData') }); }
-            catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
-          } })}
-          {item({ icon: 'w-trash', label: t('deleteAccount'), danger: true, onPress: () => setLeaving(true) })}
-        </>
-      ) : null;
       case 'content': return (
         <>
           {say(t('language'))}
@@ -149,18 +134,18 @@ export default function SettingsScreen() {
             <View style={[row, { alignItems: 'center' }]}><View style={{ flex: 1 }}>{say(t('pauseAll'))}</View>{pausedNow ? <T muted size={15} style={{ paddingHorizontal: 20 }}>{notifValueShort()}</T> : null}</View>
             <Pills<number> value={pausedNow ? [1, 8, 24].find((x) => (paused - Date.now()) / 36e5 <= x + 0.01) || 24 : 0} items={[{ key: 0, label: t('offWord') }, { key: 1, label: t('oneHour') }, { key: 8, label: t('eightHours') }, { key: 24, label: t('oneDay') }]} onPick={pauseFor} style={{ marginBottom: 9 }} />
             <Band />
-            {of === 'waves' ? switchRow(t('directMessages'), '', settings.flags.alertMessages, (on) => settings.setFlag('alertMessages', on), 'w-plane') : switchRow(t('releaseAlerts'), t('releaseAlertsHint'), settings.flags.releaseAlerts, (on) => settings.setFlag('releaseAlerts', on), 'w-song')}
-            <MenuRow tall={64} icon="w-moon" label={t('quietHours')} value={quiet ? t('quietSpan', { from: hourOf(quiet.from), to: hourOf(quiet.to) }) : t('off')} onPress={() => setQuietOpen(true)} />
-            <Band />
-            {of === 'waves' ? <>
+            {switchRow(t('releaseAlerts'), t('releaseAlertsHint'), settings.flags.releaseAlerts, (on) => settings.setFlag('releaseAlerts', on), 'w-song')}
+            {me ? <>
+              {switchRow(t('directMessages'), '', settings.flags.alertMessages, (on) => settings.setFlag('alertMessages', on), 'w-plane')}
               {switchRow(t('groupsWord'), '', settings.flags.alertGroups, (on) => settings.setFlag('alertGroups', on), 'w-people')}
               {switchRow(t('storiesWord'), '', settings.flags.alertStories, (on) => settings.setFlag('alertStories', on), 'w-add-story')}
               {switchRow(t('likesWord'), '', settings.flags.alertLikes, (on) => settings.setFlag('alertLikes', on), 'w-heart')}
               {switchRow(t('commentsTitle'), '', settings.flags.alertComments, (on) => settings.setFlag('alertComments', on), 'w-inbox')}
               {switchRow(t('mentionsTitle'), '', settings.flags.alertMentions, (on) => settings.setFlag('alertMentions', on), 'w-at')}
               {switchRow(t('newFollowers'), '', settings.flags.alertFollowers, (on) => settings.setFlag('alertFollowers', on), 'w-add-person')}
-              <Band />
             </> : null}
+            <Band />
+            <MenuRow tall={64} icon="w-moon" label={t('quietHours')} value={quiet ? t('quietSpan', { from: hourOf(quiet.from), to: hourOf(quiet.to) }) : t('off')} onPress={() => setQuietOpen(true)} />
             {linkRow(t('openSettings'), undefined, () => Linking.openSettings(), 'w-settings')}
             {note(t('alwaysAlerts'))}
             <Panel open={quietOpen} onClose={() => setQuietOpen(false)}>
@@ -210,14 +195,15 @@ export default function SettingsScreen() {
   const wave = (page: string) => () => router.push({ pathname: '/wave-settings', params: { page } });
   const plainThemes = { system: 'system', dark: 'darkMode', light: 'lightMode' } as Record<string, WordKey>;
   const themeWord = t(plainThemes[settings.theme] || (`theme_${baseOf(settings.theme)}` as WordKey));
-  const alertsOn = settings.flags.releaseAlerts !== false;
+  const myName = (myArtist(me) || me)?.username;
+  const alertsOn = settings.flags.releaseAlerts || (Boolean(me) && (['alertMessages', 'alertGroups', 'alertStories', 'alertLikes', 'alertComments', 'alertMentions', 'alertFollowers'] as const).some((k) => settings.flags[k]));
   const notifValue = paused > Date.now() ? t('pausedUntil', { time: new Date(paused).toLocaleTimeString(settings.lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-US', { hour: 'numeric', minute: '2-digit' }) }) : alertsOn ? t('on') : t('off');
 
   type Row = { key: string; icon: IconName; label: string; value?: string; go?: () => void; on?: boolean; set?: (on: boolean) => void; account?: boolean };
   const sections: { title: string; rows: Row[] }[] = [
     { title: t('account'), rows: [
-      { key: 'account', icon: 'w-person', label: t('account'), value: me?.email, go: openPart('account'), account: true },
-      { key: 'security', icon: 'w-shield', label: t('securityDevices'), go: wave('security'), account: true },
+      { key: 'account', icon: 'w-person', label: t('account'), value: myName ? '@' + myName : '', go: wave('account'), account: true },
+      { key: 'security', icon: 'w-shield', label: t('securityTitle'), go: wave('security'), account: true },
       { key: 'notifications', icon: 'w-bell', label: t('notificationsWord'), value: notifValue, go: openPart('notifications') },
     ] },
     { title: t('privacySafety'), rows: [
@@ -245,12 +231,13 @@ export default function SettingsScreen() {
   const rowView = (r: Row) => <MenuRow key={r.key} tall={64} icon={r.icon} label={r.label} value={r.value} on={r.on} onSwitch={r.set} onPress={r.go} />;
   const q = query.trim(); const found = findSettings(q, Boolean(me));
 
+  // (Links from before: the account has one page.)
+  if ((part as string) === 'account') return <Redirect href={{ pathname: '/wave-settings', params: { page: 'account' } }} />;
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <PageHead title={current ? current.label : t('settingsTitle')} onBack={() => goBack()} end={current ? undefined : <GlassIcon icon={looking ? 'close' : 'w-search'} onPress={() => { setLooking(!looking); setQuery(''); }} label={t(looking ? 'closeWord' : 'searchSettings')} />} />
       {looking && !current ? <SearchBox autoFocus value={query} onChange={setQuery} placeholder={t('searchSettings')} style={{ marginHorizontal: 14, marginTop: 10 }} /> : null}
       <SeekScroll label={current && at ? t(at) : undefined} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingTop: 10, paddingBottom: insets.bottom + 48 }}>
-        <ProveSheet open={leaving} danger title={t('deleteAccount')} note={t('deleteAccountAsk')} action={t('deleteAccount')} onClose={() => setLeaving(false)} onProof={async (proof) => { await account.deleteAccount(proof); setLeaving(false); goHome(); }} />
         {current ? body() : q ? (found.length ? found.map((e) => <MenuRow key={e.word + e.path + e.on} tall={64} icon={e.icon} label={t(e.word)} value={e.on ? t(e.on) : undefined} onPress={() => router.push({ pathname: e.path, params: e.params } as any)} />) : <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noSettingFound')}</T>) : (
           <>
             {me ? (
