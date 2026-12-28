@@ -25,11 +25,12 @@ const WHY = {
   busy: 'Meta didn’t answer. Try again in a little while.',
   phone: 'Write a Gulf mobile number.',
   sixDigits: 'The PIN is 6 digits.',
+  noCopy: 'No other account has this message to copy.',
   other: 'Meta said no.',
 };
-const reason = (r) => t(WHY[r.why] || WHY.other) + (r.no ? ` (${r.no})` : '');
+const reason = (r) => (r.said || t(WHY[r.why] || WHY.other)) + (r.no ? ` (${r.no})` : '');
 const mark = (good, yes, no) => html`<span class="badge ${good ? 'good' : 'bad'}">${good ? yes : no}</span>`;
-const template = (state) => (state === 'APPROVED' ? mark(true, t('Approved')) : html`<span class="badge ${state ? 'warn' : 'bad'}">${state === 'PENDING' ? t('In review') : state ? t('Rejected') : t('Not added')}</span>`);
+const template = (state, id, name) => (!state ? button(t('Add'), { action: name, id, kind: 'small' }) : state === 'APPROVED' ? mark(true, t('Approved')) : html`<span class="badge ${state === 'PENDING' ? 'warn' : 'bad'}">${state === 'PENDING' ? t('In review') : t('Rejected')}</span>`);
 const line = (name, value) => html`<li class="media-row"><div class="media-info grow"><b>${name}</b></div>${value}</li>`;
 
 const number = (n) => html`
@@ -45,7 +46,7 @@ const account = (a) => panel(a.name || a.id, html`
   ${a.why ? notice(reason(a), { error: true }) : ''}
   <ul class="media-list">
     ${a.numbers.map(number)}
-    ${a.templates ? html`${line(t('Code message'), template(a.templates.login_code))}${line(t('Ticket message'), template(a.templates.ticket_reply))}` : ''}
+    ${a.templates ? html`${line(t('Code message'), template(a.templates.login_code, a.id, 'codeMessage'))}${line(t('Ticket message'), template(a.templates.ticket_reply, a.id, 'ticketMessage'))}` : ''}
     ${line(t('Delivery reports'), a.reports ? mark(true, t('On')) : button(t('Turn on'), { action: 'reports', id: a.id, kind: 'small' }))}
   </ul>`, { aside: html`<small dir="ltr">${a.id}</small>` });
 
@@ -89,6 +90,8 @@ export default {
   load,
   actions: {
     refresh: () => reload(), register: registerForm, try: tryForm,
+    codeMessage: async (id) => { await send({ do: 'template', id, name: 'login_code' }, t('Sent to Meta for approval')); reload(); },
+    ticketMessage: async (id) => { await send({ do: 'template', id, name: 'ticket_reply' }, t('Sent to Meta for approval')); reload(); },
     reports: async (id) => { await send({ do: 'reports', id }, t('Turned on')); reload(); },
   },
   forms: {
