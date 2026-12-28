@@ -6,17 +6,20 @@ import Constants from 'expo-constants';
 import { Image } from 'expo-image';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, Share, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, ScrollView, Share, View } from 'react-native';
 import type { WordKey } from '../lib/i18n';
 import { findSettings } from '../lib/settingsIndex';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar, Icon, Press, T } from '../components/ui';
+import { Avatar, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { SwitchAccount } from '../components/SwitchAccount';
 import { inWaves, useAccount } from '../lib/account';
-import { myBadge } from '../lib/myProfile';
+import { myBadge, myPicture } from '../lib/myProfile';
 import { api, making, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { forgetTaste } from '../lib/waves';
+import { baseOf } from '../lib/themes';
+import { usePlayer } from '../lib/player';
+import { pausedUntil } from '../lib/notifications';
 import { MenuSheet, toast } from '../components/WaveSheets';
 import { ProveSheet } from '../components/ProveSheet';
 import { SecurityPage } from '../components/SecurityPage';
@@ -38,16 +41,19 @@ type Tile = { id: number; kind: string; poster: string; caption: string; visibil
 
 // One after another, in the order they were pressed: two quick changes never land the wrong way round.
 let line: Promise<unknown> = Promise.resolve();
-export default function WaveSettings() {
+/** The one list of settings there is, from the music and from Waves alike (`music`: opened from the music). */
+export default function WaveSettings({ music = false }: { music?: boolean }) {
   const { page, at } = useLocalSearchParams<{ page?: Page; /** The row it was opened for, from a search. */ at?: WordKey }>();
   const settings = useSettings();
   const { colors, rtl, lang } = settings;
   const t = settings.t;
-  const account = useAccount();
+  const account = useAccount(); const player = usePlayer();
   const insets = useSafeAreaInsets();
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const more = useEnds(!page);
-  const [s, setS] = useState<S | null>(peek<{ settings: S }>('/api/app/w/settings', account.token)?.settings || null);
+  const [had, setS] = useState<S | null>(peek<{ settings: S }>('/api/app/w/settings', account.token)?.settings || null);
+  // (The list itself comes up before these are here; the pages with them wait.)
+  const s = had || ({} as S);
   const [data, setData] = useState<any>(null);
   const [word, setWord] = useState('');
   const newest = useRef('');
@@ -60,9 +66,9 @@ export default function WaveSettings() {
   const read = () => api<{ settings: S }>('/api/app/w/settings', { token: account.token }).then((r) => { setStuck(false); if (!making()) { kept.current = r.settings; setS(r.settings); } }).catch(() => setStuck(true));
   useFocusEffect(useCallback(() => { read(); }, [account.token])); // eslint-disable-line react-hooks/exhaustive-deps
   // Opened with no internet and nothing kept from before: asked again by itself until it answers.
-  useEffect(() => { if (s) return; const id = setInterval(read, 4000); return () => clearInterval(id); }, [!s, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (had) return; const id = setInterval(read, 4000); return () => clearInterval(id); }, [!had, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   // As the server has it, and which change to each choice is the last: one that isn't saved goes back to what it was.
-  const kept = useRef<S | null>(s); const turns = useRef<Record<string, number>>({});
+  const kept = useRef<S | null>(had); const turns = useRef<Record<string, number>>({});
   const save = (patch: Partial<S>) => {
     setS((x) => (x ? { ...x, ...patch } : x));
     const turn = Object.fromEntries(Object.keys(patch).map((k) => [k, (turns.current[k] = (turns.current[k] || 0) + 1)]));
@@ -96,7 +102,7 @@ export default function WaveSettings() {
     story: t('storySettings'), 'story-hide': t('hideStoryFrom'),
     private: t('privateAccount'), blocked: t('blockedWord'), restricted: t('restrictedAccounts'), close: t('closeFriends'), comments: t('commentsTitle'),
     keywords: t('filterKeywords'), mentions: t('mentionsTitle'), tags: t('tagsTitle'), muted: t('mutedList'), messages: t('directMessages'), requests: t('messageRequests'), reuse: t('reuseContent'),
-    downloads: t('downloadsTitle'), liked: t('likedWavesTitle'), faces: t('likesShown'), following: t('followingList2'), viewers: t('viewers'),
+    downloads: t('downloadsTitle'), liked: t('likedWavesTitle'), faces: t('likesShown'), following: t('followingListWord'), viewers: t('viewers'),
     manage: t('managePosts'), deleted: t('recentlyDeleted'), 'manage-visibility': t('managePostVisibility'),
     'manage-comments': t('manageCommentsPermission'), 'manage-reuse': t('managePostReusePermission'),
     account: t('account'), info: t('account'), security: t('securityTitle'),
@@ -116,19 +122,19 @@ export default function WaveSettings() {
       {note ? <T muted size={13.5} style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 10, ...side }}>{note}</T> : null}
     </View>
   );
-  const row = (icon: any, label: string, onPress: () => void, value = '', extra?: React.ReactNode, color?: string, hint?: string) => <MenuRow key={label} tall={page ? 64 : 56} icon={icon || undefined} label={label} hint={hint} value={value} end={extra ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}>{value ? <T muted size={15}>{value}</T> : null}{extra}</View> : undefined} danger={Boolean(color)} onPress={onPress} />;
-  const toggleRow = (label: string, hint: string, value: boolean, onChange: (v: boolean) => void, icon?: any) => <MenuRow key={label} tall={page ? 64 : 56} icon={icon} label={label} hint={hint || undefined} on={value} onSwitch={onChange} />;
+  const row = (icon: any, label: string, onPress: () => void, value = '', extra?: React.ReactNode, color?: string, hint?: string) => <MenuRow key={label} tall={64} icon={icon || undefined} label={label} hint={hint} value={value} end={extra ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}>{value ? <T muted size={15}>{value}</T> : null}{extra}</View> : undefined} danger={Boolean(color)} onPress={onPress} />;
+  const toggleRow = (label: string, hint: string, value: boolean, onChange: (v: boolean) => void, icon?: any) => <MenuRow key={label} tall={64} icon={icon} label={label} hint={hint || undefined} on={value} onSwitch={onChange} />;
   const radio = (on: boolean) => <View style={{ width: 25, height: 25, borderRadius: 13, alignItems: 'center', justifyContent: 'center', borderWidth: on ? 0 : 2, borderColor: colors.faint, backgroundColor: on ? colors.solid : 'transparent' }}>{on ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.solidText }} /> : null}</View>;
-  const choices = (title: string, value: string, options: [string, string, string?][], pick: (k: string) => void) => (
+  const choices = (title: string, value: string, options: [string, string, string?][], pick: (k: string) => void, note?: string) => (
     group(title, options.map(([k, label, hint]) => (
       <MenuRow key={k} tall={58} arrow={false} label={label} hint={hint} end={radio(value === k)} onPress={() => pick(k)} />
-    )))
+    )), note)
   );
   const radios = (key: keyof S, title: string, options: [string, string, string?][]) => choices(title, String(s?.[key]), options, (k) => save({ [key]: k } as any));
   const label = (key: keyof S, options: [string, string][]) => options.find(([k]) => k === String(s?.[key]))?.[1] || '';
   const who: [string, string][] = [['everyone', t('everyone')], ['followers', t('followersOnly')], ['none', t('noOne')]];
   const commentWho: [string, string][] = [['everyone', t('everyone')], ['followers', t('followersOnly')], ['off', t('noOne')]];
-  const messageWho: [string, string][] = [['everyone', t('everyone')], ['fans', t('yourFollowers')], ['followers', t('noOne')], ['none', t('noOne')]];
+  const messageWho: [string, string][] = [['everyone', t('everyone')], ['fans', t('followersOnly')], ['followers', t('noOne')], ['none', t('noOne')]];
   const visOptions: [string, string][] = [['everyone', t('everyone')], ['followers', t('followersOnly')], ['friends', t('closeFriendsWord')], ['me', t('onlyMe')]];
   const when = (at: string) => { try { return new Date(at).toLocaleString(lang === 'ar' ? 'ar' : 'en', { dateStyle: 'medium', timeStyle: 'short' }); } catch { return at; } };
   const personRow = (p: Person, right?: React.ReactNode, onPress?: () => void) => (
@@ -143,7 +149,7 @@ export default function WaveSettings() {
   const empty = (text: string) => <T muted style={{ textAlign: 'center', marginTop: 60, paddingHorizontal: 30 }}>{text}</T>;
   const spinner = <ActivityIndicator color={colors.muted} style={{ marginTop: 40 }} />;
 
-  if (!s) return <View style={{ flex: 1, backgroundColor: colors.page }}>{header(page ? titles[page] : t('settingsTitle'))}{spinner}{stuck ? empty(t('retrying')) : null}</View>;
+  if (!had && page) return <View style={{ flex: 1, backgroundColor: colors.page }}>{header(titles[page])}{spinner}{stuck ? empty(t('retrying')) : null}</View>;
 
   // Links from before: it has a page of its own.
   if (page === 'info') return <Redirect href={{ pathname: '/wave-settings', params: { page: 'account' } }} />;
@@ -192,30 +198,12 @@ export default function WaveSettings() {
           {group(t('messagePreferences'), <>{toggleRow(t('activityStatus'), t('peopleYouWriteToCan'), s.show_active !== false, (v) => save({ show_active: v }))}{toggleRow(t('readStatus'), t('peopleCanSeeWhenYou'), s.read_status !== false, (v) => save({ read_status: v }))}</>)}
           {group(t('safetyTools'), toggleRow(t('safeMode'), t('linksFromPeopleYouDont'), s.safe_mode !== false, (v) => save({ safe_mode: v })))}
         </>;
-        case 'requests': {
-          const words = (say: string) => <T muted size={13.5} style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 8, ...side }}>{say}</T>;
-          const name = (say: string) => <Named label={say}><T weight="semi" size={17.5} style={{ paddingHorizontal: 20, paddingTop: 5, paddingBottom: 6, ...side }}>{say}</T></Named>;
-          const line = <Band />;
-          const pick = (on: boolean, say: string, press: () => void) => <MenuRow key={say} arrow={false} tall={54} label={say} end={radio(on)} onPress={press} />;
-          const from = s.messages === 'none' ? 'followers' : s.messages; const adds = s.group_adds || 'everyone';
-          return <View>
-            {words(t('requestsAbout'))}
-            {row('', t('messageRequests'), () => router.push('/message-requests' as any))}
-            {line}
-            {name(t('whoCanRequest'))}
-            {messageWho.slice(0, 3).map(([k, say]) => pick(from === k, say, () => save({ messages: k })))}
-            {words(t('whoCanRequestNote'))}
-            {line}
-            {name(t('whoCanAddGroup'))}
-            {pick(adds === 'everyone', t('everyone'), () => save({ group_adds: 'everyone' }))}
-            {pick(adds === 'known', t('peopleKnown'), () => save({ group_adds: 'known' }))}
-            {words(t('whoCanAddNote'))}
-            {line}
-            {name(t('typesOfRequests'))}
-            {toggleRow(t('hideUnwanted'), '', s.hide_unwanted !== false, (v) => save({ hide_unwanted: v }))}
-            {words(t('hideUnwantedNote'))}
-          </View>;
-        }
+        case 'requests': return <>
+          {group('', row('', t('messageRequests'), () => router.push('/message-requests' as any)), t('requestsAbout'))}
+          {choices(t('whoCanRequest'), s.messages === 'none' ? 'followers' : s.messages, messageWho.slice(0, 3), (k) => save({ messages: k }), t('whoCanRequestNote'))}
+          {choices(t('whoCanAddGroup'), s.group_adds || 'everyone', [['everyone', t('everyone')], ['known', t('peopleKnown')]], (k) => save({ group_adds: k }), t('whoCanAddNote'))}
+          {group(t('typesOfRequests'), toggleRow(t('hideUnwanted'), t('hideUnwantedNote'), s.hide_unwanted !== false, (v) => save({ hide_unwanted: v })))}
+        </>;
         case 'comments': return <>
           {radios('comments', t('allowCommentsFrom'), commentWho)}
           {group(t('commentFilters'), <>
@@ -277,7 +265,7 @@ export default function WaveSettings() {
         // Stories: who doesn't see them, and who can reply.
         case 'story': return <>
           {group(t('viewingWord'), <>
-            {row('w-eye-off', t('hideStoryFrom'), () => open('story-hide'))}
+            {row('', t('hideStoryFrom'), () => open('story-hide'))}
           </>, t('hideStoryFromHint'))}
           {choices(t('allowRepliesFrom'), s.story_replies || 'everyone', [['everyone', t('everyone')], ['followers', t('peopleYouFollowOnly')], ['off', t('noOne')]], (k) => save({ story_replies: k }))}
         </>;
@@ -390,31 +378,59 @@ export default function WaveSettings() {
   const me = account.listener; const mine = me?.artist ? inWaves(me.artist) : me;
   const signOut = () => Alert.alert(t('signOut'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'default', onPress: () => { account.signOut(); goBack(); } }]);
   const shut = [row('w-block', t('blockedWord'), () => open('blocked'), more.blocked ? String(more.blocked) : ''), row('w-eye-off', t('restrictedAccounts'), () => open('restricted'), more.limited ? String(more.limited) : ''), row('w-mute', t('mutedList'), () => open('muted'))];
+  const part = (p: string) => () => router.push({ pathname: '/settings', params: { part: p } });
+  const plain = { system: 'system', dark: 'darkMode', light: 'lightMode' } as Record<string, WordKey>;
+  const alerts = more.paused > Date.now() ? t('pausedUntil', { time: new Date(more.paused).toLocaleTimeString(lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-US', { hour: 'numeric', minute: '2-digit' }) }) : t((['releaseAlerts', 'alertMessages', 'alertGroups', 'alertStories', 'alertLikes', 'alertComments', 'alertMentions', 'alertFollowers'] as const).some((k) => settings.flags[k]) ? 'on' : 'off');
   const parts = [
+    // You
     [
       row('w-person', t('account'), () => open('account'), mine?.username ? '@' + mine.username : ''),
       row('w-shield', t('securityTitle'), () => open('security'), more.safe),
-      row('w-bell', t('notificationsWord'), () => router.push({ pathname: '/settings', params: { part: 'notifications' } })),
+      row('w-bell', t('notificationsWord'), part('notifications'), alerts),
     ],
+    // Who reaches you
     [
-      toggleRow(t('privateAccount'), '', s.private, (v) => (v ? save({ private: true }) : setPublic(true)), 'w-lock'),
+      had ? toggleRow(t('privateAccount'), '', s.private, (v) => (v ? save({ private: true }) : setPublic(true)), 'w-lock') : null,
       row('w-star', t('closeFriends'), () => open('close'), '', more.close.length ? <Faces people={more.close} /> : undefined),
       row('w-inbox', t('interactions'), () => open('interactions'), label('comments', commentWho)),
       ...shut,
     ],
+    // Listening
     [
+      row('w-volume', t('playback'), part('playback'), player.crossfade ? t('crossfade') + ' · ' + t('secondsShort', { n: player.crossfade }) : ''),
+      row('w-sliders', t('equalizer'), () => router.push('/equalizer')),
+      row('w-history', t('listeningPrivacy'), part('privacy'), settings.privateSession ? t('privateSession') : ''),
+    ],
+    // What you see
+    [
+      row('w-palette', t('lookRow'), () => router.push('/app-themes' as any), t(plain[settings.theme] || (`theme_${baseOf(settings.theme)}` as WordKey))),
+      row('w-globe', t('contentDisplay'), part('content'), lang === 'ar' ? 'العربية' : 'English'),
+      row('w-play-line', t('contentPrefs'), () => open('content')),
       row('w-heart', t('activity'), () => router.push({ pathname: '/wave-activity', params: { time: '1' } }), '', more.news ? <Count n={more.news} size={25} /> : undefined),
-      row('w-sliders', t('contentPrefs'), () => open('content')),
       row('w-timer', t('screenTime'), () => router.push('/wave-time' as any), more.minutes ? t('minutesN', { n: more.minutes }) : ''),
-      row('w-globe', t('contentDisplay'), () => router.push({ pathname: '/settings', params: { part: 'content' } }), lang === 'ar' ? 'العربية' : 'English'),
+      row('w-download', t('dataStorage'), part('storage'), settings.flags.dataSaver ? t('dataSaver') : ''),
     ],
     [
       row('w-help', t('supportLabel'), () => router.push('/support')),
-      row('w-info', t('aboutApp'), () => router.push({ pathname: '/settings', params: { part: 'about' } }), Constants.expoConfig?.version || ''),
-      row('w-swap', t('switchAccount'), () => setSwitcher(true)),
-      <MenuRow key={t('signOut')} tall={page ? 64 : 56} icon="w-sign-out" label={t('signOut')} arrow={false} onPress={signOut} />,
+      row('w-doc', t('rightsForm'), () => Linking.openURL('https://lukahere.com/copyright.html')),
+      row('w-info', t('aboutApp'), part('about'), Constants.expoConfig?.version || ''),
+    ],
+    [
+      // (From the music it stays in the music.)
+      row('w-swap', t('switchAccount'), () => (music ? router.push({ pathname: '/who', params: { from: 'music' } }) : setSwitcher(true))),
+      <MenuRow key={t('signOut')} tall={64} icon="w-sign-out" label={t('signOut')} arrow={false} onPress={signOut} />,
     ],
   ];
+  const card = me ? (
+    <Press onPress={() => router.push(music ? '/profile' : { pathname: '/wave-profile', params: me.artist ? { kind: 'artist', id: String(me.artist.id) } : { kind: 'person', id: String(me.id) } })} scaleTo={0.985} style={{ flexDirection: dir, alignItems: 'center', gap: 14, paddingHorizontal: 20, minHeight: 78 }}>
+      <Avatar name={mine?.name || ''} uri={mine?.avatar || myPicture(me)} size={60} />
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><T weight="bold" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{mine?.name}</T>{myBadge(me) ? <VerifiedBadge of={me} tone={myBadge(me)} size={14} /> : null}</View>
+        <T muted size={14} numberOfLines={1} style={side}>{mine?.username ? '@' + mine.username : ''}</T>
+      </View>
+      <Icon name="w-next-b" size={17} color={colors.muted} flip />
+    </Press>
+  ) : null;
   // Looked for by name: every setting, wherever it is.
   const q = word.trim(); const found = findSettings(q, true);
   return (
@@ -422,8 +438,8 @@ export default function WaveSettings() {
       {header(t('settingsTitle'), <GlassIcon icon={looking ? 'close' : 'w-search'} onPress={() => { setLooking(!looking); setWord(''); }} label={t(looking ? 'closeWord' : 'searchSettings')} />)}
       {looking ? <SearchBox autoFocus value={word} onChange={setWord} placeholder={t('searchSettings')} style={{ marginHorizontal: 14, marginTop: 10 }} /> : null}
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingTop: 10, paddingBottom: insets.bottom + 40 }}>
-        {q ? (found.length ? found.map((e) => <MenuRow key={e.word + e.path + e.on} tall={56} icon={e.icon} label={t(e.word)} value={e.on ? t(e.on) : undefined} onPress={() => router.push({ pathname: e.path, params: e.params } as any)} />) : empty(t('noSettingFound'))) : parts.map((rows, i) => <View key={i}>{i ? <Band /> : null}{rows}</View>)}
-        {q ? null : <T muted size={13} style={{ textAlign: 'center', marginTop: 18 }}>v{Constants.expoConfig?.version || ''}</T>}
+        {q ? (found.length ? found.map((e) => <MenuRow key={e.word + e.path + e.on} tall={64} icon={e.icon} label={t(e.word)} value={e.on ? t(e.on) : undefined} onPress={() => router.push({ pathname: e.path, params: e.params } as any)} />) : empty(t('noSettingFound'))) : <>{card}{parts.map((rows, i) => <View key={i}><Band />{rows}</View>)}</>}
+        {q ? null : <T muted size={13} style={{ textAlign: 'center', marginTop: 18 }}>LuKaWaves {Constants.expoConfig?.version || ''}</T>}
       </ScrollView>
       <SwitchAccount open={switcher} onClose={() => setSwitcher(false)} />
       {offSheet}
@@ -436,9 +452,10 @@ const Faces = ({ people }: { people: { name: string; avatar: string }[] }) => { 
 /** What the rows of the first page say at their ends. */
 function useEnds(front: boolean) {
   const { token } = useAccount(); const [lock] = useAppLockSetting(); const { days } = useScreenTime(); const news = useBadge().activity;
-  const [got, setGot] = useState(() => ({ close: peek<any>('/api/app/w/close-friends', token)?.friends || [], blocked: peek<any>('/api/app/s/blocks', token)?.people?.length || 0, limited: peek<any>('/api/app/w/restrict', token)?.people?.length || 0, sec: peek<Security>(SECURITY, token) as Security | undefined }));
+  const [got, setGot] = useState(() => ({ paused: 0, close: peek<any>('/api/app/w/close-friends', token)?.friends || [], blocked: peek<any>('/api/app/s/blocks', token)?.people?.length || 0, limited: peek<any>('/api/app/w/restrict', token)?.people?.length || 0, sec: peek<Security>(SECURITY, token) as Security | undefined }));
   useFocusEffect(useCallback(() => {
     if (!front || !token) return; const put = (x: Partial<typeof got>) => setGot((g) => ({ ...g, ...x }));
+    pausedUntil().then((paused) => put({ paused })).catch(() => {});
     api<any>('/api/app/w/close-friends', { token }).then((r) => put({ close: r.friends || [] })).catch(() => {});
     api<any>('/api/app/s/blocks', { token }).then((r) => put({ blocked: r.people?.length || 0 })).catch(() => {});
     api<any>('/api/app/w/restrict', { token }).then((r) => put({ limited: r.people?.length || 0 })).catch(() => {});

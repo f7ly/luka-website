@@ -89,7 +89,6 @@ export function SecurityPage({ part, when }: { part: 'security' | 'security-log'
         <Band />
       </> : null}
       <MenuRow tall={64} icon="w-key" label={t('password')} value={data.hasPassword ? '' : t('setPassword')} onPress={() => router.push('/password')} />
-      <MenuRow tall={64} icon="w-mail" label={t('emailLabel')} value={data.email} onPress={() => router.push('/change-email' as any)} />
       {data.hasPassword ? <MenuRow tall={64} icon="w-phone" label={t('twoStepVerification')} on={data.twoStep} onSwitch={(v) => setAsk(v ? 'on' : 'off')} /> : <MenuRow tall={64} icon="w-phone" label={t('twoStepVerification')} hint={t('twoStepNeedsPassword')} onPress={() => router.push('/password')} />}
       {data.twoStep ? <MenuRow tall={64} icon="w-doc" label={t('backupCodes')} value={t('backupLeft', { n: data.backupLeft })} onPress={() => setAsk('codes')} /> : null}
       {lockAvailable() ? <MenuRow tall={64} icon="w-face-id" label={t('appLock')} on={lock} onSwitch={(v) => { setLock(v); }} /> : null}
