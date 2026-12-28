@@ -125,3 +125,10 @@ run('deleted: only when sure, and it never comes in again; several at once', asy
   assert.equal((await go('POST', '/many', { ids: [2, 3], act: 'delete' })).status, 400); assert.equal((await go('POST', '/many', { ids: [2, 3], act: 'delete', sure: true })).data.done, 2); assert.equal(s.db.rows('app_tracks').length, 0);
   assert.equal((await ask(s, 'POST', '/songs/many', t[9], { ids: [1], act: 'hide' })).status, 403);
 });
+
+run('one artist: what is written on the page is saved as it is, and its badge stays', async (s) => {
+  const t = await everyone(s); songs(s); s.db.rpcs.set('app_full_let_go', () => null); const a = s.db.rows('app_artists')[0]; Object.assign(a, { verified: 2, bio: 'old', channel_url: '', account_id: 9, invite_code: '' });
+  const got = (await ask(s, 'GET', '/artists/1', t[5])).data; assert.deepEqual([got.name, got.account.id, got.songs.tracks, got.songs.ready], ['A', 9, 2, 1]);
+  assert.equal((await ask(s, 'PATCH', '/artists/1', t[5], { name: 'New', bio: 'b', published: false, cover_url: '/media/uploads/c.jpg' })).status, 200); assert.deepEqual([a.name, a.bio, a.published, a.cover_url, a.verified, a.account_id], ['New', 'b', 0, '/media/uploads/c.jpg', 2, 9]);
+  assert.equal((await ask(s, 'PATCH', '/artists/1', t[5], { name: ' ' })).status, 400); assert.equal((await ask(s, 'PATCH', '/artists/1', t[5], { avatar_url: 'https://elsewhere.test/a.jpg' })).status, 400); assert.equal((await ask(s, 'PATCH', '/artists/1', t[9], { name: 'x' })).status, 403);
+});

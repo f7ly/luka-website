@@ -4,6 +4,7 @@
 // the activity log with who made it.
 import { badge } from './badge.js';
 import { isOfficial, labelsOf } from './labels.js';
+import { savedLink } from './closed-files.js';
 import { handlePanelSong } from './panel-song.js';
 import { REASONS } from './powers.js';
 
@@ -147,9 +148,23 @@ export async function handlePartnerPanel({ request, env, url, ctx, db, me, json,
   const thing = rest.match(/^artists\/(\d+)$/);
   if (thing && (method === 'GET' || method === 'PATCH')) {
     const row = first(await list(db.select('app_artists', 'select=*&id=eq.' + Number(thing[1]) + '&limit=1'))); if (!row) return json({ error: 'Not found.' }, 404);
-    if (method === 'GET') return json({ id: Number(row.id), name: row.name || '', bio: row.bio || '', channel_url: row.channel_url || '', topic_url: row.topic_url || '', spotify_url: row.spotify_url || '' });
+    if (method === 'GET') {
+      const [sound, account, followers] = await Promise.all([db.rpc('app_panel_sound', {}).catch(() => []), row.account_id ? faces([Number(row.account_id)]).then((m) => m.get(Number(row.account_id))) : null, db.count('app_follows', 'select=listener_id&artist_id=eq.' + Number(row.id)).catch(() => 0)]);
+      const of = (sound || []).find((x) => Number(x.id) === Number(row.id)) || {};
+      return json({ id: Number(row.id), name: row.name || '', username: row.username || '', bio: row.bio || '', avatar: picture(row.avatar_url || ''), cover: picture(row.cover_url || ''), channel_url: row.channel_url || '', topic_url: row.topic_url || '', spotify_url: row.spotify_url || '', published: Boolean(Number(row.published)), audio_ok: Boolean(Number(row.audio_ok)), auto_publish: Boolean(Number(row.auto_publish)), owner: Boolean(Number(row.owner)), invite_code: row.invite_code || '', followers,
+        account: account ? { id: account.id, name: account.name, avatar: account.avatar || '', verified: account.verified } : null, songs: { tracks: Number(of.tracks) || 0, live: Number(of.live) || 0, ready: Number(of.ready) || 0, waiting: Number(of.waiting) || 0, failed: Number(of.failed) || 0 } });
+    }
     const data = await request.json().catch(() => ({})); const may = ['name', 'bio', 'avatar_url', 'cover_url', 'channel_url', 'topic_url', 'spotify_url', 'published', 'audio_ok', 'auto_publish', 'verified', 'sure'];
     const sent = Object.fromEntries(may.filter((k) => data[k] !== undefined).map((k) => [k, typeof data[k] === 'boolean' ? Number(data[k]) : data[k]])); if (!Object.keys(sent).length) return json({ error: 'Nothing to change.' }, 400);
+    // What's written on the page and whether it shows is saved as it is; links and pulling the audio go the dashboard's way.
+    if (!['channel_url', 'topic_url', 'spotify_url', 'audio_ok', 'verified'].some((k) => sent[k] !== undefined)) {
+      const patch = {}; const str = (v, max) => String(v ?? '').trim().slice(0, max);
+      if (sent.name !== undefined) { patch.name = str(sent.name, 80); if (!patch.name) return json({ error: 'Write a name.' }, 400); } if (sent.bio !== undefined) patch.bio = str(sent.bio, 1500);
+      for (const k of ['avatar_url', 'cover_url']) if (sent[k] !== undefined) { const v = savedLink(str(sent[k], 500)); if (v && !/^\/media\/[\w./-]+$/.test(v)) return json({ error: 'Send a photo.' }, 400); patch[k] = v; }
+      for (const k of ['published', 'auto_publish']) if (sent[k] !== undefined) patch[k] = Number(sent[k]) ? 1 : 0;
+      if (patch.published) await tools.letGo(db, 'artist', Number(row.id));
+      await db.update('app_artists', 'id=eq.' + Number(row.id), patch, { returning: false }); later(log('updated', 'artist', row.id, patch.name || row.name)); later(bump()); return json({ ok: true });
+    }
     const { username: _kept, ...was } = row; const done = await hand('PUT', 'app/artists/' + Number(row.id), { ...was, ...sent });
     if (done.ok) later(log('updated', 'artist', row.id, sent.name || row.name)); return done;
   }

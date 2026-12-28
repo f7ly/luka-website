@@ -36,7 +36,7 @@ export function ArtistPick({ value, onPick }: { value: number; onPick: (id: numb
 export function PanelAdd({ open, onClose, first = '', artist: given = 0 }: { open: boolean; onClose: () => void; /** Straight to one of them. */ first?: Step; artist?: number }) {
   const { t } = useSettings(); const { run, busy } = useDo(); const [step, setStep] = useState<Step>(''); const [link, setLink] = useState(''); const [title, setTitle] = useState(''); const [body, setBody] = useState(''); const [artist, setArtist] = useState(given);
   const shut = () => { setStep(''); setLink(''); setTitle(''); setBody(''); setArtist(given); onClose(); };
-  const fresh = useNewArtist((id) => { shut(); if (id) router.push({ pathname: '/panel-page', params: { page: 'artists', id: String(id) } }); });
+  const fresh = useNewArtist((id) => { shut(); if (id) router.push({ pathname: '/panel-artist', params: { id: String(id) } }); });
   const on = (s: Step) => (first ? open && first === s : step === s);
   const sendLink = async () => { if (!artist || !link.trim()) return; const r = await run<any>(by('app/artists/' + artist + '/link'), 'POST', { url: link.trim() }); if (r) { toast(t('pnAdded', { n: r.added || 0 })); shut(); } };
   const tell = () => { if (!body.trim()) return; sure(t('pnSendSure'), t('pnSend'), t('cancel'), async () => { const r = await run<any>(by('app/notify'), 'POST', { title: title.trim(), body: body.trim() }); if (r) { toast(t('pnSentTo', { n: r.sent || 0 })); shut(); } }, false); };
