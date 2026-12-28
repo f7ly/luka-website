@@ -3,6 +3,7 @@
 import { shownLang, translate } from './i18n';
 
 const AR: Record<string, string> = {
+  'Not available in your country.': 'غير متاح في بلدك.',
   'This phone has 5 accounts. Remove one to add another.': 'هذا الجوال فيه 5 حسابات. احذف واحد منها عشان تضيف غيره.',
   'Your request is already in.': 'طلبك موجود عندنا.',
   'Your account is verified already.': 'حسابك موثّق من قبل.',

@@ -244,7 +244,7 @@ async function body(request) {
 const GITHUB_ISSUER = 'https://token.actions.githubusercontent.com';
 let githubKeys = null;
 const b64url = (value) => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((value.length + 3) % 4)), (c) => c.charCodeAt(0));
-async function fromOurWorkflow(request) {
+export async function fromOurWorkflow(request) {
   const token = String(request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   const [head, payload, signature] = token.split('.');
   if (!head || !payload || !signature) return false;

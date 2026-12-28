@@ -174,6 +174,7 @@ const words = {
   stoppedUpdateHint: ['The app was updated while you were here. Open this page again to see the new one.', 'التطبيق تحدّث وأنت فيه. افتح الصفحة من جديد وتجيك النسخة الجديدة.'],
   stoppedOurs: ['This page needs a moment', 'هالصفحة تبي لها لحظة'],
   stoppedOursHint: ['It didn’t finish opening, and that’s on us, not you. We’ve been told about it. Try again, or go Home.', 'ما كملت فتح، والسبب من عندنا مو منك. وصلنا خبرها وبنصلحها. جرّب مرة ثانية أو ارجع للرئيسية.'],
+  closedHere: ['Not available in your country', 'غير متاح في بلدك'],
   tryAgain: ['Try again', 'جرب مرة ثانية'],
   nothingYet: ['Nothing here yet.', 'ما فيه شي هنا للحين.'],
   tracks: ['{n} tracks', '{n} مقطع'],

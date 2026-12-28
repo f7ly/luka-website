@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   check:
@@ -19,17 +20,19 @@ jobs:
       - name: Ask each page three times
         run: |
           bad=0
+          # The site is open in the Gulf alone: this shows whose it is.
+          me="authorization: Bearer $(curl -sf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=lukahere.com" | jq -r .value)"
           for path in /api/app/ping "/api/app/w/feed?tab=foryou" /api/app/w/discover "/api/app/w/explore?page=0" /api/app/w/sounds "/api/app/w/search?q=luka" "/api/app/catalog?lean=1" /api/app/charts/top; do
             for i in 1 2 3; do
-              out=$(curl -s -o /tmp/body -D /tmp/head -w '%{http_code} total=%{time_total}s' "https://app.lukahere.com$path")
+              out=$(curl -s -H "$me" -o /tmp/body -D /tmp/head -w '%{http_code} total=%{time_total}s' "https://app.lukahere.com$path")
               near=$(grep -i '^server-timing:' /tmp/head | tr -d '\r' | sed 's/.*dur=//')
               echo "$path  $out near=${near:-none}ms bytes=$(wc -c < /tmp/body)"
               case "$out" in 200*) ;; *) bad=1; head -c 300 /tmp/body; echo ;; esac
             done
           done
           # Several at once: one trip.
-          out=$(curl -s -o /tmp/body -w '%{http_code} total=%{time_total}s' -X POST -H 'content-type: application/json' -d '{"paths":["/api/app/charts/top","/api/app/w/discover","/api/app/w/sounds","/api/app/w/explore?page=0"]}' https://app.lukahere.com/api/app/batch)
+          out=$(curl -s -H "$me" -o /tmp/body -w '%{http_code} total=%{time_total}s' -X POST -H 'content-type: application/json' -d '{"paths":["/api/app/charts/top","/api/app/w/discover","/api/app/w/sounds","/api/app/w/explore?page=0"]}' https://app.lukahere.com/api/app/batch)
           echo "batch of 4  $out statuses=$(grep -o '"status":[0-9]*' /tmp/body | sort | uniq -c | tr '\n' ' ')"
-          mark=$(curl -s "https://app.lukahere.com/api/app/catalog?lean=1" | head -c 6000000 | grep -o '"mark":"[^"]*"' | tail -1 | cut -d'"' -f4)
-          echo "catalog again  $(curl -s -o /tmp/body -w '%{http_code} total=%{time_total}s bytes=%{size_download}' "https://app.lukahere.com/api/app/catalog?lean=1&have=$mark")  $(head -c 60 /tmp/body)"
+          mark=$(curl -s -H "$me" "https://app.lukahere.com/api/app/catalog?lean=1" | head -c 6000000 | grep -o '"mark":"[^"]*"' | tail -1 | cut -d'"' -f4)
+          echo "catalog again  $(curl -s -H "$me" -o /tmp/body -w '%{http_code} total=%{time_total}s bytes=%{size_download}' "https://app.lukahere.com/api/app/catalog?lean=1&have=$mark")  $(head -c 60 /tmp/body)"
           exit $bad

@@ -1,5 +1,6 @@
 // The app's own server: app.lukahere.com (part of the LuKa project, separate from the website).
 // The app never holds database keys.
+import { heardStatus } from './closed';
 import { inWords, noNet } from './serverWords';
 import { withKey } from './songKey';
 import Constants from 'expo-constants';
@@ -160,7 +161,7 @@ async function sendAll(base: string, path: string, method: string, body: unknown
   try {
     response = await sendRaw(base, path, method, body, token, mark);
   } catch (problem) { timeRequest(method, path, Date.now() - began, true); throw noNet(problem); }
-  timeRequest(method, path, Date.now() - began, response.status >= 500);
+  timeRequest(method, path, Date.now() - began, response.status >= 500); heardStatus(response.status);
   let data: any = null;
   try { data = await response.json(); } catch { data = null; }
   if (!response.ok) throw new ApiError(data?.error || `Request failed (${response.status})`, response.status);

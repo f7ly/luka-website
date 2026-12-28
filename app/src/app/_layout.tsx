@@ -39,6 +39,8 @@ import { AccountProvider, useAccount } from '../lib/account';
 import { CatalogProvider, useCatalog } from '../lib/catalog';
 import { onAlertOpened, startAlerts } from '../lib/notifications';
 import { askDeviceAccessOnce } from '../lib/permissions';
+import { ClosedHere } from '../components/ClosedHere';
+import { useClosed } from '../lib/closed';
 import { Handover } from '../components/Handover';
 import { goWaves, setWavesTab, useWavesPlace } from '../lib/wavesNav';
 import { backInPlace, noteRoute, openingDone, routeNow, startBase, screenBeforeUpdate, reopenFor, setUpdateBack, watchForUpdates } from '../lib/app-updates';
@@ -300,6 +302,7 @@ if (back?.waves) {
 }
 
 export default function RootLayout() {
+  const closed = useClosed();
   // Under the opening from its first moment, and on its own once it's over.
   const [opened, setOpened] = useState(false); const [clear, setClear] = useState(false);
   const [ready, failed] = useFonts({ ...ICON_FONTS, ...WEB_FONTS });
@@ -307,6 +310,7 @@ export default function RootLayout() {
   useFonts({ TikTokSans_600SemiBold, SpaceGrotesk_700Bold, Cairo_700Bold });
   // If a font cannot load, carry on without it instead of a blank screen.
   const fonts = ready || failed;
+  if (closed) return <ClosedHere />;
   return (
     <View style={{ flex: 1, backgroundColor: fonts || startsDark() ? '#000' : light.bg }}>
     {!fonts ? null : <GestureHandlerRootView style={{ flex: 1 }}>
