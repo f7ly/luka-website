@@ -1,4 +1,5 @@
 // The artist page: their name, bio and buttons beside their picture above the waves, then their songs, releases, posts and accounts.
+import { useMark } from '../components/VerifiedSheet';
 import { goBack } from '../lib/goBack';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useEffect, useState } from 'react';
@@ -81,9 +82,9 @@ export default function Artist() {
   const shuffleAll = () => { const mixed = [...songs].sort(() => Math.random() - 0.5); player.playList(mixed); };
   const startRadio = () => router.push({ pathname: '/radio', params: { artist: String(artist.id) } });
 
-  const mine = Boolean(account.listener && (Number(account.listener.artist?.id) === artist.id || (artist.personId && artist.personId === Number(account.listener.id))));
+  const mark = useMark(); const mine = Boolean(account.listener && (Number(account.listener.artist?.id) === artist.id || (artist.personId && artist.personId === Number(account.listener.id))));
   const signed = (go: () => void) => (account.listener ? go() : router.push('/account'));
-  const badge = (size: number) => (artist.verified || artist.owner ? <VerifiedBadge page={artist} tone={artist.verified} size={size} owner={artist.owner} /> : null);
+  const badge = (size: number) => (artist.verified || artist.owner ? <Press onPress={() => mark.open(artist.personId)} disabled={!artist.personId} hitSlop={10} scaleTo={0.9}><VerifiedBadge page={artist} tone={artist.verified} size={size} owner={artist.owner} /></Press> : null);
   const more = full ? <Pill icon="w-t-dots" words={t('more')} onPress={() => setDots(true)} /> : null;
 
   return (
@@ -142,6 +143,7 @@ export default function Artist() {
           ))}
         </View>
       ) : null}
+      {mark.sheet}
       <MenuSheet open={dots} onClose={() => setDots(false)} title={artist.name} items={[{ icon: 'share-outline', label: t('share'), onPress: () => shareArtist(artist) }, ...fullMenu.items(full)]} />
       {fullMenu.sheet}
     </Page>

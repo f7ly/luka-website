@@ -15,6 +15,7 @@ const NAMES = `
   compose caret-up volume-off stop contract swap list open unlock palette star-on pin-on bell-on next-b
   back-b plus-b check-b close-b search-b flash flash-on
   pulse books t-play t-pause t-next t-recent t-shuffle t-repeat t-comment t-heart t-heart-on t-share t-lines t-upload t-gift t-bars t-spark t-people t-gear t-dots t-down t-close
+  id-card house passport licence youtube note instagram wave letter sure
 `;
 export const GLYPHS: Record<string, number> = Object.fromEntries(NAMES.trim().split(/\s+/).map((n, i) => [n, 0xe000 + i]));
 

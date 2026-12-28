@@ -3,7 +3,9 @@
 // that carries a mark only the server can make, for that one file, and it ends within a day.
 const OPEN = 'luka-media';
 export const CLOSED = 'luka-private';
-const INSIDE = /^(?:dm|waves|tickets|closed)\//;
+const INSIDE = /^(?:dm|waves|tickets|closed|verify)\//;
+/** Pictures of IDs: no link opens these, whoever has it (see verify-admin.js). */
+export const isIdPhoto = (path) => /^verify\//i.test(String(path || ''));
 export const isClosed = (path) => INSIDE.test(String(path || ''));
 export const roomOf = (path) => (isClosed(path) ? CLOSED : OPEN);
 
@@ -16,6 +18,7 @@ export function useFileKey(env) { const s = String(env?.SESSION_SECRET || ''); i
 const markOf = (path, end) => hmac(secret + ':file-links:v1', path + '\n' + end).slice(0, 32);
 /** /media/… for a file, with its mark when it isn't for everyone. */
 export function fileLink(path, now = Date.now()) {
+  if (isIdPhoto(path)) return '';
   const plain = '/media/' + String(path).split('/').map(encodeURIComponent).join('/');
   if (!isClosed(path) || !secret) return plain;
   // The same link for half a day, so phones and the edge keep what they have; good for 12 to 24 hours.
@@ -26,6 +29,7 @@ export function fileLink(path, now = Date.now()) {
 }
 /** Whether this link still opens the file (files for everyone need no mark). */
 export function mayOpen(path, k, now = Date.now()) {
+  if (isIdPhoto(path)) return false;
   if (!isClosed(path)) return true;
   const [e, mark] = String(k || '').split('.'); const end = parseInt(e, 36);
   if (!secret || !mark || !Number.isFinite(end) || end * HALF_DAY <= now || end > Math.floor(now / HALF_DAY) + 2) return false;

@@ -39,8 +39,21 @@ async function poll() {
   } catch { /* offline for a moment: try again next second */ } finally { busy = false; }
 }
 
+/* Requests to be verified: the owner's alone, looked at every half a minute. */
+let requests = 0;
+let requestsTimer = 0;
+export const requestsCount = () => requests;
+export async function refreshRequests() {
+  if (document.hidden || !can('owner')) return;
+  try {
+    const { n = 0 } = await api('/api/admin/verify/count', { background: true });
+    if (n !== requests) { requests = n; listeners.forEach((listener) => listener(waiting)); }
+  } catch { /* next time */ }
+}
+
 export function startWatching() {
   stopWatching();
+  if (can('owner')) { refreshRequests(); requestsTimer = setInterval(refreshRequests, 30_000); }
   if (!can('tickets')) return;
   poll();
   timer = setInterval(poll, INTERVAL_MS);
@@ -48,6 +61,8 @@ export function startWatching() {
 
 export function stopWatching() {
   clearInterval(timer);
+  clearInterval(requestsTimer);
+  requests = 0;
   primed = false;
   waiting = 0;
 }

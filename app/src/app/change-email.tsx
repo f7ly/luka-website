@@ -36,7 +36,7 @@ export default function ChangeEmail() {
   };
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page }}>
-      <PageHead title={t('changeEmail')} onBack={() => (sent ? (setSent(null), setCode(''), setError('')) : goBack())} />
+      <PageHead title={t(account.listener?.email ? 'changeEmail' : 'addEmail')} onBack={() => (sent ? (setSent(null), setCode(''), setError('')) : goBack())} />
       <Asked title={t(sent ? 'codeTitle' : 'askEmail')}>
         {sent ? <View style={{ marginTop: 16 }}>
           <CodeBoxes value={code} onChange={setCode} digits={sent.digits} onFull={confirm} busy={busy} wrong={wrong} />

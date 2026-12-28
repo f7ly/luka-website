@@ -31,11 +31,12 @@ import team from './team.js';
 import history from './history.js';
 import server from './server.js';
 import whatsapp from './whatsapp.js';
+import verify from './verify.js';
 
 export default [
   home,
   work, credits, player, files,
   website, profile, accounts, app,
   numbers, promo, milestones, youtube,
-  tickets, team, history, whatsapp, server,
+  tickets, verify, team, history, whatsapp, server,
 ];

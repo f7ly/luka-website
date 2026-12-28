@@ -2,7 +2,7 @@
 import { $, html, raw, render } from './dom.js';
 import { num } from './format.js';
 import { t } from './i18n.js';
-import { waitingCount } from './notifications.js';
+import { requestsCount, waitingCount } from './notifications.js';
 import { allowedPages, currentPage } from './router.js';
 import { role } from './session.js';
 import { statusLabel } from './ui.js';
@@ -23,6 +23,9 @@ export function renderNav() {
             <span class="nav-text">${t(page.title)}</span>
             ${page.id === 'tickets' && waiting
               ? html`<span class="nav-count" aria-label="${t('{n} waiting for reply', { n: waiting })}">${num(waiting)}</span>`
+              : ''}
+            ${page.id === 'verify' && requestsCount()
+              ? html`<span class="nav-count" aria-label="${t('{n} new requests', { n: requestsCount() })}">${num(requestsCount())}</span>`
               : ''}
           </a>`)}
       </div>`)}`);

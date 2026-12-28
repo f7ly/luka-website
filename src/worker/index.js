@@ -9,6 +9,8 @@ import { clearOldNotes } from './system-notes.js';
 import { settleWaiting, settleWave } from './wave-gate.js';
 import { tellTicket } from './phone.js';
 import { handleWhatsApp } from './whatsapp-admin.js';
+import { handleVerifyAdmin } from './verify-admin.js';
+import { verifyClock } from './verify.js';
 import { noteSecurity, tries, watchSignIns, whoIsAsking } from './account-guard.js';
 import { WATCH, noteBadFile, watchFiles } from './file-check.js';
 import { fileHeaders, guardPage } from './page-guard.js';
@@ -1287,6 +1289,11 @@ export default {
           if (!isRead && done?.ok) ctx.waitUntil(bumpCatalog(env));
           return done;
         }
+        // Requests to be verified: the owner's alone.
+        if (path.startsWith('/api/admin/verify')) {
+          const done = await handleVerifyAdmin({ path, method: request.method, request, env, db: createSupabase(env), role, json, later: (job) => ctx.waitUntil(Promise.resolve(job).catch(() => {})), bump: () => bumpCatalog(env) });
+          return done || json({ error: 'Not found' }, 404);
+        }
         // The number LuKaWaves sends from: the owner's alone.
         if (path === '/api/admin/whatsapp') {
           if (role !== 'owner') return json({ error: 'هذي الصفحة للمالك فقط.' }, 403);
@@ -1993,6 +2000,7 @@ export default {
       // Once an hour, here and not with the hourly work: one run may only make so many calls, and that one uses them up.
       const at = new Date(controller.scheduledTime || Date.now()).getUTCMinutes(); if (at >= 30 && at < 35) ctx.waitUntil(lookAgain(env, createSupabase(env), settleWave).catch((e) => console.error('look again: ' + (e?.message || e))));
       else ctx.waitUntil(closeFiles(createSupabase(env), env).catch((e) => console.error('close files: ' + (e?.message || e))));
+      ctx.waitUntil(verifyClock(createSupabase(env), createSupabaseStorage(env)).catch((e) => console.error('verify: ' + (e?.message || e))));
       ctx.waitUntil(readLengths(createSupabase(env), createSupabaseStorage(env)).catch((e) => console.error('lengths: ' + (e?.message || e))));
       ctx.waitUntil(chatClock(createSupabase(env), env, ctx).catch(() => {})); ctx.waitUntil(songsOut(env, createSupabase(env), bumpCatalog).catch(() => {})); ctx.waitUntil(publishScheduled(createSupabase(env), env).catch(() => {})); ctx.waitUntil(settleWaiting(createSupabase(env), env).catch(() => {})); ctx.waitUntil(soundsWaiting(createSupabase(env)).then((yes) => yes && kickWorkflow(env, 'content-id.yml', { more: '0' })).catch(() => {})); ctx.waitUntil(fillVectors(env, createSupabase(env)).catch((e) => console.error('vectors: ' + (e?.message || e)))); return; }
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(watchSignIns(createSupabase(env)).catch(() => {}));

@@ -97,7 +97,8 @@ export function MenuSheet({ open, onClose, title, items, inside, header, radio }
 }
 
 /** The report reasons, for a menu. */
-export const reportReasons = (t: (k: any) => string, send: (reason: string) => void): MenuItem[] => ([['spam', 'reportSpam'], ['abuse', 'reportAbuse'], ['nudity', 'reportNudity'], ['violence', 'reportViolence'], ['rights', 'reportRights'], ['other', 'reportOther']] as const).map(([k, label]) => ({ label: t(label), onPress: () => send(k) }));
+/** (`fake`: someone passing for another, for a whole account.) */
+export const reportReasons = (t: (k: any) => string, send: (reason: string) => void, fake?: boolean): MenuItem[] => ([...(fake ? [['fake', 'reportFake']] as const : []), ['spam', 'reportSpam'], ['abuse', 'reportAbuse'], ['nudity', 'reportNudity'], ['violence', 'reportViolence'], ['rights', 'reportRights'], ['other', 'reportOther']] as const).map(([k, label]) => ({ label: t(label), onPress: () => send(k) }));
 
 /** A short word that shows for a moment and goes by itself (Copied, Reported), in place of an alert. */
 const hosts: ((text: string) => void)[] = [];
