@@ -184,10 +184,3 @@ run('a number on another account is refused there too', async (s) => {
 run('the only way in stays', async (s) => {
   const { token } = (await s.join()).data; const r = await s.call('POST', '/api/app/me/ways/phone/off', { token, body: {} }); assert.equal(r.status, 409); assert.equal(s.db.rows('app_sign_ins').length, 1);
 });
-
-run('with the company’s key, the code goes through it and the rest is the same', async (s, wa) => {
-  s.env.AUTHENTICA_KEY = 'k'; const inner = globalThis.fetch; const sent = [];
-  globalThis.fetch = async (u, init) => (String(u).startsWith('https://api.authentica.sa/') ? (sent.push(JSON.parse(init.body)), Response.json({ success: true })) : inner(u, init));
-  const a = await s.ask(ONE); assert.equal(a.status, 200); assert.equal(wa.sent.length, 0); assert.equal(sent[0].phone, '+966500000001');
-  assert.equal((await s.check(a.data.ticket, sent[0].otp === '000000' ? '111111' : '000000')).status, 401); assert.equal((await s.check(a.data.ticket, sent[0].otp)).data.needMore, true);
-});

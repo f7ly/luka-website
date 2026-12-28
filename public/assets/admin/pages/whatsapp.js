@@ -26,9 +26,6 @@ const WHY = {
   phone: 'Write a Gulf mobile number.',
   sixDigits: 'The PIN is 6 digits.',
   noCopy: 'No other account has this message to copy.',
-  company: 'The company didn’t send it. Try again in a little while.',
-  companyKey: 'The company’s key is wrong. Copy it again into AUTHENTICA_KEY.',
-  noCompany: 'There’s no key yet. Put it in AUTHENTICA_KEY.',
   other: 'Meta said no.',
 };
 const reason = (r) => (r.said || t(WHY[r.why] || WHY.other)) + (r.no ? ` (${r.no})` : '');
@@ -59,7 +56,6 @@ async function load(view) {
   render(view, html`
     ${pageHeading(t('WhatsApp'), { actions: button(t('Refresh'), { action: 'refresh' }) })}
     ${d.key.ok ? '' : notice(d.key.set ? reason(d.key) : t('There’s no key yet. Put it in WHATSAPP_TOKEN.'), { error: true })}
-    ${panel(t('Sending company'), html`<ul class="media-list">${line('Authentica', html`${mark(d.company, t('Sending from it'), t('Not added'))}${d.company ? button(t('Send me a code'), { action: 'tryCompany', kind: 'small' }) : ''}`)}</ul>`)}
     ${panel('', html`<ul class="media-list">
       ${line(t('Key'), html`${d.key.ok && d.key.until ? html`<small>${t('Ends')} ${date(d.key.until)}</small>` : ''}${mark(d.key.ok, d.key.until ? t('Working') : t('Permanent'), t('Not working'))}`)}
       ${(d.key.missing || []).map((m) => line(m, mark(false, '', t('Missing'))))}
@@ -93,7 +89,7 @@ export default {
   icon: '<path d="M4 20l1.300-4A8 8 0 1 1 8.200 19z"/><path d="M9 9.200c0 3 2.800 5.800 5.800 5.800l1-1.700-2-1.100-.9.800a4.500 4.500 0 0 1-2-2l.8-.9-1.100-2z"/>',
   load,
   actions: {
-    refresh: () => reload(), register: registerForm, try: tryForm, tryCompany: () => tryForm('company'),
+    refresh: () => reload(), register: registerForm, try: tryForm,
     codeMessage: async (id) => { await send({ do: 'template', id, name: 'login_code' }, t('Sent to Meta for approval')); reload(); },
     ticketMessage: async (id) => { await send({ do: 'template', id, name: 'ticket_reply' }, t('Sent to Meta for approval')); reload(); },
     reports: async (id) => { await send({ do: 'reports', id }, t('Turned on')); reload(); },
@@ -101,6 +97,6 @@ export default {
   forms: {
     accountForm: async (form) => { typed = String(formValues(form).account || '').replace(/\D/g, ''); reload(); },
     registerForm: async (form) => { await send({ do: 'register', id: form.dataset.id, pin: formValues(form).pin }, t('The number is registered')); reload(); },
-    tryForm: (form) => send({ do: form.dataset.id === 'company' ? 'tryCompany' : 'try', id: form.dataset.id, phone: formValues(form).phone }, t('Sent. Look at your WhatsApp.')),
+    tryForm: (form) => send({ do: 'try', id: form.dataset.id, phone: formValues(form).phone }, t('Sent. Look at your WhatsApp.')),
   },
 };
