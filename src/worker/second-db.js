@@ -20,9 +20,10 @@ export async function copyOn(env, db = atFirst(env)) {
   const plan = await planOf(db); if (!Array.isArray(plan?.pages)) return 0;
   const from = Number(plan.at) || 0; const now = plan.pages.slice(from, from + EACH); if (!now.length) return 0;
   const a = first(env), b = second(env); const failed = [...(plan.failed || [])];
-  for (const page of now) {
+  // Side by side: no row waits for another here (the ties between tables are put back once all are in).
+  await Promise.all(now.map(async (page) => {
     const [table, columns, order, offset, size = PAGE] = page;
-    if (!/^[a-z_]+$/.test(table) || (KEPT.has(table) && !isMoving(env))) continue;
+    if (!/^[a-z_]+$/.test(table) || (KEPT.has(table) && !isMoving(env))) return;
     try {
       const got = await fetch(a.base + table + '?select=' + (columns || '*') + (order ? '&order=' + order : '') + '&limit=' + (Number(size) || PAGE) + '&offset=' + (Number(offset) || 0), { headers: a.headers });
       if (!got.ok) throw new Error('read ' + got.status);
@@ -30,7 +31,7 @@ export async function copyOn(env, db = atFirst(env)) {
       // (Only the kind of problem is kept: its details may hold what's in the row.)
       if (!put.ok) throw new Error('write ' + put.status + ' ' + String((await put.json().catch(() => null))?.code || ''));
     } catch (e) { failed.push([table, Number(offset) || 0, String(e?.message || e).slice(0, 40)]); }
-  }
+  }));
   await db.upsert('settings', [{ key: 'second_db', value: JSON.stringify({ ...plan, at: from + now.length, failed: failed.slice(-50) }) }], { onConflict: 'key', returning: false });
   return now.length;
 }
