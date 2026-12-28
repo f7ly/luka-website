@@ -67,6 +67,8 @@ import { LikeButton, LikerFaces, openSaved, SaveButton, SavedBar, shadow } from 
 import { FriendFaces, RepostButton, RepostedBar } from './FriendFaces';
 
 // Whose story was opened from here: their ring goes quiet at once on all their waves.
+/** Whose wave it is, over the buttons: the picture's size. */
+const FACE = 46;
 const storiesWatched = new Set<string>();
 const storyState = (w: Wave) => (storiesWatched.has(w.author.artistId ? 'a' + w.author.artistId : 'p' + w.author.id) ? 'seen' : w.author.story);
 
@@ -489,10 +491,10 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
       <View style={{ position: 'absolute', [side]: 0, width: 68, bottom: bottom + 3, alignItems: 'center' }}>
         <View style={{ alignItems: 'center', marginBottom: 23 }}>
           {/* A story of theirs is up: a white ring (faint once watched); a tap watches it, holding goes to the profile. */}
-          <Press onPress={wave.author.story ? watchStory : openAuthor} onLongPress={openAuthor} scaleTo={0.92} accessibilityLabel={wave.author.name} style={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center' }}>
-            {wave.author.story ? <View pointerEvents="none" style={{ position: 'absolute', left: -4, top: -4, width: 64, height: 64 }}><Ring box={64} line={ringOf(64).line} color={storyState(wave) === 'new' ? '#fff' : 'rgba(255,255,255,0.5)'} here={online} /></View> : null}
-            <Avatar name={wave.author.name} uri={wave.author.avatar || undefined} size={wave.author.story ? 50 : 56} />
-            {wave.author.story ? null : <HereDot size={56} on={online} back="#000" />}
+          <Press onPress={wave.author.story ? watchStory : openAuthor} onLongPress={openAuthor} scaleTo={0.92} accessibilityLabel={wave.author.name} hitSlop={5} style={{ width: FACE, height: FACE, alignItems: 'center', justifyContent: 'center' }}>
+            {wave.author.story ? <View pointerEvents="none" style={{ position: 'absolute', left: -3, top: -3, width: FACE + 6, height: FACE + 6 }}><Ring box={FACE + 6} line={ringOf(FACE + 6).line} color={storyState(wave) === 'new' ? '#fff' : 'rgba(255,255,255,0.5)'} here={online} /></View> : null}
+            <Avatar name={wave.author.name} uri={wave.author.avatar || undefined} size={wave.author.story ? FACE - 6 : FACE} />
+            {wave.author.story ? null : <HereDot size={FACE} on={online} back="#000" />}
           </Press>
           {justFollowed || (!wave.mine && !requested && !(wave.author.artistId ? account.isFollowing(wave.author.artistId) : followsPerson(wave.author.id, wave.author.following))) ? (
             <View style={{ position: 'absolute', bottom: -5 }}><FollowPlus onPress={() => { setJustFollowed(true); follow(); }} onDone={() => setJustFollowed(false)} /></View>
@@ -972,8 +974,8 @@ function FollowPlus({ onPress, onDone }: { onPress: () => void; onDone: () => vo
   };
   return (
     <Press onPress={press} hitSlop={8} haptic style={{ marginTop: -11 }}>
-      <Animated.View style={[{ width: 22, height: 22, borderRadius: 11, backgroundColor: done ? '#fff' : colors.over, alignItems: 'center', justifyContent: 'center' }, style]}>
-        <Icon name={done ? 'checkmark' : 'add'} size={16} color={done && colors.theme ? colors.over : colors.overText} />
+      <Animated.View style={[{ width: 20, height: 20, borderRadius: 10, backgroundColor: done ? '#fff' : colors.over, alignItems: 'center', justifyContent: 'center' }, style]}>
+        <Icon name={done ? 'checkmark' : 'add'} size={14} color={done && colors.theme ? colors.over : colors.overText} />
       </Animated.View>
     </Press>
   );

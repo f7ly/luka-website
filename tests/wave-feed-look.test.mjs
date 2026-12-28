@@ -30,3 +30,8 @@ test('a wave nobody reposted yet says so in words: no empty place between the bu
   const { readFileSync } = await import('node:fs'); const src = readFileSync(new URL('../app/src/components/WaveFeed.tsx', import.meta.url), 'utf8');
   assert.match(src, /<RepostButton [^>]*count=\{wave\.reposts \? full\(wave\.reposts\) : t\('repostWave'\)\}/);
 });
+
+test('the picture over the buttons is in step with them, and as big with a story’s ring as without', async () => {
+  const { readFileSync } = await import('node:fs'); const src = readFileSync(new URL('../app/src/components/WaveFeed.tsx', import.meta.url), 'utf8');
+  assert.match(src, /const FACE = 46;/); assert.match(src, /size=\{wave\.author\.story \? FACE - 6 : FACE\}/); assert.match(src, /<HereDot size=\{FACE\}/);
+});
