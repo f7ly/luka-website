@@ -11,7 +11,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from '
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Asked, BigField, LegalLinks, OnButton, SignHead, SmallPill } from '../components/BigField';
 import { Icon, Press, T } from '../components/ui';
-import { useAccount } from '../lib/account';
+import { useAccount, type Step2 } from '../lib/account';
 import { cleanUsername, useUsernameCheck } from '../lib/usernameCheck';
 import { useSettings } from '../lib/settings';
 
@@ -20,10 +20,10 @@ const NEW: Step[] = ['name', 'username', 'email', 'password'];
 const MAIL = /^\S+@\S+\.\S+$/;
 
 export default function LogIn() {
-  const { t, colors, rtl } = useSettings();
+  const { t, colors, rtl, lang } = useSettings();
   const account = useAccount();
   const insets = useSafeAreaInsets();
-  const { mode, email: knownEmail, ticket: given, to: sentBefore, digits: givenDigits, home, forgot: lost } = useLocalSearchParams<{ /** The code asked for after Telegram: then home. */ home?: string; /** From the link in an email: a new password is set after the code. */ forgot?: string; mode?: string; email?: string; /** Already asked for (an artist's new account): straight to the code, then back. */ ticket?: string; to?: string; digits?: string }>();
+  const { mode, email: knownEmail, ticket: given, to: sentBefore, digits: givenDigits, by: sentBy, can: canBy, home, forgot: lost } = useLocalSearchParams<{ /** The code asked for after Telegram: then home. */ home?: string; /** From the link in an email: a new password is set after the code. */ forgot?: string; mode?: string; email?: string; /** Already asked for (an artist's new account): straight to the code, then back. */ ticket?: string; to?: string; digits?: string; /** Where the 2-step code went, and where it can go. */ by?: string; can?: string }>();
   const [step, setStep] = useState<Step>(given ? 'code' : mode === 'signup' ? 'name' : 'email');
   const [email, setEmail] = useState(knownEmail || '');
   const [code, setCode] = useState('');
@@ -39,6 +39,8 @@ export default function LogIn() {
   const login = email.trim();
   const loginOk = /\S+@\S+\.\S+/.test(login) || /^@?[a-z0-9._]{1,24}$/i.test(login);
   const [creating, setCreating] = useState(mode === 'signup');
+  // 2-step: the code is on WhatsApp ('phone') or in the email, and may be asked for the other way.
+  const [by, setBy] = useState(sentBy || ''); const [can, setCan] = useState<string[]>((canBy || '').split(',').filter(Boolean)); const second = Boolean(ticket && by && !creating); const otherWay = second ? can.find((w) => w !== by) : undefined;
   // A backup code in place of the emailed one ('code'), or of the password that was forgotten ('password').
   const [backup, setBackup] = useState<'' | 'code' | 'password'>('');
   const [busy, setBusy] = useState(false);
@@ -63,17 +65,18 @@ export default function LogIn() {
     } finally { setBusy(false); }
   };
 
+  const stepCode = (way: string) => run(async () => { const n = await account.stepCode(ticket, way, lang); setTicket(n.ticket); setSentTo(n.sentTo); setDigits(n.digits); setBy(n.by); setCan(n.can); setCode(''); });
   // Asked for again while signing up: the same details, a new code and ticket.
   const sendCode = () => run(async () => { if (creating && ticket) { const n = await account.signUp(name.trim(), login, password, handle.trim()); setTicket(n.ticket); setSentTo(n.sentTo); setDigits(n.digits); setCode(''); return; } const sent = await account.sendCode(login); if (!ticket) setBackup(''); setSentTo(sent.sentTo); setDigits(sent.digits); setCode(''); go('code'); });
   // Refused: the boxes empty, ready for it to be typed again.
   const [wrong, setWrong] = useState(0);
-  const checkCode = (value = code) => run(async () => { try { if (creating) await tourNext(); const more = await account.verifyCode(login, value, ticket || undefined); if (more) { setTicket(more.ticket); setBackup('password'); setCode(''); } } catch (problem) { setCode(''); setWrong((n) => n + 1); throw problem; } });
+  const checkCode = (value = code) => run(async () => { try { if (creating) await tourNext(); const more = await account.verifyCode(login, value, ticket || undefined); if (more) { setTicket(more.ticket); setBy(''); setBackup('password'); setCode(''); } } catch (problem) { setCode(''); setWrong((n) => n + 1); throw problem; } });
   const withPassword = () => run(async () => {
     if (creating && handleState === 'taken') throw new Error(t('usernameTaken'));
     if (creating && handleState === 'invalid') throw new Error(t('usernameRules'));
     // A new account: the code sent to its email makes it. 2-step verification: the password was right, now the code.
-    const twoStep = creating ? await account.signUp(name.trim(), login, password, handle.trim()) : await account.signIn(login, password);
-    if (twoStep) { setTicket(twoStep.ticket); setSentTo(twoStep.sentTo); setDigits(twoStep.digits); setCode(''); setBackup(''); go('code'); }
+    const twoStep = creating ? await account.signUp(name.trim(), login, password, handle.trim()) : await account.signIn(login, password, lang);
+    if (twoStep) { const went = creating ? null : twoStep as Step2; setBy(went?.by || ''); setCan(went?.can || []); setTicket(twoStep.ticket); setSentTo(twoStep.sentTo); setDigits(twoStep.digits); setCode(''); setBackup(''); go('code'); }
   });
   const i = NEW.indexOf(step); const at = creating && i >= 0 ? i + 1 : 0;
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/welcome'));
@@ -117,7 +120,7 @@ export default function LogIn() {
             </View>
             {boxes ? <View style={{ marginTop: 16 }}>
               <CodeBoxes now value={code} onChange={(v) => { setError(''); setCode(v); }} digits={digits} onFull={(v) => checkCode(v)} busy={busy} wrong={wrong} />
-              <T size={15.5} style={{ marginTop: 14, color: error ? colors.danger : colors.muted, textAlign: rtl ? 'right' : 'left' }}>{error || t('codeSentTo', { email: '\u2068' + (sentTo || login) + '\u2069' })}</T>
+              <T size={15.5} style={{ marginTop: 14, color: error ? colors.danger : colors.muted, textAlign: rtl ? 'right' : 'left' }}>{error || (second && by === 'phone' ? t('phoneSentTo', { phone: '\u2066' + sentTo + '\u2069' }) : t('codeSentTo', { email: '\u2068' + (sentTo || login) + '\u2069' }))}</T>
             </View> : null}
             {!creating && step === 'email' ? <View style={{ flexDirection: dir, marginTop: 24 }}><SmallPill icon="w-key" label={t('usePassword')} onPress={() => { if (!loginOk) { setError(t('forgotFirst')); line.current?.focus(); return; } setTicket(''); go('password'); }} /></View> : null}
             {!creating && step === 'password' ? <View style={{ flexDirection: dir, marginTop: 24 }}><SmallPill icon="w-mail" label={t('useCode')} off={busy} onPress={() => { forgot.current = false; setTicket(''); sendCode(); }} /></View> : null}
@@ -126,7 +129,8 @@ export default function LogIn() {
         <View style={{ flex: 1, minHeight: 20 }} />
         <View style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 22, paddingBottom: Platform.OS === 'web' ? insets.bottom + 24 : 18 }}>
           {step === 'code' ? <View style={{ flex: 1, flexDirection: dir, flexWrap: 'wrap', gap: 8 }}>
-            {given || backup ? null : <SmallPill icon="w-reload" label={t('resendShort')} off={busy} onPress={sendCode} />}
+            {(given && !second) || backup ? null : <SmallPill icon="w-reload" label={t('resendShort')} off={busy} onPress={() => (second ? stepCode(by) : sendCode())} />}
+            {otherWay && !backup ? <SmallPill icon={otherWay === 'phone' ? 'w-phone' : 'w-mail'} label={otherWay === 'phone' ? 'WhatsApp' : t('emailLabel')} off={busy} onPress={() => stepCode(otherWay)} /> : null}
             {creating || given || ticket ? null : <SmallPill icon="w-key" label={t('usePassword')} onPress={() => go('password')} />}
             {ticket && !creating && !given && backup !== 'password' ? <SmallPill icon={backup ? 'w-mail' : 'w-key'} label={t(backup ? 'useCode' : 'backupUse')} onPress={() => { setError(''); setCode(''); setBackup(backup ? '' : 'code'); }} /> : null}
           </View> : <View style={{ flex: 1 }}>

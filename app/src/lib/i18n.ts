@@ -2127,7 +2127,7 @@ const words = {
   sendCode: ['Send the code', 'أرسل الرمز'],
   codeInstead: ['Send me a code instead', 'أرسل لي رمز بدالها'],
   extraProtection: ['Extra protection', 'حماية زيادة'],
-  twoStepLong: ['Logging in asks for your password and a code sent to your email.', 'الدخول يطلب كلمة السر ورمز ينرسل لإيميلك.'],
+  twoStepLong: ['Logging in asks for your password and a code sent to your number or your email.', 'الدخول يطلب كلمة السر ورمز ينرسل لرقمك أو إيميلك.'],
   twoStepNeedsPassword: ['Set a password first', 'حط كلمة سر أول'],
   twoStepTurnOn: ['Turn on 2-step verification', 'شغّل التحقق بخطوتين'],
   twoStepTurnOff: ['Turn off 2-step verification?', 'تطفي التحقق بخطوتين؟'],
