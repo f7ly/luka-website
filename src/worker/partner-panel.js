@@ -7,6 +7,7 @@ import { isOfficial, labelsOf } from './labels.js';
 import { savedLink } from './closed-files.js';
 import { handlePanelSong } from './panel-song.js';
 import { handlePanelWaves } from './panel-waves.js';
+import { panelUse, USES } from './panel-use.js';
 import { shownMail } from './outside.js';
 import { REASONS } from './powers.js';
 
@@ -88,6 +89,8 @@ export async function handlePartnerPanel({ request, env, url, ctx, db, me, json,
     return json({ people: people.map((p) => { const id = Number(p.id); const a = pageOf.get(id); const tag = tagOf.get(id);
       return { id, artistId: a ? Number(a.id) : null, name: a?.wave_name || a?.name || p.name || '', username: a?.wave_username || a?.username || p.username || '', avatar: picture(a?.wave_avatar || a?.avatar_url || p.avatar_url || ''), verified: badge(a) || badge(p), banned: p.locked === 'ban', artist: tag ? Boolean(tag.shown) : Boolean(a), partner: tied.has(id) || isOfficial(id), since: p.created_at }; }) });
   }
+  const use = rest.match(/^people\/(\d+)\/([a-z]+)$/);
+  if (use && method === 'GET') return who.chief && USES.includes(use[2]) ? panelUse({ db, id: Number(use[1]), kind: use[2], from: url.searchParams.get('from'), json, faces, file, picture }) : json({ error: 'Not allowed.' }, 403);
   const one = rest.match(/^people\/(\d+)$/);
   if (one) {
     const id = Number(one[1]);

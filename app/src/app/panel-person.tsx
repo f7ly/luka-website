@@ -43,7 +43,7 @@ export default function PanelPerson() {
           {more.data?.waves ? <MenuRow icon="w-clip" label={t('pnWaves')} onPress={() => router.push({ pathname: '/panel-page', params: { page: 'waves', id: String(p.id), name: p.name } })} /> : null}
           {can.ban ? <MenuRow icon="w-block" label={t(can.ban === 'ban' ? 'pnBan' : 'pnUnban')} danger={can.ban === 'ban'} onPress={() => (can.ban === 'ban' ? setWhy(true) : act('unban'))} /> : null}
           {can.delete ? <MenuRow icon="w-bin" label={t('pnGone')} danger onPress={() => sure(t('pnGoneSure', { name: p.name }), t('pnDelete'), t('cancel'), () => act('delete', { sure: true }))} /> : null}
-          {more.data?.info ? <PersonInfo x={more.data.info} /> : null}
+          {more.data?.info ? <PersonInfo x={more.data.info} onUse={(use) => router.push({ pathname: '/panel-page', params: { page: 'use', id: String(p.id), use } })} /> : null}
         </ScrollView>)}
       <MenuSheet open={why} onClose={() => setWhy(false)} title={t('pnBanWhy')} items={reportReasons(t, (reason) => act('ban', { reason }))} />
     </View>
