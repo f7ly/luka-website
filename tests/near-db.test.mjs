@@ -10,6 +10,11 @@ test('data calls run beside the database; files, live and updates stay near the 
   for (const p of ['/api/app/ping', '/api/app/config', '/api/app/live', '/api/app/w/upload/part', '/api/app/artist/studio/avatar', '/api/app/artist/studio/tracks/5/canvas', '/api/app/artist/studio/tracks/5/file', '/api/app/updates']) assert.ok(!runsNearDb(p), p);
 });
 
+test('support and the page about the mark run there too; a photo of an ID and proving who you are do not', () => {
+  for (const p of ['/api/app/support', '/api/app/support/4', '/api/app/support/4/reply', '/api/app/support/4/typing', '/api/app/verify', '/api/app/verify/of/4', '/api/app/artists/3/related', '/api/app/tracks/3/alike']) assert.ok(runsNearDb(p), p);
+  assert.ok(!runsNearDb('/api/app/verify', 'POST')); for (const p of ['/api/app/support/upload', '/api/app/login', '/api/app/me/email', '/api/app/me/prove-code', '/api/app/artists/3/audience/x']) assert.ok(!runsNearDb(p), p);
+});
+
 test('the call goes over whole, always to the same place for one account', async () => {
   const NEAR_DB = room(async (r) => new Response(await r.text(), { status: 201 }));
   for (let i = 0; i < 2; i++) {

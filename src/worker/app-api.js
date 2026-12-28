@@ -415,10 +415,10 @@ async function appApi(request, env, url, ctx) {
     }
     // Live: the signed-in phone's WebSocket, passed to its account's room.
     if (path === '/api/app/live') {
-      if (!(await switchOn(db, 'live'))) return reply({ error: 'Live is paused.' }, 503);
       if ((request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return reply({ error: 'Expected a WebSocket.' }, 426);
       if (!env.LIVE) return reply({ error: 'Live is off.' }, 503);
-      const listener = await listenerFrom(request, db).catch(() => null);
+      const [on, listener] = await Promise.all([switchOn(db, 'live'), listenerFrom(request, db).catch(() => null)]);
+      if (!on) return reply({ error: 'Live is paused.' }, 503);
       if (!listener) return reply({ error: 'Sign in first.' }, 401);
       return env.LIVE.get(env.LIVE.idFromName('a' + Number(listener.id))).fetch(request);
     }

@@ -11,9 +11,10 @@ import { forgetNear, Memory, NEAR_ROOM } from './memory.js';
 // One of them, so every write passes the memory it may have made old (it can serve hundreds of calls a second).
 // Accounts, Waves, stories, messages, people, likes, follows, the catalog, mixes, charts, jams and posts.
 // Files and app updates stay near the listener (they're kept at the edge).
-const NEAR = /^\/api\/app\/(w\/|s\/|x\/|people(\/|$)|follows(\/|$)|likes(\/|$)|playlists(\/|$)|alerts$|version$|me(\/(security|theme))?$|history|gifts|batch$|catalog$|for-you$|jam(\/|$)|posts(\/|$)|charts(\/|$)|device\/accounts$|artist(\/|$)|tracks\/\d+\/(reaction|reactions)$|plays$|username\/check$|w\/upload$|w\/comment-upload$)/;
+const NEAR = /^\/api\/app\/(w\/|s\/|x\/|people(\/|$)|follows(\/|$)|likes(\/|$)|playlists(\/|$)|alerts$|version$|me(\/(security|theme))?$|history|gifts|batch$|catalog$|for-you$|jam(\/|$)|posts(\/|$)|charts(\/|$)|device\/accounts$|artist(\/|$)|tracks\/\d+\/(reaction|reactions)$|plays$|username\/check$|support(\/\d+(\/(reply|typing))?)?$|verify(\/(of\/\d+|withdraw|remind))?$|artists\/\d+\/(related|audience)$|tracks\/\d+\/alike$|w\/upload$|w\/comment-upload$)/;
 // Files themselves stay near the listener; asking where to send one is only words.
-export const runsNearDb = (path) => NEAR.test(path) && (/^\/api\/app\/w\/(comment-)?upload$/.test(path) || !/upload|\/live|\/(avatar|cover|file|image|audio|canvas)$/.test(path));
+// (Asking for the mark is sent with a photo: that goes from here.)
+export const runsNearDb = (path, method = 'GET') => NEAR.test(path) && !(path === '/api/app/verify' && method !== 'GET') && (/^\/api\/app\/w\/(comment-)?upload$/.test(path) || !/upload|\/live|\/(avatar|cover|file|image|audio|canvas)$/.test(path));
 
 const roomOf = (request, path) => {
   // One keeps the catalog ready for everyone.
@@ -62,7 +63,7 @@ const run = (request, env, url, ctx) => (url.pathname === '/api/app/batch' ? bat
 
 /** Runs an app call beside the database; here as before when that isn't possible. */
 export async function nearDb(request, env, url, ctx) {
-  if (!env.NEAR_DB || !runsNearDb(url.pathname)) {
+  if (!env.NEAR_DB || !runsNearDb(url.pathname, request.method)) {
     const answer = await run(request, env, url, ctx);
     // Written from here (a sign-in, a new picture): what's kept beside the database goes before the phone asks again.
     if (env.NEAR_DB && !['GET', 'HEAD'].includes(request.method) && !/^\/api\/app\/(metrics|errors)$/.test(url.pathname)) { const gone = forgetNear(env); if (/upload/.test(url.pathname)) ctx?.waitUntil?.(gone); else await gone; }

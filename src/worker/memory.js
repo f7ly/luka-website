@@ -3,7 +3,7 @@
 // writes made elsewhere (LuKa Studio, the pullers, the clocks) say so with forget(), and nothing is kept long anyway.
 const KEEP = 45e3; const MOST = 2500; export const WIDE = 400;
 // Songs are written from many places: those are kept only for a moment.
-const SHORT = new Set(['app_tracks', 'app_alerts', 'app_metrics', 'settings']);
+const SHORT = new Set(['app_tracks', 'app_alerts', 'app_metrics', 'settings', 'tickets', 'app_verify_requests']);
 // Rows the database counts or cleans by itself when another table changes.
 const ALSO = {
   app_wave_views: ['app_waves'], app_wave_likes: ['app_waves'], app_wave_saves: ['app_waves'], app_wave_shares: ['app_waves'], app_wave_comments: ['app_waves', 'app_wave_comment_likes'],
