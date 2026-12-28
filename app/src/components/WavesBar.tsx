@@ -1,5 +1,5 @@
 // The bar under Waves: Home, Friends, the +, Inbox (with a dot while something waits) and your profile; and
-// Studio beside it, for LuKaWaves and its partners alone.
+// Studio after it, for LuKaWaves and its partners alone.
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
@@ -54,8 +54,8 @@ export function WavesBar({ inset, on }: { inset: number; /** Drawn over a page t
       { key: 'home', icon: 'w-home', iconOn: 'w-home-on', label: t('home'), on: home, onPress: () => feed('foryou') },
       { key: 'friends', icon: 'w-people', iconOn: 'w-people-on', label: t('friends'), on: friends, onPress: () => feed('friends') },
       { key: 'inbox', icon: 'w-inbox', iconOn: 'w-inbox-on', label: waiting ? `${t('inboxWord')}, ${waiting}` : t('inboxWord'), on: place === 'inbox', onPress: () => (me ? goWaves('inbox') : signIn()), dot: waiting > 0 },
-      ...(partner ? [{ key: 'studio', icon: 'w-grid', iconOn: 'w-grid-on', label: t('studioTab'), on: false, onPress: () => router.push('/panel') } as BarItem] : []),
       { key: 'profile', icon: 'w-person', iconOn: 'w-person-on', label: t('profile'), on: place === 'profile', onPress: () => (me ? goWaves('profile') : signIn()) },
+      ...(partner ? [{ key: 'studio', icon: 'w-grid', iconOn: 'w-grid-on', label: t('studioTab'), on: false, onPress: () => router.push('/panel') } as BarItem] : []),
     ]}>
       {(middle) => (talks ? (
         <Animated.View entering={ZoomIn.duration(200)} exiting={FadeOut.duration(180)} style={{ position: 'absolute', top: -44, left: middle(2) - 70, width: 140, alignItems: 'center' }}>
