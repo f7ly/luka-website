@@ -102,15 +102,16 @@ export function MenuSheet({ open, onClose, title, items, inside, header, radio }
 export const reportReasons = (t: (k: any) => string, send: (reason: string) => void, fake?: boolean): MenuItem[] => ([...(fake ? [['fake', 'reportFake']] as const : []), ['spam', 'reportSpam'], ['abuse', 'reportAbuse'], ['nudity', 'reportNudity'], ['violence', 'reportViolence'], ['rights', 'reportRights'], ['other', 'reportOther']] as const).map(([k, label]) => ({ label: t(label), onPress: () => send(k) }));
 
 /** A short word that shows for a moment and goes by itself (Copied, Reported), in place of an alert. */
-const hosts: ((text: string) => void)[] = [];
-export const toast = (text: string) => hosts[hosts.length - 1]?.(text);
+const hosts: ((text: string, done?: boolean) => void)[] = [];
+/** `done`: with a tick before it. */
+export const toast = (text: string, done?: boolean) => hosts[hosts.length - 1]?.(text, done);
 export function ToastHost() {
   const insets = useSafeAreaInsets();
-  const [text, setText] = useState('');
+  const [text, setText] = useState(''); const [tick, setTick] = useState(false); const { rtl } = useSettings();
   const o = useSharedValue(0);
   const timer = useRef<any>(null);
   useEffect(() => {
-    const say = (s: string) => { setText(s); o.value = withTiming(1, { duration: 160 }); clearTimeout(timer.current); timer.current = setTimeout(() => { o.value = withTiming(0, { duration: 260 }); }, 1700); };
+    const say = (s: string, done?: boolean) => { setText(s); setTick(Boolean(done)); o.value = withTiming(1, { duration: 160 }); clearTimeout(timer.current); timer.current = setTimeout(() => { o.value = withTiming(0, { duration: 260 }); }, 1700); };
     // The newest one on screen speaks (a sheet's own, over the page's).
     hosts.push(say);
     return () => { const i = hosts.indexOf(say); if (i >= 0) hosts.splice(i, 1); clearTimeout(timer.current); };
@@ -118,7 +119,7 @@ export function ToastHost() {
   const style = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateY: (1 - o.value) * -10 }] }));
   return (
     <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: insets.top + 54, left: 30, right: 30, alignItems: 'center', zIndex: 999 }, style]}>
-      {text ? <View style={{ paddingHorizontal: 18, paddingVertical: 11, borderRadius: 22, backgroundColor: 'rgba(40,40,42,0.96)' }}><T weight="bold" size={14} style={{ color: '#fff', textAlign: 'center' }}>{text}</T></View> : null}
+      {text ? <View style={{ paddingHorizontal: 18, paddingVertical: 11, borderRadius: 22, backgroundColor: 'rgba(40,40,42,0.96)', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 9 }}>{tick ? <Icon name="w-check-circle" size={20} color="#fff" /> : null}<T weight="bold" size={14} style={{ color: '#fff', textAlign: 'center', flexShrink: 1 }}>{text}</T></View> : null}
     </Animated.View>
   );
 }
