@@ -1,5 +1,5 @@
-// The app's own settings: your account, listening and its privacy, alerts and music. Waves has settings of its own
-// (wave-settings.tsx, from the menu on your Waves profile). One row per part, each opening its own page.
+// The parts of the settings that belong to the phone and to listening, each a page of its own (/settings?part=…). The list
+// itself is one for the whole app: wave-settings.tsx.
 import { useEffect, useState } from 'react';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
@@ -8,14 +8,14 @@ import { Image } from 'expo-image';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { Alert, Linking, Platform, View } from 'react-native';
 import { goBack } from '../lib/goBack';
+import WaveSettings from './wave-settings';
 import { Band, MenuRow, Named, PageHead, Pills, SearchBox, SeekScroll } from '../components/kit';
 import { Panel } from '../components/Panel';
 import { lockAvailable, useAppLockSetting } from '../components/AppLock';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { IconName } from '../components/icons';
-import { Avatar, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { GlassIcon, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
-import { myArtist, myBadge, myPicture } from '../lib/myProfile';
 import { usePlayer } from '../lib/player';
 import { clearSongCache, downloadsSupported, removeAllDownloads, songSpace } from '../lib/songCache';
 import { baseOf } from '../lib/themes';
@@ -73,7 +73,7 @@ export default function SettingsScreen() {
 
   // Pieces of a settings page: open rows, a wide line between two groups.
   const side = { textAlign: settings.rtl ? 'right' as const : 'left' as const };
-  const say = (words: string) => <Named label={words}><T weight="medium" size={17.5} style={{ paddingHorizontal: 20, paddingTop: 7, paddingBottom: 11, ...side }}>{words}</T></Named>;
+  const say = (words: string) => <Named label={words}><T weight="semi" size={17.5} style={{ paddingHorizontal: 20, paddingTop: 7, paddingBottom: 11, ...side }}>{words}</T></Named>;
   const group = (title: string, first = false) => <>{first ? null : <Band />}<T weight="semi" size={17.5} style={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 5, ...side }}>{title}</T></>;
   const switchRow = (label: string, hint: string, on: boolean, onChange: (v: boolean) => void, icon?: IconName) => <MenuRow key={label} tall={64} icon={icon} label={label} hint={hint || undefined} on={on} onSwitch={onChange} />;
   const note = (text: string) => <T muted size={13.5} style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 10, ...side }}>{text}</T>;
@@ -162,9 +162,7 @@ export default function SettingsScreen() {
       }
       case 'storage': return (
         <>
-          {group(t('dataSaving'), true)}
           {switchRow(t('dataSaver'), t('dataSaverHint'), settings.flags.dataSaver, (on) => settings.setFlag('dataSaver', on))}
-          {note(t('dataSaverMore'))}
           {group(t('storage'))}
           {downloadsSupported && valueRow(t('downloadsSpace'), space ? t('songsCount', { n: space.count }) + ' · ' + size(space.downloads) : '…')}
           {downloadsSupported && space && space.count > 0 && item({ label: t('removeAllDownloads'), danger: true, onPress: () => Alert.alert(t('removeAllDownloads'), t('removeAllDownloadsAsk'), [
@@ -189,50 +187,39 @@ export default function SettingsScreen() {
     }
   };
 
-  // ---------- The main list: one place for everything (music and Waves), grouped, each row showing
-  // where it stands now, and a search that finds any setting by name (settingsIndex.ts) and opens its place. ----------
+  // ---------- The list. Signed in, it's the one list of the whole app (wave-settings.tsx); this is what's there before that. ----------
   const openPart = (p: Part) => () => router.push({ pathname: '/settings', params: { part: p } });
-  const wave = (page: string) => () => router.push({ pathname: '/wave-settings', params: { page } });
   const plainThemes = { system: 'system', dark: 'darkMode', light: 'lightMode' } as Record<string, WordKey>;
   const themeWord = t(plainThemes[settings.theme] || (`theme_${baseOf(settings.theme)}` as WordKey));
-  const myName = (myArtist(me) || me)?.username;
-  const alertsOn = settings.flags.releaseAlerts || (Boolean(me) && (['alertMessages', 'alertGroups', 'alertStories', 'alertLikes', 'alertComments', 'alertMentions', 'alertFollowers'] as const).some((k) => settings.flags[k]));
-  const notifValue = paused > Date.now() ? t('pausedUntil', { time: new Date(paused).toLocaleTimeString(settings.lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-US', { hour: 'numeric', minute: '2-digit' }) }) : alertsOn ? t('on') : t('off');
 
-  type Row = { key: string; icon: IconName; label: string; value?: string; go?: () => void; on?: boolean; set?: (on: boolean) => void; account?: boolean };
-  const sections: { title: string; rows: Row[] }[] = [
-    { title: t('account'), rows: [
-      { key: 'account', icon: 'w-person', label: t('account'), value: myName ? '@' + myName : '', go: wave('account'), account: true },
-      { key: 'security', icon: 'w-shield', label: t('securityTitle'), go: wave('security'), account: true },
-      { key: 'notifications', icon: 'w-bell', label: t('notificationsWord'), value: notifValue, go: openPart('notifications') },
-    ] },
-    { title: t('privacySafety'), rows: [
-      // (Signed in, it's with the rest on the Security page.)
-      ...(!me && lockAvailable() ? [{ key: 'lock', icon: 'w-face-id' as IconName, label: t('appLock'), on: lockSetting[0], set: (on: boolean) => { lockSetting[1](on); } }] : []),
-    ] },
-    { title: t('musicWord'), rows: [
+  type Row = { key: string; icon: IconName; label: string; value?: string; go?: () => void; on?: boolean; set?: (on: boolean) => void };
+  const sections: Row[][] = [
+    [
+      { key: 'notifications', icon: 'w-bell', label: t('notificationsWord'), value: paused > Date.now() ? notifValueShort() : t(settings.flags.releaseAlerts ? 'on' : 'off'), go: openPart('notifications') },
+      ...(lockAvailable() ? [{ key: 'lock', icon: 'w-face-id' as IconName, label: t('appLock'), on: lockSetting[0], set: (on: boolean) => { lockSetting[1](on); } }] : []),
+    ],
+    [
       { key: 'playback', icon: 'w-volume', label: t('playback'), value: player.crossfade ? t('crossfade') + ' · ' + t('secondsShort', { n: player.crossfade }) : undefined, go: openPart('playback') },
       { key: 'equalizer', icon: 'w-sliders', label: t('equalizer'), go: () => router.push('/equalizer') },
-      { key: 'listening', icon: 'w-eye-off', label: t('listeningPrivacy'), value: settings.privateSession ? t('privateSession') : undefined, go: openPart('privacy'), account: true },
-    ] },
-    { title: t('contentDisplay'), rows: [
+    ],
+    [
       { key: 'look', icon: 'w-palette', label: t('lookRow'), value: themeWord, go: () => router.push('/app-themes' as any) },
       { key: 'content', icon: 'w-globe', label: t('contentDisplay'), value: (settings.lang === 'ar' ? 'العربية' : 'English'), go: openPart('content') },
       { key: 'storage', icon: 'w-download', label: t('dataStorage'), value: settings.flags.dataSaver ? t('dataSaver') : undefined, go: openPart('storage') },
-    ] },
-    { title: t('supportAbout'), rows: [
+    ],
+    [
       { key: 'support', icon: 'w-help', label: t('supportLabel'), go: () => router.push('/support') },
       { key: 'rights', icon: 'w-doc', label: t('rightsForm'), go: () => Linking.openURL('https://lukahere.com/copyright.html') },
       { key: 'about', icon: 'w-info', label: t('aboutApp'), value: Constants.expoConfig?.version || '', go: openPart('about') },
-    ] },
+    ],
   ];
-  const visibleRows = (rows: Row[]) => rows.filter((r) => me || !r.account);
 
   const rowView = (r: Row) => <MenuRow key={r.key} tall={64} icon={r.icon} label={r.label} value={r.value} on={r.on} onSwitch={r.set} onPress={r.go} />;
   const q = query.trim(); const found = findSettings(q, Boolean(me));
 
   // (Links from before: the account has one page.)
   if ((part as string) === 'account') return <Redirect href={{ pathname: '/wave-settings', params: { page: 'account' } }} />;
+  if (me && !current) return <WaveSettings music />;
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <PageHead title={current ? current.label : t('settingsTitle')} onBack={() => goBack()} end={current ? undefined : <GlassIcon icon={looking ? 'close' : 'w-search'} onPress={() => { setLooking(!looking); setQuery(''); }} label={t(looking ? 'closeWord' : 'searchSettings')} />} />
@@ -240,20 +227,9 @@ export default function SettingsScreen() {
       <SeekScroll label={current && at ? t(at) : undefined} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingTop: 10, paddingBottom: insets.bottom + 48 }}>
         {current ? body() : q ? (found.length ? found.map((e) => <MenuRow key={e.word + e.path + e.on} tall={64} icon={e.icon} label={t(e.word)} value={e.on ? t(e.on) : undefined} onPress={() => router.push({ pathname: e.path, params: e.params } as any)} />) : <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noSettingFound')}</T>) : (
           <>
-            {me ? (
-              <Press onPress={() => router.push('/profile')} scaleTo={0.985} style={[row, { gap: 14, paddingHorizontal: 20, minHeight: 78 }]}>
-                <Avatar name={me.name} uri={myPicture(me)} size={60} />
-                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <View style={[row, { gap: 6 }]}><T weight="bold" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{me.name}</T>{myBadge(me) ? <VerifiedBadge of={me} tone={myBadge(me)} size={14} /> : null}</View>
-                  <T muted size={14} numberOfLines={1} style={side}>{me.username ? '@' + me.username : ''}</T>
-                </View>
-                <Icon name="w-next-b" size={17} color={colors.muted} flip />
-              </Press>
-            ) : null}
-            {sections.map((x) => visibleRows(x.rows)).filter((rows) => rows.length).map((rows, i) => <View key={rows[0].key}>{i || me ? <Band /> : null}{rows.map(rowView)}</View>)}
+            {sections.map((rows, i) => <View key={rows[0].key}>{i ? <Band /> : null}{rows.map(rowView)}</View>)}
             <Band />
-            {me ? <MenuRow tall={64} icon="w-swap" label={t('switchAccount')} onPress={() => router.push({ pathname: '/who', params: { from: 'music' } })} /> : null}
-            <MenuRow tall={64} icon={me ? 'w-sign-out' : 'w-person'} label={t(me ? 'signOut' : 'signIn')} arrow={!me} onPress={() => (me ? Alert.alert(t('signOut'), undefined, [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'default', onPress: () => account.signOut() }]) : router.push('/account'))} />
+            <MenuRow tall={64} icon="w-person" label={t('signIn')} onPress={() => router.push('/account')} />
             <T muted size={13} style={{ textAlign: 'center', marginTop: 14 }}>LuKaWaves {Constants.expoConfig?.version || ''}</T>
           </>
         )}

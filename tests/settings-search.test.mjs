@@ -28,15 +28,20 @@ test('typed either way it comes up, its own name first, and account things only 
   assert.equal(findSettings('delete account', false).length, 0); assert.equal(first('delete account'), 'deleteAccount'); assert.equal(first('   '), undefined);
 });
 
-test('every choice has one place: one account page, one page of alerts, one for the language and one for help, the same from both lists', () => {
-  assert.ok(!general.includes("case 'account'") && general.includes("wave('account')"), 'one account page');
-  for (const w of ['language', 'switchAccount', 'deleteAccount', 'downloadYourData', 'pauseAccount', 'quietHours', 'emailLabel']) {
-    const both = [...(general + waves).matchAll(new RegExp(`(?:row|item|linkRow|switchRow|say)\\((?:'[^']*', |\\{ icon: '[^']*', label: )?t\\('${w}'\\)`, 'g'))].length;
-    assert.ok(both <= 1, w + ' is offered ' + both + ' times');
+test('every choice has one place: one list for the whole app, the same from the music and from Waves', () => {
+  // Signed in, both doors open the same list.
+  assert.match(general, /if \(me && !current\) return <WaveSettings music \/>/);
+  const list = waves.slice(waves.indexOf('  const parts = ['));
+  for (const w of ['account', 'securityTitle', 'notificationsWord', 'privateAccount', 'closeFriends', 'interactions', 'playback', 'equalizer', 'listeningPrivacy', 'lookRow', 'contentDisplay', 'contentPrefs', 'activity', 'screenTime', 'dataStorage', 'supportLabel', 'rightsForm', 'aboutApp', 'switchAccount']) {
+    assert.equal(list.split(`Row(t('${w}')`).length + list.split(new RegExp(`row\\('[^']*', t\\('${w}'\\)`)).length - 2, 1, w);
   }
-  // The same name and the same page, whichever list it's opened from.
-  for (const [w, to] of [['notificationsWord', 'notifications'], ['contentDisplay', 'content'], ['aboutApp', 'about']]) { assert.ok(waves.includes(`t('${w}')`) && waves.includes(`part: '${to}' }`), w); assert.ok(general.includes(`openPart('${to}')`), w); }
-  for (const w of ['account', 'securityTitle', 'supportLabel']) assert.ok(waves.includes(`t('${w}')`) && general.includes(`t('${w}')`), w);
+  for (const w of ['blockedWord', 'restrictedAccounts', 'mutedList']) assert.equal(waves.split(`', t('${w}'), () => open(`).length, 2, w);
+  // The parts it opens are all there.
+  for (const [, to] of list.matchAll(/ part\('(\w+)'\)/g)) assert.ok(general.includes(`case '${to}':`), to);
+  for (const w of ['language', 'deleteAccount', 'downloadYourData', 'pauseAccount', 'quietHours', 'emailLabel']) {
+    const all = [...(general + waves + security).matchAll(new RegExp(`(?:(?:row|item|linkRow|switchRow|say)\\((?:'[^']*', )?|label=\\{)t\\('${w}'\\)`, 'g'))].length;
+    assert.ok(w === 'quietHours' ? all === 2 : all === 1, w + ' is offered ' + all + ' times');
+  }
 });
 
 test('with no internet the app says so itself, not in the phone’s own words; an answer of the server stays as it is', async () => {

@@ -5,7 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { goBack } from '../lib/goBack';
 import { Backdrop } from '../components/Backdrop';
 import { ThemeSheet } from '../components/ThemeSheet';
-import { GlassIcon, Press, T } from '../components/ui';
+import { PageHead } from '../components/kit';
+import { Press, T } from '../components/ui';
 import type { WordKey } from '../lib/i18n';
 import { useWear } from '../lib/myTheme';
 import { coloursOf, useSettings } from '../lib/settings';
@@ -76,11 +77,7 @@ export default function AppThemes() {
   );
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <View style={{ flexDirection: dir, alignItems: 'center', paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 8 }}>
-        <GlassIcon icon="chevron-back" flip onPress={() => goBack()} label={t('back')} />
-        <T weight="bold" size={18} style={{ flex: 1, textAlign: 'center' }}>{t('appThemes')}</T>
-        <View style={{ width: 44 }} />
-      </View>
+      <PageHead title={t('appThemes')} onBack={() => goBack()} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ alignSelf: 'center', width: wide, paddingTop: 12, paddingBottom: insets.bottom + 40, gap: 34 }}>
         {part('themesOfColour', COLOURS.map((x) => x.id))}
         {part('themesOfSeason', SEASONS.map((x) => x.id))}
