@@ -1136,10 +1136,6 @@ export default {
   "No other account has this message to copy.": "ما فيه حساب ثاني فيه هذي الرسالة ننسخها منه.",
   "Sent to Meta for approval": "انرسلت لـ Meta للموافقة",
   "Add": "إضافة",
-  "The company didn’t send it. Try again in a little while.": "الشركة ما أرسلته. جرب بعد شوي.",
-  "The company’s key is wrong. Copy it again into AUTHENTICA_KEY.": "مفتاح الشركة غلط. انسخه من جديد في AUTHENTICA_KEY.",
-  "There’s no key yet. Put it in AUTHENTICA_KEY.": "ما فيه مفتاح للحين. حطه في AUTHENTICA_KEY.",
-  "Sending company": "شركة الإرسال",
 };
 
 /** Explanation lines that are left out of the interface in both languages. */
