@@ -8,6 +8,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { FeedAcross, FeedScroll } from '../lib/seeking';
 import { posted } from '../lib/justPosted';
+import { SharpImage } from './SharpImage';
 import { MovingPhoto, WholePhoto, type Edits } from './WaveLook';
 import { Platform, Pressable, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, runOnJS, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -121,7 +122,7 @@ export function PhotoPager({ photos, width, height, fit, playing, active = true,
         onMomentumScrollEnd={(e) => { if (settle.current) clearTimeout(settle.current); if (touching.current) settled(e.nativeEvent.contentOffset.x); }}>
         {photos.map((u, i) => (
           <Pressable key={u + i} onPress={onTap} onLongPress={onLong} delayLongPress={450} style={[{ width, height, overflow: 'hidden' }, onward]}>
-            <MovingPhoto motion={motion} on={playing && i === index} show={i === index} seconds={HOLD / 1000}>{fit === 'contain' ? <WholePhoto uri={u} width={width} height={height} ratio={i ? undefined : ratio} /> : <Image source={{ uri: posted(u) }} style={{ width: '100%', height: '100%' }} contentFit={fit} cachePolicy="memory-disk" recyclingKey={u} />}</MovingPhoto>
+            <MovingPhoto motion={motion} on={playing && i === index} show={i === index} seconds={HOLD / 1000}>{fit === 'contain' ? <WholePhoto uri={u} zoom={motion ? 1.16 : 1} width={width} height={height} ratio={i ? undefined : ratio} /> : <SharpImage zoom={motion ? 1.16 : 1} source={{ uri: posted(u) }} style={{ width: '100%', height: '100%' }} contentFit={fit} cachePolicy="memory-disk" recyclingKey={u} />}</MovingPhoto>
           </Pressable>
         ))}
       </Animated.ScrollView>

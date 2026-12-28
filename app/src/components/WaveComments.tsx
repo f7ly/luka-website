@@ -326,7 +326,7 @@ function Comments({ wave: opened, onClose, part = 0.7, calm, focus }: CommentsPr
     const a = r.assets[0];
     try {
       const IM = require('expo-image-manipulator');
-      const out = await IM.manipulateAsync(a.uri, (a.width || 0) > 1080 ? [{ resize: { width: 1080 } }] : [], { compress: 0.85, format: IM.SaveFormat.JPEG });
+      const out = await IM.manipulateAsync(a.uri, (a.width || 0) > 1080 ? [{ resize: { width: 1080 } }] : [], { compress: 0.92, format: IM.SaveFormat.JPEG });
       setAttach({ uri: out.uri, width: out.width, height: out.height });
     } catch { setAttach({ uri: a.uri, width: a.width || 0, height: a.height || 0 }); }
     setPanel(false); setTimeout(() => input.current?.focus(), 80);

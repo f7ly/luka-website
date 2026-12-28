@@ -43,7 +43,7 @@ export function ChatCamera({ name, onShot, onGallery }: { name: string; onShot: 
   const photo = async () => {
     if (busy.current || filmingNow.current) return; busy.current = true;
     try {
-      const p = await ref.current?.takePictureAsync({ quality: 0.88 }); if (!p?.uri || closed.current) return;
+      const p = await ref.current?.takePictureAsync({ quality: 0.95 }); if (!p?.uri || closed.current) return;
       if (!cells) { onShot({ uri: p.uri, kind: 'photo', width: p.width || 1080, height: p.height || 1920, duration: 0, filter, fresh: true }); return; }
       const list = [...shots, p.uri]; setShots(list); if (list.length < cells) return;
       await new Promise((ok) => setTimeout(ok, 260)); const uri = await shotOf(grid.current, 1080, Math.round((1080 * frame.h) / frame.w));

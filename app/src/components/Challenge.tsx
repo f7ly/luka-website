@@ -141,7 +141,7 @@ function Tile({ c }: { c: ChallengeInfo }) {
   const left = useLeft(c); const cover = c.trackId ? catalog.byId(c.trackId)?.cover : ''; const align = { textAlign: rtl ? 'right' : 'left' } as const;
   return (
     <Press onPress={() => router.push({ pathname: '/wave-tag', params: { tag: c.tag } })} style={{ width: 230, minHeight: 104, borderRadius: 14, backgroundColor: colors.raised, padding: 14, gap: 6, overflow: 'hidden' }}>
-      {cover ? <Image source={{ uri: cover }} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, opacity: 0.18 }} contentFit="cover" blurRadius={12} /> : null}
+      {cover ? <Image source={{ uri: cover }} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, opacity: 0.18 }} contentFit="cover" /> : null}
       <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6 }}><Icon name="trophy" size={15} color="#f5b301" /><T weight="bold" size={12} style={{ color: colors.brandInk }}>{left}</T></View>
       <T weight="bold" size={16} numberOfLines={1} style={align}>{c.title}</T>
       <T muted size={13} numberOfLines={1} style={align}>#{c.tag}{c.prize ? ' · ' + c.prize : ''}</T>

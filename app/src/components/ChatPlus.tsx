@@ -16,7 +16,7 @@ export type Picked = { kind: 'photo'; uri: string; w: number; h: number } | { ki
 const MOST = 10;
 /** A photo ready to go: small enough to be quick. */
 export async function lighter(uri: string, w: number, h: number) {
-  try { const IM = require('expo-image-manipulator'); const wide = Math.max(w, h) > 2048; const out = await IM.manipulateAsync(uri, wide ? [{ resize: w >= h ? { width: 2048 } : { height: 2048 } }] : [], { compress: 0.84, format: IM.SaveFormat.JPEG }); return { uri: out.uri as string, w: out.width as number, h: out.height as number }; } catch { return { uri, w, h }; }
+  try { const IM = require('expo-image-manipulator'); const wide = Math.max(w, h) > 2048; const out = await IM.manipulateAsync(uri, wide ? [{ resize: w >= h ? { width: 2048 } : { height: 2048 } }] : [], { compress: 0.9, format: IM.SaveFormat.JPEG }); return { uri: out.uri as string, w: out.width as number, h: out.height as number }; } catch { return { uri, w, h }; }
 }
 export function ChatPlus({ open, onClose, onPick, onCamera, onVideo, onSong, onPoll, onLater }: { open: boolean; onClose: () => void; /** Each as it's ready, in the order they were picked; the words go with the last. */ onPick: (x: Picked, words: string) => void; onCamera: () => void; onVideo: () => void; onSong: () => void; onPoll: () => void; onLater: () => void }) {
   const next = useRef<(() => void) | null>(null); const then = (f: () => void) => () => { next.current = f; onClose(); };

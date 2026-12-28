@@ -73,7 +73,7 @@ async function asJpeg(a: { uri: string; width?: number; height?: number }): Prom
   let out = { uri: a.uri, width: a.width || 0, height: a.height || 0 };
   try {
     const IM = require('expo-image-manipulator');
-    out = await IM.manipulateAsync(a.uri, out.width > 1440 ? [{ resize: { width: 1440 } }] : [], { compress: 0.86, format: IM.SaveFormat.JPEG });
+    out = await IM.manipulateAsync(a.uri, out.width > 2160 ? [{ resize: { width: 2160 } }] : [], { compress: 0.92, format: IM.SaveFormat.JPEG });
   } catch { /* sent as it is */ }
   return { uri: out.uri, type: 'photo', width: out.width, height: out.height, duration: 0 };
 }
@@ -359,7 +359,7 @@ function WavePost({ phone }: { phone: Palette }) {
       // The phone hadn't the first picture ready: taken straight out of the video.
       if (!thumb || !thumbRef.current) { const kept = await coverOf(opening!.uri, many ? fileAt(files, firstStill).at : firstStill, 1080); return kept ? { uri: kept, type: 'image/jpeg' } : null; }
       const { captureRef } = require('react-native-view-shot');
-      const file = await captureRef(thumbRef, { format: 'jpg', quality: 0.8, result: 'tmpfile' });
+      const file = await captureRef(thumbRef, { format: 'jpg', quality: 0.92, result: 'tmpfile' });
       return { uri: /^file:/.test(file) ? file : 'file://' + file, type: 'image/jpeg' };
     } catch { return null; }
   };
