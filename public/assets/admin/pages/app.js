@@ -121,10 +121,10 @@ async function wavesTab() {
           <span><b>${w.author}</b><br><span class="muted">${w.caption || '—'}</span></span>
         </a>
       </td>
-      <td>${w.status === 'live' ? t('Published') : w.status === 'removed' ? t('Removed') : t('Hidden')}</td>
+      <td>${w.status === 'live' ? t('Published') : w.status === 'review' ? t('Waiting for review') : w.status === 'removed' ? t('Removed') : t('Hidden')}</td>
       <td>${String(w.views)} / ${String(w.likes)}</td>
       <td>${w.reports ? html`<span class="badge danger">${String(w.reports)}</span> <span class="muted">${rules(w.reasons)}</span>` : '—'}</td>
-      <td>${manager ? html`${w.status === 'live' ? rowButton('wave-remove', w.id, t('Remove'), 'danger') : rowButton('wave-restore', w.id, t('Restore'))} ${w.reports ? rowButton('wave-keep', w.id, t('Keep')) : ''}` : ''}</td>
+      <td>${manager ? html`${w.status === 'live' ? rowButton('wave-remove', w.id, t('Remove'), 'danger') : rowButton('wave-restore', w.id, t('Restore'))} ${w.status === 'review' ? rowButton('wave-remove', w.id, t('Remove'), 'danger') : ''} ${w.reports ? rowButton('wave-keep', w.id, t('Keep')) : ''}` : ''}</td>
     </tr>`;
   const RULE = { nudity: 'Nudity or sexual content', minors: 'Safety of children', gore: 'Violence or self-harm', hate: 'Hate or extremism', danger: 'Weapons or threats', drugs: 'Drugs', harass: 'Insults', person: 'By a person' };
   const rules = (text) => String(text || '').replace(/auto\??:? ?/g, '').split(/[,،]\s*/).filter(Boolean).map((k) => (RULE[k] ? t(RULE[k]) : k)).join('، ') || '—';
@@ -138,17 +138,20 @@ async function wavesTab() {
   const appealRow = (a) => html`<tr><td class="start"><a href="${a.media}" target="_blank" rel="noopener" style="display:inline-flex;gap:10px;align-items:center">${pic(a.poster)}<span><b>${a.author}</b><br><span class="muted">${a.caption || '—'}</span></span></a></td><td class="start">${a.words || '—'}</td><td>${rules(a.why)}</td><td>${manager ? html`${rowButton('appeal-yes', a.id, t('Put back'))} ${rowButton('appeal-no', a.id, t('Keep it down'), 'danger')}` : ''}</td></tr>`;
   const waitingStories = safety.stories || [], saidComments = safety.comments || [], week = safety.week || {};
   const reported = (data.waves || []).filter((w) => w.reports);
-  const rest = (data.waves || []).filter((w) => !w.reports);
+  // Held back by the checks, till a person looks.
+  const held = (data.waves || []).filter((w) => !w.reports && w.status === 'review');
+  const rest = (data.waves || []).filter((w) => !w.reports && w.status !== 'review');
   const head = [t('Wave'), t('Status'), t('Views / likes'), t('Reports'), ''];
   return html`
     ${kpis([
       kpi(t('Waves'), String(data.total || 0)),
-      kpi(t('Waiting for review'), String(reported.length + waitingStories.length + saidComments.length + appeals.length)),
+      kpi(t('Waiting for review'), String(reported.length + held.length + waitingStories.length + saidComments.length + appeals.length)),
       kpi(t('Checked this week'), String(week.looked || 0)),
       kpi(t('Taken down this week'), String(week.down || 0)),
       kpi(t('Not looked at'), String(week.failed || 0)),
     ])}
     ${appeals.length ? panel(t('Appeals'), table([t('Wave'), t('What they say'), t('Reason'), ''], appeals.map(appealRow))) : ''}
+    ${held.length ? panel(t('Waiting for review'), table(head, held.map(card))) : ''}
     ${panel(t('Reported'), reported.length ? table(head, reported.map(card)) : empty(t('No reports. All good.')))}
     ${waitingStories.length ? panel(t('Stories'), table([t('Story'), t('Status'), t('Reason'), ''], waitingStories.map(storyRow))) : ''}
     ${saidComments.length ? panel(t('Comments'), table([t('Comment'), t('Reason'), ''], saidComments.map(commentRow))) : ''}

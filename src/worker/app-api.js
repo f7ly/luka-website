@@ -2948,7 +2948,7 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
         author: (w.artist_id ? A.get(Number(w.artist_id)) : P.get(Number(w.account_id))) || '',
         views: Number(w.views) || 0, likes: Number(w.likes) || 0, status: w.status,
         reports: (byWave[Number(w.id)] || []).length, reasons: [...new Set(byWave[Number(w.id)] || [])].join('، '),
-      })).sort((a, b) => b.reports - a.reports);
+      })).sort((a, b) => b.reports - a.reports || (b.status === 'review') - (a.status === 'review'));
       return json({ waves: out, total: typeof total === 'number' ? total : out.length });
     }
     const adminWaveX = path.match(/^\/api\/admin\/app\/waves\/(\d+)$/);

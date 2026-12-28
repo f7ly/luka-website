@@ -577,6 +577,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   color: var(--text); cursor: pointer; -webkit-tap-highlight-color: transparent;
   transition: transform .4s var(--spring), background .25s, color .25s, border-color .25s;
 }
+.row-btn.says { display: inline-grid; width: auto; padding: 0 15px; border-radius: 20px; font: inherit; font-size: 13px; white-space: nowrap; }
 .row-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .row-btn:hover { transform: translateY(-2px) scale(1.06); background: rgba(255,255,255,.12); }
 .row-btn:active { transform: scale(.88); transition-duration: .1s; }
