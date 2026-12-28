@@ -28,7 +28,7 @@ export const ALL_SETTINGS: Entry[] = [
   ...waves('messages', 'directMessages', [['activityStatus', 'w-eye'], ['readStatus', 'w-eye'], ['safeMode', 'w-shield']]),
   ...waves('requests', 'messageRequests', [['whoCanRequest', 'w-plane'], ['whoCanAddGroup', 'w-people'], ['hideUnwanted', 'w-plane']]),
   ...waves('reuse', 'reuseContent', [['stitchWho', 'w-copy'], ['managePostReusePermission', 'w-copy']]),
-  ...waves('story', 'storySettings', [['hideStoryFrom', 'w-eye-off'], ['allowRepliesFrom', 'w-add-story']]),
+  ...waves('story', 'storySettings', [['hideStoryFrom', 'w-eye-off'], ['allowMessageReplies', 'w-add-story'], ['storyToPhotos', 'w-download', 'camera roll'], ['storyToArchive', 'w-history'], ['storyReshare', 'w-add-story'], ['storySendOn', 'w-plane']]),
   ...waves('following', 'interactions', [['whoCanSeeYourFollowing', 'w-people']]), ...waves('liked', 'interactions', [['whoCanSeeYourLiked', 'w-heart']]),
   ...waves('content', 'contentPrefs', [['wavesAutoplay', 'w-play-line', 'video'], ['hideTheseWords', 'w-sliders'], ['refreshFeed', 'w-reload']]),
   ...waves('manage', 'managePosts', [['recentlyDeleted', 'w-trash'], ['managePostVisibility', 'w-eye']]),

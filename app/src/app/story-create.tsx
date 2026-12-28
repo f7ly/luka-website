@@ -6,6 +6,7 @@
 // the video's own sound on or off; save to your phone; who can reply; a caption; then Your story,
 // Close friends, or the arrow. Several picked at once are each edited on their own and go up in order.
 import { goBack } from '../lib/goBack';
+import { savesStories, storyToPhotos } from '../lib/storySave';
 import { peek } from '../lib/api';
 import type { Sounds } from '../lib/waves';
 import { useQuietAway } from '../lib/awake';
@@ -554,7 +555,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
       if (!list?.friends?.length) {
         Alert.alert(t('noCloseFriends'), t('noCloseFriendsHint'), [
           { text: t('cancel'), style: 'cancel' },
-          { text: t('addPeopleWord'), onPress: () => router.push({ pathname: '/wave-settings', params: { page: 'close' } }) },
+          { text: t('addPeopleWord'), onPress: () => router.push({ pathname: '/story-settings', params: { page: 'close' } }) },
         ]);
         return;
       }
@@ -591,6 +592,11 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
         }
         // (One you never got to, of several: its cover is made now.)
         if (p.kind === 'video' && !poster) { const uri = await stillOf(p.uri, stillAt(d.layout?.trim?.from || 0, d.layout?.trim?.to || p.duration)); if (uri) poster = { uri, type: 'image/jpeg' }; }
+        // Into Photos too, if you turned that on: a photo with all that's on it, like the Save button.
+        if (captureRef && savesStories()) {
+          if (p.kind === 'video') storyToPhotos(p.uri);
+          else { if (i !== at) setAt(i); await new Promise((r) => setTimeout(r, i === at ? 0 : 420)); try { storyToPhotos(await captureRef(frameRef, { format: 'jpg', quality: 0.92, result: 'tmpfile' })); } catch { /* it's still posted */ } }
+        }
         ready.push({
           main, ext, poster, kind: (p.kind === 'video' ? 'video' : 'photo') as 'video' | 'photo', duration: d.layout?.trim ? d.layout.trim.to - d.layout.trim.from : p.duration, drawing: drawings[i] || null, trackId: d.track?.id || null, soundStart: 0,
           caption: d.caption.trim(), asArtist: Boolean(account.asArtist && account.listener?.artist),
@@ -932,7 +938,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
             <Avatar name={me.name} uri={me.avatar || undefined} size={28} />
             <T weight="bold" size={14} style={{ color: '#fff' }}>{t('shareToStory')}</T>
           </Press>
-          <Press onPress={() => share('friends')} onLongPress={() => router.push({ pathname: '/wave-settings', params: { page: 'close' } })} disabled={busy} scaleTo={0.96} accessibilityLabel={t('closeFriends')} style={{ flex: 1, height: 48, flexDirection: dir, alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 24, backgroundColor: '#1D1F24', opacity: busy ? 0.6 : 1 }}>
+          <Press onPress={() => share('friends')} onLongPress={() => router.push({ pathname: '/story-settings', params: { page: 'close' } })} disabled={busy} scaleTo={0.96} accessibilityLabel={t('closeFriends')} style={{ flex: 1, height: 48, flexDirection: dir, alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 24, backgroundColor: '#1D1F24', opacity: busy ? 0.6 : 1 }}>
             <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: CLOSE_GREEN, alignItems: 'center', justifyContent: 'center' }}><Icon name="star" size={15} color="#fff" /></View>
             <T weight="bold" size={14} style={{ color: '#fff' }}>{t('closeFriends')}</T>
           </Press>
@@ -979,7 +985,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
                 <View style={{ flex: 1 }}>
                   <T weight="bold" size={15}>{label}</T>
                   {key === 'friends' ? (
-                    <Press onPress={() => { setShareOpen(false); router.push({ pathname: '/wave-settings', params: { page: 'close' } }); }} hitSlop={6}>
+                    <Press onPress={() => { setShareOpen(false); router.push({ pathname: '/story-settings', params: { page: 'close' } }); }} hitSlop={6}>
                       <T muted size={12}>{t('addPeopleWord')} ›</T>
                     </Press>
                   ) : <T muted size={12}>{t('storyGoesEveryone')}</T>}
@@ -1021,7 +1027,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
             </View>
             <Switch value={replies} onValueChange={setReplies} />
           </View>
-          <Press onPress={() => { setMoreOpen(false); router.push({ pathname: '/wave-settings', params: { page: 'story' } }); }} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 12 }}>
+          <Press onPress={() => { setMoreOpen(false); router.push({ pathname: '/story-settings', params: { page: 'story' } }); }} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 12 }}>
             <Icon name="settings-outline" size={22} />
             <T weight="bold" size={15} style={{ flex: 1 }}>{t('storySettings')}</T>
             <Icon name={rtl ? 'chevron-back' : 'chevron-forward'} size={18} />

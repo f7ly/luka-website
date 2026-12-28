@@ -22,6 +22,6 @@ test('the green mark on your own story opens the list, and so does its menu', ()
   const s = read('app/story.tsx'); assert.match(s, /disabled=\{!story\.mine\} onPress=\{closeList\}/); assert.match(s, /onPress=\{closeList\}[^>]*>\s*<Glass light/); assert.doesNotMatch(s, /CLOSE_GREEN/); assert.match(s, /story\.closeFriends \? \[\['star-outline', t\('closeFriends'\), 'friends'\]\]/);
 });
 test('a tap anywhere on a person picks them; nothing goes up to an empty or unknown list', () => {
-  const s = read('app/wave-settings.tsx'); assert.match(s, /personRow\(p, tick\(true, p\), \(\) => set\(p, false\)\)/); assert.equal((s.match(/personRow\(p, tick\([a-z]+, p\)\)/g) || []).length, 0);
-  const c = read('app/story-create.tsx'); assert.match(c, /if \(!list\?\.friends\?\.length\)/); assert.match(c, /onLongPress=\{\(\) => router\.push\(\{ pathname: '\/wave-settings', params: \{ page: 'close' \} \}\)\}/);
+  const s = read('components/StoryPeople.tsx'); assert.match(s, /<Press key=\{p\.id\} onPress=\{\(\) => flip\(p\)\}/); assert.match(read('app/wave-settings.tsx'), /page === 'close'\) return <StoryPeople/);
+  const c = read('app/story-create.tsx'); assert.match(c, /if \(!list\?\.friends\?\.length\)/); assert.match(c, /onLongPress=\{\(\) => router\.push\(\{ pathname: '\/story-settings', params: \{ page: 'close' \} \}\)\}/);
 });

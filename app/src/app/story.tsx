@@ -10,7 +10,7 @@ import { useQuietAway } from '../lib/awake';
 import { useAudioPlayer } from 'expo-audio';
 import { useReleasingSharedObject } from 'expo';
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { createVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -253,7 +253,8 @@ export default function StoryScreen() {
   // A video that stops to load mid-way holds the bar too (it carries on when it can play again).
   const buffering = story?.kind === 'video' && ready && status.status === 'loading';
   // Stopped by you, or by something open over it.
-  const paused = held || writing || viewersOpen || highlightsOpen || sendOpen || ownMenu || mentionOpen || Boolean(asking) || menu || fullMenu.open;
+  const inFront = useIsFocused();
+  const paused = !inFront || held || writing || viewersOpen || highlightsOpen || sendOpen || ownMenu || mentionOpen || Boolean(asking) || menu || fullMenu.open;
   const stopped = paused || buffering || !ready;
   // The video plays from the start, without waiting to be ready: some only say they are once they're asked to play.
   useEffect(() => { if (story?.kind !== 'video') return; try { if (paused) video.pause(); else video.play(); } catch { /* being swapped */ } }, [paused, video]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -435,7 +436,7 @@ export default function StoryScreen() {
     } catch (problem: any) { say(problem?.message || t('somethingWrong')); }
   };
   // Send it to people in Messages (yours, or one that's for everyone), like Instagram's paper plane.
-  const canSend = Boolean(story && story.id > 0 && (story.mine || !story.closeFriends));
+  const canSend = Boolean(story && story.id > 0 && (story.mine || (!story.closeFriends && !story.noSend)));
   const sendNow = async () => {
     if (!story || !sendTo.length) return;
     const to = sendTo;
@@ -462,7 +463,7 @@ export default function StoryScreen() {
   };
   dropRef.current = () => dropFromList();
   /** Who your close friends are: to add someone or take them off. */
-  const closeList = () => { close(); setTimeout(() => router.push({ pathname: '/wave-settings', params: { page: 'close' } }), 250); };
+  const closeList = () => router.push({ pathname: '/story-settings', params: { page: 'close' } } as any);
   const ownAction = async (what: 'edit' | 'takeOut' | 'delete' | 'archive' | 'highlight' | 'save' | 'settings' | 'replies' | 'friends') => {
     setOwnMenu(false);
     if (!story || !group || (story.id < 0 && what !== 'delete')) return;
@@ -491,7 +492,7 @@ export default function StoryScreen() {
       return;
     }
     if (what === 'friends') { closeList(); return; }
-    if (what === 'settings') { close(); setTimeout(() => router.push({ pathname: '/wave-settings', params: { page: 'story' } }), 250); return; }
+    if (what === 'settings') { router.push({ pathname: '/story-settings', params: { page: 'story' } } as any); return; }
     if (what === 'replies') {
       const on = story.replies === false;
       patch(story.id, (x) => ({ ...x, replies: on }));
@@ -609,7 +610,7 @@ export default function StoryScreen() {
     if (story.mine) {
       Alert.alert(t('yourStory'), undefined, [
         { text: t('deleteStory'), style: 'default', onPress: async () => { done(); try { await deleteStory(story.id, account.token); } catch (e: any) { say(e?.message || t('somethingWrong')); return; } dropFromList(); } },
-        { text: t('storySettings'), onPress: () => { done(); close(); setTimeout(() => router.push({ pathname: '/wave-settings', params: { page: 'story' } }), 250); } },
+        { text: t('storySettings'), onPress: () => { done(); router.push({ pathname: '/story-settings', params: { page: 'story' } } as any); } },
         { text: t('cancel'), style: 'cancel', onPress: done },
       ]);
       return;
@@ -691,7 +692,7 @@ export default function StoryScreen() {
             </Animated.View>
           ) : null}
           {/* You're in it: share it to your own story, like Instagram. */}
-          {!story.mine && !typing && !story.closeFriends && (story.stickers || []).some((k) => k.type === 'mention' && k.id === account.listener?.id) && Date.now() - Date.parse(story.at) < 864e5 ? (
+          {!story.mine && !typing && !story.closeFriends && !story.noReshare && (story.stickers || []).some((k) => k.type === 'mention' && k.id === account.listener?.id) && Date.now() - Date.parse(story.at) < 864e5 ? (
             <Animated.View pointerEvents="box-none" onTouchStart={() => { stickerAt.current = Date.now(); }} style={[{ position: 'absolute', left: 0, right: 0, bottom: story.caption ? 62 : 18, alignItems: 'center' }, chrome]}>
               <Press onPress={() => { const s = story; leave(() => router.push({ pathname: '/story-create', params: { story: String(s.id), cover: s.poster || (s.kind === 'photo' ? s.media : ''), by: group.owner.username || group.owner.name } })); }} scaleTo={0.96}
                 style={{ flexDirection: dir, alignItems: 'center', gap: 8, height: 42, paddingHorizontal: 18, borderRadius: 21, backgroundColor: '#fff' }}>
@@ -914,7 +915,7 @@ export default function StoryScreen() {
       {viewersOpen ? (
         <StoryActivity stories={group.stories} si={si} open={vp} drag={viewersDrag} onPick={setSi} onClose={closeViewers} say={say}
           onCounts={(id, views, likes) => patch(id, (x) => ({ ...x, views, likes }))}
-          onSettings={() => leave(() => router.push({ pathname: '/wave-settings', params: { page: 'story' } }))} onAdd={() => leave(() => router.push('/story-create'))}
+          onSettings={() => router.push({ pathname: '/story-settings', params: { page: 'story' } } as any)} onAdd={() => leave(() => router.push('/story-create'))}
           onHighlight={openHighlights} onDelete={() => ownAction('delete')} onSend={() => setSendOpen(true)} onShare={shareOn}
           onProfile={(id) => leave(() => router.push({ pathname: '/wave-profile', params: { kind: 'person', id: String(id) } }))} onChat={(id) => leave(() => router.push({ pathname: '/chat', params: { id: String(id) } }))} />
       ) : null}

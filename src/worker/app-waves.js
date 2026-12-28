@@ -434,7 +434,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const shownToAll = 'status=eq.live&explore=is.true';
   // Privacy, like TikTok: each account's settings, who the viewer follows, and whether a wave may be
   // shown to them (everyone / followers / only me, and private accounts for their followers only).
-  const DEFAULTS = { private: false, comments: 'everyone', mentions: 'everyone', messages: 'everyone', duets: 'everyone', story_replies: 'everyone', downloads: true, show_liked: false, show_likes: true, filter_words: [], filter_spam: true, show_following: true, viewer_history: false, read_status: true, show_active: true, safe_mode: true, group_adds: 'everyone', hide_unwanted: true, two_step: false, feed_words: [], suggest_me: true, hide_likes: false, tags: 'everyone', tag_approval: false, app_prefs: {} };
+  const DEFAULTS = { private: false, comments: 'everyone', mentions: 'everyone', messages: 'everyone', duets: 'everyone', story_replies: 'everyone', story_archive: true, story_reshare: true, story_send_on: true, downloads: true, show_liked: false, show_likes: true, filter_words: [], filter_spam: true, show_following: true, viewer_history: false, read_status: true, show_active: true, safe_mode: true, group_adds: 'everyone', hide_unwanted: true, two_step: false, feed_words: [], suggest_me: true, hide_likes: false, tags: 'everyone', tag_approval: false, app_prefs: {} };
   const settingsOf = async (ids) => {
     const list = [...new Set(ids.map(Number).filter(Boolean))];
     const rows = list.length ? ((await sure(() => db.select('app_wave_settings', 'select=*&account_id=in.(' + list.join(',') + ')'))) || []) : [];
@@ -1492,7 +1492,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       });
       const v = seen.get(Number(s.id));
       if (!groups.has(key)) groups.set(key, { key, owner: who(s), mine: mineNow, muted: mutes.has(key), stories: [] });
-      groups.get(key).stories.push(storyOut({ ...s, stickers }, Boolean(v), { liked: Boolean(v?.liked), ...(sounds.has(Number(s.matched_wave_id)) ? { original: sounds.get(Number(s.matched_wave_id)) } : {}) }));
+      const rule = mineNow ? {} : conf(Number(s.account_id));
+      groups.get(key).stories.push(storyOut({ ...s, stickers }, Boolean(v), { liked: Boolean(v?.liked), ...(rule.story_send_on === false ? { noSend: true } : {}), ...(rule.story_reshare === false ? { noReshare: true } : {}), ...(sounds.has(Number(s.matched_wave_id)) ? { original: sounds.get(Number(s.matched_wave_id)) } : {}) }));
     }
     // Yours: how many saw each one and the last few faces (Instagram's "Activity" on your story).
     const mineIds = allowedRows.filter((s) => Number(s.account_id) === me).map((s) => Number(s.id));
@@ -1540,6 +1541,21 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const rows = (await db.select('app_story_hidden', 'select=viewer_id&owner_id=eq.' + me + '&limit=1000').catch(() => [])) || [];
     const face = await faces(rows.map((r) => r.viewer_id));
     return reply({ people: rows.map((r) => face(r.viewer_id)).filter(Boolean) });
+  }
+  // A whole change of who's hidden from, or of your close friends, at once.
+  if (path === '/api/app/w/stories/people' && method === 'POST') {
+    const data = await body(request); const close = data.list === 'close';
+    if (!close && data.list !== 'hidden') return fail('Not found.', 404);
+    const ids = (x) => [...new Set((Array.isArray(x) ? x : []).map(Number).filter((n) => Number.isSafeInteger(n) && n > 0 && n !== me))].slice(0, 1000);
+    const table = close ? 'app_close_friends' : 'app_story_hidden'; const them = close ? 'friend_id' : 'viewer_id';
+    const off = ids(data.remove); let add = ids(data.add);
+    if (add.length) {
+      const [real, blocked] = await Promise.all([db.select('app_listeners', 'select=id&id=in.(' + add.join(',') + ')').then((r) => new Set(nums(r, 'id'))), close ? blockedWith() : new Set()]);
+      add = add.filter((x) => real.has(x) && !blocked.has(x));
+    }
+    if (off.length) await db.remove(table, 'owner_id=eq.' + me + '&' + them + '=in.(' + off.join(',') + ')', { returning: false });
+    if (add.length) await db.upsert(table, add.map((x) => ({ owner_id: me, [them]: x })), { onConflict: 'owner_id,' + them, returning: false });
+    return reply({ ok: true });
   }
   const hideX = path.match(/^\/api\/app\/w\/stories\/hidden\/(\d+)$/);
   if (hideX && (method === 'POST' || method === 'DELETE')) {
@@ -1613,7 +1629,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       overlays: cleanOverlays(data.overlays), stickers, audience: ['followers', 'friends', 'direct'].includes(data.audience) ? data.audience : 'everyone',
       video_muted: Boolean(data.videoMuted), allow_replies: data.allowReplies !== false,
       filter: FILTER_KEYS.includes(data.filter) ? data.filter : '', drawing_path: drawing,
-      layout: cleanLayout(data.layout),
+      layout: cleanLayout(data.layout), kept: await settingsOf([me]).then((c) => c(me).story_archive !== false).catch(() => true),
       expires_at: new Date(Date.now() + 864e5).toISOString(),
     };
     // Sent in pieces: shown once the workflow has joined and shrunk it (a minute or two).
@@ -1669,7 +1685,9 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   }
   // Your archive: every story of yours from the last 30 days (and older ones kept in highlights).
   if (path === '/api/app/w/stories/archive' && method === 'GET') {
-    const rows = (await db.select('app_stories', 'select=' + storyColumns + '&account_id=eq.' + me + '&status=eq.live&order=created_at.desc&limit=400').catch(() => [])) || [];
+    const rows = ((await db.select('app_stories', 'select=' + storyColumns + ',kept&account_id=eq.' + me + '&status=eq.live&order=created_at.desc&limit=400').catch(() => [])) || [])
+      // (Put up while the archive was off: only on your story, its day.)
+      .filter((x) => x.kept !== false || Date.parse(x.expires_at) > Date.now());
     const live = new Set(rows.filter((x) => Date.parse(x.expires_at) > Date.now()).map((x) => Number(x.id)));
     // With who saw each one, like on your story.
     const mineAll = (await storyGroups(rows)).filter((g) => g.mine).flatMap((g) => g.stories).sort((a, b) => String(b.at).localeCompare(String(a.at)));
@@ -1783,7 +1801,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const data = await body(request);
       const change = {};
       if (typeof data.allowReplies === 'boolean') change.allow_replies = data.allowReplies;
-      if (data.archive === true) change.expires_at = new Date().toISOString();
+      if (data.archive === true) { change.expires_at = new Date().toISOString(); change.kept = true; }
       if (data.mention && Number(data.mention.id) && Number(data.mention.id) !== me) {
         const who = Number(data.mention.id);
         const list = Array.isArray(s.stickers) ? s.stickers : [];
@@ -1826,6 +1844,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (act === 'send' && method === 'POST') {
       if (!(await canSeeStory())) return fail('This story is gone.', 404);
       if (!mine && s.audience !== 'everyone') return fail('This story can’t be sent on.', 403);
+      if (!mine && (await settingsOf([owner]))(owner).story_send_on === false) return fail('This story can’t be sent on.', 403);
       if (!(await allowed('story-send', 60, 60))) return fail('That’s a lot of sending. Try again in a bit.', 429);
       const n = await sendStoryTo(id, (await body(request)).to, mine);
       return reply({ ok: true, sent: n });
@@ -2091,6 +2110,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       for (const k of ['comments', 'mentions', 'messages', 'duets']) { const v = pick(data[k], ['everyone', 'followers', 'none', 'off']); if (v) row[k] = v === 'none' && k === 'comments' ? 'off' : v; }
       if (data.downloads !== undefined) row.downloads = Boolean(data.downloads);
       { const v = pick(data.story_replies, ['everyone', 'followers', 'off']); if (v) row.story_replies = v; }
+      for (const k of ['story_archive', 'story_reshare', 'story_send_on']) if (typeof data[k] === 'boolean') row[k] = data[k];
       if (data.show_likes !== undefined) row.show_likes = Boolean(data.show_likes);
       if (data.hide_likes !== undefined) row.hide_likes = Boolean(data.hide_likes);
       if (data.tag_approval !== undefined) row.tag_approval = Boolean(data.tag_approval);
