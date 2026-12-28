@@ -36,7 +36,7 @@ export function MessageBanner() {
   const insets = useSafeAreaInsets();
   const catalog = useCatalog();
   const [said, setSaid] = useState<Said | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null); const last = useRef(0);
   const away = -(insets.top + TALL + 20);
   const y = useSharedValue(away);
   const gone = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; setSaid(null); };
@@ -47,6 +47,9 @@ export function MessageBanner() {
     const off = bannerHost((next) => {
       // Behind the Face ID lock nobody's words show.
       if (appLocked()) return;
+      // More about the one already said (its picture): it joins that card, unless it's gone or another took its place.
+      if (last.current === next.key) { setSaid((now) => (now?.key === next.key ? next : now)); return; }
+      last.current = next.key;
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       setSaid(next);
     });

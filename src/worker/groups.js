@@ -168,14 +168,14 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
     const message = text(data.body, 1000); const track = Number(data.track_id) || null; if (data.media?.once) delete data.media.once; const media = Number(data.forward) ? await carriedMedia({ id: data.forward, group: Boolean(data.forward_group), me, db, env }) : mediaIn(data.media, me) || (await stickerIn(db, data.media, me));
     if (!message && !track && !media) return fail('Write a message.');
     const before = Number(data.forward) ? 0 : await sentBefore(db, 'app_group_messages', me, media); if (before) return reply({ ok: true, id: before });
-    if (!(await switchOn(db, 'messages'))) return fail('Messages are paused for a little while. Try again soon.', 503);
-    const recent = (await db.select('app_group_messages', 'select=id&from_id=eq.' + me + '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - 60000).toISOString()) + '&limit=30')) || [];
-    if (recent.length >= 25) return fail('Slow down a little.', 429);
+    const [on, recent, ends] = await Promise.all([switchOn(db, 'messages'), db.select('app_group_messages', 'select=id&from_id=eq.' + me + '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - 60000).toISOString()) + '&limit=30'), endsAt(db, 'group', me, id)]);
+    if (!on) return fail('Messages are paused for a little while. Try again soon.', 503);
+    if ((recent || []).length >= 25) return fail('Slow down a little.', 429);
     let replyTo = Number(data.reply_to) || null;
     if (replyTo && !((await db.select('app_group_messages', 'select=id&id=eq.' + replyTo + '&group_id=eq.' + id + '&gone_at=is.null&limit=1')) || []).length) replyTo = null;
-    const saved = await db.insert('app_group_messages', { ...(await endsAt(db, 'group', me, id)), group_id: id, from_id: me, body: message, track_id: track, media: media || null, reply_to: replyTo });
-    await Promise.all([db.update('app_groups', 'id=eq.' + id, { last_at: now() }, { returning: false }), db.update('app_group_members', 'group_id=eq.' + id + '&account_id=eq.' + me, { read_at: now() }, { returning: false })]);
+    const saved = await db.insert('app_group_messages', { ...ends, group_id: id, from_id: me, body: message, track_id: track, media: media || null, reply_to: replyTo });
     tell(inside, { t: 'group', id, from: me });
+    await Promise.all([db.update('app_groups', 'id=eq.' + id, { last_at: now() }, { returning: false }), db.update('app_group_members', 'group_id=eq.' + id + '&account_id=eq.' + me, { read_at: now() }, { returning: false })]);
     // Not to people who muted it, nor to anyone with a block between you.
     const blocked = new Set(((await db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(blocker_id.eq.' + me + ',blocked_id.eq.' + me + ')&limit=1000')) || []).flatMap((b) => [Number(b.blocker_id), Number(b.blocked_id)]));
     const line = /\/wave\?id=\d+\s*$/.test(message) ? '🎬' : message || (media ? (media.kind === 'photo' ? '📷' : media.kind === 'video' ? '🎥' : media.kind === 'poll' ? '📊' : media.kind === 'sticker' ? '🌟' : '🎤') : '🎵');

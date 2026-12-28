@@ -482,23 +482,31 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     if (Number(data.forward) && !media) return fail('This message is gone.', 404);
     if (!message && !track && !media) return fail('Write a message.');
     const before = Number(data.forward) ? 0 : await sentBefore(db, 'app_messages', me, media); if (before) return reply({ ok: true, id: before });
-    if (!(await switchOn(db, 'messages'))) return fail('Messages are paused for a little while. Try again soon.', 503);
-    const blocks = (await sure(() => db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))'))) || [];
-    if (blocks.length) return fail('You can\'t send messages to this account.', 403);
-    // Their "who can message you" setting (Waves privacy).
-    const no = await sure(() => notTaken(db, me, other)); if (no) return fail(no, 403);
-    const recent = (await db.select('app_messages', 'select=id&from_id=eq.' + me + '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - 60000).toISOString())).catch(() => [])) || [];
-    if (recent.length >= 20) return fail('Slow down a little.', 429);
-    // An answer to one message of this same chat.
+    // Everything that could stop it, asked together, so it's on its way sooner.
     let replyTo = Number(data.reply_to) || null;
-    if (replyTo && !((await db.select('app_messages', 'select=id&id=eq.' + replyTo + '&gone_at=is.null&or=(and(from_id.eq.' + me + ',to_id.eq.' + other + '),and(from_id.eq.' + other + ',to_id.eq.' + me + '))&limit=1').catch(() => [])) || []).length) replyTo = null;
-    const ends = await endsAt(db, 'chat', me, other);
+    const [on, blocks, no, recent, answered, ends] = await Promise.all([
+      switchOn(db, 'messages'),
+      sure(() => db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))')),
+      // Their "who can message you" setting (Waves privacy).
+      sure(() => notTaken(db, me, other)),
+      db.select('app_messages', 'select=id&from_id=eq.' + me + '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - 60000).toISOString())).catch(() => []),
+      // An answer to one message of this same chat.
+      replyTo ? db.select('app_messages', 'select=id&id=eq.' + replyTo + '&gone_at=is.null&or=(and(from_id.eq.' + me + ',to_id.eq.' + other + '),and(from_id.eq.' + other + ',to_id.eq.' + me + '))&limit=1').catch(() => []) : [],
+      endsAt(db, 'chat', me, other),
+    ]);
+    if (!on) return fail('Messages are paused for a little while. Try again soon.', 503);
+    if ((blocks || []).length) return fail('You can\'t send messages to this account.', 403);
+    if (no) return fail(no, 403);
+    if ((recent || []).length >= 20) return fail('Slow down a little.', 429);
+    if (!(answered || []).length) replyTo = null;
     const [saved, quiet] = await Promise.all([
       db.insert('app_messages', { ...ends, from_id: me, to_id: other, body: message, track_id: track, ...(media ? { media } : {}), ...(replyTo ? { reply_to: replyTo } : {}) }),
       Promise.all([db.select('app_message_marks', 'select=muted&listener_id=eq.' + other + '&other_id=eq.' + me + '&limit=1').then((r) => Boolean((r || [])[0]?.muted)).catch(() => false), isRestricted(db, other, me)]).then((r) => r.some(Boolean)),
     ]);
     // Both people's phones: the chat and the inbox update at once.
-    tellLive(env, ctx, other, { t: 'message', from: me });
+    // (Plain words come with it, so an open chat shows them without asking.)
+    const row = Array.isArray(saved) ? saved[0] : saved; const plain = row?.id && message && !track && !media && !replyTo;
+    tellLive(env, ctx, other, { t: 'message', from: me, ...(plain ? { said: { id: Number(row.id), body: message, at: row.created_at } } : {}) });
     tellLive(env, ctx, me, { t: 'message', from: me, to: other });
     // A wave shared from its share sheet reads as such in the alert, not as a long link.
     if (!quiet) { const say = await noticeOf(db, other, me, message, /\/wave\?id=\d+\s*$/.test(message) ? '🎬 Sent you a wave' : message || mediaWord(media) || '🎵'); if (say) await alert(other, viewer.name, say.body, say.link); }

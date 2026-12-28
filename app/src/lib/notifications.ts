@@ -23,7 +23,7 @@ Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
 });
 
-type Alert = { id: number; title: string; body: string; item_id: number | null; ticket_id?: number | null; link?: string | null; /** From LuKaWaves itself: its kind and details, said in the app's language. */ note?: { kind: string; data: Record<string, any> } | null };
+export type Alert = { id: number; title: string; body: string; item_id: number | null; ticket_id?: number | null; link?: string | null; /** From LuKaWaves itself: its kind and details, said in the app's language. */ note?: { kind: string; data: Record<string, any> } | null };
 export { alertKind, type AlertKind };
 const FLAG_OF: Partial<Record<AlertKind, string>> = { messages: 'alertMessages', likes: 'alertLikes', comments: 'alertComments', mentions: 'alertMentions', followers: 'alertFollowers', releases: 'releaseAlerts', stories: 'alertStories', groups: 'alertGroups' };
 // "Pause all", like Instagram: nothing shows on the phone until then (Activity still fills).
@@ -59,6 +59,9 @@ export const setOpenTicket = (id: number) => { openTicket = id; };
 let openLink = '';
 export const setOpenLink = (link: string) => { openLink = link; };
 
+// Said already (it came with the live note): the list doesn't say it again.
+const told = new Set<number>();
+const claim = (a: Alert) => { if (told.has(Number(a.id))) return false; told.add(Number(a.id)); return true; };
 let checking: Promise<number> | null = null;
 /** Shows alerts newer than the last one seen. The first check only remembers where the list is. */
 export function checkAlerts(): Promise<number> {
@@ -74,34 +77,7 @@ export function checkAlerts(): Promise<number> {
       const token = await SecureStore.getItemAsync('luka.session', AppState.currentState === 'active');
       const { last, alerts: all } = await api<{ last: number; alerts: Alert[] }>(`/api/app/alerts?after=${Number(saved) || 0}`, { token });
       await AsyncStorage.setItem(LAST, String(last || saved));
-      // Each kind follows its switch in Settings › Notifications (and Pause all); the ticket or chat
-      // already open on screen gets no banner.
-      for (const a of all) if (a.note) { const s = saidOutside(a.note); a.title = s.title; a.body = s.body; }
-      const shows = await shownKinds();
-      let alerts = all.filter((a) => shows(alertKind(a)) && (a.ticket_id ? Number(a.ticket_id) !== openTicket : !a.link || a.link !== openLink));
-      // The app is on screen: a message is said by our own banner (the newest one; the rest are in Inbox).
-      if (AppState.currentState === 'active') {
-        const messages = alerts.filter((a) => ['messages', 'groups'].includes(alertKind(a)) && !a.title.startsWith('🔥'));
-        if (messages.length && (await sayMessage(messages[messages.length - 1], token))) alerts = alerts.filter((a) => !messages.includes(a));
-      }
-      if (!alerts.length) return 0;
-      const { status } = await Notifications.getPermissionsAsync();
-      if (status !== 'granted') return 0;
-      // Many at once (a batch of new songs): the latest few, then one line for the rest.
-      const shown = alerts.slice(-3);
-      for (const alert of shown) {
-        await Notifications.scheduleNotificationAsync({
-          content: { title: alert.title || 'LuKaWaves', body: alert.body, sound: 'default', data: alert.ticket_id ? { ticketId: alert.ticket_id } : alert.link ? { link: alert.link } : alert.item_id ? { itemId: alert.item_id } : {} },
-          trigger: null,
-        });
-      }
-      if (alerts.length > shown.length) {
-        await Notifications.scheduleNotificationAsync({
-          content: { title: 'LuKaWaves', body: translate((await AsyncStorage.getItem('luka.lang')) === 'ar' ? 'ar' : shownLang(), 'moreAlerts', { n: alerts.length - shown.length }), sound: undefined, data: {} },
-          trigger: null,
-        });
-      }
-      return alerts.length;
+      return await say(all.filter(claim), token);
     } catch {
       return 0;
     } finally {
@@ -109,6 +85,45 @@ export function checkAlerts(): Promise<number> {
     }
   })();
   return checking;
+}
+
+/** Says these on the phone. */
+async function say(all: Alert[], token: string | null): Promise<number> {
+  if (!all.length) return 0;
+  // Each kind follows its switch in Settings › Notifications (and Pause all); the ticket or chat
+  // already open on screen gets no banner.
+  for (const a of all) if (a.note) { const s = saidOutside(a.note); a.title = s.title; a.body = s.body; }
+  const shows = await shownKinds();
+  let alerts = all.filter((a) => shows(alertKind(a)) && (a.ticket_id ? Number(a.ticket_id) !== openTicket : !a.link || a.link !== openLink));
+  // The app is on screen: a message is said by our own banner (the newest one; the rest are in Inbox).
+  if (AppState.currentState === 'active') {
+    const messages = alerts.filter((a) => ['messages', 'groups'].includes(alertKind(a)) && !a.title.startsWith('🔥'));
+    if (messages.length && (await sayMessage(messages[messages.length - 1], token))) alerts = alerts.filter((a) => !messages.includes(a));
+  }
+  if (!alerts.length) return 0;
+  const { status } = await Notifications.getPermissionsAsync();
+  if (status !== 'granted') return 0;
+  // Many at once (a batch of new songs): the latest few, then one line for the rest.
+  const shown = alerts.slice(-3);
+  for (const alert of shown) {
+    await Notifications.scheduleNotificationAsync({
+      content: { title: alert.title || 'LuKaWaves', body: alert.body, sound: 'default', data: alert.ticket_id ? { ticketId: alert.ticket_id } : alert.link ? { link: alert.link } : alert.item_id ? { itemId: alert.item_id } : {} },
+      trigger: null,
+    });
+  }
+  if (alerts.length > shown.length) {
+    await Notifications.scheduleNotificationAsync({
+      content: { title: 'LuKaWaves', body: translate((await AsyncStorage.getItem('luka.lang')) === 'ar' ? 'ar' : shownLang(), 'moreAlerts', { n: alerts.length - shown.length }), sound: undefined, data: {} },
+      trigger: null,
+    });
+  }
+  return alerts.length;
+}
+
+/** One that came with the live note: said now, then the list is read (it remembers where it got to). */
+async function sayNow(a: Alert) {
+  if (claim(a)) { try { await say([a], await SecureStore.getItemAsync('luka.session', AppState.currentState === 'active')); } catch { /* it's in Activity */ } }
+  checkAlerts();
 }
 
 // The background check iPhone runs from time to time, even with the app closed.
@@ -140,7 +155,7 @@ export function startAlerts() {
   let timer: ReturnType<typeof setTimeout>;
   const tick = () => { checkAlerts(); timer = setTimeout(tick, liveOn() ? 30000 : 5000); };
   timer = setTimeout(tick, 5000);
-  const off = onLive((note) => { if (note.t === 'alert') checkAlerts(); });
+  const off = onLive((note) => { if (note.t !== 'alert') return; if (note.alert?.id) sayNow(note.alert); else checkAlerts(); });
   const sub = AppState.addEventListener('change', (state) => { if (state === 'active') checkAlerts(); });
   return () => { clearTimeout(timer); off(); sub.remove(); };
 }

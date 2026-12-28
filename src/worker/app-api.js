@@ -498,11 +498,11 @@ async function appApi(request, env, url, ctx) {
         return reply({ last: Number(last), alerts: [] });
       }
       // Alerts for everyone, plus this listener's own (replies to their support tickets).
-      const me = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
+      const [me, first] = await Promise.all([request.headers.get('authorization') ? listenerFrom(request, db).catch(() => null) : null, db.select('app_alerts', 'select=id&order=id.desc&limit=1')]);
       const whose = me ? '&or=(listener_id.is.null,listener_id.eq.' + Number(me.id) + ')' : '&listener_id=is.null';
       // Where to start next time: the newest alert of all, so other people's alerts are skipped too. Asked first: one
       // that comes in while this is answered is found the next time, never skipped.
-      const newest = Number((await db.select('app_alerts', 'select=id&order=id.desc&limit=1'))?.[0]?.id || 0);
+      const newest = Number(first?.[0]?.id || 0);
       const rows = (await db.select('app_alerts', 'select=id,title,body,item_id,ticket_id,link,note,created_at&id=gt.' + Math.floor(after) + whose + '&created_at=gt.' + new Date(Date.now() - 3 * 86400000).toISOString() + '&order=id.asc&limit=20')) || [];
       const last = rows.length >= 20 ? rows[rows.length - 1].id : Math.max(after, newest);
       return new Response(JSON.stringify({ last: Number(last), alerts: rows }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });

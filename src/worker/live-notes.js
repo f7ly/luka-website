@@ -29,19 +29,28 @@ export async function ringCatalog(db, env, v) {
   await Promise.all(here.map((p) => env.LIVE.get(env.LIVE.idFromName('a' + Number(p.account_id))).fetch('https://live/push', { method: 'POST', body: JSON.stringify({ t: 'catalog', v: String(v), at: Date.now() }) }).catch(() => {})));
 }
 
-/** The database, but every new alert also rings the person's Live room (their phones check at once). */
+/** The database, but every new alert also rings the person's Live room and carries the alert itself, so the phone says it
+ *  without asking first. Every database made here does it (the clocks and LuKa Studio too); with `ctx` the caller doesn't wait. */
 export function ringingAlerts(db, env, ctx) {
   if (!env?.LIVE) return db;
-  const insert = db.insert;
+  const insert = db.plainInsert || db.insert;
   return {
     ...db,
+    plainInsert: insert,
     async insert(table, rows, options) {
-      const out = await insert(table, rows, options);
-      if (table === 'app_alerts') {
-        const to = new Set((Array.isArray(rows) ? rows : [rows]).map((r) => Number(r?.listener_id)).filter(Boolean));
-        if (to.size <= 50) for (const id of to) tellLive(env, ctx, id, { t: 'alert' });
+      if (table !== 'app_alerts') return insert(table, rows, options);
+      const saved = await insert(table, rows, { ...options, returning: true });
+      const list = Array.isArray(saved) ? saved : saved ? [saved] : [];
+      const asked = (Array.isArray(rows) ? rows : [rows]).filter((r) => Number(r?.listener_id));
+      const to = new Set(asked.map((r) => Number(r.listener_id)));
+      if (to.size <= 50) {
+        const rung = [...to].map((id) => {
+          const a = list.filter((r) => Number(r?.listener_id) === id).pop();
+          return tellLive(env, ctx, id, { t: 'alert', ...(a?.id ? { alert: { id: Number(a.id), title: a.title, body: a.body, item_id: a.item_id ?? null, ticket_id: a.ticket_id ?? null, link: a.link ?? null, note: a.note ?? null } } : {}) });
+        });
+        if (!ctx?.waitUntil) await Promise.all(rung);
       }
-      return out;
+      return options?.returning === false ? undefined : saved;
     },
   };
 }

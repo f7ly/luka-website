@@ -2,10 +2,13 @@ import { wrongWithWhole } from './file-kinds.js';
 import { CLOSED, isClosed, roomOf } from './closed-files.js';
 // Supabase REST data layer for the LuKa Cloudflare Worker.
 // Server-side only: SUPABASE_SERVICE_ROLE_KEY must remain a Worker Secret.
+import { ringingAlerts } from './live-notes.js';
 import { READS, tablesOf, WIDE } from './memory.js';
 import { ALONE } from './one-trip.js';
 
-export function createSupabase(env) {
+/** Every alert it writes also rings that person's open phones (live-notes.js). */
+export const createSupabase = (env) => ringingAlerts(plain(env), env);
+function plain(env) {
   const baseUrl = String(env.SUPABASE_URL || '').replace(/\/+$/, '');
   const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '');
 

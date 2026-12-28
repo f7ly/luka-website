@@ -51,9 +51,12 @@ export default function Chat() {
   const live = useSyncExternalStore(subscribeLive, liveOn, liveOn);
   const [typing, setTyping] = useState(false); const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => { load(); const timer = setInterval(load, live ? 20000 : 2000); return () => clearInterval(timer); }, [load, live]);
+  // Plain words are in the note itself: on screen at once, and the server's answer settles them a moment later.
+  const arrived = (m?: { id: number; body: string; at: string }) => { const c = convoRef.current; if (!m || !loadedOnce.current || c.blocked || c.messages.some((x) => x.id === m.id)) return; update({ ...c, messages: [...c.messages, { id: m.id, mine: false, body: m.body, trackId: null, at: m.at }] }); };
+  const loadedOnce = useRef(loaded); loadedOnce.current = loaded;
   useEffect(() => onLive((note) => {
     if (note.t === 'typing' && note.from === other) { setTyping(true); if (typingTimer.current) clearTimeout(typingTimer.current); typingTimer.current = setTimeout(() => setTyping(false), 4500); return; }
-    if (note.t === 'message' && (note.from === other || note.to === other)) { if (note.from === other) setTyping(false); load(); }
+    if (note.t === 'message' && (note.from === other || note.to === other)) { if (note.from === other) { setTyping(false); arrived(note.said); } load(); }
     if (note.t === 'seen' && note.by === other) load();
   }), [other, load]);
   useEffect(() => () => { if (typingTimer.current) clearTimeout(typingTimer.current); }, []);
