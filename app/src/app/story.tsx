@@ -21,7 +21,7 @@ import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, runOnJS, SlideInDow
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DragSheet } from '../components/DragSheet';
 import { SharpImage } from '../components/SharpImage';
-import { sliding, placedBox, StoryBackdrop, storyFrame, StoryLayers, storyZoom } from '../components/StoryLayers';
+import { sliding, placedBox, StoryBackdrop, storyFrame, StoryLayers } from '../components/StoryLayers';
 import { Avatar, Glass, Icon, Press, smallCover, T, tight, VerifiedBadge } from '../components/ui';
 import { useHere } from '../lib/here';
 import { Ring } from '../components/FaceFrame';
@@ -42,6 +42,7 @@ import { cachedFile, forgetFile, keepAhead } from '../lib/mediaCache';
 import { SendToPeople } from '../components/SendToPeople';
 import { FloatingHearts } from '../components/FloatingHearts';
 import { CARD, StoryActivity } from '../components/StoryActivity';
+import { storyBar } from '../lib/storyBar';
 import { fullState, useFullMenu, useFullOf } from '../components/FullMenu';
 import { RowScroll } from '../components/WaveSheets';
 import { noteSeconds, noteStep, sendSteps, stepsFor } from '../lib/storySteps';
@@ -61,8 +62,8 @@ export default function StoryScreen() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const frame = storyFrame(width, height, insets);
-  // The frame it was made in, in the middle of the screen; the picture grows from it to fill the screen.
-  const mid = Math.round((height - frame.h) / 2); const foot = Math.max(insets.bottom + 2, 14);
+  // The frame it was made in, under the clock, all of it in sight; the buttons stand on the black below it.
+  const foot = Math.max(insets.bottom + 2, 14);
   // The list is taken once: stories posted meanwhile don't move things under your finger.
   const [list, setList] = useState<StoryGroup[]>(() => (from === 'profile' ? handedStories() : storiesNow()).filter((g) => g.stories.length));
   const firstUnseen = (g?: StoryGroup) => { if (g?.highlight) return 0; const i = g ? g.stories.findIndex((s) => !s.seen && !s.mine) : -1; return i < 0 ? 0 : i; };
@@ -127,7 +128,7 @@ export default function StoryScreen() {
   const [toast, setToast] = useState('');
   const [burst, setBurst] = useState<{ emoji: string; n: number } | null>(null);
   // Whose bar `progress` is: a story just opened starts empty, never with what's left of the one before.
-  const progress = useSharedValue(0); const barOf = useSharedValue(0);
+  const progress = useSharedValue(0); const [bar] = useState(() => storyBar()); const barOf = useSharedValue(0);
   const drop = useSharedValue(0);
   const chromeOn = useSharedValue(1);
   const heart = useSharedValue(1);
@@ -154,8 +155,7 @@ export default function StoryScreen() {
   // The first story again (a tap on the near side): the bar and the video both from the start.
   const restart = () => {
     step('replays');
-    cancelAnimation(progress);
-    progress.value = 0;
+    putBar(0);
     endedFor.current = 0;
     try {
       if (story?.kind === 'video') { video.currentTime = part?.from || 0; if (!stoppedRef.current) video.play(); }
@@ -186,7 +186,7 @@ export default function StoryScreen() {
   useEffect(() => { if (player.playing) player.hush(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useQuietAway(sound);
 
-  useEffect(() => { endedFor.current = 0; cancelAnimation(progress); progress.value = 0; barOf.value = story?.id || 0; setReady(false); setTried(0); setReply(''); setAsking(null); }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { endedFor.current = 0; putBar(0); barOf.value = story?.id || 0; setReady(false); setTried(0); setReply(''); setAsking(null); }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (story?.kind === 'video' && status.status === 'readyToPlay') setReady(true); }, [status.status, video]); // eslint-disable-line react-hooks/exhaustive-deps
   // Starts at the chosen part's beginning.
   useEffect(() => { if (part && ready) { try { if (video.currentTime < part.from - 0.3) video.currentTime = part.from; } catch { /* not ready */ } } }, [ready, video]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -223,8 +223,10 @@ export default function StoryScreen() {
   const endOnce = () => { if (!story || endedFor.current === story.id) return; endedFor.current = story.id; finished(); };
   // A video says itself when it's over.
   const byItself = story?.kind === 'video';
+  const putBar = (at: number) => { bar.put(at); cancelAnimation(progress); progress.value = at; };
   const run = (full = length) => {
-    const left = Math.max(50, (1 - progress.value) * full * 1000);
+    const { from, left } = bar.go(full);
+    progress.value = from;
     progress.value = withTiming(1, { duration: left, easing: Easing.linear }, (done) => { if (done && !byItself) runOnJS(endOnce)(); });
   };
   // A video drives its own bar (where it really is, so the two never drift apart, and a replay starts
@@ -240,7 +242,7 @@ export default function StoryScreen() {
       try { if (!to && video.duration > 0) full = video.duration - from; } catch { /* not known yet */ }
       const at = Math.max(0, Math.min(1, (currentTime - from) / Math.max(0.5, full)));
       // It runs by itself at an even pace; put right only when the video is really somewhere else.
-      if (Math.abs(progress.value - at) * full > 0.35) { cancelAnimation(progress); progress.value = at; run(full); }
+      if (bar.off(at, full)) { putBar(at); run(full); }
       if (to && currentTime >= to - 0.08) endOnce();
     });
     const end = video.addListener('playToEnd', () => endOnce());
@@ -288,7 +290,7 @@ export default function StoryScreen() {
     if (!story) return;
     try {
       if (stopped) {
-        cancelAnimation(progress);
+        bar.hold(); cancelAnimation(progress);
         if (track?.audioUrl) sound.pause();
       } else {
         run();
@@ -412,7 +414,7 @@ export default function StoryScreen() {
     return { opacity: p >= 0.999 ? 0 : 1, left: at(0, card.left), top: at(0, card.top), width: at(width, CARD.w), height: at(height, CARD.h), borderRadius: at(0, CARD.round) };
   });
   // The part of it the card shows is the one that stays in sight.
-  const insideLook = useAnimatedStyle(() => ({ transform: [{ translateY: -(height * card.k - CARD.h) * CARD.from * vp.value }, { scale: 1 - (1 - card.k) * vp.value }] as any }));
+  const insideLook = useAnimatedStyle(() => ({ transform: [{ translateY: -(frame.top * card.k + (frame.h * card.k - CARD.h) * CARD.from) * vp.value }, { scale: 1 - (1 - card.k) * vp.value }] as any }));
   const [myHighlights, setMyHighlights] = useState<Highlight[] | null>(null);
   const openHighlights = () => {
     if (!story || story.id < 0) return;
@@ -635,9 +637,8 @@ export default function StoryScreen() {
     return <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }}><Press onPress={close}><T style={{ color: '#fff' }}>{t('back')}</T></Press></View>;
   }
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
-  const zoom = storyZoom(story.layout, frame, width, height); const enlarged = zoom * Math.max(1, story.layout?.scale || 1);
-  const room = { w: width, top: insets.top + 72 - mid, bottom: height - foot - 60 - mid };
-  const grown = { position: 'absolute' as const, top: mid, left: 0, width: frame.w, height: frame.h, transform: [{ scale: zoom }] };
+  const enlarged = Math.max(1, story.layout?.scale || 1);
+  const whole = { position: 'absolute' as const, top: 0, left: 0, width: frame.w, height: frame.h };
   const face = { name: group.owner.name, avatar: group.owner.avatar };
   const canReply = !story.mine && story.replies !== false;
   // One still going up, or that couldn't: deleted from here.
@@ -655,12 +656,13 @@ export default function StoryScreen() {
       <Animated.View style={[{ position: 'absolute', overflow: 'hidden' }, thumbLook]}>
       <Animated.View style={[{ width, height, transformOrigin: 'top left' }, insideLook]}>
       <Animated.View style={[{ flex: 1 }, curLook, shell]}>
-        {/* The story, over the whole screen. */}
+        {/* The story, in its frame. */}
         <GestureDetector gesture={touches}>
-        <Animated.View collapsable={false} style={{ position: 'absolute', top: 0, left: 0, width, height, overflow: 'hidden', backgroundColor: '#111' }}>
+        <Animated.View collapsable={false} style={{ position: 'absolute', top: 0, left: 0, width, height, overflow: 'hidden', backgroundColor: '#000' }}>
+          <View collapsable={false} pointerEvents="box-none" style={framed(frame)}>
             {/* What's behind the picture, then the picture where its maker put it. */}
             <StoryBackdrop layout={story.layout} still={story.poster || (story.kind === 'photo' ? story.media : null)} />
-            <View pointerEvents="none" style={grown}>
+            <View pointerEvents="none" style={whole}>
             <View style={placedBox(story.layout, frame.w, frame.h)}>
               {story.kind === 'video' ? (
                 <>
@@ -674,29 +676,30 @@ export default function StoryScreen() {
             <FilterTint filter={story.filter} />
           {/* Soft shades under the words, so they read on a white one too. */}
           <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, chrome]}>
-            <LinearGradient colors={SHADE} locations={[0, 0.45, 1]} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 110 }} />
-            <LinearGradient colors={SHADE} locations={[0, 0.45, 1]} start={{ x: 0, y: 1 }} end={{ x: 0, y: 0 }} style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: Math.round(height * 0.3) }} />
+            <LinearGradient colors={SHADE} locations={[0, 0.45, 1]} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 118 }} />
+            {story.caption ? <LinearGradient colors={SHADE} locations={[0, 0.45, 1]} start={{ x: 0, y: 1 }} end={{ x: 0, y: 0 }} style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: Math.round(frame.h * 0.25) }} /> : null}
           </Animated.View>
-          {story.drawing ? <SharpImage zoom={zoom} pointerEvents="none" source={{ uri: story.drawing }} style={grown} contentFit="fill" cachePolicy="memory-disk" /> : null}
-          <View pointerEvents="box-none" onTouchStart={() => { stickerAt.current = Date.now(); }} style={{ position: 'absolute', top: mid, left: 0, width: frame.w, height: frame.h }}>
-          <StoryLayers overlays={story.overlays} stickers={story.stickers} w={frame.w} h={frame.h} k={frame.k} face={face} zoom={zoom} room={room}
+          {story.drawing ? <SharpImage zoom={1} pointerEvents="none" source={{ uri: story.drawing }} style={whole} contentFit="fill" cachePolicy="memory-disk" /> : null}
+          <View pointerEvents="box-none" onTouchStart={() => { stickerAt.current = Date.now(); }} style={whole}>
+          <StoryLayers overlays={story.overlays} stickers={story.stickers} w={frame.w} h={frame.h} k={frame.k} face={face}
             onVote={story.mine ? undefined : vote} onAsk={story.mine ? undefined : (i) => { const k = story.stickers?.[i]; if (k?.type === 'question') setAsking({ sticker: i, prompt: k.prompt }); }}
             onOpen={openSticker} />
           </View>
           {story.caption ? (
-            <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 20, right: 20, bottom: foot + 72, alignItems: 'center' }, chrome]}>
+            <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 20, right: 20, bottom: 18, alignItems: 'center' }, chrome]}>
               <T weight="bold" size={16} style={{ color: '#fff', textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 6, writingDirection: 'auto' as any }}>{story.caption}</T>
             </Animated.View>
           ) : null}
           {/* You're in it: share it to your own story, like Instagram. */}
           {!story.mine && !typing && !story.closeFriends && (story.stickers || []).some((k) => k.type === 'mention' && k.id === account.listener?.id) && Date.now() - Date.parse(story.at) < 864e5 ? (
-            <Animated.View pointerEvents="box-none" onTouchStart={() => { stickerAt.current = Date.now(); }} style={[{ position: 'absolute', left: 0, right: 0, bottom: foot + (story.caption ? 116 : 72), alignItems: 'center' }, chrome]}>
+            <Animated.View pointerEvents="box-none" onTouchStart={() => { stickerAt.current = Date.now(); }} style={[{ position: 'absolute', left: 0, right: 0, bottom: story.caption ? 62 : 18, alignItems: 'center' }, chrome]}>
               <Press onPress={() => { const s = story; leave(() => router.push({ pathname: '/story-create', params: { story: String(s.id), cover: s.poster || (s.kind === 'photo' ? s.media : ''), by: group.owner.username || group.owner.name } })); }} scaleTo={0.96}
                 style={{ flexDirection: dir, alignItems: 'center', gap: 8, height: 42, paddingHorizontal: 18, borderRadius: 21, backgroundColor: '#fff' }}>
                 <Icon name="add-circle-outline" size={19} color="#000" /><T weight="bold" size={14} style={{ color: '#000' }}>{t('addToYourStory')}</T>
               </Press>
             </Animated.View>
           ) : null}
+          </View>
           {/* Dark under the quick reactions, while the reply box is open and empty. */}
           {typing && !reply.trim() ? <Animated.View pointerEvents="none" entering={FadeIn.duration(150)} exiting={FadeOut.duration(120)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.45)' }} /> : null}
           {burst ? (
@@ -930,14 +933,19 @@ function Ringed({ name, uri, size = 42, line = 2, gap = 0, who }: { name: string
   return <View style={{ width: all, height: all, alignItems: 'center', justifyContent: 'center' }}><Avatar name={name} uri={uri} size={size - gap * 2} /><Ring box={all} line={line} color="#fff" here={here} /></View>;
 }
 
+/** Where a story stands on the screen: under the clock, its corners rounded. */
+const framed = (f: { top: number; w: number; h: number }) => ({ position: 'absolute' as const, top: f.top, left: 0, width: f.w, height: f.h, borderRadius: 10, overflow: 'hidden' as const, backgroundColor: '#111' });
+
 /** The next (or last) person, as they'll open: their first story you haven't seen, and who they are. */
-function Neighbour({ group, top, frame, width, height, dir }: { group: StoryGroup; top: number; frame: { w: number; h: number }; width: number; height: number; dir: 'row' | 'row-reverse' }) {
+function Neighbour({ group, top, frame, width, height, dir }: { group: StoryGroup; top: number; frame: { top: number; w: number; h: number }; width: number; height: number; dir: 'row' | 'row-reverse' }) {
   const first = group.stories.find((s) => !s.seen && !s.mine) || group.stories[0];
   const still = first ? (first.kind === 'photo' ? first.media : first.poster) : '';
   return (
-    <View style={{ position: 'absolute', top: 0, left: 0, width, height, overflow: 'hidden', backgroundColor: '#111' }}>
-      <StoryBackdrop layout={first?.layout} />
-      {still ? <View style={{ position: 'absolute', top: Math.round((height - frame.h) / 2), left: 0, width: frame.w, height: frame.h, transform: [{ scale: storyZoom(first?.layout, frame, width, height) }] }}><View style={placedBox(first?.layout, frame.w, frame.h)}><Image source={{ uri: still }} style={{ flex: 1 }} contentFit="cover" cachePolicy="memory-disk" /></View></View> : null}
+    <View style={{ position: 'absolute', top: 0, left: 0, width, height, overflow: 'hidden', backgroundColor: '#000' }}>
+      <View style={framed(frame)}>
+        <StoryBackdrop layout={first?.layout} />
+        {still ? <View style={placedBox(first?.layout, frame.w, frame.h)}><Image source={{ uri: still }} style={{ flex: 1 }} contentFit="cover" cachePolicy="memory-disk" /></View> : null}
+      </View>
       <View style={{ position: 'absolute', top: top + 21.5, left: 14, right: 14, flexDirection: dir, alignItems: 'center', gap: 10 }}>
         <Ringed name={group.owner.name} uri={group.owner.avatar || undefined} gap={3} who={group.highlight ? undefined : group.owner.id} />
         <T weight="bold" size={16} numberOfLines={1} style={{ color: '#fff' }}>{group.owner.name}</T>
