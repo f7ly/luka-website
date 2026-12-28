@@ -53,3 +53,19 @@ test('a code to try: from the number that was picked, to a Gulf number, with the
 test('reports are asked for on the account', () => run(() => ({ success: true }), async (call, asked) => {
   assert.deepEqual(await call('POST', { do: 'reports', id: '77777' }), { ok: true }); assert.deepEqual([asked[0].method, asked[0].path], ['POST', '77777/subscribed_apps']); assert.equal(whyOf(133005), 'pin');
 }));
+
+test('the messages are added to an account: the code’s as Meta writes it, the ticket’s copied from the other account', () => {
+  const copy = [{ type: 'BODY', text: 'رد على {{1}}', example: { body_text: [['55']] } }, { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'عرض', url: 'https://x.test/{{1}}', example: ['https://x.test/55'] }] }];
+  let no = false;
+  return run((path, a) => {
+    if (a.method === 'POST') return no ? Response.json({ error: { code: 100, error_user_msg: 'الاسم مستخدم tok-shh' } }, { status: 400 }) : { id: '1', status: 'PENDING' };
+    if (path === '88888/message_templates') return { data: [{ name: 'ticket_reply', language: 'ar', category: 'UTILITY', components: copy }] };
+    return { data: [] };
+  }, async (call, asked) => {
+    assert.deepEqual(await call('POST', { do: 'template', id: '77777', name: 'login_code' }), { ok: true });
+    assert.deepEqual([asked[0].path, asked[0].body.name, asked[0].body.language, asked[0].body.category], ['77777/message_templates', 'login_code', 'ar', 'AUTHENTICATION']);
+    assert.deepEqual(await call('POST', { do: 'template', id: '77777', name: 'ticket_reply' }), { ok: true }); assert.deepEqual(asked.at(-1).body, { name: 'ticket_reply', language: 'ar', category: 'UTILITY', components: copy });
+    assert.equal((await call('POST', { do: 'template', id: '88888', name: 'ticket_reply' })).why, 'noCopy');
+    no = true; assert.equal((await call('POST', { do: 'template', id: '77777', name: 'login_code' })).said, 'الاسم مستخدم ');
+  }, { ...ENV, WHATSAPP_ACCOUNTS: '77777, 88888' });
+});
