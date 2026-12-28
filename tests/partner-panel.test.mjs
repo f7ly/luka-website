@@ -132,3 +132,12 @@ run('one artist: what is written on the page is saved as it is, and its badge st
   assert.equal((await ask(s, 'PATCH', '/artists/1', t[5], { name: 'New', bio: 'b', published: false, cover_url: '/media/uploads/c.jpg' })).status, 200); assert.deepEqual([a.name, a.bio, a.published, a.cover_url, a.verified, a.account_id], ['New', 'b', 0, '/media/uploads/c.jpg', 2, 9]);
   assert.equal((await ask(s, 'PATCH', '/artists/1', t[5], { name: ' ' })).status, 400); assert.equal((await ask(s, 'PATCH', '/artists/1', t[5], { avatar_url: 'https://elsewhere.test/a.jpg' })).status, 400); assert.equal((await ask(s, 'PATCH', '/artists/1', t[9], { name: 'x' })).status, 403);
 });
+
+run('waves: found, hidden, shown and deleted, one or several; the owner\'s only by the owner', async (s) => {
+  const t = await everyone(s); s.db.seed('app_full_holds', []); s.db.seed('app_wave_reports', [{ id: 1, wave_id: 1, reporter_id: 8, reason: 'spam', handled: false }]);
+  s.wave(1, 9, { caption: 'sea' }); s.wave(2, 9, { caption: 'b', visibility: 'me' }); s.wave(3, 1, { caption: 'c' }); s.wave(4, 9, { caption: 'd', status: 'removed' }); const w = (id) => s.db.rows('app_waves').find((x) => x.id === id);
+  const go = (b, who = 5) => ask(s, 'POST', '/waves', t[who], b); const list = async (q = '') => (await ask(s, 'GET', '/waves?x=1' + q, t[5])).data.waves.map((x) => x.id).sort();
+  assert.deepEqual(await list(), [1, 3, 4]); assert.deepEqual(await list('&q=sea'), [1]); assert.deepEqual(await list('&state=off'), [4]); assert.deepEqual(await list('&account=1'), [3]); assert.equal((await ask(s, 'GET', '/waves', t[9])).status, 403);
+  assert.deepEqual((await go({ ids: [1, 2, 3], act: 'hide' })).data.done, [1]); assert.equal(w(1).status, 'hidden'); assert.equal((await go({ ids: [3], act: 'hide' })).status, 403); assert.equal((await go({ ids: [3], act: 'hide' }, 1)).status, 200);
+  assert.deepEqual((await go({ ids: [1, 4], act: 'show' })).data.done, [1, 4]); assert.equal((await go({ ids: [1], act: 'delete' })).status, 400); assert.equal((await go({ ids: [1], act: 'delete', sure: true })).status, 200); assert.ok(w(1).removed_at); assert.equal((await go({ ids: [], act: 'hide' })).status, 400); assert.equal((await go({ ids: [4], act: 'hide' }, 9)).status, 403);
+});

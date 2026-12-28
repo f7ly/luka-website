@@ -91,3 +91,15 @@ export function Against({ now, was }: { now: number; was: number }) {
   const { colors } = useSettings(); if (!was) return null; const p = Math.round(((now - was) / was) * 100);
   return <T weight="semi" size={17} style={{ color: p > 0 ? ink(colors, GREEN) : colors.muted, writingDirection: 'ltr' }}>{p > 0 ? '+' : ''}{p}%</T>;
 }
+
+/** Several picked at once: a bar of what can be done to them. */
+export function PickBar({ n, bottom, busy, onClear, acts }: { n: number; bottom: number; busy: boolean; onClear: () => void; acts: { icon: IconName; label: string; go: () => void; red?: boolean }[] }) {
+  const { t, colors } = useSettings(); const dir = useDir();
+  const one = (icon: IconName, label: string, go: () => void, red?: boolean) => <Press key={label} haptic disabled={busy} onPress={go} scaleTo={0.88} accessibilityLabel={label} style={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={24} color={red ? colors.red : colors.text} /></Press>;
+  return (
+    <View style={{ position: 'absolute', left: EDGE, right: EDGE, bottom, height: 58, borderRadius: 29, paddingHorizontal: 8, flexDirection: dir, alignItems: 'center', backgroundColor: colors.raised, borderWidth: 0.5, borderColor: colors.line }}>
+      {one('w-close', t('cancel'), onClear)}<T weight="semi" size={15.5} numberOfLines={1} style={{ flex: 1 }}>{t('nPicked', { n })}</T>
+      {acts.map((a) => one(a.icon, a.label, a.go, a.red))}
+    </View>
+  );
+}

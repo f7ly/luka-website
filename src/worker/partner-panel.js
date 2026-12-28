@@ -6,6 +6,7 @@ import { badge } from './badge.js';
 import { isOfficial, labelsOf } from './labels.js';
 import { savedLink } from './closed-files.js';
 import { handlePanelSong } from './panel-song.js';
+import { handlePanelWaves } from './panel-waves.js';
 import { REASONS } from './powers.js';
 
 const OFFICIAL = 19;
@@ -132,6 +133,7 @@ export async function handlePartnerPanel({ request, env, url, ctx, db, me, json,
     const done = await handlePanelSong({ to: rest.slice(6), method, request, env, ctx, db, json, picture, tools, me: who.id, log });
     if (done) { if (done.ok && method !== 'GET') later(bump()); return done; }
   }
+  if (rest === 'waves') return handlePanelWaves({ method, request, url, db, json, faces, file, who, log, later });
   // Tickets: a page of one kind with what was said last in each; everything said comes with the one that's open.
   if (rest === 'tickets' && method === 'GET') {
     const kind = ['answered', 'closed'].includes(url.searchParams.get('kind')) ? url.searchParams.get('kind') : 'waiting'; const most = Math.min(500, Math.max(1, Number(url.searchParams.get('most')) || 50));
