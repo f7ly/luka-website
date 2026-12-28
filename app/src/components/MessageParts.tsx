@@ -13,6 +13,8 @@ import { useCatalog } from '../lib/catalog';
 import { stopChatSong } from '../lib/chatSong';
 import { settle } from '../lib/motion';
 import { useSettings } from '../lib/settings';
+import { useHush } from '../lib/voiceQuiet';
+import { usePlayer } from '../lib/player';
 import type { Msg } from '../lib/social';
 import { clock } from '../lib/waves';
 import type { MenuItem } from './WaveSheets';
@@ -161,6 +163,8 @@ export function PhotoView({ url, onClose }: { url: string | null; onClose: () =>
 
 // One voice note at a time in the whole chat; each gets its player the first time it's played.
 let quietOther: (() => void) | null = null;
+/** Stops the one being heard: someone is about to talk. */
+export const quietVoices = () => { quietOther?.(); };
 type VoiceProps = { url: string; seconds: number; seed: number; mine: boolean };
 export function VoiceBubble(props: VoiceProps) {
   const [on, setOn] = useState(false);
@@ -182,12 +186,12 @@ function VoiceLook({ seed, mine, playing, part, left, speed, onPlay, onSpeed }: 
 }
 function PlayingVoice({ url, seconds, seed, mine }: VoiceProps) {
   const player = useAudioPlayer({ uri: url });
-  const status = useAudioPlayerStatus(player);
+  const status = useAudioPlayerStatus(player); useHush(Boolean(status.playing)); const music = usePlayer();
   const [open, setOpen] = useState(true); const [fast, setFast] = useState(1);
   const stop = () => { try { player.pause(); } catch { /* gone */ } setOpen(false); };
   const stopRef = useRef(stop); stopRef.current = stop;
   const quiet = useRef(() => stopRef.current()).current;
-  const start = () => { stopChatSong(); try { if (quietOther && quietOther !== quiet) quietOther(); quietOther = quiet; (player as any).setPlaybackRate?.(fast); player.play(); setOpen(true); } catch { /* gone */ } };
+  const start = () => { stopChatSong(); if (music.playing) music.toggle(); try { if (quietOther && quietOther !== quiet) quietOther(); quietOther = quiet; (player as any).setPlaybackRate?.(fast); player.play(); setOpen(true); } catch { /* gone */ } };
   useEffect(() => { start(); return () => { if (quietOther === quiet) quietOther = null; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (status.didJustFinish) { stop(); try { player.seekTo(0); } catch { /* gone */ } } }, [status.didJustFinish]); // eslint-disable-line react-hooks/exhaustive-deps
   const speed = () => { const n = fast === 1 ? 1.5 : fast === 1.5 ? 2 : 1; setFast(n); try { (player as any).setPlaybackRate?.(n); } catch { /* gone */ } };

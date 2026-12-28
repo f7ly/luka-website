@@ -14,6 +14,7 @@ import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, Share, useWi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RichText } from '../components/RichText';
 import { WaveComments } from '../components/WaveComments';
+import { useHushed } from '../lib/voiceQuiet';
 import { StampedPhotos } from '../components/StampedPhotos';
 import { WaveMore } from '../components/WaveMore';
 import { postedAt, WavePhoto, WaveVideo } from '../components/WaveFeed';
@@ -44,6 +45,7 @@ export default function WaveDetail() {
   const [more, setMore] = useState<Wave | null>(null);
   // Tap to pause (tap again to carry on); it stops while another screen is on top.
   const waits = !useSettings().flags.wavesAutoplay; const [held, setHeld] = useState(waits);
+  const hushed = useHushed();
   const [focused, setFocused] = useState(true);
   useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
   const [saving, setSaving] = useState(false);
@@ -88,9 +90,9 @@ export default function WaveDetail() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 90 }}>
         <View style={{ width, height: mediaH, backgroundColor: '#000', overflow: 'hidden' }}>
           {wave.kind === 'photo' ? (
-            <WavePhoto wave={wave} track={track} active={focused} paused={held} fit="contain" barBottom={2} width={width} height={mediaH} counterTop={10} onTap={() => setHeld((h) => !h)} />
+            <WavePhoto wave={wave} track={track} active={focused} paused={held || hushed} fit="contain" barBottom={2} width={width} height={mediaH} counterTop={10} onTap={() => setHeld((h) => !h)} />
           ) : (
-            <WaveVideo wave={wave} track={track} active={focused} paused={held} fit="contain" barBottom={12} />
+            <WaveVideo wave={wave} track={track} active={focused} paused={held || hushed} fit="contain" barBottom={12} />
           )}
           {wave.kind !== 'photo' ? <TuneLayers tune={wave.edits?.tune} area={pictureArea(width, mediaH, wave, false)} /> : null}
           <FilterTint filter={wave.edits?.filter} />

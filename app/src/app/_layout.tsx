@@ -50,6 +50,7 @@ import { PlayerProvider, usePlayer } from '../lib/player';
 import { JamProvider } from '../lib/jam';
 import { useCarPlay } from '../lib/carplay';
 import { SettingsProvider, startsDark, useSettings } from '../lib/settings';
+import { VoiceRoom } from '../components/VoiceRoom';
 import { MessageBanner } from '../components/MessageBanner';
 import { ToastHost } from '../components/WaveSheets';
 import { feedAt, feedKept, fillFeeds, primeFeed } from '../lib/waves';
@@ -293,6 +294,7 @@ if (back?.waves) {
       </ThemeProvider>
       {/* Asked once per account: month and year of birth (never shown). */}
       {clear ? <BirthdayGate /> : null}
+      <VoiceRoom />
     </>
   );
 }

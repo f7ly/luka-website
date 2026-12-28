@@ -11,7 +11,7 @@ import { keepMine, readMine } from '../lib/mine';
 import { already, freshen, older, putBack } from '../lib/commentList';
 import { isDrop } from '../lib/net';
 import { LoadFailed } from './LoadFailed';
-import { requestRecordingPermissionsAsync, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder } from 'expo-audio';
+import { requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder } from 'expo-audio';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
@@ -25,6 +25,9 @@ import { inWaves, useAccount } from '../lib/account';
 import { api, keepAnswer, lastMade, peek } from '../lib/api';
 import { useFresh } from '../lib/fresh';
 import { Night, useSettings } from '../lib/settings';
+import { clearVoice, warmVoice } from '../lib/voiceClean';
+import { VOICE } from '../lib/voiceTake';
+import { useHush } from '../lib/voiceQuiet';
 import { ago } from '../lib/social';
 import { clock, patchWave, short, withChanges, type Wave } from '../lib/waves';
 import { startWave } from '../lib/waveDraft';
@@ -131,13 +134,15 @@ function Comments({ wave: opened, onClose, part = 0.7, calm, focus }: CommentsPr
   }, [typingAt]); // eslint-disable-line react-hooks/exhaustive-deps
   const mention = (username: string) => { setDraft((d) => d.replace(/@([^\s@]*)$/, '@' + username + ' ')); setPeople([]); input.current?.focus(); };
   const [viewing, setViewing] = useState<string | null>(null);
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recorder = useAudioRecorder(VOICE); const starting = useRef(false); const [readying, setReadying] = useState(false);
   const [rec, setRec] = useState<number | null>(null);
   const [recSec, setRecSec] = useState(0);
   const voice = useAudioPlayer(null);
   useQuietAway(voice);
   const voiceStatus = useAudioPlayerStatus(voice);
   const [hearing, setHearing] = useState<number | null>(null);
+  // The wave under it holds still while someone talks here, or is heard.
+  useHush(readying || rec !== null || hearing !== null);
   useEffect(() => { if (voiceStatus.didJustFinish) setHearing(null); }, [voiceStatus.didJustFinish]);
   useEffect(() => { if (rec === null) return; const id = setInterval(() => setRecSec(Math.floor((Date.now() - rec) / 1000)), 250); return () => clearInterval(id); }, [rec]);
 
@@ -334,15 +339,16 @@ function Comments({ wave: opened, onClose, part = 0.7, calm, focus }: CommentsPr
   // Voice notes: tap the mic to start, then send (or the bin to throw it away). Up to a minute.
   const startVoice = async () => {
     if (!account.token) { close(); router.push('/account'); return; }
+    if (starting.current || rec !== null) return; starting.current = true;
     try {
       const ok = await requestRecordingPermissionsAsync();
       if (!ok.granted) { toast(t('micAccess')); return; }
-      try { voice.pause(); } catch { /* gone */ }
+      try { voice.pause(); } catch { /* gone */ } setHearing(null); setReadying(true); warmVoice();
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
       recorder.record();
       Keyboard.dismiss(); setPanel(false); setRecSec(0); setRec(Date.now());
-    } catch (problem: any) { toast(problem?.message || t('somethingWrong')); }
+    } catch (problem: any) { toast(problem?.message || t('somethingWrong')); } finally { starting.current = false; setReadying(false); }
   };
   const endVoice = async (keep: boolean) => {
     const seconds = rec ? (Date.now() - rec) / 1000 : 0;
@@ -352,7 +358,7 @@ function Comments({ wave: opened, onClose, part = 0.7, calm, focus }: CommentsPr
     if (!keep || !recorder.uri || seconds < 0.8) return;
     setBusy(true);
     try {
-      const slot = await upload(recorder.uri, 'm4a', 'audio/mp4');
+      const slot = await upload(await clearVoice(recorder.uri, seconds), 'm4a', 'audio/mp4');
       await post('', { kind: 'voice', path: slot.path, seconds: Math.min(60, seconds) });
     } catch (problem: any) { toast(problem?.message || t('somethingWrong')); }
     setBusy(false);
