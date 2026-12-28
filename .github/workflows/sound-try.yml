@@ -1,0 +1,32 @@
+# Trying the app's sound level on a few clips before it's used (see scripts/sound-try.py).
+name: Sound try
+
+on:
+  workflow_dispatch:
+    inputs:
+      clips: { required: true, type: string }
+      songs: { required: false, type: string, default: '' }
+      key: { description: 'Public key the result is sealed with', required: true, type: string }
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+      - env: { CLIPS: '${{ inputs.clips }}', SONGS: '${{ inputs.songs }}' }
+        run: python3 scripts/sound-try.py
+      - env: { KEY: '${{ inputs.key }}' }
+        run: |
+          echo "$KEY" | base64 -d > key.pem
+          tar cf out.tar out && openssl rand -hex 32 > pass
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass file:pass -in out.tar -out sealed.bin
+          openssl pkeyutl -encrypt -pubin -inkey key.pem -pkeyopt rsa_padding_mode:oaep -in pass -out sealed.key
+          rm -rf out out.tar pass
+      - uses: actions/upload-artifact@v4
+        with: { name: sealed, path: "sealed.*", retention-days: 1 }
