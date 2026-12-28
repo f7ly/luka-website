@@ -40,6 +40,7 @@ import { useBackgroundMenu } from '../components/BackgroundMenu';
 import { useFresh } from '../lib/fresh';
 import { askAlerts } from '../lib/notifications';
 import { useWavesPlace } from '../lib/wavesNav';
+import { useClockOver } from '../lib/clock';
 import { orGone } from '../lib/gone';
 import { dropWavesBy, waveById, wavesBy } from '../lib/wavesDb';
 import { appear } from '../lib/motion';
@@ -86,7 +87,7 @@ function sketch(kind: 'artist' | 'person', id: number, token: string | null): Pr
 const gone = (p?: Profile | null) => (p?.author?.gone ? { ...p, author: orGone(p.author) } : p || null);
 type Tab = 'music' | 'waves' | 'private' | 'reposts' | 'tagged' | 'saved' | 'liked';
 
-/** Opened beside a wave, by drawing it to the left. */ type Side = { wave: Wave; back: () => void };
+/** Opened beside a wave, by drawing it to the left. */ type Side = { wave: Wave; back: () => void; /** It's all the way in. */ open: boolean };
 type Way = { side?: Side; me?: { kind: string; id: string }; who?: { kind: string; id: string } };
 /** A friend's profile wears their theme, when they let friends see it. */
 /** The stories each profile had when it was last open: its ring is there from the first moment the next time. */
@@ -100,6 +101,8 @@ export default function WaveProfile(way: Way) {
   const params = useLocalSearchParams<{ kind?: string; id: string }>(); const { kind, id } = way.me || way.who || params;
   const [theirs, setTheirs] = useState(() => wornAs(peek<Profile>(pathOf(kind, id), token)?.theme));
   const own = way.me ? null : paletteOf(theirs);
+  // In their colours, or standing over a wave, the phone's clock goes by this page and not by what's under it.
+  const night = (own || colors).dark; useClockOver(way.side ? (way.side.open ? night : undefined) : own ? night : undefined);
   // (The page stays the same one when their theme comes on.)
   return <Wearing colors={own || colors}><Ground own={!own}><Page {...way} onTheme={setTheirs} /></Ground></Wearing>;
 }
@@ -293,7 +296,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const write = (quiet: boolean) => <MainButton label={t('message')} quiet={quiet} onPress={() => router.push({ pathname: '/chat', params: { id: String(a!.id) } })} style={BUTTON} />;
   const stat = (n: number, label: string, onPress?: () => void) => (
     <Press onPress={onPress} disabled={!onPress} hitSlop={8} style={{ flexDirection: dir, alignItems: 'baseline', gap: 4 }}>
-      {n < 0 ? <T weight="bold" size={14.5}>-</T> : <Count value={n} format={short} weight="bold" size={14.5} />}
+      {n < 0 ? <T weight="bold" size={14.5}>-</T> : <Count known value={n} format={short} weight="bold" size={14.5} />}
       <T muted size={14.5}>{label}</T>
     </Press>
   );

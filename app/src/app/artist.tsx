@@ -95,7 +95,7 @@ export default function Artist() {
   const startRadio = () => router.push({ pathname: '/radio', params: { artist: String(artist.id) } });
 
   return (
-    <Page inTabs={false} top={false} backdropHeight={headerHeight} backdrop={(
+    <Page inTabs={false} top={false} photo backdropHeight={headerHeight} backdrop={(
       // The photo sits behind the page: it scrolls with it, stretches when pulled down (no empty gap),
       // and the refresh spinner shows on top of it.
       <View style={{ flex: 1, backgroundColor: '#1c1d21' }}>

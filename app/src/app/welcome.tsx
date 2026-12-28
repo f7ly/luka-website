@@ -47,16 +47,17 @@ function Start({ focused, busy, wrong, come, byPhone }: { byPhone: boolean; focu
   // An ✕ while signed in (adding another account), or back to the accounts saved here.
   const signedIn = Boolean(account.listener) || account.saved.length > 0; const size = height < 700 ? 64 : 80; const disc = (size * DISC.radius * 2) / BOX.size;
   const ways = useWays().filter(isOutside); const dark = colors.dark;
-  // The more ways in, the higher the ground under them goes; on a short phone they're a little lower each.
+  // On a short phone with many ways in, they're a little lower each.
   const count = 2 + (byPhone ? 1 : 0) + ways.length; const tight = height < 700 && count > 5;
-  const row = { marginTop: tight ? 7 : 10, ...(tight ? { height: 50 } : {}) }; const solid = Math.max(0.24, Math.min(0.58, 1 - (count * (tight ? 57 : 68) + 150) / height));
-  // By day what's written is black on the pictures: they've gone white enough by the logo, wherever it stands on this screen.
-  const [stands, setStands] = useState(height * 0.28); let last = 0;
-  const white = [0, 0.1, (stands - 80) / height, (stands + disc * 0.45) / height, (stands + disc + 8) / height, (stands + disc + 130) / height].map((n) => (last = Math.min(1, Math.max(last, n)))) as unknown as [number, number, ...number[]];
+  const row = { marginTop: tight ? 7 : 10, ...(tight ? { height: 50 } : {}) };
+  // What's written stands on the page's own ground, not on the pictures: they've gone by the logo, wherever it stands on this screen.
+  const [stands, setStands] = useState(height * 0.28);
+  const at = (...downs: number[]) => { let last = 0; return downs.map((y) => (last = Math.min(1, Math.max(last, y / height)))) as unknown as [number, number, ...number[]]; };
+  const night = at(0, height * 0.1, stands - 120, stands - 34, stands + disc * 0.3); const white = at(0, height * 0.1, stands - 80, stands + disc * 0.3, stands + disc * 0.8, stands + disc + 110);
   return (
     <View style={{ flex: 1, paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, 20) + 10 }}>
       {/* By day the pictures stay as they are: only behind the phone's clock, and from the logo down. */}
-      <LinearGradient pointerEvents="none" colors={dark ? ['rgba(0,0,0,0.72)', 'rgba(0,0,0,0.12)', 'rgba(0,0,0,0.2)', '#000'] : ['rgba(255,255,255,0.8)', 'rgba(255,255,255,0)', 'rgba(255,255,255,0)', 'rgba(255,255,255,0.62)', 'rgba(255,255,255,0.9)', '#fff']} locations={dark ? [0, solid * 0.41, solid * 0.62, solid] : white} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
+      <LinearGradient pointerEvents="none" colors={dark ? ['rgba(0,0,0,0.72)', 'rgba(0,0,0,0.12)', 'rgba(0,0,0,0.16)', 'rgba(0,0,0,0.8)', '#000'] : ['rgba(255,255,255,0.8)', 'rgba(255,255,255,0)', 'rgba(255,255,255,0)', 'rgba(255,255,255,0.8)', 'rgba(255,255,255,0.94)', '#fff']} locations={dark ? night : white} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
       <View style={{ paddingTop: insets.top + 6, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: signedIn ? 'space-between' : 'flex-end' }}>
         {signedIn ? <Press onPress={() => (router.canGoBack() ? router.back() : account.listener ? goHome() : router.replace('/who'))} scaleTo={0.92} accessibilityLabel={t('closeWord')} style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: OVER(dark), alignItems: 'center', justifyContent: 'center' }}><Icon name="w-close" size={22} /></Press> : null}
         <LookSwitch over />

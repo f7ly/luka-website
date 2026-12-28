@@ -37,7 +37,7 @@ export function AuthorSide({ at, slide, width, wave, open, onClosed, bar }: { at
   return (
     <GestureDetector gesture={home}>
       <Animated.View pointerEvents={open ? 'auto' : 'none'} style={[{ position: 'absolute', top: 0, bottom: 0, left: 0, width }, look]}>
-        {held ? <WaveProfile key={held.id} who={a.artistId ? { kind: 'artist', id: String(a.artistId) } : { kind: 'person', id: String(a.id) }} side={{ wave: held, back }} /> : <Ground><ProfileFace wave={shown} /></Ground>}
+        {held ? <WaveProfile key={held.id} who={a.artistId ? { kind: 'artist', id: String(a.artistId) } : { kind: 'person', id: String(a.id) }} side={{ wave: held, back, open }} /> : <Ground><ProfileFace wave={shown} /></Ground>}
       </Animated.View>
     </GestureDetector>
   );

@@ -1,6 +1,7 @@
 // What was made in the chat's camera, opened like a story: it rises from the bottom, a line on top for each one, whose it
 // is, and under it a place to answer or react. They play one after another and it closes after the last; a kept one
 // opened in its chat plays round.
+import { ClockOver } from '../lib/clock';
 import { useAudioPlayer } from 'expo-audio';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -39,7 +40,7 @@ const FILL = { position: 'absolute' as const, top: 0, left: 0, right: 0, bottom:
 
 export function MomentView({ run, onClose, onCamera }: { run: Run | null; onClose: () => void; /** Answer with a picture. */ onCamera?: (p: Who) => void }) {
   if (!run) return null;
-  return <Modal visible transparent animationType="none" onRequestClose={onClose}><GestureHandlerRootView style={{ flex: 1 }}><Player run={run} onClose={onClose} onCamera={onCamera} /></GestureHandlerRootView></Modal>;
+  return <Modal visible transparent animationType="none" onRequestClose={onClose}><ClockOver dark /><GestureHandlerRootView style={{ flex: 1 }}><Player run={run} onClose={onClose} onCamera={onCamera} /></GestureHandlerRootView></Modal>;
 }
 
 function Player({ run, onClose, onCamera }: { run: Run; onClose: () => void; onCamera?: (p: Who) => void }) {

@@ -1,6 +1,6 @@
 // Screen frame: background, pull to refresh, space for the tab bar and the mini player.
 import { BlurView } from 'expo-blur';
-import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, RefreshControl, StyleSheet, View } from 'react-native';
 import Animated, { runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -43,7 +43,7 @@ export function Page({ wave, ...rest }: { wave?: WaveTop } & Parameters<typeof S
   return wave ? <Wearing colors={ofMusic(colors)}><Sheet {...rest} wave={wave} top={false} /></Wearing> : <Sheet {...rest} />;
 }
 
-function Sheet({ wave, children, inTabs = true, top = true, header, bar, pullColor, backdrop, backdropHeight = 0, onNearEnd }: { wave?: WaveTop; children: ReactNode; inTabs?: boolean; top?: boolean; header?: ReactNode; bar?: ReactNode; /** Called when the page is scrolled near its end (to draw more of a long list). */ onNearEnd?: () => void; /** The colour that fills the space above the page while it is pulled down. */ pullColor?: string; /** A picture behind the top of the page: it scrolls with the page and stretches when pulled down, under the system's refresh spinner (so the spinner shows). */ backdrop?: ReactNode; backdropHeight?: number }) {
+function Sheet({ wave, children, inTabs = true, top = true, header, bar, pullColor, backdrop, backdropHeight = 0, photo, onNearEnd }: { /** What's behind the top is a photo, darkened. */ photo?: boolean; wave?: WaveTop; children: ReactNode; inTabs?: boolean; top?: boolean; header?: ReactNode; bar?: ReactNode; /** Called when the page is scrolled near its end (to draw more of a long list). */ onNearEnd?: () => void; /** The colour that fills the space above the page while it is pulled down. */ pullColor?: string; /** A picture behind the top of the page: it scrolls with the page and stretches when pulled down, under the system's refresh spinner (so the spinner shows). */ backdrop?: ReactNode; backdropHeight?: number }) {
   const insets = useSafeAreaInsets();
   const { colors, rtl } = useSettings();
   const { loading, refresh } = useCatalog();
@@ -61,14 +61,16 @@ function Sheet({ wave, children, inTabs = true, top = true, header, bar, pullCol
   const asked = useSharedValue(0);
   // The waves going by under the clock: the small bar comes in, and the clock changes colour with what's behind it.
   const other = opposite(colors); const [gone, setGone] = useState(false); const far = useSharedValue(1e6); const small = useSharedValue(0); const waved = Boolean(wave);
-  useClockOver(!waved ? undefined : gone ? colors.dark : other.dark);
+  // A photo behind the top is dark under the clock whatever the app wears, until it has gone by.
+  const pictured = Boolean(photo) && backdropHeight > 0; useEffect(() => { if (pictured) far.value = Math.max(1, backdropHeight - insets.top - 12); }, [pictured, backdropHeight, insets.top]); // eslint-disable-line react-hooks/exhaustive-deps
+  useClockOver(!waved && !pictured ? undefined : gone ? colors.dark : pictured || other.dark);
   const smallBar = useAnimatedStyle(() => ({ opacity: small.value }));
   const pull = usePullToRefresh(refresh);
   const onScroll = useAnimatedScrollHandler({ onScroll: (e) => {
     const before = y.value;
     y.value = e.contentOffset.y;
     if (hasBar && (before > 4) !== (e.contentOffset.y > 4)) runOnJS(setScrolled)(e.contentOffset.y > 4);
-    if (waved) {
+    if (waved || pictured) {
       const past = e.contentOffset.y > far.value;
       if (past !== (before > far.value)) { small.value = withTiming(past ? 1 : 0, { duration: 160 }); runOnJS(setGone)(past); }
     }
@@ -78,7 +80,7 @@ function Sheet({ wave, children, inTabs = true, top = true, header, bar, pullCol
       runOnJS(reachEnd)();
     }
     pull.onScroll(e.contentOffset.y);
-  }, onEndDrag: (e) => { pull.onEnd(e.contentOffset.y); } }, [hasBar, wantsEnd, waved]);
+  }, onEndDrag: (e) => { pull.onEnd(e.contentOffset.y); } }, [hasBar, wantsEnd, waved, pictured]);
   // How far the page is pulled down (while it loads it's held down too): pictures stretch to fill it.
   const pulled = useDerivedValue(() => y.value - pull.hold.value);
   const fill = useAnimatedStyle(() => ({ height: Math.max(0, -pulled.value) + 2 }));

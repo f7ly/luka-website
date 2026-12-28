@@ -14,11 +14,11 @@ import { Icon, Press, T } from './ui';
 
 export const wavesBarTop = barTop;
 
-export function WavesBar({ inset }: { inset: number }) {
+export function WavesBar({ inset, on }: { inset: number; /** Drawn over a page that isn't the one Waves is on: that page's place. */ on?: 'profile' }) {
   const { t, colors } = useSettings();
   const account = useAccount();
   const tab = useWavesTab();
-  const place = useWavesPlace();
+  const now = useWavesPlace(); const place = on || now;
   const home = place === 'feed' && tab !== 'friends', friends = place === 'feed' && tab === 'friends';
   // Over the videos it's always dark; over the Inbox and your profile it follows the app.
   const dark = place === 'feed' || colors.dark;

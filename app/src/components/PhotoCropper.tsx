@@ -1,5 +1,6 @@
 // Fitting a new profile photo or background: the picture behind a round window (or a wide one). Drag it anywhere on the page,
 // pinch where you want it closer, or tap twice; Done crops exactly what's in the window.
+import { ClockOver } from '../lib/clock';
 import { Image } from 'expo-image';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, View, useWindowDimensions } from 'react-native';
@@ -46,7 +47,7 @@ function Fitter({ photo, shape, onDone, onCancel }: Props) {
   };
   const dark = 'rgba(0,0,0,0.6)';
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#000' }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#000' }}><ClockOver dark />
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10, zIndex: 2, backgroundColor: '#000' }}>
         <GlassIcon icon="close" onPress={onCancel} label={t('cancel')} />
         <T weight="bold" size={17} style={{ color: '#fff' }}>{t(even ? 'fitPhoto' : 'fitBackground')}</T>
