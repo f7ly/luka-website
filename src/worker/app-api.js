@@ -1,5 +1,6 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
+import { watchRing } from './watch-ring.js';
 import { sameArtist, videoOf } from './artist-add.js';
 import { fileLink, isClosed, savedLink, shownLink, useFileKey, leaveFiles } from './closed-files.js';
 import { presenceOf } from './message-actions.js';
@@ -1231,6 +1232,8 @@ async function appApi(request, env, url, ctx) {
       await db.upsert('app_push_tokens', [{ token, listener_id: listener?.id ?? null, platform: text(data.platform, 10) || 'ios', updated_at: new Date().toISOString() }], { onConflict: 'token', returning: false });
       return reply({ ok: true });
     }
+
+    if (path === '/api/app/updates/ring' && method === 'GET') return await watchRing(request, db);
 
     // Over-the-air updates (Expo Updates protocol v1): the app asks on launch and gets the newest
     // code for its runtime. Files are published to /app-updates by the "Publish app update" workflow.
