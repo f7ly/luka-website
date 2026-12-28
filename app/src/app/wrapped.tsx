@@ -14,7 +14,7 @@ const { captureRef } = require('react-native-view-shot') as { captureRef: (ref: 
 type Year = { year: number; plays: number; minutes: number; songs: number; artists: number; topArtists: { id: number; plays: number }[]; topSongs: { id: number; plays: number }[] };
 
 export default function Wrapped() {
-  const { t } = useSettings();
+  const { t, rtl } = useSettings();
   const account = useAccount();
   const catalog = useCatalog();
   const insets = useSafeAreaInsets();
@@ -31,7 +31,7 @@ export default function Wrapped() {
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 30, paddingHorizontal: 18, gap: 18 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <GlassIcon icon="chevron-back" flip onPress={() => goBack()} />
           {data ? <GlassText label={t('shareYear')} onPress={share} /> : null}
         </View>

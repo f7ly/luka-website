@@ -40,6 +40,7 @@ import { clipMoment } from '../lib/clipMoment';
 import { setDeck, setPlaying } from '../lib/waveDeck';
 import { isPosted, posted } from '../lib/justPosted';
 import { clock, patchWave, setViewing, showsWords, stashWave, reportView, setMark, setRepost, short, subscribeWaves, useViewing, wavesVersion, withChanges, type Said, type Wave } from '../lib/waves';
+import { searchFor } from '../lib/waveSearch';
 import { Avatar, Icon, Press, smallCover, T, VerifiedBadge, tight } from './ui';
 import { arrive, leave } from '../lib/motion';
 import { RichText } from './RichText';
@@ -273,14 +274,6 @@ const PILL = (rtl: boolean) => ({ flexDirection: rtl ? 'row-reverse' as const : 
 const SOFT_WHITE = 'rgba(255,255,255,0.93)';
 /** 7,738 in full up to ten thousand, then 12.3K. */
 const full = (n: number) => (n < 1e4 ? Math.max(0, n || 0).toLocaleString('en-US') : n < 1e6 ? (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K' : short(n));
-// Hashtags everyone puts on everything say nothing about what's in the wave.
-const EMPTY_TAGS = /^(fyp+|foryou(page)?|explore|viral|trend(ing)?|luka|لوكا|اكسبلور\p{L}*|ترند|فوريو|fy)$/iu;
-/** What someone watching this would search for: its place, its own hashtag, or the song in it. */
-const searchFor = (w: Wave, song?: string) => {
-  const tag = (w.tags || []).find((x) => !EMPTY_TAGS.test(x));
-  return String(tag || w.location || (w.title && w.title.length < 40 ? w.title : '') || song || '').replace(/_/g, ' ').slice(0, 40).trim();
-};
-
 const WavePage = memo(function WavePage({ here, wave, width, height, active, near, bottomInset, onComments, onSong, onMore, onEnded, calm, opened }: {
   opened?: boolean;
   wave: Wave; width: number; height: number; /** The one on screen, also while another page is over it: it's held there and carries on from the same moment. */ here: boolean; active: boolean; near: boolean; bottomInset: number; onComments: (w: Wave) => void; onSong: (w: Wave) => void; onMore: (w: Wave) => void; onEnded: (id: number) => void; calm: SharedValue<number>;
