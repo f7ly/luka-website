@@ -8,6 +8,7 @@ import { watchErrors } from './watch-errors.js';
 import { clearOldNotes } from './system-notes.js';
 import { settleWaiting, settleWave } from './wave-gate.js';
 import { tellTicket } from './phone.js';
+import { handleWhatsApp } from './whatsapp-admin.js';
 import { noteSecurity, tries, watchSignIns, whoIsAsking } from './account-guard.js';
 import { WATCH, noteBadFile, watchFiles } from './file-check.js';
 import { fileHeaders, guardPage } from './page-guard.js';
@@ -1285,6 +1286,11 @@ export default {
           // A change from the dashboard shows in the app within two seconds.
           if (!isRead && done?.ok) ctx.waitUntil(bumpCatalog(env));
           return done;
+        }
+        // The number LuKaWaves sends from: the owner's alone.
+        if (path === '/api/admin/whatsapp') {
+          if (role !== 'owner') return json({ error: 'هذي الصفحة للمالك فقط.' }, 403);
+          return handleWhatsApp({ request, env, json });
         }
         // Supabase is active for public content, settings, CMS libraries,
         // release metadata, support tickets, analytics and activity.

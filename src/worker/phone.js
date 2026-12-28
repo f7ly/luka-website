@@ -7,10 +7,10 @@ import { markOf } from './phone-secret.js';
 import { keyOfPlace, readPhone } from '../../app/src/lib/gulf.ts';
 
 const KEYS = ['WHATSAPP_TOKEN', 'WHATSAPP_APP_SECRET', 'WHATSAPP_VERIFY_TOKEN', 'WHATSAPP_PHONE_ID'];
-const GRAPH = 'https://graph.facebook.com/v24.0/';
+export const GRAPH = 'https://graph.facebook.com/v24.0/';
 /** Their names at WhatsApp: the code (Authentication), and a new reply on a ticket (Utility). */
-const CODE = 'login_code'; const TICKET = 'ticket_reply';
-const val = (env, k) => String(env[k] || '').trim();
+export const CODE = 'login_code'; export const TICKET = 'ticket_reply';
+export const val = (env, k) => String(env[k] || '').trim();
 const enc = new TextEncoder();
 
 /** Whether there's anything to send with. */
@@ -21,21 +21,21 @@ export const phoneOpen = (env) => phoneReady(env) && /^(yes|on|true|1)$/i.test(v
 const mostOf = (env) => { const v = val(env, 'WHATSAPP_DAILY_LIMIT'); return /^\d{1,6}$/.test(v) ? Number(v) : 50; };
 
 /** The number as it's kept (9665…, 9715…), or '' when it isn't a Gulf mobile. One written there with no key is a Saudi one. */
-const gulf = (typed, key) => readPhone(typed, String(key || '')).phone || '';
+export const gulf = (typed, key) => readPhone(typed, String(key || '')).phone || '';
 const allowed = (env, phone) => phoneOpen(env) || val(env, 'WHATSAPP_TEST_NUMBERS').split(/[,;\n]+/).some((x) => gulf(x) === phone);
 /** What its own person sees of it. */
 export const shownPhone = (phone) => (phone ? '+' + String(phone).slice(0, 3) + ' •••• ' + String(phone).slice(-4) : '');
 
 const random = () => [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('');
 /** Six digits, evenly picked. */
-const sixDigits = () => { let s = ''; while (s.length < 6) for (const b of crypto.getRandomValues(new Uint8Array(12))) if (b < 250 && s.length < 6) s += b % 10; return s; };
+export const sixDigits = () => { let s = ''; while (s.length < 6) for (const b of crypto.getRandomValues(new Uint8Array(12))) if (b < 250 && s.length < 6) s += b % 10; return s; };
 const codeHash = (ticket, code) => hashOf('phone:' + ticket + ':' + code);
 
-/** Sends one of them: the message's own number at WhatsApp, or null. `button`: what goes in its first button. */
-async function send(env, phone, name, said, button) {
+/** Sends one of them from a number of ours: { id } at WhatsApp, or { no }, its kind of error. `button`: what goes in its first button. */
+export async function sendFrom(env, from, phone, name, said, button) {
   try {
     // The templates are kept in Arabic only.
-    const answer = await fetch(GRAPH + encodeURIComponent(val(env, 'WHATSAPP_PHONE_ID')) + '/messages', {
+    const answer = await fetch(GRAPH + encodeURIComponent(from) + '/messages', {
       method: 'POST', signal: AbortSignal.timeout(12000), headers: { authorization: 'Bearer ' + val(env, 'WHATSAPP_TOKEN'), 'content-type': 'application/json' },
       body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to: phone, type: 'template', template: { name, language: { code: 'ar' },
         components: [{ type: 'body', parameters: [{ type: 'text', text: said }] }, { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: button }] }] } }),
@@ -44,9 +44,10 @@ async function send(env, phone, name, said, button) {
     const r = answer.ok && told?.messages?.[0]?.id ? { id: String(told.messages[0].id) } : { no: Number(told?.error?.code) || answer.status };
     // Only the kind of error: never the number or the code.
     if (!r.id) console.error('whatsapp not sent', name, r.no);
-    return r.id || null;
-  } catch (e) { console.error('whatsapp not sent', name, String(e?.name || 'failed')); return null; }
+    return r;
+  } catch (e) { console.error('whatsapp not sent', name, String(e?.name || 'failed')); return { no: 0 }; }
 }
+const send = async (env, ...what) => (await sendFrom(env, val(env, 'WHATSAPP_PHONE_ID'), ...what)).id || null;
 
 /** Asks for a code. The answer is the same whoever the number belongs to. `listener`: adding it to that account. */
 export async function askCode({ db, env, request, data, fail, reply, listener = null }) {

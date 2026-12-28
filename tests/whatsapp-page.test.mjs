@@ -1,0 +1,55 @@
+// LuKa Studio › WhatsApp. Meta is played by the test.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { handleWhatsApp, whyOf } from '../src/worker/whatsapp-admin.js';
+
+const ENV = { WHATSAPP_TOKEN: 'tok-shh', WHATSAPP_APP_SECRET: 'app-shh', WHATSAPP_VERIFY_TOKEN: 'word-shh', WHATSAPP_PHONE_ID: '11111' };
+const json = (d, status = 200) => Response.json(d, { status });
+async function run(meta, fn, env = ENV) {
+  const real = globalThis.fetch; const said = console.error; const logs = []; const asked = [];
+  console.error = (...x) => logs.push(x.join(' '));
+  globalThis.fetch = async (u, init = {}) => { const at = new URL(String(u)); const path = at.pathname.replace(/^\/v[\d.]+\//, ''); asked.push({ path, method: init.method, body: init.body ? JSON.parse(init.body) : null, auth: init.headers.authorization }); const r = meta(path, asked.at(-1)); return r instanceof Response ? r : Response.json(r); };
+  const call = async (method, body, q = '') => { const r = await handleWhatsApp({ request: new Request('https://lukahere.com/api/admin/whatsapp' + q, { method, ...(body ? { body: JSON.stringify(body) } : {}) }), env, json }); const text = await r.text(); for (const x of ['tok-shh', 'app-shh', 'word-shh']) assert.ok(!text.includes(x), 'a key was told'); return JSON.parse(text); };
+  try { await fn(call, asked, logs); } finally { globalThis.fetch = real; console.error = said; }
+}
+const refuse = (code) => Response.json({ error: { code, message: 'secret words tok-shh' } }, { status: 400 });
+
+test('the key, its accounts, numbers and templates are shown, and no secret is', () => run((path) => {
+  if (path === 'debug_token') return { data: { is_valid: true, expires_at: 0, scopes: ['whatsapp_business_messaging'], granular_scopes: [{ scope: 'whatsapp_business_messaging', target_ids: ['77777'] }] } };
+  if (path === '77777') return { name: 'LuKaWaves' };
+  if (path === '77777/phone_numbers') return { data: [{ id: '11111', display_phone_number: '+966 5', status: 'CONNECTED', platform_type: 'CLOUD_API' }, { id: '22222', status: 'PENDING', platform_type: 'NOT_APPLICABLE' }] };
+  if (path === '77777/message_templates') return { data: [{ name: 'login_code', language: 'ar', status: 'APPROVED' }, { name: 'ticket_reply', language: 'en', status: 'APPROVED' }] };
+  return { data: [] };
+}, async (call) => {
+  const d = await call('GET');
+  assert.deepEqual([d.key.ok, d.key.until, d.key.missing, d.open], [true, '', ['whatsapp_business_management'], false]);
+  const a = d.accounts[0]; assert.equal(a.name, 'LuKaWaves'); assert.deepEqual(a.templates, { login_code: 'APPROVED', ticket_reply: '' }); assert.equal(a.reports, false);
+  assert.deepEqual(a.numbers.map((n) => [n.using, n.cloud]), [[true, true], [false, false]]);
+}));
+
+test('a key that ended says so, and nothing else is asked', () => run(() => refuse(190), async (call, asked, logs) => {
+  const d = await call('GET'); assert.deepEqual([d.key.ok, d.key.why, d.key.no, d.accounts], [false, 'key', 190, []]); assert.equal(asked.length, 1);
+  assert.ok(!logs.join().includes('tok-shh'));
+}));
+
+test('registering: the PIN goes to Meta only, and is six digits', () => run((path) => (path === '22222/register' ? { success: true } : refuse(100)), async (call, asked, logs) => {
+  assert.equal((await call('POST', { do: 'register', id: '22222', pin: '12a456' })).why, 'sixDigits'); assert.equal(asked.length, 0);
+  assert.deepEqual(await call('POST', { do: 'register', id: '22222', pin: '482913' }), { ok: true });
+  assert.deepEqual(asked[0].body, { messaging_product: 'whatsapp', pin: '482913' }); assert.ok(!logs.join().includes('482913'));
+  assert.equal((await call('POST', { do: 'register', id: '../me', pin: '482913' })).why, 'id'); assert.equal(asked.length, 1);
+}));
+
+test('a code to try: from the number that was picked, to a Gulf number, with the reason when it fails', () => {
+  let no = 0;
+  return run(() => (no ? refuse(no) : { messages: [{ id: 'wamid.1' }] }), async (call, asked, logs) => {
+    assert.equal((await call('POST', { do: 'try', id: '22222', phone: '+1 202 555 0100' })).why, 'phone'); assert.equal(asked.length, 0);
+    assert.deepEqual(await call('POST', { do: 'try', id: '22222', phone: '0500000001' }), { ok: true });
+    assert.equal(asked[0].path, '22222/messages'); assert.equal(asked[0].body.to, '966500000001'); assert.equal(asked[0].body.template.name, 'login_code');
+    for (const [code, why] of [[131030, 'list'], [131042, 'pay'], [133010, 'register'], [132001, 'template'], [190, 'key'], [99999, 'other']]) { no = code; assert.deepEqual(await call('POST', { do: 'try', id: '22222', phone: '0500000001' }), { ok: false, no: code, why }); }
+    assert.ok(!logs.join().includes('966500000001'));
+  });
+});
+
+test('reports are asked for on the account', () => run(() => ({ success: true }), async (call, asked) => {
+  assert.deepEqual(await call('POST', { do: 'reports', id: '77777' }), { ok: true }); assert.deepEqual([asked[0].method, asked[0].path], ['POST', '77777/subscribed_apps']); assert.equal(whyOf(133005), 'pin');
+}));

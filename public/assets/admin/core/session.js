@@ -16,6 +16,7 @@ export const ROLES = {
   workspace: ['owner', 'admin', 'editor', 'analyst'],
   tickets: ['owner', 'admin', 'support', 'analyst'],
   managers: ['owner', 'admin'],
+  owner: ['owner'],
 };
 
 export const can = (group) => ROLES[group].includes(role());
