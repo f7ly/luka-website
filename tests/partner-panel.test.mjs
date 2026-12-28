@@ -92,3 +92,36 @@ run('the panel is made beside the database in one trip; files and long work are 
   assert.equal((await ask(s, 'GET', '/home', t[9])).status, 403);
   assert.ok(panelNear('/api/app/panel/x/tickets/6', 'PUT')); for (const [m, p] of [['POST', 'x/upload'], ['POST', 'x/app/artists/1/sync'], ['GET', 'x/verify/photo/3'], ['POST', 'people/9']]) assert.ok(!panelNear('/api/app/panel/' + p, m), p);
 });
+
+const songs = (s) => { s.db.rpcs.set('app_files_used', () => []); s.db.seed('app_artists', [{ id: 1, name: 'A', published: 1, removed: false, audio_ok: 1 }, { id: 3, name: 'B', published: 1, removed: false, audio_ok: 0 }, { id: 2, name: 'Gone', removed: true }]);
+  s.db.seed('app_tracks', [{ id: 1, title: 'One', artist_id: 1, published: 1, kind: 'frequency', media_url: '/media/audio/a.mp3', youtube_id: 'aaaaaaaaaaa', description: 'x'.repeat(3000), audio_tries: 0, private: 0 }, { id: 2, title: 'Two', artist_id: 1, published: 0, media_url: '', youtube_id: 'bbbbbbbbbbb', audio_tries: 3 }, { id: 3, title: 'Three', artist_id: 3, published: 0, media_url: '', youtube_id: null }]); };
+const song = (s, id) => s.db.rows('app_tracks').find((x) => x.id === id);
+
+run('one song: everything about it changes, and nothing else does', async (s) => {
+  const t = await everyone(s); songs(s); const go = (m, p, b, who = 5) => ask(s, m, '/songs' + p, t[who], b);
+  const got = (await go('GET', '/1')).data; assert.deepEqual([got.artist.name, got.file, got.published, got.description.length], ['A', true, true, 3000]);
+  assert.equal((await go('PATCH', '/1', { published: false, private: true, genre: 'Pop', lyrics: 'la la', explicit: true, released_at: '2026-01-02', artist_id: 3, artwork_url: '/media/uploads/x.jpg', artwork_ratio: 1.5, publish_at: '2099-01-01T00:00:00Z' })).status, 200);
+  const row = song(s, 1); assert.deepEqual([row.published, row.private, row.genre, row.lyrics, row.explicit, row.released_at, row.artist_id, row.artwork_url, row.artwork_ratio, row.media_url, row.description.length], [0, 1, 'Pop', 'la la', 1, '2026-01-02', 3, '/media/uploads/x.jpg', 1.5, '/media/audio/a.mp3', 3000]); assert.ok(row.private_code); assert.match(row.publish_at, /^2099/);
+  for (const [b, why] of [[{ title: ' ' }, 400], [{ artist_id: 2 }, 400], [{ artwork_url: 'https://elsewhere.test/x.jpg' }, 400], [{ released_at: 'soon' }, 400], [{ youtube_url: 'https://youtu.be/bbbbbbbbbbb' }, 409], [{ id: 9 }, 400]]) assert.equal((await go('PATCH', '/1', b)).status, why, JSON.stringify(b));
+  assert.equal((await go('PATCH', '/3', { published: true })).status, 400, 'nothing to play'); assert.equal((await go('PATCH', '/1', { title: 'x' }, 9)).status, 403);
+  const made = await go('POST', '', { title: 'New', artist_id: 1 }); const n = song(s, made.data.id); assert.deepEqual([n.published, n.announced, n.artist_id], [0, false, 1]); assert.equal((await go('POST', '', { title: 'New' })).status, 400);
+});
+
+run('its sound: taken off it is hidden and not pulled again by itself, until it is asked for', async (s) => {
+  const t = await everyone(s); songs(s); const go = (m, p, b) => ask(s, m, '/songs' + p, t[5], b);
+  assert.equal((await go('DELETE', '/1/sound')).status, 200); let row = song(s, 1); assert.deepEqual([row.media_url, row.published, row.audio_tries, row.audio_error], ['', 0, 9, 'removed']);
+  assert.equal((await go('POST', '/1/pull', {})).status, 200); row = song(s, 1); assert.deepEqual([row.audio_tries, row.audio_error], [0, '']);
+  assert.equal((await go('POST', '/3/pull', {})).status, 400); song(s, 1).file_state = 'processing'; assert.equal((await go('DELETE', '/1/sound')).status, 409); assert.equal((await go('PATCH', '/1', { artist_id: 3 })).status, 409);
+  assert.equal((await go('POST', '/3/file', { ext: 'exe', size: 90000 })).status, 415); assert.equal((await go('GET', '/3/file')).status, 200);
+  assert.equal((await ask(s, 'POST', '/songs/3/file', t[9], { ext: 'mp3', size: 90000 })).status, 403);
+});
+
+run('deleted: only when sure, and it never comes in again; several at once', async (s) => {
+  const t = await everyone(s); songs(s); s.db.seed('app_skipped_videos', []); const go = (m, p, b) => ask(s, m, '/songs' + p, t[5], b);
+  assert.equal((await go('DELETE', '/1', {})).status, 400); assert.ok(song(s, 1)); assert.equal((await go('DELETE', '/1', { sure: true })).status, 200); assert.ok(!song(s, 1));
+  assert.ok(s.db.rows('app_skipped_videos').some((x) => x.youtube_id === 'aaaaaaaaaaa'));
+  assert.equal((await go('POST', '/many', { ids: [2, 3], act: 'show' })).data.done, 1, 'only what has something to play'); assert.deepEqual([song(s, 2).published, song(s, 3).published], [1, 0]);
+  await go('POST', '/many', { ids: [2, 3], act: 'hide' }); assert.equal(song(s, 2).published, 0); await go('POST', '/many', { ids: [2], act: 'move', artist_id: 3 }); assert.equal(song(s, 2).artist_id, 3);
+  assert.equal((await go('POST', '/many', { ids: [2, 3], act: 'delete' })).status, 400); assert.equal((await go('POST', '/many', { ids: [2, 3], act: 'delete', sure: true })).data.done, 2); assert.equal(s.db.rows('app_tracks').length, 0);
+  assert.equal((await ask(s, 'POST', '/songs/many', t[9], { ids: [1], act: 'hide' })).status, 403);
+});

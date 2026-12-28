@@ -2835,7 +2835,7 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
       }
       // Failed songs get three new tries.
       if (action === 'retry' && request.method === 'POST') {
-        await db.update('app_tracks', 'artist_id=eq.' + id + '&audio_tries=gt.0', { audio_tries: 0, audio_error: '' }, { returning: false });
+        await db.update('app_tracks', 'artist_id=eq.' + id + '&audio_tries=gt.0&audio_error=neq.removed', { audio_tries: 0, audio_error: '' }, { returning: false });
         return json({ ok: true });
       }
       // Checks that each file is really in storage (40 at a time); missing ones go back in the queue.
@@ -3255,6 +3255,9 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
         return json({ ok: true });
       }
       if (request.method === 'DELETE') {
+        // (Never brought in again from where it came.)
+        const gone = (await db.select('app_tracks', 'select=artist_id,title,youtube_id&id=eq.' + id + '&limit=1'))?.[0]; const skip = gone ? [gone.youtube_id, skipKey(gone.artist_id, gone.title)].filter(Boolean) : [];
+        if (skip.length) await db.upsert('app_skipped_videos', skip.map((k) => ({ youtube_id: k, reason: 'Deleted' })), { onConflict: 'youtube_id', returning: false });
         await db.remove('app_tracks', 'id=eq.' + id, { returning: false });
         return json({ ok: true });
       }
@@ -3315,6 +3318,8 @@ async function artistLinked(env, db, id, before, row) {
   return { added, spotify };
 }
 /** Published again by hand from LuKa Studio: what kept it hidden is let go of first. */
+/** What the control panel's songs need of the dashboard's. */
+export const songTools = { kick: (...a) => kickWorkflow(...a), pullSoon: (...a) => pullSoon(...a), letGo: (...a) => letGo(...a), skipKey: (...a) => skipKey(...a), youtubeIdOf: (...a) => youtubeIdOf(...a), storage: createSupabaseStorage, bump: (...a) => bumpCatalog(...a) };
 const letGo = (db, kind, id) => db.rpc('app_full_let_go', { p_kind: kind, p_ref: Number(id) }).catch(() => null);
 
 function artistRow(data) {

@@ -40,7 +40,7 @@ import { forgetNear } from './memory.js';
 import { signInState } from './audio-import.js';
 import { songsOut } from './studio-room.js';
 import { tidySongFiles } from './song-files.js';
-import { announceRelease, appHome, appWebPage, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, namePage, wavePage, handleAppAdmin, handleAppApi, listenerFrom, mediaUrl, bumpCatalog, extrasRound, kickWorkflow, sharePage, spotifyRound, syncAllArtists } from './app-api.js';
+import { announceRelease, appHome, appWebPage, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, namePage, wavePage, handleAppAdmin, handleAppApi, listenerFrom, mediaUrl, bumpCatalog, extrasRound, kickWorkflow, sharePage, spotifyRound, syncAllArtists, songTools } from './app-api.js';
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const ADMIN_USERNAME = 'LuKa';
@@ -797,7 +797,7 @@ const worker = {
       handed.set(next, { role: 'owner', member_id: null, user_id: null, by: me?.username ? '@' + me.username : String(me?.name || '') });
       return this.fetch(next, env, ctx);
     };
-    const answer = await handlePartnerPanel({ request, env, url, ctx, db, me, json, hand, note: (...words) => recordStudioActivity(env, ...words), shut: (id) => shutLive(env, id), bump: () => bumpCatalog(env), faces: cardsOf(db, picture), picture, file: (p) => url.origin + fileLink(p), ticket: (t) => ticketShown(t, url.origin) });
+    const answer = await handlePartnerPanel({ request, env, url, ctx, db, me, json, hand, note: (...words) => recordStudioActivity(env, ...words), shut: (id) => shutLive(env, id), bump: () => bumpCatalog(env), faces: cardsOf(db, picture), picture, file: (p) => url.origin + fileLink(p), ticket: (t) => ticketShown(t, url.origin), tools: songTools });
     answer.headers.set('cache-control', 'no-store, private'); return answer;
   },
 

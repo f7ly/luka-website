@@ -50,7 +50,8 @@ export function Field({ label, tall, ...rest }: { label: string; tall?: boolean 
 }
 export async function pickPicture(quality = 0.9) {
   const got = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality }); const a = got.canceled ? null : got.assets?.[0]; if (!a) return null;
-  const png = a.mimeType === 'image/png'; return { uri: a.uri, name: png ? 'picture.png' : 'picture.jpg', type: png ? 'image/png' : 'image/jpeg' };
+  const kind = a.mimeType === 'image/png' ? 'png' : a.mimeType === 'image/gif' || /\.gif$/i.test(a.fileName || a.uri) ? 'gif' : 'jpg';
+  return { uri: a.uri, name: 'picture.' + kind, type: kind === 'jpg' ? 'image/jpeg' : 'image/' + kind, ratio: (a.width || 1) / (a.height || 1) };
 }
 
 // ---- The line. No drawing library: short straight pieces along a smooth curve, over thin columns that fade out below it. ----
