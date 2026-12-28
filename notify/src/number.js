@@ -28,6 +28,8 @@ export class Alerts extends DurableObject {
     const [what, at] = String(ask || '').split(':'); const db = this.ctx.storage;
     if (this.#busy || this.#line || !Number(at) || Date.now() - Number(at) > 20 * 60e3 || (await db.get('did')) === ask) return;
     const day = 'spent:' + new Date().toISOString().slice(0, 10); const spent = (await db.get(day)) || 0; if (spent > MOST) return say({ did: 'stopped', why: 'the day’s limit' });
+    // The same way the site's messages go, to the number itself.
+    if (what === 'self') { await db.put('did', ask); const r = await Promise.all(['ar', 'en'].map((lang) => this.send({ to: phone, kind: 'ticket_new', lang, values: { number: 0 } }))); return say({ did: 'self', got: r.map((x) => x.state || x.no), log: (await this.look()).log.slice(0, 2).map(({ state, tries, ms, why: no }) => [state, tries, ms, no]) }); }
     await db.put('did', ask); this.#busy = true; const start = Date.now(); let ready; const code = new Promise((r) => { ready = r; });
     // (Linking goes on after this call: the clock knocks every minute and keeps it awake.)
     const work = this.#work(what, what === 'try' ? to : phone, ready, day, spent, start); this.ctx.waitUntil(work); await (what === 'link' || what === 'try' ? Promise.race([code, work]) : work);
