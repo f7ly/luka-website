@@ -3,7 +3,7 @@ import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hasEqualizer } from '../../modules/luka-device';
 import { goBack } from '../lib/goBack';
-import { PageHead } from '../components/kit';
+import { PageHead, Pills } from '../components/kit';
 import { Icon, Press, T } from '../components/ui';
 import { EQ_BANDS, EQ_PRESETS, setEqGains, useEqGains } from '../lib/equalizer';
 import { useSettings } from '../lib/settings';
@@ -18,15 +18,8 @@ export default function Equalizer() {
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <PageHead title={t('equalizer')} onBack={() => goBack()} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 14, paddingBottom: insets.bottom + 30, paddingHorizontal: 18, gap: 20 }}>
-        {!hasEqualizer() ? <T muted size={14}>{t('eqNeedsUpdate')}</T> : null}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {Object.keys(EQ_PRESETS).map((k) => (
-            <Press key={k} onPress={() => setEqGains(EQ_PRESETS[k])} scaleTo={0.95}
-              style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', borderWidth: 1, borderColor: preset === k ? colors.text : colors.line, backgroundColor: preset === k ? colors.solid : 'transparent' }}>
-              <T weight="bold" size={13} style={{ color: preset === k ? colors.solidText : colors.text }}>{t(('eq_' + k) as any)}</T>
-            </Press>
-          ))}
-        </View>
+        {!hasEqualizer() ? <T muted size={13.5}>{t('eqNeedsUpdate')}</T> : null}
+        <Pills<string> pad={18} value={preset || null} items={Object.keys(EQ_PRESETS).map((k) => ({ key: k, label: t(('eq_' + k) as any) }))} onPick={(k) => setEqGains(EQ_PRESETS[k])} style={{ marginHorizontal: -18 }} />
         {/* Bass on the left in both languages, like every equalizer. */}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', direction: 'ltr' } as any}>
           {EQ_BANDS.map((band, i) => {
@@ -46,7 +39,7 @@ export default function Equalizer() {
             );
           })}
         </View>
-        <T muted size={12}>{t('eqHint')}</T>
+        <T muted size={13.5}>{t('eqHint')}</T>
       </ScrollView>
     </View>
   );
