@@ -3053,17 +3053,14 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
     if (path === '/api/admin/app/artists' && request.method === 'GET') {
       const [artists, tracks, signIn] = await Promise.all([
         db.select('app_artists', 'select=*&removed=not.is.true&order=sort_order.asc,created_at.asc'),
-        allRows(db, 'app_tracks', 'select=artist_id,published,media_url,audio_tries&order=id.asc'),
+        db.rpc('app_panel_sound', {}),
         signInState(db).catch(() => ({})),
       ]);
-      // How far each artist's songs are: with their sound, still to be pulled, and the ones that couldn't be.
-      const sound = (id) => {
-        const mine = (tracks || []).filter((t) => t.artist_id === id && Number(t.published)); const left = mine.filter((t) => !t.media_url);
-        const failed = left.filter((t) => Number(t.audio_tries) >= 3).length; return { ready: mine.length - left.length, waiting: left.length - failed, failed };
-      };
+      // How far each artist's songs are: with their sound, still to be pulled, and the ones that couldn't be (counted by the database).
+      const count = new Map((tracks || []).map((c) => [Number(c.id), c])); const of = (id, k) => Number(count.get(Number(id))?.[k]) || 0;
       const accountIds = [...new Set((artists || []).map((a) => Number(a.account_id)).filter(Boolean))];
       const accounts = accountIds.length ? (await db.select('app_listeners', 'select=id,name,username&id=in.(' + accountIds.join(',') + ')').catch(() => [])) || [] : [];
-      return json({ signInExpiredAt: signIn?.expiredAt || null, artists: (artists || []).map((a) => ({ ...a, sound: sound(a.id), account: accounts.find((x) => Number(x.id) === Number(a.account_id)) || null, tracks: (tracks || []).filter((t) => t.artist_id === a.id).length, live: (tracks || []).filter((t) => t.artist_id === a.id && Number(t.published)).length })) });
+      return json({ signInExpiredAt: signIn?.expiredAt || null, artists: (artists || []).map((a) => ({ ...a, sound: { ready: of(a.id, 'ready'), waiting: of(a.id, 'waiting'), failed: of(a.id, 'failed') }, account: accounts.find((x) => Number(x.id) === Number(a.account_id)) || null, tracks: of(a.id, 'tracks'), live: of(a.id, 'live') })) });
     }
     if (path === '/api/admin/app/artists' && request.method === 'POST') {
       const data = await body(request);

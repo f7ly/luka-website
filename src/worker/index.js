@@ -35,7 +35,7 @@ import { handleTikTok } from './tiktok-dl.js';
 import { handleIg } from './ig-dl.js';
 import { consumeRateLimit, readRateLimit, recordRateLimit } from './rate-limit.js';
 import { runAdminDiagnostics } from './services/admin-diagnostics.js';
-import { nearDb } from './near-db.js';
+import { nearDb, usePanel } from './near-db.js';
 import { forgetNear } from './memory.js';
 import { signInState } from './audio-import.js';
 import { songsOut } from './studio-room.js';
@@ -210,8 +210,8 @@ async function studioMayOpen(request, env, key) {
   try { const session = await getAdminSession(request, env); return Boolean(session && roles.includes(session.role || 'owner')); } catch { return false; }
 }
 /** A ticket as its own page shows it: links to its pictures with their marks. */
-function ticketShown(ticket) {
-  const at = (v) => { const p = String(v || '').startsWith('/media/') ? v.slice(7) : ''; return isClosed(p) ? fileLink(p) : v; };
+function ticketShown(ticket, origin = '') {
+  const at = (v) => { const p = String(v || '').startsWith('/media/') ? v.slice(7) : ''; return isClosed(p) ? origin + fileLink(p) : v; };
   let list = null; try { list = JSON.parse(ticket.user_replies || '[]'); } catch { /* as it is */ }
   return { ...ticket, image_url: at(ticket.image_url), ...(ticket.admin_image_url ? { admin_image_url: at(ticket.admin_image_url) } : {}), ...(Array.isArray(list) ? { user_replies: JSON.stringify(list.map((r) => ({ ...r, ...(r?.image_url ? { image_url: at(r.image_url) } : {}), ...(r?.video_url ? { video_url: at(r.video_url) } : {}) }))) } : {}) };
 }
@@ -776,7 +776,7 @@ async function startAudioPuller(env) {
   }
 }
 
-export default {
+const worker = {
   async fetch(request, env, ctx) {
     const closed = await outsideGulf(request); if (closed) return guardPage(closed);
     useFileKey(env);
@@ -788,6 +788,7 @@ export default {
 
   // The control panel inside the app: who is asking is checked there, then the dashboard's own routes answer.
   async panel(request, env, url, ctx) {
+    useFileKey(env);
     const db = createSupabase(env); const me = await listenerFrom(request, db); const picture = (v) => mediaUrl(env, url, v);
     const hand = (method, to, data = null, from = null) => {
       const headers = new Headers(); const type = from?.headers.get('content-type'); if (type) headers.set('content-type', type); else if (data) headers.set('content-type', 'application/json');
@@ -796,7 +797,7 @@ export default {
       handed.set(next, { role: 'owner', member_id: null, user_id: null, by: me?.username ? '@' + me.username : String(me?.name || '') });
       return this.fetch(next, env, ctx);
     };
-    const answer = await handlePartnerPanel({ request, env, url, ctx, db, me, json, hand, note: (...words) => recordStudioActivity(env, ...words), shut: (id) => shutLive(env, id), bump: () => bumpCatalog(env), faces: cardsOf(db, picture), picture, file: (p) => url.origin + fileLink(p) });
+    const answer = await handlePartnerPanel({ request, env, url, ctx, db, me, json, hand, note: (...words) => recordStudioActivity(env, ...words), shut: (id) => shutLive(env, id), bump: () => bumpCatalog(env), faces: cardsOf(db, picture), picture, file: (p) => url.origin + fileLink(p), ticket: (t) => ticketShown(t, url.origin) });
     answer.headers.set('cache-control', 'no-store, private'); return answer;
   },
 
@@ -806,7 +807,7 @@ export default {
     const path = url.pathname;
 
     try {
-      if (path === '/api/app/panel' || path.startsWith('/api/app/panel/')) return await this.panel(request, env, url, ctx);
+      if (path === '/api/app/panel' || path.startsWith('/api/app/panel/')) return await nearDb(request, env, url, ctx);
       // app.lukahere.com belongs to the iPhone app only: its API, song files, shared links and
       // updates. Nothing of the website (pages, maintenance screen, dashboard) answers here.
       if (url.hostname === APP_HOST && !handed.has(request)) {
@@ -1905,7 +1906,8 @@ export default {
           try {
             const supabase = createSupabase(env);
             const tickets = await withListeners(supabase, await supabase.select('tickets','select=*&order=created_at.desc'));
-            return json({ tickets });
+            // (The app has no session of the dashboard's: its links to pictures carry their marks.)
+            return json({ tickets: handed.has(request) ? tickets.map((t) => ticketShown(t, url.origin)) : tickets });
           } catch (err) {
             return json({ tickets: [], error: cleanText(err.message,240) }, 500);
           }
@@ -2065,3 +2067,5 @@ export default {
     else ctx.waitUntil(syncAllArtists(env).catch(() => {}).finally(() => Promise.all([startAudioPuller(env), spotifyRound(env).catch(() => {}), extrasRound(env, createSupabase(env)).catch(() => {})])));
   }
 };
+usePanel((request, env, url, ctx) => worker.panel(request, env, url, ctx));
+export default worker;

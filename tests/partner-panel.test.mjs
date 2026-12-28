@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './helpers.mjs';
 import worker from '../src/worker/index.js';
-import { openTo, waits } from '../src/worker/partner-panel.js';
+import { mayOpen } from '../src/worker/closed-files.js';
+import { NearDb, panelNear } from '../src/worker/near-db.js';
+import { openTo } from '../src/worker/partner-panel.js';
 
 const run = (name, fn) => test(name, async () => { const s = setup(); try { await fn(s); } finally { s.done(); } });
 const ask = async (s, method, path, token, body) => {
@@ -72,8 +74,21 @@ run('songs are looked for on the server, and only what is sent changes', async (
   assert.equal((await ask(s, 'PATCH', '/songs/1', t[5], { id: 9 })).status, 400); assert.equal((await ask(s, 'PATCH', '/songs/1', t[9], { title: 'x' })).status, 403);
 });
 
-test('which tickets wait for an answer', () => {
-  const said = (...r) => JSON.stringify(r.map((sender) => ({ sender, message: 'x' })));
-  assert.equal(waits({ status: 'open' }), true); assert.equal(waits({ status: 'open', user_replies: said('admin') }), false); assert.equal(waits({ status: 'open', user_replies: said('admin', 'user') }), true);
-  assert.equal(waits({ status: 'closed', user_replies: said('user') }), false); assert.equal(waits({ status: 'open', ai_handoff: true, user_replies: said('user', 'ai') }), true);
+run('a ticket opened from the app: its pictures open there, and nothing private comes with it', async (s) => {
+  s.env.SESSION_SECRET = 'x'.repeat(40); const t = await everyone(s); const pic = '/media/tickets/adea1ee0-e9c4-4f7d-8f95-014ce935cc28.png';
+  s.db.seed('tickets', [{ id: 6, name: 'x', email: 'someone@mail.test', device_hash: 'secret', message: 'hi', status: 'open', listener_id: 9, user_replies: JSON.stringify([{ sender: 'visitor', message: '', image_url: pic, at: '2026-12-02' }]), created_at: '2026-12-01', updated_at: '2026-12-02' }, { id: 7, name: 'y', message: 'done', status: 'closed', user_replies: '[]', created_at: '2026-12-01', updated_at: '2026-12-03' }]);
+  const one = await ask(s, 'GET', '/tickets/6', t[5]); assert.equal(one.data.ticket.listener.id, 9); assert.doesNotMatch(JSON.stringify(one.data), /someone@mail|secret/);
+  const link = JSON.parse(one.data.ticket.user_replies)[0].image_url; assert.ok(link.startsWith('https://app.lukahere.com' + pic + '?k='), 'the whole link, with the mark that opens it'); assert.ok(mayOpen(pic.slice(7), link.split('?k=')[1])); assert.ok(!mayOpen(pic.slice(7), ''));
+  const old = await ask(s, 'GET', '/x/tickets', t[5]); assert.match(JSON.parse(old.data.tickets.find((x) => x.id === 6).user_replies)[0].image_url, /\?k=/, 'and for an app not updated yet');
+  const waiting = await ask(s, 'GET', '/tickets', t[5]); assert.deepEqual([waiting.data.tickets.map((x) => x.id), waiting.data.waiting, waiting.data.more], [[6], 1, false]); assert.ok(!('user_replies' in waiting.data.tickets[0]));
+  assert.deepEqual((await ask(s, 'GET', '/tickets?kind=closed', t[5])).data.tickets.map((x) => x.id), [7]);
+  assert.equal((await ask(s, 'GET', '/tickets/99', t[5])).status, 404); for (const p of ['/tickets', '/tickets/6']) assert.equal((await ask(s, 'GET', p, t[9])).status, 403);
+});
+
+run('the panel is made beside the database in one trip; files and long work are not', async (s) => {
+  const t = await everyone(s); const seen = []; let near; s.env.NEAR_DB = { idFromName: (n) => n, get: () => ({ fetch: (r, o) => { const q = r instanceof Request ? r : new Request(r, o); seen.push(q.method + ' ' + new URL(q.url).pathname); return near.fetch(q); } }) };
+  const kept = new Map(); near = new NearDb({ storage: { get: async (k) => kept.get(k), put: async (k, v) => { kept.set(k, v); }, getAlarm: async () => null, setAlarm: async () => {} }, waitUntil() {} }, s.env);
+  for (const p of ['', '/home', '/people', '/songs', '/tickets', '/x/app/artists', '/x/activity']) { seen.length = 0; const r = await ask(s, 'GET', p, t[5]); assert.equal(r.status, 200, p); assert.match(r.headers.get('cache-control'), /no-store/); assert.deepEqual(seen, ['GET /api/app/panel' + p]); }
+  assert.equal((await ask(s, 'GET', '/home', t[9])).status, 403);
+  assert.ok(panelNear('/api/app/panel/x/tickets/6', 'PUT')); for (const [m, p] of [['POST', 'x/upload'], ['POST', 'x/app/artists/1/sync'], ['GET', 'x/verify/photo/3'], ['POST', 'people/9']]) assert.ok(!panelNear('/api/app/panel/' + p, m), p);
 });
