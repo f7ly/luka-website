@@ -32,6 +32,9 @@ import { filmLimit } from '../lib/waveEdit';
 
 type Mode = '60' | '15' | 'photo';
 
+/** As sharp as a video this long can be and still go up (48 MB). */
+const sharpest = (seconds: number) => Math.min(12_000_000, Math.max(5_500_000, Math.floor((44 * 1024 * 1024 * 8) / Math.max(1, seconds)) - 128_000));
+
 export default function WaveCreate() {
   const { t } = useSettings();
   useEffect(() => { if (!cameraReady) router.replace({ pathname: '/wave-post', params: { pick: '1' } }); }, []);
@@ -136,7 +139,7 @@ function Camera({ t }: { t: (k: any, v?: any) => string }) {
     if (mode === 'photo') {
       if (starting.current) return; starting.current = true;
       try {
-        const p = await ref.current?.takePictureAsync({ quality: 0.86 });
+        const p = await ref.current?.takePictureAsync({ quality: 0.95 });
         if (p?.uri && !closed.current && cells) {
           const list = [...shots, { uri: p.uri, type: 'photo' as const, width: p.width || 0, height: p.height || 0, duration: 0 }]; setShots(list);
           if (list.length >= cells) { handOver(list, filter ? { filter } : null); router.push({ pathname: '/wave-layout' as any, params: carry() }); setTimeout(() => setShots([]), 600); }
@@ -204,7 +207,7 @@ function Camera({ t }: { t: (k: any, v?: any) => string }) {
           {places.map(([x, y, w, h], i) => <View key={i} style={{ position: 'absolute', left: x * screen.width, top: y * cardH, width: w * screen.width, height: h * cardH, borderWidth: 0.5, borderColor: 'rgba(255,255,255,0.35)', alignItems: 'center', justifyContent: 'center' }}>{shots[i] ? <Image source={{ uri: shots[i].uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <T weight="bold" size={22} style={{ color: colors.faint }}>{String(i + 1)}</T>}</View>)}
           <View style={{ position: 'absolute', overflow: 'hidden', ...at }}>
           <CameraView ref={ref} style={{ flex: 1 }} facing={facing} flash={flash ? 'on' : 'off'} enableTorch={flash && facing === 'back' && mode !== 'photo'} mode={mode === 'photo' ? 'picture' : 'video'} mirror={facing === 'front'} mute={!mic?.granted}
-            zoom={zoom} videoQuality="1080p" videoBitrate={5_500_000} />
+            zoom={zoom} videoQuality="1080p" videoBitrate={sharpest(limit)} />
           </View>
           <FilterTint filter={filter || undefined} />
         </View>

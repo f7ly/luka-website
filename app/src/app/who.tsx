@@ -1,6 +1,6 @@
 // "Who's listening?" (like Spotify): accounts used on this phone, one tap opens it again.
 // Shown after signing out. Long-press an account to remove it from this phone.
-import { goHome, goMusic } from '../lib/goBack';
+import { goHome, goMine, goMusic } from '../lib/goBack';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
@@ -21,8 +21,10 @@ export default function Who() {
   useEffect(() => { account.refreshSaved().catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = async (token: string, email: string, asArtist = false) => {
+    // Already in the app: only another account of yours.
+    const mine = Boolean(account.listener);
     const ok = await account.switchTo(token, asArtist);
-    if (ok) { if (from === 'music') goMusic(); else goHome(); }
+    if (ok) { if (from === 'music') goMusic(); else if (mine) goMine(); else goHome(); }
     else router.push({ pathname: '/account', params: { email } });
   };
   const remove = (id: number, name: string) => Alert.alert(name, t('removeAccountAsk'), [

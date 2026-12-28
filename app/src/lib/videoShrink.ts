@@ -81,6 +81,6 @@ export async function photoFor(uri: string, width: number, height: number) {
   const IM = require('expo-image-manipulator');
   const long = Math.max(width, height);
   const resize = long > 3840 ? [{ resize: width >= height ? { width: 3840 } : { height: 3840 } }] : [];
-  const out = await IM.manipulateAsync(uri, resize, { compress: 0.9, format: IM.SaveFormat.JPEG });
+  const out = await IM.manipulateAsync(uri, resize, { compress: 0.93, format: IM.SaveFormat.JPEG });
   return { uri: out.uri as string, width: out.width as number, height: out.height as number };
 }

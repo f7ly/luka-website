@@ -11,6 +11,7 @@ import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue } from 'rea
 import { goBack } from '../lib/goBack';
 import { MainButton, Pills } from '../components/kit';
 import { Icon, Press, T } from '../components/ui';
+import { DraftCover } from '../components/VideoStill';
 import { MenuSheet, toast } from '../components/WaveSheets';
 import { useSettings } from '../lib/settings';
 import { carryOn, giveMore, handOver, handOverDraft, listDrafts, removeDraft, type Draft, type Media } from '../lib/waveDraft';
@@ -227,7 +228,7 @@ export default function WaveGallery() {
           columnWrapperStyle={{ gap: GAP, paddingHorizontal: PAD, flexDirection: dir }} contentContainerStyle={{ gap: GAP, paddingTop: 10, paddingBottom: insets.bottom + 20 }}
           renderItem={({ item }) => (
             <Pressable onPress={() => openDraft(item)} onLongPress={() => dropDraft(item)} style={{ width: size, height: size * 1.33, borderRadius: 20, overflow: 'hidden', backgroundColor: colors.raised }}>
-              <Image source={{ uri: item.cover || item.media[0]?.uri }} style={{ flex: 1 }} contentFit="cover" />
+              <DraftCover draft={item} />
               <View style={{ position: 'absolute', left: 7, bottom: 7, height: 22, paddingHorizontal: 8, borderRadius: 11, justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.62)' }}><T size={12} weight="semi" style={{ color: '#fff' }}>{t('draft')}</T></View>
             </Pressable>
           )} />

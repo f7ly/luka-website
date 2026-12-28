@@ -73,7 +73,7 @@ export default function System() {
                 {why ? <T weight="bold" size={13} style={[{ color: colors.red }, side]}>{t('reasonIs', { why })}</T> : null}
                 <T muted size={12} style={side}>{ago(n.at)}</T>
               </View>
-              {n.cover ? <Image source={{ uri: n.cover }} style={{ width: 44, height: 58, borderRadius: 5, backgroundColor: colors.raised }} contentFit="cover" blurRadius={['waveDown', 'storyDown', 'coverDown', 'staffDown'].includes(n.kind) ? 14 : 0} /> : null}
+              {n.cover ? <Image source={{ uri: n.cover }} style={{ width: 44, height: 58, borderRadius: 5, backgroundColor: colors.raised }} contentFit="cover" /> : null}
             </Press>
           );
         }} />

@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DragSheet } from '../components/DragSheet';
 import { SoundPicker } from '../components/SoundPicker';
 import { SendToPeople } from '../components/SendToPeople';
+import { SharpImage } from '../components/SharpImage';
 import { CLOSE_GREEN, firstLayout, Flash, Placed, placedBox, StickerLook, STORY_GRADIENT, StoryBackdrop, StoryBin, storyFrame, StoryWord, type StoryLayout, type StorySticker } from '../components/StoryLayers';
 import { Drawing, DrawTool, type Stroke } from '../components/StoryDraw';
 import { StoryTrim } from '../components/StoryTrim';
@@ -547,8 +548,10 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
     const who: 'everyone' | 'friends' | 'direct' = picked || 'direct';
     setShareOpen(false);
     if (who === 'friends') {
-      const list = await api<{ friends: unknown[] }>('/api/app/w/close-friends', { token: account.token }).catch(() => null);
-      if (list && !list.friends?.length) {
+      const list = await api<{ friends: unknown[] }>('/api/app/w/close-friends', { token: account.token }).catch(() => peek<{ friends: unknown[] }>('/api/app/w/close-friends', account.token) || null);
+      // Nobody would see it (or it isn't known who would): not put up.
+      if (!list) { Alert.alert(t('somethingWrong')); return; }
+      if (!list?.friends?.length) {
         Alert.alert(t('noCloseFriends'), t('noCloseFriendsHint'), [
           { text: t('cancel'), style: 'cancel' },
           { text: t('addPeopleWord'), onPress: () => router.push({ pathname: '/wave-settings', params: { page: 'close' } }) },
@@ -584,7 +587,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
         }
         let poster: { uri: string; type: string } | null = null;
         if (p.kind === 'video' && d.thumb && thumbRefs.current[i] && captureRef) {
-          try { poster = { uri: asFile(await captureRef(thumbRefs.current[i], { format: 'jpg', quality: 0.8, result: 'tmpfile' })), type: 'image/jpeg' }; } catch { poster = null; }
+          try { poster = { uri: asFile(await captureRef(thumbRefs.current[i], { format: 'jpg', quality: 0.92, result: 'tmpfile' })), type: 'image/jpeg' }; } catch { poster = null; }
         }
         // (One you never got to, of several: its cover is made now.)
         if (p.kind === 'video' && !poster) { const uri = await stillOf(p.uri, stillAt(d.layout?.trim?.from || 0, d.layout?.trim?.to || p.duration)); if (uri) poster = { uri, type: 'image/jpeg' }; }
@@ -707,7 +710,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
               <Animated.View pointerEvents="none" style={[{ position: box.position, left: box.left, top: box.top, width: box.width, height: box.height }, mediaLook]}>
                 {picked.kind === 'video'
                   ? <VideoView allowsVideoFrameAnalysis={false} player={video} style={{ flex: 1 }} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
-                  : <Image source={{ uri: picked.uri }} style={{ flex: 1 }} contentFit="cover" />}
+                  : <SharpImage zoom={Math.max(1, layout?.scale || 1)} source={{ uri: picked.uri }} style={{ flex: 1 }} contentFit="cover" />}
               </Animated.View>
             </>
           )}
@@ -929,7 +932,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
             <Avatar name={me.name} uri={me.avatar || undefined} size={28} />
             <T weight="bold" size={14} style={{ color: '#fff' }}>{t('shareToStory')}</T>
           </Press>
-          <Press onPress={() => share('friends')} disabled={busy} scaleTo={0.96} accessibilityLabel={t('closeFriends')} style={{ flex: 1, height: 48, flexDirection: dir, alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 24, backgroundColor: '#1D1F24', opacity: busy ? 0.6 : 1 }}>
+          <Press onPress={() => share('friends')} onLongPress={() => router.push({ pathname: '/wave-settings', params: { page: 'close' } })} disabled={busy} scaleTo={0.96} accessibilityLabel={t('closeFriends')} style={{ flex: 1, height: 48, flexDirection: dir, alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 24, backgroundColor: '#1D1F24', opacity: busy ? 0.6 : 1 }}>
             <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: CLOSE_GREEN, alignItems: 'center', justifyContent: 'center' }}><Icon name="star" size={15} color="#fff" /></View>
             <T weight="bold" size={14} style={{ color: '#fff' }}>{t('closeFriends')}</T>
           </Press>

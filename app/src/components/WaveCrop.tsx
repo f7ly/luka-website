@@ -49,7 +49,7 @@ export function WaveCrop({ photos, start, onSave, onCancel }: { photos: Photo[] 
     if (!photo) return;
     setBusy(true);
     try {
-      const out = await ImageManipulator.manipulateAsync(photo.uri, [action], { compress: 0.92, format: ImageManipulator.SaveFormat.JPEG });
+      const out = await ImageManipulator.manipulateAsync(photo.uri, [action], { compress: 0.95, format: ImageManipulator.SaveFormat.JPEG });
       setPhoto({ uri: out.uri, width: out.width, height: out.height });
     } catch { /* stays */ }
     setBusy(false);

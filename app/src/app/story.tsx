@@ -20,6 +20,7 @@ import { KeyboardSpace } from '../components/KeyboardSpace';
 import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, runOnJS, SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withSequence, withRepeat, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DragSheet } from '../components/DragSheet';
+import { SharpImage } from '../components/SharpImage';
 import { CLOSE_GREEN, sliding, placedBox, StoryBackdrop, storyFrame, StoryLayers, storyZoom } from '../components/StoryLayers';
 import { Avatar, Glass, Icon, Press, smallCover, T, tight, VerifiedBadge } from '../components/ui';
 import { useHere } from '../lib/here';
@@ -456,7 +457,9 @@ export default function StoryScreen() {
     setSi(Math.max(0, Math.min(si, group.stories.length - 2)));
   };
   dropRef.current = () => dropFromList();
-  const ownAction = async (what: 'edit' | 'takeOut' | 'delete' | 'archive' | 'highlight' | 'save' | 'settings' | 'replies') => {
+  /** Who your close friends are: to add someone or take them off. */
+  const closeList = () => { close(); setTimeout(() => router.push({ pathname: '/wave-settings', params: { page: 'close' } }), 250); };
+  const ownAction = async (what: 'edit' | 'takeOut' | 'delete' | 'archive' | 'highlight' | 'save' | 'settings' | 'replies' | 'friends') => {
     setOwnMenu(false);
     if (!story || !group || (story.id < 0 && what !== 'delete')) return;
     if (what === 'delete') {
@@ -483,6 +486,7 @@ export default function StoryScreen() {
       dropFromList(t('takenOut'));
       return;
     }
+    if (what === 'friends') { closeList(); return; }
     if (what === 'settings') { close(); setTimeout(() => router.push({ pathname: '/wave-settings', params: { page: 'story' } }), 250); return; }
     if (what === 'replies') {
       const on = story.replies === false;
@@ -631,7 +635,7 @@ export default function StoryScreen() {
     return <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }}><Press onPress={close}><T style={{ color: '#fff' }}>{t('back')}</T></Press></View>;
   }
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
-  const zoom = storyZoom(story.layout, frame, width, height);
+  const zoom = storyZoom(story.layout, frame, width, height); const enlarged = zoom * Math.max(1, story.layout?.scale || 1);
   const room = { w: width, top: insets.top + 72 - mid, bottom: height - foot - 60 - mid };
   const grown = { position: 'absolute' as const, top: mid, left: 0, width: frame.w, height: frame.h, transform: [{ scale: zoom }] };
   const face = { name: group.owner.name, avatar: group.owner.avatar };
@@ -662,9 +666,9 @@ export default function StoryScreen() {
                 <>
                   <VideoView allowsVideoFrameAnalysis={false} player={video} style={{ flex: 1 }} contentFit="cover" nativeControls={false} allowsPictureInPicture={false}  onFirstFrameRender={() => setPainted(story.id)} />
                   {/* The cover stays over it until the video's own first picture is there. */}
-                  {story.poster && painted !== story.id ? <Image source={{ uri: story.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" cachePolicy="memory-disk" /> : null}
+                  {story.poster && painted !== story.id ? <SharpImage zoom={enlarged} source={{ uri: story.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" cachePolicy="memory-disk" /> : null}
                 </>
-              ) : <Image key={again ? 'again' : 'first'} source={{ uri: story.media }} style={{ flex: 1 }} contentFit="cover" cachePolicy={again ? 'none' : 'memory-disk'} onLoad={() => { photo.current = 'ready'; setReady(true); }} onError={() => { if (photo.current !== 'ready') photo.current = 'error'; }} />}
+              ) : <SharpImage zoom={enlarged} key={again ? 'again' : 'first'} source={{ uri: story.media }} style={{ flex: 1 }} contentFit="cover" cachePolicy={again ? 'none' : 'memory-disk'} onLoad={() => { photo.current = 'ready'; setReady(true); }} onError={() => { if (photo.current !== 'ready') photo.current = 'error'; }} />}
             </View>
             </View>
             <FilterTint filter={story.filter} />
@@ -673,7 +677,7 @@ export default function StoryScreen() {
             <LinearGradient colors={SHADE} locations={[0, 0.45, 1]} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 110 }} />
             <LinearGradient colors={SHADE} locations={[0, 0.45, 1]} start={{ x: 0, y: 1 }} end={{ x: 0, y: 0 }} style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: Math.round(height * 0.3) }} />
           </Animated.View>
-          {story.drawing ? <Image pointerEvents="none" source={{ uri: story.drawing }} style={grown} contentFit="fill" cachePolicy="memory-disk" /> : null}
+          {story.drawing ? <SharpImage zoom={zoom} pointerEvents="none" source={{ uri: story.drawing }} style={grown} contentFit="fill" cachePolicy="memory-disk" /> : null}
           <View pointerEvents="box-none" onTouchStart={() => { stickerAt.current = Date.now(); }} style={{ position: 'absolute', top: mid, left: 0, width: frame.w, height: frame.h }}>
           <StoryLayers overlays={story.overlays} stickers={story.stickers} w={frame.w} h={frame.h} k={frame.k} face={face} zoom={zoom} room={room}
             onVote={story.mine ? undefined : vote} onAsk={story.mine ? undefined : (i) => { const k = story.stickers?.[i]; if (k?.type === 'question') setAsking({ sticker: i, prompt: k.prompt }); }}
@@ -732,10 +736,10 @@ export default function StoryScreen() {
               </View>
             </Press>
             {story.closeFriends ? (
-              <View style={{ flexDirection: dir, alignItems: 'center', gap: 4, paddingHorizontal: 8, height: 26, borderRadius: 13, backgroundColor: CLOSE_GREEN }}>
+              <Press disabled={!story.mine} onPress={closeList} hitSlop={8} scaleTo={0.95} accessibilityLabel={t('closeFriends')} style={{ flexDirection: dir, alignItems: 'center', gap: 4, paddingHorizontal: 8, height: 26, borderRadius: 13, backgroundColor: CLOSE_GREEN }}>
                 <Icon name="star" size={11} color="#fff" />
                 <T weight="bold" size={11} style={{ color: '#fff' }}>{t('closeFriends')}</T>
-              </View>
+              </Press>
             ) : null}
             {story.hidden ? <Icon name="eye-off-outline" size={20} color="#fff" /> : null}
             {!story.mine ? <Press onPress={more} hitSlop={10} accessibilityLabel={t('more')}><Icon name="w-more" size={28} color="#fff" /></Press> : null}
@@ -857,6 +861,7 @@ export default function StoryScreen() {
                 ['trash-outline', t('deleteStory'), 'delete'],
                 ...(group.highlight ? [['remove-circle-outline', t('takeOutOfHighlight'), 'takeOut'], ['create-outline', t('editHighlight'), 'edit']] as const : [...(Date.now() - Date.parse(story.at) < 864e5 ? [['time-outline', t('archiveWord'), 'archive']] as const : []), ['heart-circle-outline', t('highlightWord'), 'highlight']] as const),
                 ['download-outline', t('saveDots'), 'save'],
+                ...(story.closeFriends ? [['star-outline', t('closeFriends'), 'friends']] as const : []),
                 ['settings-outline', t('storySettings'), 'settings'],
                 [story.replies === false ? 'chatbubble-outline' : 'chatbubble-ellipses-outline', story.replies === false ? t('turnOnReplies') : t('turnOffReplies'), 'replies'],
               ] as const).map(([icon, label, what]) => (

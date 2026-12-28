@@ -268,9 +268,9 @@ export default function WaveSettings({ music = false }: { music?: boolean }) {
           return <>
             <T muted size={13.5} style={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4, ...side }}>{t('wavesAndStoriesSetTo')}</T>
             {searchBox(word, search, t('search'))}
-            {term ? (found.length ? group(t('search'), found.map((p) => personRow(p, tick(false, p)))) : null) : null}
-            {group(`${data.friends.length} ${t('selected')}`, data.friends.length ? data.friends.map((p: Person) => personRow(p, tick(true, p))) : <T muted style={{ paddingHorizontal: 20, paddingVertical: 12, ...side }}>{t('noOneYet')}</T>)}
-            {!term && data.suggested.length ? group(t('suggestedWord'), data.suggested.map((p: Person) => personRow(p, tick(false, p)))) : null}
+            {term ? (found.length ? group(t('search'), found.map((p) => personRow(p, tick(false, p), () => set(p, true)))) : null) : null}
+            {group(`${data.friends.length} ${t('selected')}`, data.friends.length ? data.friends.map((p: Person) => personRow(p, tick(true, p), () => set(p, false))) : <T muted style={{ paddingHorizontal: 20, paddingVertical: 12, ...side }}>{t('noOneYet')}</T>)}
+            {!term && data.suggested.length ? group(t('suggestedWord'), data.suggested.map((p: Person) => personRow(p, tick(false, p), () => set(p, true)))) : null}
           </>;
         }
         // Stories: who doesn't see them, and who can reply.
@@ -298,8 +298,8 @@ export default function WaveSettings({ music = false }: { music?: boolean }) {
           return <>
             <T muted size={13.5} style={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4, ...side }}>{t('hideStoryFromHint')}</T>
             {searchBox(word, search, t('search'))}
-            {group(`${hidden.length} ${t('hidden')}`, hidden.length ? hidden.map((p) => personRow(p, tick(true, p))) : <T muted style={{ paddingHorizontal: 20, paddingVertical: 12, ...side }}>{t('noOneYet')}</T>)}
-            {found.length ? group(word.trim() ? t('search') : t('yourFollowers'), found.map((p) => personRow(p, tick(false, p)))) : null}
+            {group(`${hidden.length} ${t('hidden')}`, hidden.length ? hidden.map((p) => personRow(p, tick(true, p), () => set(p, false))) : <T muted style={{ paddingHorizontal: 20, paddingVertical: 12, ...side }}>{t('noOneYet')}</T>)}
+            {found.length ? group(word.trim() ? t('search') : t('yourFollowers'), found.map((p) => personRow(p, tick(false, p), () => set(p, true)))) : null}
           </>;
         }
         case 'manage': return group('', <>

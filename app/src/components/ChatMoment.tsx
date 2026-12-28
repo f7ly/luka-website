@@ -22,6 +22,7 @@ import { ago, type Msg } from '../lib/social';
 import { apart } from '../lib/words';
 import { SHADE } from './EditorSheets';
 import { KeyboardSpace } from './KeyboardSpace';
+import { SharpImage } from './SharpImage';
 import { placedBox, StoryBackdrop, storyFrame } from './StoryLayers';
 import { FilterTint } from './WaveLook';
 import { toast, ToastHost } from './WaveSheets';
@@ -183,8 +184,8 @@ function Moment({ made, w, h, part, still, round, onEnd }: { made: Made; w: numb
       {made.layout ? <StoryBackdrop layout={made.layout} still={made.poster || null} /> : null}
       <View style={box}>
         {film ? <><VideoView allowsVideoFrameAnalysis={false} player={video} style={{ flex: 1 }} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} onFirstFrameRender={shown} />
-          {made.poster && !seen ? <Image source={{ uri: made.poster }} style={FILL} contentFit={fit} cachePolicy="memory-disk" /> : null}</>
-          : <Image key={again} source={{ uri: made.url }} style={{ flex: 1 }} contentFit={fit} cachePolicy="memory-disk" onLoad={shown} onError={() => { if (again < 4) later.current = setTimeout(() => setAgain(again + 1), 1500 * (again + 1)); }} />}
+          {made.poster && !seen ? <SharpImage zoom={Math.max(1, made.layout?.scale || 1)} source={{ uri: made.poster }} style={FILL} contentFit={fit} cachePolicy="memory-disk" /> : null}</>
+          : <SharpImage zoom={Math.max(1, made.layout?.scale || 1)} key={again} source={{ uri: made.url }} style={{ flex: 1 }} contentFit={fit} cachePolicy="memory-disk" onLoad={shown} onError={() => { if (again < 4) later.current = setTimeout(() => setAgain(again + 1), 1500 * (again + 1)); }} />}
       </View>
       <FilterTint filter={made.filter} />
       {made.over ? <Image source={{ uri: made.over }} style={{ position: 'absolute', top: 0, left: 0, width: w, height: h }} contentFit="fill" cachePolicy="memory-disk" /> : null}
