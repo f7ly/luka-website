@@ -9,6 +9,7 @@ import { inWaves, useAccount } from '../lib/account';
 import { dipped, slideTo } from '../lib/accountSlide';
 import { addAccount, readyOthers } from '../lib/accountsReady';
 import { useSettings } from '../lib/settings';
+import { UNREAD_ELSEWHERE } from '../lib/theme';
 import { Panel } from './Panel';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 
@@ -42,7 +43,7 @@ export function SwitchAccount({ open, onClose }: { open: boolean; onClose: () =>
                     <T weight="bold" size={16.5} numberOfLines={1} style={{ flexShrink: 1 }}>{p.username || p.name}</T>
                     {(x.listener.artist ? x.listener.artist.verified : x.listener.verified) ? <VerifiedBadge of={x.listener} tone={x.listener.verified} size={14} owner={x.listener.artist?.owner} /> : null}
                   </View>
-                  {n && !here ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.brand }} /><T muted size={13}>{n === 1 ? t('oneMessageWaiting') : t('messagesWaiting', { n: n > 99 ? '99+' : n })}</T></View> : null}
+                  {n && !here ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: UNREAD_ELSEWHERE }} /><T muted size={13}>{n === 1 ? t('oneMessageWaiting') : t('messagesWaiting', { n: n > 99 ? '99+' : n })}</T></View> : null}
                 </View>
                 {here ? <Icon name="checkmark-circle" size={23} color={colors.blueInk} /> : null}
               </Press>

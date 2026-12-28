@@ -1072,6 +1072,8 @@ const words = {
   videos: ['Videos', 'الفيديوهات'],
   photos: ['Photos', 'الصور'],
   drafts: ['Drafts', 'المسودات'],
+  draftsCount: ['Drafts: {n}', 'المسودات: {n}'],
+  megas: ['{n}MB', '{n} ميقا'],
   draft: ['Draft', 'مسودة'],
   noDrafts: ['No drafts yet', 'ما عندك مسودات'],
   allowAccess: ['Allow access', 'اسمح بالوصول'],

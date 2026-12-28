@@ -1,6 +1,6 @@
 // What's being made into a wave, passed from the camera or the gallery to the editor, and drafts
 // kept on the phone (copied into the app's own folder so they stay after a restart).
-import AsyncStorage from './storage';
+import AsyncStorage, { readNow } from './storage';
 import type { Edits } from '../components/WaveLook';
 import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
@@ -75,9 +75,17 @@ export const here = (uri: string) => {
 const KEY = 'luka.waveDrafts';
 /** This account's drafts. */
 export const listDrafts = async () => (await allDrafts()).filter((d) => isMine(d, d.savedAt));
-async function allDrafts(): Promise<Draft[]> {
+/** The same without waiting, for a page that's opening (none when the storage can't be read at once). */
+export const draftsNow = () => read(readNow(KEY)).filter((d) => isMine(d, d.savedAt));
+/** How many bytes these take on the phone. */
+export async function draftsSize(list: Draft[]): Promise<number> {
+  if (Platform.OS === 'web') return 0;
+  try { const FS = require('expo-file-system/legacy'); const all = await Promise.all([...new Set(list.flatMap(filesOf))].map((f) => FS.getInfoAsync(f, { size: true }).catch(() => null))); return all.reduce((n: number, i: any) => n + (i?.exists ? Number(i.size) || 0 : 0), 0); } catch { return 0; }
+}
+const allDrafts = async () => read(await AsyncStorage.getItem(KEY));
+function read(kept: string | null): Draft[] {
   try {
-    const list: Draft[] = JSON.parse((await AsyncStorage.getItem(KEY)) || '[]');
+    const list: Draft[] = JSON.parse(kept || '[]');
     return list.map((d) => ({ ...d, media: d.media.map((m) => ({ ...m, uri: here(m.uri) })), ...(d.cover ? { cover: here(d.cover) } : {}), ...(d.edits?.voice?.uri ? { edits: { ...d.edits, voice: { ...d.edits.voice, uri: here(d.edits.voice.uri) } } } : {}) }));
   } catch { return []; }
 }
