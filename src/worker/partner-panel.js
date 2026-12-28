@@ -4,6 +4,7 @@
 // the activity log with who made it.
 import { badge } from './badge.js';
 import { isOfficial, labelsOf } from './labels.js';
+import { handlePanelSong } from './panel-song.js';
 import { REASONS } from './powers.js';
 
 const OFFICIAL = 19;
@@ -41,7 +42,7 @@ const OPEN = [
 ];
 export const openTo = (method, rest) => OPEN.find(([methods, rx]) => methods.includes(method) && rx.test(rest)) || null;
 
-export async function handlePartnerPanel({ request, env, url, ctx, db, me, json, hand, note, shut, bump, faces, picture, file, ticket }) {
+export async function handlePartnerPanel({ request, env, url, ctx, db, me, json, hand, note, shut, bump, faces, picture, file, ticket, tools }) {
   const path = url.pathname; const method = request.method; const who = await partnerOf(db, me);
   if (path === '/api/app/panel' && method === 'GET') return json(who ? { ok: true, chief: who.chief } : { ok: false });
   if (!who) return json({ error: 'Not allowed.' }, 403);
@@ -125,6 +126,11 @@ export async function handlePartnerPanel({ request, env, url, ctx, db, me, json,
     const rows = (await db.rpc('app_panel_songs', { p_q: q, p_state: ['on', 'draft', 'file'].includes(state) ? state : '', p_artist: artist || null, p_from: from, p_most: 51 })) || [];
     return json({ more: rows.length > 50, songs: rows.slice(0, 50).map((r) => ({ id: Number(r.id), title: r.title || '', artistId: Number(r.artist_id) || null, artist: r.artist || '', art: picture(r.art || ''), state: !Number(r.published) ? 'draft' : r.file ? 'on' : 'file' })) });
   }
+  // One song (or several): everything about it, and its sound file.
+  if (/^songs(\/|$)/.test(rest)) {
+    const done = await handlePanelSong({ to: rest.slice(6), method, request, env, ctx, db, json, picture, tools, me: who.id, log });
+    if (done) { if (done.ok && method !== 'GET') later(bump()); return done; }
+  }
   // Tickets: a page of one kind with what was said last in each; everything said comes with the one that's open.
   if (rest === 'tickets' && method === 'GET') {
     const kind = ['answered', 'closed'].includes(url.searchParams.get('kind')) ? url.searchParams.get('kind') : 'waiting'; const most = Math.min(500, Math.max(1, Number(url.searchParams.get('most')) || 50));
@@ -137,16 +143,15 @@ export async function handlePartnerPanel({ request, env, url, ctx, db, me, json,
     const { email: _mail, device_hash: _device, ...shown } = ticket(row); const f = (await faces([Number(row.listener_id)].filter(Boolean))).get(Number(row.listener_id));
     return json({ ticket: { ...shown, ...(f ? { listener: { id: f.id, name: f.name, avatar: f.avatar || '', verified: f.verified } } : {}) } });
   }
-  // One song or one artist: only what's sent changes, the rest is kept as it is.
-  const thing = rest.match(/^(songs|artists)\/(\d+)$/);
+  // One artist: only what's sent changes, the rest is kept as it is.
+  const thing = rest.match(/^artists\/(\d+)$/);
   if (thing && (method === 'GET' || method === 'PATCH')) {
-    const song = thing[1] === 'songs'; const row = first(await list(db.select(song ? 'app_tracks' : 'app_artists', 'select=*&id=eq.' + Number(thing[2]) + '&limit=1'))); if (!row) return json({ error: 'Not found.' }, 404);
-    if (method === 'GET') return json(song ? { id: Number(row.id), title: row.title || '', description: row.description || '', lyrics: row.lyrics || '', youtube: row.youtube_id || '', file: Boolean(row.media_url), published: Boolean(Number(row.published)), listens: await db.count('app_track_listens', 'select=day&track_id=eq.' + Number(row.id)).catch(() => 0) }
-      : { id: Number(row.id), name: row.name || '', bio: row.bio || '', channel_url: row.channel_url || '', topic_url: row.topic_url || '', spotify_url: row.spotify_url || '' });
-    const data = await request.json().catch(() => ({})); const may = song ? ['title', 'description', 'artwork_url', 'canvas_url', 'media_url', 'youtube_url', 'published', 'artist_id'] : ['name', 'bio', 'avatar_url', 'cover_url', 'channel_url', 'topic_url', 'spotify_url', 'published', 'audio_ok', 'auto_publish', 'verified', 'sure'];
+    const row = first(await list(db.select('app_artists', 'select=*&id=eq.' + Number(thing[1]) + '&limit=1'))); if (!row) return json({ error: 'Not found.' }, 404);
+    if (method === 'GET') return json({ id: Number(row.id), name: row.name || '', bio: row.bio || '', channel_url: row.channel_url || '', topic_url: row.topic_url || '', spotify_url: row.spotify_url || '' });
+    const data = await request.json().catch(() => ({})); const may = ['name', 'bio', 'avatar_url', 'cover_url', 'channel_url', 'topic_url', 'spotify_url', 'published', 'audio_ok', 'auto_publish', 'verified', 'sure'];
     const sent = Object.fromEntries(may.filter((k) => data[k] !== undefined).map((k) => [k, typeof data[k] === 'boolean' ? Number(data[k]) : data[k]])); if (!Object.keys(sent).length) return json({ error: 'Nothing to change.' }, 400);
-    const { username: _kept, ...was } = row; const done = await hand('PUT', (song ? 'app/tracks/' : 'app/artists/') + Number(row.id), { ...was, ...sent });
-    if (done.ok) later(log('updated', song ? 'song' : 'artist', row.id, sent.title || row.title || row.name)); return done;
+    const { username: _kept, ...was } = row; const done = await hand('PUT', 'app/artists/' + Number(row.id), { ...was, ...sent });
+    if (done.ok) later(log('updated', 'artist', row.id, sent.name || row.name)); return done;
   }
 
   // The website's maintenance screen, and nothing else of its settings.

@@ -25,7 +25,7 @@ async function optionsOf(db, kind, row) {
 }
 
 /** A song's or a page's files, once it's gone: only ours, and only those nothing else shows or plays. */
-async function dropFiles(db, env, links, storage) {
+export async function dropFiles(db, env, links, storage) {
   const files = [...new Set(links.map((v) => String(v || '').replace(/^\/media\//, '')).filter((p) => /^(audio|closed\/audio|covers|canvas|artists|faces)\/[\w.-]+$/.test(p) || /^waves\/19\/[\w.-]+$/.test(p)))];
   for (let i = 0; i < files.length; i += 100) {
     const part = files.slice(i, i + 100);

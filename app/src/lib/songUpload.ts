@@ -9,7 +9,7 @@ import { api } from './api';
 import { put, type File } from './waveUpload';
 import { firstKnown, firstNow, isMine, onWho, whoNow } from './who';
 
-export type SongJob = { /** The account sending it (none: kept before accounts had their own). */ owner?: number; id: number; title: string; uri: string; name: string; ext: string; type: string; size: number; publish: boolean; state: 'up' | 'processing' | 'ready' | 'failed'; part: number; note?: string; /** Bytes a second, lately. */ speed?: number };
+export type SongJob = { /** Its own address, when it isn't in the artist's studio. */ at?: string; /** The account sending it (none: kept before accounts had their own). */ owner?: number; id: number; title: string; uri: string; name: string; ext: string; type: string; size: number; publish: boolean; state: 'up' | 'processing' | 'ready' | 'failed'; part: number; note?: string; /** Bytes a second, lately. */ speed?: number };
 const KEY = 'luka.songUploads';
 let jobs: Record<number, SongJob> = {};
 const watchers = new Set<() => void>();
@@ -17,6 +17,7 @@ const running = new Set<number>();
 // Each one is sent, and finished, by the account it belongs to, whichever is in use meanwhile.
 const tokens = new Map<number, string | null>();
 const tokenOf = (id: number) => tokens.get(jobs[id]?.owner || 0) || null;
+const roadOf = (id: number) => jobs[id]?.at || `/api/app/artist/studio/tracks/${id}`;
 const keep = () => AsyncStorage.setItem(KEY, JSON.stringify(Object.values(jobs).filter((j) => j.state !== 'ready'))).catch(() => {});
 const set = (id: number, patch: Partial<SongJob> | null, save = true) => {
   jobs = { ...jobs };
@@ -80,20 +81,20 @@ async function run(id: number) {
       set(id, { state: 'up', part: 0, note: undefined });
       const uri = await ownCopy(j.uri, id, j.ext); const size = (await sizeOfFile(uri)) || j.size;
       set(id, { uri, size });
-      const slots = await tries(() => api<{ parts: string[]; piece: number }>(`/api/app/artist/studio/tracks/${id}/file`, { method: 'POST', body: { ext: j.ext, size, publish: j.publish }, token }));
+      const slots = await tries(() => api<{ parts: string[]; piece: number }>(`${roadOf(id)}/file`, { method: 'POST', body: { ext: j.ext, size, publish: j.publish }, token }));
       const began = Date.now(); let told = 0;
       const tell = (part: number) => { const now = Date.now(); if (part < 1 && now - told < 200) return; told = now; set(id, { part, speed: now - began > 1500 ? (part * size) / ((now - began) / 1000) : undefined }, false); };
       const n = slots.parts.length;
       for (let i = 0; i < n; i++) await tries(() => (n === 1 ? put(slots.parts[0], { uri, type: j.type || 'application/octet-stream' }, tell) : sendPiece(uri, i, slots.piece, slots.parts[i], (p) => tell((i + p) / n))));
       j = jobs[id];
-      const r = await tries(() => api<{ state: SongJob['state'] }>(`/api/app/artist/studio/tracks/${id}/file/done`, { method: 'POST', body: { publish: j.publish }, token }));
+      const r = await tries(() => api<{ state: SongJob['state'] }>(`${roadOf(id)}/file/done`, { method: 'POST', body: { publish: j.publish }, token }));
       set(id, { state: r.state, part: 1, speed: undefined });
     }
     // Made ready to play: asked every few seconds (it carries on without the app).
     const since = Date.now();
     while (jobs[id]?.state === 'processing' && Date.now() - since < 20 * 60e3) {
       await wait(Date.now() - since < 90e3 ? 3000 : 8000);
-      const r = await api<{ state: string; note: string }>(`/api/app/artist/studio/tracks/${id}/file?at=${Math.floor(Date.now() / 1000)}`, { token }).catch(() => null);
+      const r = await api<{ state: string; note: string }>(`${roadOf(id)}/file?at=${Math.floor(Date.now() / 1000)}`, { token }).catch(() => null);
       if (r?.state === 'ready') set(id, { state: 'ready' }); else if (r?.state === 'failed') set(id, { state: 'failed', note: r.note || 'broken' });
     }
     if (jobs[id]?.state === 'ready') { forget(jobs[id]); finished.forEach((f) => f()); setTimeout(() => { if (jobs[id]?.state === 'ready') set(id, null); }, 60000); }
@@ -105,7 +106,7 @@ async function run(id: number) {
 
 export function sendSong(as: string | null, j: Omit<SongJob, 'state' | 'part'>) { tokens.set(whoNow(), as); set(j.id, { ...j, owner: whoNow(), state: 'up', part: 0 }); return run(j.id); }
 export function retrySong(as: string | null, id: number) { const j = jobs[id]; if (!j || !isMine(j)) return; tokens.set(whoNow(), as); if (!j.owner) set(id, { owner: whoNow() }); run(id); }
-export function dropSong(as: string | null, id: number) { const j = jobs[id]; if (!j || !isMine(j)) return; forget(j); set(id, null); api(`/api/app/artist/studio/tracks/${id}/file`, { method: 'DELETE', token: as }).catch(() => {}); }
+export function dropSong(as: string | null, id: number) { const j = jobs[id]; if (!j || !isMine(j)) return; const road = roadOf(id); forget(j); set(id, null); api(`${road}/file`, { method: 'DELETE', token: as }).catch(() => {}); }
 let read = false;
 /** What was on its way when the app closed: one being made ready is followed again, one cut short waits to be carried on. */
 export async function wakeSongs(as: string | null) {
