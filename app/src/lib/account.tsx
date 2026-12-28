@@ -8,6 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { onChange } from './fresh';
 import { Image as ExpoImage } from 'expo-image';
 import { API_BASE, ApiError, absolute, api, forgetAnswers } from './api';
+import { noNet } from './serverWords';
 import { forgetFollows, followMoved } from './people';
 import { preloadProfileCounts } from './profileCounts';
 import { syncLists } from './extras';
@@ -97,7 +98,7 @@ async function sendPhoto(uri: string, gif: boolean, token: string): Promise<List
   const blob = await (await fetch(uri)).blob();
   // GIFs are sent as they are, so they keep moving.
   const type = gif || /\.gif($|\?)/i.test(uri) || blob.type === 'image/gif' ? 'image/gif' : 'image/jpeg';
-  const response = await fetch(API_BASE + '/api/app/me/avatar', { method: 'POST', headers: { 'content-type': type, authorization: `Bearer ${token}` }, body: blob });
+  const response = await fetch(API_BASE + '/api/app/me/avatar', { method: 'POST', headers: { 'content-type': type, authorization: `Bearer ${token}` }, body: blob }).catch((problem) => { throw noNet(problem); });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new ApiError(data?.error || 'Upload failed', response.status);
   const remote = absolute(data.listener?.avatar || '');

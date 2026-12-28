@@ -1,6 +1,6 @@
 // What the server answers when something can't be done, in Arabic. The server says it in plain English;
 // someone using the app in Arabic reads it in Arabic. One that isn't here shows as it came.
-import { shownLang } from './i18n';
+import { shownLang, translate } from './i18n';
 
 const AR: Record<string, string> = {
   'A message can be changed for an hour.': 'الرسالة تتعدّل خلال ساعة من إرسالها.',
@@ -162,3 +162,9 @@ const BY = new Map(Object.entries(AR).map(([k, v]) => [straight(k), v]));
 const named = (said: string) => { const way = /\b(Google|Telegram|Discord)\b/.exec(said)?.[1]; return way ? BY.get(straight(said).replace(way, 'WAY'))?.replaceAll('WAY', way) || '' : ''; };
 /** The server's words, in the language the app is showing. */
 export const inWords = (said: string) => (shownLang() === 'ar' ? BY.get(straight(said)) || again(said) || named(said) || (/^Request failed/.test(said) ? 'صار خطأ. جرّب مرة ثانية.' : said) : said);
+/** What the phone itself says with no internet ("Network request failed") isn't for people: the same problem, in the app's words. */
+export function noNet<P>(problem: P): P {
+  const p = problem as any;
+  if (p && !p.status && /network request failed|failed to fetch|load failed|connection was lost|appears to be offline/i.test(String(p.message || ''))) { try { p.message = translate(shownLang(), 'noNetTryAgain'); } catch { /* as it was */ } }
+  return problem;
+}

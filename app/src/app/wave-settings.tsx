@@ -53,7 +53,7 @@ export default function WaveSettings() {
   const newest = useRef('');
   const [switcher, setSwitcher] = useState(false);
   const [ask, setAsk] = useState(false);
-  const [isPublic, setPublic] = useState(false); const [tongue, setTongue] = useState(false); const [looking, setLooking] = useState(false);
+  const [isPublic, setPublic] = useState(false); const [looking, setLooking] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [stuck, setStuck] = useState(false);
   // Read again each time the page comes back on screen, so what was changed deeper in shows here.
@@ -102,7 +102,7 @@ export default function WaveSettings() {
     account: t('account'), info: t('account'), security: t('securityTitle'),
     devices: t('manageDevices'), activity: t('activityCenter'), watch: t('watchHistory'),
     'comment-history': t('commentHistory'), 'security-log': t('securityLog'),
-    content: t('contentPrefs'), interactions: t('interactions'), help: t('helpWord'), 'feed-words': t('feedWords'), suggest: t('suggestMe'),
+    content: t('contentPrefs'), interactions: t('interactions'), help: t('supportLabel'), 'feed-words': t('feedWords'), suggest: t('suggestMe'),
   };
   const header = (title: string, right?: React.ReactNode) => <PageHead title={title} onBack={() => goBack()} end={right} />;
   const side = { textAlign: rtl ? 'right' as const : 'left' as const };
@@ -147,6 +147,7 @@ export default function WaveSettings() {
 
   // Links from before: it has a page of its own.
   if (page === 'info') return <Redirect href={{ pathname: '/wave-settings', params: { page: 'account' } }} />;
+  if (page === 'help') return <Redirect href="/support" />;
   if (page === 'devices') return <Redirect href={{ pathname: '/wave-settings', params: { page: 'security' } }} />;
   if (page === 'viewers') return <Redirect href={'/wave-viewers' as any} />;
   const offSheet = <MenuSheet open={isPublic} onClose={() => setPublic(false)} title={t('privateOffAsk')} items={[{ icon: 'w-unlock', label: t('makePublic'), onPress: () => save({ private: false }) }]} />;
@@ -179,13 +180,6 @@ export default function WaveSettings() {
         case 'suggest': return group('', toggleRow(t('suggestMe'), t('suggestMeHint'), s.suggest_me !== false, (v) => save({ suggest_me: v })));
         case 'content': return <>{toggleRow(t('wavesAutoplay'), '', settings.flags.wavesAutoplay, (v) => settings.setFlag('wavesAutoplay', v))}<Band /><ContentPrefs words={s.feed_words || []} onWords={(w) => save({ feed_words: w })} onRestart={() => setAsk(true)} /></>;
         case 'interactions': return interactions();
-        case 'help': return <>
-          {group('', <>
-            {row('w-help', t('helpCenter'), () => router.push('/support'))}
-            {row('w-lock', t('privacyPolicy'), () => router.push({ pathname: '/legal', params: { doc: 'privacy' } }))}
-            {row('w-doc', t('termsOfService'), () => router.push({ pathname: '/legal', params: { doc: 'terms' } }))}
-          </>)}
-        </>;
         case 'liked': return choices(t('whoCanSeeYourLiked'), s.show_liked ? 'everyone' : 'me', [['everyone', t('everyone')], ['me', t('onlyMe')]], (k) => save({ show_liked: k === 'everyone' }));
         case 'faces': return group('', toggleRow(t('likesShown'), t('likesShownHint'), s.show_likes !== false, (v) => save({ show_likes: v })));
         case 'following': return choices(t('whoCanSeeYourFollowing'), s.show_following ? 'everyone' : 'me', [['everyone', t('everyone')], ['me', t('onlyMe')]], (k) => save({ show_following: k === 'everyone' }));
@@ -400,7 +394,7 @@ export default function WaveSettings() {
     [
       row('w-person', t('account'), () => open('account'), mine?.username ? '@' + mine.username : ''),
       row('w-shield', t('securityTitle'), () => open('security'), more.safe),
-      row('w-bell', t('notificationsWord'), () => router.push({ pathname: '/settings', params: { part: 'notifications', of: 'waves' } })),
+      row('w-bell', t('notificationsWord'), () => router.push({ pathname: '/settings', params: { part: 'notifications' } })),
     ],
     [
       toggleRow(t('privateAccount'), '', s.private, (v) => (v ? save({ private: true }) : setPublic(true)), 'w-lock'),
@@ -412,15 +406,15 @@ export default function WaveSettings() {
       row('w-heart', t('activity'), () => router.push({ pathname: '/wave-activity', params: { time: '1' } }), '', more.news ? <Count n={more.news} size={25} /> : undefined),
       row('w-sliders', t('contentPrefs'), () => open('content')),
       row('w-timer', t('screenTime'), () => router.push('/wave-time' as any), more.minutes ? t('minutesN', { n: more.minutes }) : ''),
-      row('w-globe', t('language'), () => setTongue(true), lang === 'ar' ? 'العربية' : 'English'),
+      row('w-globe', t('contentDisplay'), () => router.push({ pathname: '/settings', params: { part: 'content' } }), lang === 'ar' ? 'العربية' : 'English'),
     ],
     [
-      row('w-help', t('helpWord'), () => open('help')),
+      row('w-help', t('supportLabel'), () => router.push('/support')),
+      row('w-info', t('aboutApp'), () => router.push({ pathname: '/settings', params: { part: 'about' } }), Constants.expoConfig?.version || ''),
       row('w-swap', t('switchAccount'), () => setSwitcher(true)),
       <MenuRow key={t('signOut')} tall={page ? 64 : 56} icon="w-sign-out" label={t('signOut')} arrow={false} onPress={signOut} />,
     ],
   ];
-  const tongues = <MenuSheet open={tongue} radio onClose={() => setTongue(false)} items={[{ label: 'العربية', on: lang === 'ar', onPress: () => settings.setLang('ar') }, { label: 'English', on: lang !== 'ar', onPress: () => settings.setLang('en') }]} />;
   // Looked for by name: every setting, wherever it is.
   const q = word.trim(); const found = findSettings(q, true);
   return (
@@ -433,7 +427,6 @@ export default function WaveSettings() {
       </ScrollView>
       <SwitchAccount open={switcher} onClose={() => setSwitcher(false)} />
       {offSheet}
-      {tongues}
     </View>
   );
 }
