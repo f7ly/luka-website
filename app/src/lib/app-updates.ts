@@ -169,6 +169,13 @@ export function reopenFor(error: any): boolean {
   return true;
 }
 
+/** The owners' phones get a new update first (one of their accounts is on this phone). */
+export function getsFirst(accounts: { id: number }[]) {
+  if (Platform.OS === 'web' || !Updates.isEnabled) return;
+  Updates.setExtraParamAsync('luka-first', accounts.some((x) => OWNERS.includes(Number(x.id))) ? '1' : null).catch(() => {});
+}
+const OWNERS = [1, 6];
+
 export function watchForUpdates() {
   if (Platform.OS === 'web') return __DEV__ ? () => {} : watchPage();
   fetchIfNew();
