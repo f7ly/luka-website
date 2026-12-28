@@ -6,7 +6,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { toast } from '../components/WaveSheets';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
-import { setJoining, takeTry, WAY } from '../lib/ways';
+import { setJoining, takeTry, tellProof, WAY } from '../lib/ways';
 
 export default function Signed() {
   const { t, colors } = useSettings(); const account = useAccount(); const { pass, no } = useLocalSearchParams<{ pass?: string; no?: string }>();
@@ -19,13 +19,15 @@ export default function Signed() {
       const away = (said = '') => {
         if (!link) { router.replace({ pathname: '/welcome', params: said ? { said } : {} }); return; }
         if (router.canGoBack()) router.back(); else router.replace({ pathname: '/wave-settings', params: { page: 'security' } });
-        if (said) setTimeout(() => toast(said), 350);
+        // The sheet that asked says it itself.
+        if (said && !(one?.prove && tellProof(said))) setTimeout(() => toast(said), 350);
       };
       if (no === 'left') { away(); return; }
       if (!pass || !one) { away(no === 'failed' && one ? t('wayFailed', { way: WAY[one.way].name }) : t('wayLate')); return; }
       try {
         const asks = (await account.withWay('finish', { ticket: one.ticket, pass })) || null;
-        if (asks?.connected) away(t('wayConnected', { way: WAY[one.way].name }));
+        if (asks?.proved) { away(); tellProof(''); }
+        else if (asks?.connected) away(t('wayConnected', { way: WAY[one.way].name }));
         else if (asks?.needCode) router.replace({ pathname: '/account', params: { email: asks.login, ticket: asks.ticket, to: asks.sentTo, digits: String(asks.digits), home: '1' } });
         else if (asks) { setJoining({ ticket: one.ticket, asks }); router.replace('/join' as any); } else goHome();
       } catch (e: any) { away(e?.message || t('somethingWrong')); }

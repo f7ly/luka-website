@@ -112,6 +112,7 @@ const AR: Record<string, string> = {
   'You can pin up to 3 trdds.': 'تقدر تثبّت 3 ترددات بس.', 'Pick up to 5 waves.': 'اختر 5 موجات بس.',
   'Confirm it’s you first.': 'أكّد إنه أنت أول.', 'That’s your email already.': 'هذا إيميلك الحين.', 'Set a password first.': 'حط كلمة سر أول.',
   'That isn’t available right now.': 'هذا مو متاح الحين.', 'This account has no email. Continue with WAY.': 'هالحساب بدون إيميل. ادخل بـ WAY.', 'It’s connected already.': 'مربوط من قبل.', 'Open the account you were connecting, then try again.': 'افتح الحساب اللي كنت تربطه، وجرّب مرة ثانية.',
+  'That isn’t the WAY account connected here.': 'هذا مو حساب WAY المربوط هنا.',
   'This WAY account is connected to another account here.': 'حساب WAY هذا مربوط بحساب ثاني هنا.', 'This account is connected to another WAY account.': 'هالحساب مربوط بحساب WAY ثاني.', 'This account uses 2-step verification. Log in with your password, then connect WAY from Settings.': 'هالحساب عليه تحقق بخطوتين. ادخل بكلمة السر، وبعدها اربط WAY من الإعدادات.', 'Add an email first, so you can still get in.': 'أضف إيميل أول، عشان تقدر تدخل بعدين.',
   'Add an email first.': 'أضف إيميل أول.', 'Log out, sign in the same way again, then try.': 'سجّل خروج، وادخل بنفس الطريقة مرة ثانية، وبعدها جرّب.',
   'Turn on 2-step verification first.': 'شغّل التحقق بخطوتين أول.', 'That took too long. Start again.': 'طوّلت شوي. ابدأ من جديد.',

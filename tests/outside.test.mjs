@@ -129,6 +129,22 @@ run('no email: proof is coming in just now; it can’t be disconnected until the
   assert.equal((await post('/api/app/me/two-step', { on: true, code: '123456' })).status, 200); assert.equal((await s.come()).data.needCode, true);
   assert.equal((await post(`/api/app/me/ways/${way}/off`, { code: '123456' })).status, 200);
 });
+run('no email, in for days: going there and back is the proof, with nobody signed out', ['telegram', 'discord'], async (s, far, way) => {
+  far.claims = { email: null }; const { token, listener } = (await s.join()).data; const post = (p, body, t = token) => s.call('POST', p, { token: t, body }); const at = `/api/app/me/ways/${way}/prove`;
+  const again = async () => (await s.call('GET', '/api/app/me/security', { token })).data.again; const email = () => post('/api/app/me/email', { email: 'sara@luka.test' }); const mine = s.db.rows('app_sessions')[0];
+  assert.deepEqual(await again(), []); mine.created_at = new Date(Date.now() - 3 * 864e5).toISOString(); assert.equal((await email()).status, 403); assert.deepEqual(await again(), [way]);
+  // Somebody else's there isn't it, and isn't connected by trying; a try isn't finished from another account.
+  Object.assign(far.claims, { sub: 'zz', id: '99' }); const a = s.begun(await post(at, {})); const no = await s.finish(a.ticket, (await s.back({ state: a.state, code: 'c' })).pass, { token }); assert.equal(no.status, 403); assert.equal(s.links().length, 1); assert.equal((await email()).status, 403);
+  delete far.claims.sub; delete far.claims.id; const u = await s.person(80, { email: 'u@x.com' }); const b = s.begun(await post(at, {})); assert.equal((await s.finish(b.ticket, (await s.back({ state: b.state, code: 'c' })).pass, { token: u })).status, 403); assert.equal((await email()).status, 403);
+  assert.equal((await post(at, {}, u)).status, 404, 'an account with an email proves it with a code');
+  const c = s.begun(await post(at, {})); assert.deepEqual((await s.finish(c.ticket, (await s.back({ state: c.state, code: 'c' })).pass, { token })).data, { proved: way }); assert.deepEqual(await again(), []); assert.deepEqual(s.links(), [[way, way === 'telegram' ? 't1' : '77', Number(listener.id)]]);
+  const { ticket } = (await email()).data; assert.equal((await post('/api/app/me/email/confirm', { ticket, code: '123456' })).data.email, 'sara@luka.test'); assert.equal((await s.call('GET', '/api/app/me', { token })).status, 200, 'still in');
+  assert.equal((await post('/api/app/me/ways/' + way + '/off', {})).status, 403, 'with an email it’s the code again');
+});
+run('no email: the proof lasts half an hour', ['telegram'], async (s, far, way) => {
+  far.claims = { email: null }; const { token } = (await s.join()).data; const mine = s.db.rows('app_sessions')[0]; mine.created_at = new Date(Date.now() - 3 * 864e5).toISOString(); mine.proved_at = new Date(Date.now() - 31 * 60e3).toISOString();
+  assert.equal((await s.call('POST', '/api/app/me/email', { token, body: { email: 'sara@luka.test' } })).status, 403);
+});
 run('disconnected: that one no longer opens the account, email or not', ['telegram', 'discord'], async (s, far, way) => {
   far.claims = { email: null }; const { token, listener } = (await s.join()).data; const post = (p, body) => s.call('POST', p, { token, body });
   assert.equal((await post('/api/app/me/password', { password: 'long-enough-77' })).status, 200); assert.deepEqual((await post(`/api/app/me/ways/${way}/off`, {})).data.ways, []);
