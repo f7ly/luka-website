@@ -1070,14 +1070,14 @@ export default {
           if (hit) { const h = fileHeaders(hit.headers); if (shut) h.set('cache-control', CLOSED_KEEP); return new Response(hit.body, { status: hit.status, headers: h }); }
           // Filled once, from the player's first request (the start of the file).
           if (ctx?.waitUntil && (!range || /^bytes=0-/.test(range))) ctx.waitUntil((async () => {
-            const whole = await createSupabaseStorage(env).download(key, '');
+            const whole = await createSupabaseStorage(env).download(key, '', { play: true });
             if (!whole.ok) return;
             const keep = fileHeaders({ 'content-type': whole.headers.get('content-type') || 'audio/mp4', 'cache-control': 'public, max-age=31536000,' + (wave ? ' s-maxage=86400,' : ' s-maxage=604800,') + ' immutable', 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff' });
             const length = whole.headers.get('content-length'); if (length) keep.set('content-length', length);
             await edge.put(edgeKey, new Response(whole.body, { status: 200, headers: keep }));
           })().catch(() => {}));
         }
-        const object = await createSupabaseStorage(env).download(key, /^bytes=\d*-\d*$/.test(range) ? range : '');
+        const object = await createSupabaseStorage(env).download(key, /^bytes=\d*-\d*$/.test(range) ? range : '', { play: true });
         if (!object.ok) return textResponse(object.status === 404 ? 'Not found' : 'Media storage unavailable', object.status === 404 ? 404 : 502);
         const headers = applySecurityHeaders(fileHeaders(object.headers));
         headers.set('cache-control', shut ? CLOSED_KEEP : 'public, max-age=31536000, immutable');

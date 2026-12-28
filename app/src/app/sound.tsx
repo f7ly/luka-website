@@ -21,7 +21,7 @@ import { useCatalog } from '../lib/catalog';
 import { useFresh } from '../lib/fresh';
 import { useHear } from '../lib/hear';
 import { originalOf, originalTrack } from '../lib/originals';
-import { usePlayer } from '../lib/player';
+import { usePlayer, warmTrack } from '../lib/player';
 import { clear } from '../lib/themes';
 import { useSettings } from '../lib/settings';
 import { startWave } from '../lib/waveDraft';
@@ -58,6 +58,7 @@ export default function SoundPage() {
   // An original sound opened from a link: known once its waves have come.
   const original = own ? waves.find((w) => w.original?.waveId === -Number(id))?.original || originalOf(Number(id)) : undefined;
   const track = catalog.byId(Number(id)) || (own ? originalTrack(original) : undefined);
+  useEffect(() => { if (track && track.id > 0) warmTrack(track); }, [track?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const w = (width - GAP * 2) / 3; const cell = { width: w, height: w * 1.364, backgroundColor: colors.raised };
   const y = useSharedValue(0); const onScroll = useAnimatedScrollHandler((e) => { y.value = e.contentOffset.y; });
   const TALL = width; const top = insets.top + 4;
