@@ -22,7 +22,7 @@ const dark = (hex: string) => {
 export const FONT_STYLES: { key: string; word: WordKey; ios?: string; upper?: boolean; /** For Arabic letters. */ ar?: string; /** Lit from behind. */ glow?: boolean; /** Leans: by its own letters, or tilted where they have none (Arabic). */ lean?: boolean; /** On waves only. */ wave?: boolean }[] = [
   { key: 'modern', word: 'wordsModern' },
   { key: 'sans', word: 'wordsClassic', wave: true },
-  { key: 'classic', word: 'wordsClassic', ios: 'Didot-Bold' },
+  { key: 'classic', word: 'wordsClassic' },
   { key: 'signature', word: 'wordsSignature', ios: 'SnellRoundhand-Bold' },
   { key: 'typewriter', word: 'wordsTypewriter', ios: 'AmericanTypewriter-Semibold' },
   { key: 'strong', word: 'wordsStrong', ios: 'Futura-CondensedExtraBold', upper: true },
@@ -44,7 +44,7 @@ const ARABIC = /[\u0600-\u06ff]/; const LATIN = /[A-Za-z]/;
 export const SANS = Platform.OS === 'web' ? 'TikTokSans_600SemiBold, Cairo_700Bold, system-ui, sans-serif' : 'TikTokSans_600SemiBold';
 export const sansFor = (words: string) => (Platform.OS === 'ios' && ARABIC.test(words) && !LATIN.test(words) ? { fontFamily: 'System', fontWeight: '600' as const } : { fontFamily: SANS });
 const fontOf = (key: string | undefined, fallback: string, words = '') => {
-  if (key === 'sans') return sansFor(words);
+  if (key === 'sans' || key === 'classic') return sansFor(words);
   const f = FONT_STYLES.find((x) => x.key === key);
   if (Platform.OS === 'ios' && f?.ar && ARABIC.test(words)) return { fontFamily: f.ar };
   return { fontFamily: Platform.OS === 'ios' && f?.ios ? f.ios : fallback };
