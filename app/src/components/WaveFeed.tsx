@@ -1,6 +1,6 @@
 // The Waves feed, like TikTok: one wave per screen, swipe up for the next. Tap pauses, double tap
 // likes (a heart pops where you tapped). On the right: who posted it (with a + to follow), like,
-// comments, save, share, and the trdd's spinning disc (opens the sound). Bottom left: the name, the
+// comments, save, share, and the trdd's disc (opens the sound). Bottom left: the name, the
 // caption and the sound. The trdd plays from its own file in step with the video, never burnt in.
 import { goBack } from '../lib/goBack';
 import { apart } from '../lib/words';
@@ -25,7 +25,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { ActivityIndicator, Alert, FlatList, Platform, Pressable, RefreshControl, ScrollView, Share, useWindowDimensions, View } from 'react-native';
-import Animated, { cancelAnimation, Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withDelay, withSequence, withSpring, withTiming, Extrapolation, type SharedValue } from 'react-native-reanimated';
+import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withDelay, withSequence, withSpring, withTiming, Extrapolation, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { API_BASE, api, lastMade } from '../lib/api';
@@ -505,7 +505,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
         {/* On yours the bookmark has its place here; on others' it's in the two lines. */}
         {wave.mine && !wave.state ? <SaveButton on={wave.saved} label={wave.saves ? full(wave.saves) : t('save')} says={t('saveWave')} onPress={keep} /> : null}
         {canRepost ? <RepostButton on={wave.reposted} count={wave.reposts ? full(wave.reposts) : ''} onPress={() => repost()} /> : null}
-        <ShareOrSong song={Boolean(heardSong)} cover={heardSong ? heardSong.cover || (own ? '' : wave.author.avatar) : ''} name={heardSong?.title || ''} active={active} spinning={active && !paused} label={wave.shares ? full(wave.shares) : t('share')} says={t('share')} onShare={share} onSong={() => onSong(wave)} onHold={options} />
+        <ShareOrSong song={Boolean(heardSong)} cover={heardSong ? heardSong.cover || (own ? '' : wave.author.avatar) : ''} name={heardSong?.title || ''} active={active} label={wave.shares ? full(wave.shares) : t('share')} says={t('share')} onShare={share} onSong={() => onSong(wave)} onHold={options} />
       </View>
       </OverPicture>
 
@@ -1000,7 +1000,7 @@ function SideButton({ icon, label, onPress, onLongPress, color = SOFT_WHITE, on,
 }
 
 /** In one place at the foot of the column: sending it on, and every 6 seconds the sound's disc for 6. Holding either opens the options. */
-function ShareOrSong({ song, cover, name, active, spinning, label, says, onShare, onSong, onHold }: { /** There's a sound to show. */ song: boolean; cover: string; name: string; active: boolean; spinning: boolean; label: string; says: string; onShare: () => void; onSong: () => void; onHold: () => void }) {
+function ShareOrSong({ song, cover, name, active, label, says, onShare, onSong, onHold }: { /** There's a sound to show. */ song: boolean; cover: string; name: string; active: boolean; label: string; says: string; onShare: () => void; onSong: () => void; onHold: () => void }) {
   const [disc, setDisc] = useState(false); const look = useSharedValue(0);
   useEffect(() => { setDisc(false); if (!active || !song) return; const id = setInterval(() => setDisc((x) => !x), 6000); return () => clearInterval(id); }, [active, song]);
   useEffect(() => { look.value = withTiming(disc ? 1 : 0, { duration: 260, easing: Easing.out(Easing.cubic) }); }, [disc]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1009,24 +1009,16 @@ function ShareOrSong({ song, cover, name, active, spinning, label, says, onShare
   return (
     <View style={{ width: 68, height: 64 }}>
       <Animated.View pointerEvents={disc ? 'none' : 'auto'} accessibilityElementsHidden={disc} importantForAccessibility={disc ? 'no-hide-descendants' : 'auto'} style={arrow}><SideButton icon="w-share-on" label={label} says={says} onPress={onShare} onLongPress={onHold} /></Animated.View>
-      {song ? <Animated.View pointerEvents={disc ? 'auto' : 'none'} accessibilityElementsHidden={!disc} importantForAccessibility={disc ? 'auto' : 'no-hide-descendants'} style={[{ position: 'absolute', top: 3, left: 0, right: 0, alignItems: 'center' }, record]}><Disc cover={cover} name={name} spinning={spinning && disc} onPress={onSong} onLongPress={onHold} /></Animated.View> : null}
+      {song ? <Animated.View pointerEvents={disc ? 'auto' : 'none'} accessibilityElementsHidden={!disc} importantForAccessibility={disc ? 'auto' : 'no-hide-descendants'} style={[{ position: 'absolute', top: 3, left: 0, right: 0, alignItems: 'center' }, record]}><Disc cover={cover} name={name} onPress={onSong} onLongPress={onHold} /></Animated.View> : null}
     </View>
   );
 }
 
-/** The sound's disc, turning: the song's cover, or a plain record for the wave's own sound. */
-function Disc({ cover, name, spinning, onPress, onLongPress }: { cover?: string; name: string; spinning: boolean; onPress: () => void; onLongPress: () => void }) {
-  const turn = useSharedValue(0);
-  useEffect(() => {
-    if (spinning) turn.value = withRepeat(withTiming(turn.value + 360, { duration: 8000, easing: Easing.linear }), -1, false);
-    else { cancelAnimation(turn); turn.value = turn.value % 360; }
-  }, [spinning]); // eslint-disable-line react-hooks/exhaustive-deps
-  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }));
+/** The sound's disc, standing still: the song's cover, or a plain record for the wave's own sound. */
+function Disc({ cover, name, onPress, onLongPress }: { cover?: string; name: string; onPress: () => void; onLongPress: () => void }) {
   return (
-    <Press onPress={onPress} onLongPress={onLongPress} scaleTo={0.9} accessibilityLabel={name}>
-      <Animated.View style={[{ width: 46, height: 46, borderRadius: 23, backgroundColor: '#0c0c0d', alignItems: 'center', justifyContent: 'center' }, style]}>
-        <Image source={cover ? { uri: smallCover(cover) } : require('../../assets/vinyl.png')} style={{ width: 28, height: 28, borderRadius: 14 }} contentFit="cover" />
-      </Animated.View>
+    <Press onPress={onPress} onLongPress={onLongPress} scaleTo={0.9} accessibilityLabel={name} style={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }}>
+      <Image source={cover ? { uri: smallCover(cover) } : require('../../assets/vinyl.png')} style={{ width: 36, height: 36, borderRadius: 18 }} contentFit="cover" />
     </Press>
   );
 }

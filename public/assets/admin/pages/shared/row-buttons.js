@@ -7,5 +7,8 @@ const ICONS = {
   remove: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10 11v5M14 11v5"/></svg>',
 };
 
+ICONS['edit-listener'] = ICONS.edit;
+
+/** With no drawing of its own, the button says its word. */
 export const rowButton = (action, id, label, extra = '') => html`
-  <button class="row-btn ${extra}" type="button" data-action="${action}" data-id="${id}" aria-label="${label}" title="${label}">${raw(ICONS[action])}</button>`;
+  <button class="row-btn ${ICONS[action] ? '' : 'says'} ${extra}" type="button" data-action="${action}" data-id="${id}" aria-label="${label}" title="${label}">${ICONS[action] ? raw(ICONS[action]) : label}</button>`;

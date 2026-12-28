@@ -22,3 +22,9 @@ test('the search button over a wave has words in it, never only an emoji', async
   assert.equal(searchFor({ tags: [], location: '', title: '😉' }, 'Echo'), 'Echo');
   assert.equal(searchFor({ tags: ['fyp', 'بحر_جدة'], location: '', title: '😉' }), 'بحر جدة'); assert.equal(searchFor({ tags: [], location: '', title: 'ليلة حلوة 😉' }), 'ليلة حلوة 😉');
 });
+
+test('the sound’s disc is its cover alone, with no black around it, standing still', async () => {
+  const { readFileSync } = await import('node:fs'); const src = readFileSync(new URL('../app/src/components/WaveFeed.tsx', import.meta.url), 'utf8');
+  const disc = src.slice(src.indexOf('function Disc('), src.indexOf('function Heart(')); assert.ok(disc.length > 200);
+  assert.doesNotMatch(disc, /backgroundColor|rotate|withRepeat/); assert.match(disc, /width: 36, height: 36, borderRadius: 18/);
+});
