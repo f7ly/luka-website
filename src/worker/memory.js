@@ -1,7 +1,7 @@
 // What the database said a moment ago, kept beside it (see near-db.js): the same small question isn't asked again
 // until something it was about is written. Every write the app makes passes through here and drops what it touched;
 // writes made elsewhere (LuKa Studio, the pullers, the clocks) say so with forget(), and nothing is kept long anyway.
-const KEEP = 45e3; const MOST = 2500; const WIDE = 400;
+const KEEP = 45e3; const MOST = 2500; export const WIDE = 400;
 // Songs are written from many places: those are kept only for a moment.
 const SHORT = new Set(['app_tracks', 'app_alerts', 'app_metrics', 'settings']);
 // Rows the database counts or cleans by itself when another table changes.
