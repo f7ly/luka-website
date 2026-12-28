@@ -34,7 +34,7 @@ const codeHash = (ticket, code) => hashOf('phone:' + ticket + ':' + code);
 /** Meta's words about an error, with no key and no number in them. */
 const clean = (env, said, phone) => String(said || '').split(val(env, 'WHATSAPP_TOKEN')).join('').split(phone).join('…').replace(/\d{9,}/g, '…').slice(0, 240);
 /** The last answers of Meta, for the owner's WhatsApp page: never a number or a code. */
-export const keepLast = (db, part, value) => db.upsert('settings', [{ key: 'whatsapp_' + part, value: JSON.stringify({ at: new Date().toISOString(), ...value }).slice(0, 4000) }], { onConflict: 'key', returning: false }).catch(() => {});
+export const keepLast = (db, part, value) => db.upsert('settings', [{ key: 'app_whatsapp_' + part, value: JSON.stringify({ at: new Date().toISOString(), ...value }).slice(0, 4000) }], { onConflict: 'key', returning: false }).catch(() => {});
 
 /** Sends one of them from a number of ours: { id } at WhatsApp, or { no, said }, its kind of error and Meta's words. `button`: what goes in its first button. */
 export async function sendFrom(env, from, phone, name, said, button) {

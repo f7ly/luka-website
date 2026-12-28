@@ -1,6 +1,7 @@
 // LuKa Studio › WhatsApp. Meta is played by the test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { handleWhatsApp, whyOf } from '../src/worker/whatsapp-admin.js';
 
 const ENV = { WHATSAPP_TOKEN: 'tok-shh', WHATSAPP_APP_SECRET: 'app-shh', WHATSAPP_VERIFY_TOKEN: 'word-shh', WHATSAPP_PHONE_ID: '11111' };
@@ -74,6 +75,7 @@ test('what Meta said is kept for the owner, with no number, code or key in it', 
   const kept = []; const db = { upsert: async (t, rows) => { kept.push(rows[0]); } }; const real = globalThis.fetch; const said = console.error; console.error = () => {};
   globalThis.fetch = async () => Response.json({ error: { code: 132001, error_data: { details: 'login_code missing for 966500000001 tok-shh' } } }, { status: 404 });
   return handleWhatsApp({ request: new Request('https://lukahere.com/api/admin/whatsapp', { method: 'POST', body: JSON.stringify({ do: 'try', id: '22222', phone: '0500000001' }) }), env: ENV, json, db }).then(() => {
-    assert.equal(kept[0].key, 'whatsapp_tried'); const v = JSON.parse(kept[0].value); assert.deepEqual([v.from, v.ok, v.no], ['22222', false, 132001]); assert.match(v.said, /login_code missing/); assert.ok(!/9665|tok-shh/.test(kept[0].value));
+    assert.equal(kept[0].key, 'app_whatsapp_tried'); assert.match(readFileSync(new URL('../src/worker/index.js', import.meta.url), 'utf8'), /PRIVATE_SETTING = \/\^\(_\|app_/); // (kept from the public site)
+    const v = JSON.parse(kept[0].value); assert.deepEqual([v.from, v.ok, v.no], ['22222', false, 132001]); assert.match(v.said, /login_code missing/); assert.ok(!/9665|tok-shh/.test(kept[0].value));
   }).finally(() => { globalThis.fetch = real; console.error = said; });
 });
