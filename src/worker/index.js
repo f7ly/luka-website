@@ -1950,6 +1950,8 @@ export default {
               // Their open ticket shows the reply at once.
               await tellLive(env, null, ticket.listener_id, { t: 'ticket', id: Number(id) });
             }
+            // Moved to another state with no reply (a reply is told by itself).
+            else if (ticket.listener_id && values.status && values.status !== ticket.status) ctx.waitUntil(tellTicket({ db: supabase, env, ticket: id, account: ticket.listener_id, kind: 'ticket_state', state: values.status }).catch(() => {}));
             await recordStudioActivity(env, 'updated', 'ticket', id, 'Updated support ticket status or reply');
             return json({ ok: true, status:saved.status || values.status || ticket.status });
           } catch (err) {

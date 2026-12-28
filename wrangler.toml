@@ -28,6 +28,12 @@ class_name = "Live"
 name = "NEAR_DB"
 class_name = "NearDb"
 
+# Our own WhatsApp sender (the luka-notify Worker): codes and ticket alerts from the alerts number (see src/worker/phone.js).
+[[services]]
+binding = "NOTIFY"
+service = "luka-notify"
+entrypoint = "Notify"
+
 [[migrations]]
 tag = "live-v1"
 new_sqlite_classes = ["Live"]

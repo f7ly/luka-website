@@ -12,7 +12,7 @@ import { ringCatalog } from './live-notes.js';
 import { byName, plain } from './find-names.js';
 import { countryOf, keepCountry } from './account-about.js';
 import { NO_VPN, overVpn } from './vpn.js';
-import { handlePhone, phoneOpen, whatsappHook } from './phone.js';
+import { handlePhone, phoneOpen, tellTicket, whatsappHook } from './phone.js';
 import { handleOutside, nameOfWay, noMail, openWays, shownMail } from './outside.js';
 import { badge, markAs } from './badge.js';
 import { HANDLE_STYLE, handleLine, handleSpecialAccess, isOfficial, labelsOf, OFFICIAL_MARK } from './labels.js';
@@ -638,6 +638,7 @@ async function appApi(request, env, url, ctx) {
       const ai = await supportAiOn(env, db);
       const rows = await db.insert('tickets', { name: listener.name || 'Listener', email: '', subject: 'inquiry', message, image_url: '', status: 'open', listener_id: Number(listener.id), ai_mode: ai, created_at: now, updated_at: now });
       if (ai && rows?.[0]?.id) later(ctx, aiReply(env, rows[0].id));
+      if (rows?.[0]?.id) later(ctx, tellTicket({ db, env, ticket: rows[0].id, account: listener.id, kind: 'ticket_new' }));
       return reply({ ok: true, ticketId: Number(rows?.[0]?.id) || 0 });
     }
     // Upright videos to check for Shorts (a workflow checks them from GitHub, where YouTube answers reliably).
