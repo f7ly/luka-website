@@ -1,6 +1,5 @@
 // Analytics, like TikTok's. With ?id= one wave: views, watch time, how many saw it through, where people
 // stop, and who watched. Without: all your waves over 7, 28 or 60 days against the days before.
-import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, useWindowDimensions, View } from 'react-native';
@@ -15,6 +14,7 @@ import { api, peek } from '../lib/api';
 import { useFresh } from '../lib/fresh';
 import { useSettings } from '../lib/settings';
 import { short, type Wave } from '../lib/waves';
+import { WavePicture } from '../components/VideoStill';
 
 type Day = { day: string; views: number };
 type One = { wave: Wave; views: number; reached: number; seconds: number; finished: number; followers: number; signed: number; days: Day[]; hold: number[]; viewers: { id: number; artistId?: number; name: string; avatar: string }[] };
@@ -75,7 +75,7 @@ function OneWave({ id }: { id: number }) {
   return (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingTop: 8, paddingBottom: insets.bottom + 40 }}>
       <Press onPress={() => router.push({ pathname: '/wave', params: { id: String(w.id) } })} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16 }}>
-        <Image source={{ uri: w.poster || w.video }} style={{ width: 66, height: 88, borderRadius: 8, backgroundColor: colors.raised }} contentFit="cover" />
+        <View style={{ width: 66, height: 88, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.raised }}><WavePicture wave={w} /></View>
         <View style={{ flex: 1, gap: 8 }}>
           <T weight="medium" size={14} numberOfLines={2}>{w.title || w.caption || '—'}</T>
           <View style={{ flexDirection: dir, gap: 14 }}>

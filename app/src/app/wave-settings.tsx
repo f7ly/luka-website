@@ -32,6 +32,7 @@ import { SECURITY, type Security } from '../components/ProveSheet';
 import { lockAvailable, useAppLockSetting } from '../components/AppLock';
 import { dayKey, useScreenTime } from '../lib/screenTime';
 import { useBadge } from '../lib/waves';
+import { WavePicture } from '../components/VideoStill';
 
 type S = { private: boolean; comments: string; mentions: string; messages: string; group_adds?: string; hide_unwanted?: boolean; duets: string; story_replies?: string; downloads: boolean; show_liked: boolean; show_likes?: boolean; show_following: boolean; viewer_history: boolean; read_status: boolean; show_active?: boolean; safe_mode: boolean; two_step: boolean; filter_words: string[]; filter_spam: boolean; feed_words?: string[]; suggest_me?: boolean; hide_likes?: boolean; tags?: string; tag_approval?: boolean };
 type Page = 'private' | 'restricted' | 'blocked' | 'close' | 'story' | 'story-hide' | 'comments' | 'keywords' | 'mentions' | 'tags' | 'muted' | 'messages' | 'requests' | 'reuse' | 'downloads' | 'liked' | 'faces' | 'following' | 'viewers'
@@ -319,7 +320,7 @@ export default function WaveSettings({ music = false }: { music?: boolean }) {
                 return (
                   <Press key={w.id} onPress={() => Alert.alert(t('restoreThisWave'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('restore'), onPress: async () => { await send(`/api/app/w/waves/${w.id}/restore`, 'POST'); load(); } }])}
                     style={{ width: '33.33%', aspectRatio: 3 / 4, padding: 1 }}>
-                    <Image source={{ uri: w.poster }} style={{ flex: 1, backgroundColor: colors.surface }} contentFit="cover" />
+                    <View style={{ flex: 1, backgroundColor: colors.surface }}><WavePicture wave={w} /></View>
                     <T weight="bold" size={12} style={{ position: 'absolute', left: 6, bottom: 6, color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{t('daysLeft', { n: left })}</T>
                   </Press>
                 );
@@ -359,7 +360,7 @@ export default function WaveSettings({ music = false }: { music?: boolean }) {
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 12 }}>
               {data.waves.map((w: any) => (
                 <Press key={w.id} onPress={() => router.push({ pathname: '/wave', params: { id: String(w.id) } })} style={{ width: '33.33%', aspectRatio: 3 / 4, padding: 1 }}>
-                  <Image source={{ uri: w.poster || (w.kind === 'photo' ? w.video : '') }} style={{ flex: 1, backgroundColor: colors.surface }} contentFit="cover" />
+                  <View style={{ flex: 1, backgroundColor: colors.surface }}><WavePicture wave={w} /></View>
                 </Press>
               ))}
             </View>
@@ -512,7 +513,7 @@ function ManagePosts({ kind, data, reload, visOptions }: { kind: 'manage-visibil
         const on = picked.includes(w.id);
         return (
           <Press key={w.id} onPress={() => setPicked((p) => (on ? p.filter((x) => x !== w.id) : [...p, w.id]))} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 }}>
-            <Image source={{ uri: w.poster }} style={{ width: 56, height: 74, borderRadius: 14, backgroundColor: colors.surface }} contentFit="cover" />
+            <View style={{ width: 56, height: 74, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.surface }}><WavePicture wave={w} /></View>
             <View style={{ flex: 1, gap: 4 }}>
               <T weight="medium" size={16} numberOfLines={2}>{w.caption || '—'}</T>
               <T muted size={13.5}>{status(w)} · {new Date(w.at).toLocaleDateString()}</T>

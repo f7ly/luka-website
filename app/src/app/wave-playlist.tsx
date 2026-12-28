@@ -1,6 +1,5 @@
 // A playlist of someone's waves: who made it, then its waves in order. Play all starts from the first; the maker
 // changes its name, waves and order, or deletes it (the waves stay).
-import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, Share, View } from 'react-native';
@@ -17,6 +16,7 @@ import { useSettings } from '../lib/settings';
 import { clock, handWaves, short, type Wave, type WaveAuthor } from '../lib/waves';
 import { seenOf } from '../lib/wavesDb';
 import { useFresh } from '../lib/fresh';
+import { WavePicture } from '../components/VideoStill';
 
 type Data = { playlist: { id: number; name: string; mine: boolean; author?: WaveAuthor | null }; waves: Wave[] };
 
@@ -70,7 +70,7 @@ export default function WavePlaylistPage() {
           <Animated.View key={w.id} entering={arrive(i)}>
             <Press onPress={() => open(w)} scaleTo={0.98} style={{ flexDirection: dir, gap: 12, paddingHorizontal: 16, paddingVertical: 7, alignItems: 'center' }}>
               <View style={{ width: 78, height: 104, borderRadius: 6, overflow: 'hidden', backgroundColor: colors.raised }}>
-                {w.poster || w.kind === 'photo' ? <Image source={{ uri: w.poster || w.video }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}
+                <WavePicture wave={w} />
                 {w.kind !== 'photo' ? <View style={{ position: 'absolute', right: 4, bottom: 4, paddingHorizontal: 5, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.6)' }}><T weight="bold" size={11} style={{ color: '#fff' }}>{clock(w.duration)}</T></View> : null}
               </View>
               <View style={{ flex: 1, gap: 4 }}>

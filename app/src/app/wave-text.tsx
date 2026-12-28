@@ -35,7 +35,7 @@ export default function WaveText() {
   };
   if (writing) return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: '#efeff1', paddingTop: insets.top + 13 }}><ClockOver dark={false} />
-      <Press onPress={() => goBack()} hitSlop={12} accessibilityLabel={t('back')} style={{ width: 44, height: 44, marginLeft: 7, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={26} color="#111" /></Press>
+      <Press onPress={() => goBack()} hitSlop={12} accessibilityLabel={t('back')} style={{ width: 44, height: 44, marginHorizontal: 7, alignSelf: rtl ? 'flex-end' : 'flex-start', alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" flip size={26} color="#111" /></Press>
       <T weight="bold" size={18} style={{ color: '#111', marginTop: 16, marginHorizontal: 24, textAlign: rtl ? 'right' : 'left', textTransform: 'uppercase' }}>{t('textImageTitle')}</T>
       <View style={{ flex: 1, maxHeight: 462, marginTop: 18, marginHorizontal: 24, marginBottom: Math.max(insets.bottom, 12), borderRadius: 16, backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } }}>
         <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 34, paddingBottom: 40 }}>
@@ -48,8 +48,8 @@ export default function WaveText() {
   );
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: '#000', paddingTop: insets.top + 6 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, height: 46 }}>
-        <GlassIcon icon="chevron-back" onPress={() => setWriting(true)} label={t('back')} /><View style={{ flex: 1 }} />
+      <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 12, height: 46 }}>
+        <GlassIcon icon="chevron-back" flip onPress={() => setWriting(true)} label={t('back')} /><View style={{ flex: 1 }} />
         <Press onPress={() => setHeavy((v) => !v)} hitSlop={8} accessibilityLabel={t('textStyleWord')} style={{ width: 44, alignItems: 'center' }}><T weight={heavy ? 'bold' : 'regular'} size={21} style={{ color: '#fff' }}>Aa</T></Press>
         <Press onPress={() => setAlign((v) => (v === 'center' ? 'right' : v === 'right' ? 'left' : 'center'))} hitSlop={8} accessibilityLabel={t('alignWord')} style={{ width: 44, alignItems: 'center' }}><Icon name={align === 'center' ? 'reorder-three' : align === 'left' ? 'chevron-back' : 'chevron-forward'} size={26} color="#fff" /></Press>
       </View>

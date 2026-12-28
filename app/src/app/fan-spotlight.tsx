@@ -2,7 +2,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, useWindowDimensions, View } from 'react-native';
-import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { goBack } from '../lib/goBack';
 import { musicPath, type ArtistMusicData } from '../components/ArtistMusic';
@@ -12,6 +11,7 @@ import { useAccount } from '../lib/account';
 import { api, keepAnswer, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { short, type Wave } from '../lib/waves';
+import { WavePicture } from '../components/VideoStill';
 
 export default function FanSpotlight() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -51,7 +51,7 @@ export default function FanSpotlight() {
         <ScrollView contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', gap: 2, paddingTop: 8, paddingBottom: insets.bottom + 30 }}>
           {waves.map((x) => { const at = picked.indexOf(x.id); return (
             <Press key={x.id} onPress={() => tap(x.id)} scaleTo={0.97} style={{ width: w, height: w * 1.33, backgroundColor: colors.raised }}>
-              <Image source={{ uri: x.poster || (x.kind === 'photo' ? x.video : '') }} style={{ width: '100%', height: '100%', opacity: at < 0 ? 1 : 0.6 }} contentFit="cover" />
+              <WavePicture wave={x} opacity={at < 0 ? 1 : 0.6} />
               <View style={{ position: 'absolute', right: 6, top: 6, width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: '#fff', backgroundColor: at < 0 ? 'rgba(0,0,0,0.25)' : colors.over, alignItems: 'center', justifyContent: 'center' }}>{at < 0 ? null : <T weight="bold" size={13} style={{ color: '#fff' }}>{at + 1}</T>}</View>
               <View style={{ position: 'absolute', left: 6, bottom: 5 }}><T weight="bold" size={12} numberOfLines={1} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>▷ {short(x.views)}</T></View>
             </Press>

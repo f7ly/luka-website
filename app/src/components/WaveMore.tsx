@@ -29,9 +29,10 @@ import { downloadWave, patchWave, reportShare, setMark, setRepost, setViewing, s
 import { CollectionPicker } from './Collections';
 import { fullState, useFullMenu, useFullOf } from './FullMenu';
 import { toast, ToastHost, VisibilityChoices, RowScroll } from './WaveSheets';
-import { Avatar, Icon, Press, T } from './ui';
+import { Icon, Press, T } from './ui';
+import { afterGone } from '../lib/afterGone';
+import { toMessages, toTelegram, toWhatsApp } from '../lib/sendOut';
 
-type Person = { id: number; name: string; username?: string; avatar?: string };
 
 /** The next time the sheet opens, it opens on this page of it. */
 let startAt: 'main' | 'privacy' | 'options' | 'hold' = 'main';
@@ -72,8 +73,15 @@ function More({ wave: given, onClose, onRemoved }: MoreProps) {
   }, [wave?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const bare = !shown ? '' : view === 'hold' ? 'all' as const : 'foot' as const;
   useEffect(() => { if (!bare) return; setBare(bare); return () => setBare(''); }, [bare]);
-  const finish = () => { setShown(false); onClose(); };
-  const close = () => { y.value = withTiming(600, { duration: 200 }, (d) => { if (d) runOnJS(finish)(); }); };
+  // It closes by the clock, not by its own movement (which stops in another app, or under a finger), and what was picked
+  // comes once the window is really gone: opened before that, an unseen layer stays over the app and nothing can be tapped.
+  const next = useRef(afterGone(350)).current; const closing = useRef<any>(null);
+  const finish = () => { closing.current = null; setShown(false); onClose(); if (Platform.OS === 'ios') next.closing(false); else setTimeout(next.gone, 50); };
+  const close = (then?: unknown) => {
+    if (typeof then === 'function') next.then(then as () => void);
+    if (closing.current) return;
+    y.value = withTiming(600, { duration: 200 }); closing.current = setTimeout(finish, 210);
+  };
   const closeRef = useRef(close); closeRef.current = close;
   const shut = () => closeRef.current();
   // The rows scroll when there are many; pulled down from their top, it closes.
@@ -87,24 +95,29 @@ function More({ wave: given, onClose, onRemoved }: MoreProps) {
   if (!wave) return sorting ? <CollectionPicker wave={sorting} onClose={() => setSorting(null)} /> : null;
   const link = `${API_BASE}/wave?id=${wave.id}`;
   const trouble = (e: any) => toast(e?.message || t('somethingWrong'));
-  const need = (fn: () => void) => () => { if (!account.token) { close(); router.push('/account'); return; } fn(); };
+  const need = (fn: () => void) => () => { if (!account.token) { close(() => router.push('/account')); return; } fn(); };
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const counted = () => { patchWave(wave.id, { shares: wave.shares + 1 }); reportShare(wave.id, account.token); };
 
-  const text = encodeURIComponent((wave.title || wave.caption || '').slice(0, 120) + '\n' + link);
+  const text = (wave.title || wave.caption || '').slice(0, 120) + '\n' + link; const sent = (ok: boolean) => { if (ok) counted(); };
   const apps: [any, string, () => void, string?][] = [
     ['link', t('copyLink'), () => { Clipboard.setStringAsync(link).catch(() => {}); counted(); toast(t('copied')); setTimeout(close, 700); }, '#4b4d58'],
-    ['logo-whatsapp', 'WhatsApp', () => { close(); Linking.openURL(`whatsapp://send?text=${text}`).then(counted).catch(() => {}); }, '#25d366'],
-    ['paper-plane', 'Telegram', () => { close(); Linking.openURL(`tg://msg?text=${text}`).then(counted).catch(() => {}); }, '#2aa3df'],
-    ['logo-snapchat', 'Snapchat', async () => {
-      close(); counted(); let ok = false;
-      try { const FS = require('expo-file-system/legacy'); const got = wave.poster ? await FS.downloadAsync(wave.poster, FS.cacheDirectory + 'snap-' + wave.id + '.jpg') : null; ok = got ? await shareToSnapchat(got.uri, link) : false; } catch { /* its link then */ }
-      if (!ok) Linking.openURL('https://www.snapchat.com/share?link=' + encodeURIComponent(link)).catch(() => {});
+    ['logo-whatsapp', 'WhatsApp', () => close(() => { toWhatsApp(text).then(sent); }), '#25d366'],
+    ['paper-plane', 'Telegram', () => close(() => { toTelegram(text).then(sent); }), '#2aa3df'],
+    ['logo-snapchat', 'Snapchat', () => {
+      counted();
+      const cover = (async () => { try { const FS = require('expo-file-system/legacy'); return wave.poster ? (await FS.downloadAsync(wave.poster, FS.cacheDirectory + 'snap-' + wave.id + '.jpg')).uri as string : ''; } catch { return ''; } })();
+      close(async () => {
+        // (Its cover, if it comes soon.)
+        const got = await Promise.race([cover, new Promise<string>((ok) => setTimeout(() => ok(''), 2500))]);
+        const ok = got ? await shareToSnapchat(got, link).catch(() => false) : false;
+        if (!ok) Linking.openURL('https://www.snapchat.com/share?link=' + encodeURIComponent(link)).catch(() => {});
+      });
     }, '#f5d800'],
-    ['chatbubble', 'SMS', () => { close(); Linking.openURL(`sms:&body=${text}`).then(counted).catch(() => {}); }, '#34c759'],
-    ...(account.listener && (!wave.visibility || wave.visibility === 'everyone') && (wave.mine || wave.allowReuse !== false) ? [['add-circle-outline', t('addToStory'), () => { close(); setTimeout(() => router.push({ pathname: '/story-create', params: { wave: String(wave.id), cover: wave.poster || '', by: wave.author?.username || wave.author?.name || '' } }), 250); }] as [any, string, () => void]] : []),
-    ...(account.listener && wave.kind !== 'photo' && !wave.state && (!wave.visibility || wave.visibility === 'everyone') && (wave.mine || wave.allowReuse !== false) && !((wave.edits?.clips?.length || 0) > 1) ? [['cut', t('stitchWord'), () => { stashWave(wave); close(); setTimeout(() => router.push({ pathname: '/wave-stitch' as any, params: { id: String(wave.id) } }), 240); }, '#7a3cff'] as [any, string, () => void, string]] : []),
-    ['share-outline', t('moreOptions'), () => { close(); Share.share({ message: (wave.caption ? wave.caption + '\n' : '') + link, url: link }).then((r) => { if ((r as any)?.action !== 'dismissedAction') counted(); }).catch(() => {}); }],
+    ['chatbubble', 'SMS', () => close(() => { toMessages(text).then(sent); }), '#34c759'],
+    ...(account.listener && (!wave.visibility || wave.visibility === 'everyone') && (wave.mine || wave.allowReuse !== false) ? [['add-circle-outline', t('addToStory'), () => close(() => router.push({ pathname: '/story-create', params: { wave: String(wave.id), cover: wave.poster || '', by: wave.author?.username || wave.author?.name || '' } }))] as [any, string, () => void]] : []),
+    ...(account.listener && wave.kind !== 'photo' && !wave.state && (!wave.visibility || wave.visibility === 'everyone') && (wave.mine || wave.allowReuse !== false) && !((wave.edits?.clips?.length || 0) > 1) ? [['cut', t('stitchWord'), () => { stashWave(wave); close(() => router.push({ pathname: '/wave-stitch' as any, params: { id: String(wave.id) } })); }, '#7a3cff'] as [any, string, () => void, string]] : []),
+    ['share-outline', t('share'), () => close(() => { Share.share({ message: (wave.caption ? wave.caption + '\n' : '') + link, url: link }).then((r) => { if ((r as any)?.action !== 'dismissedAction') counted(); }).catch(() => {}); })],
   ];
   const download = async () => {
     if (saving) return;
@@ -121,16 +134,16 @@ function More({ wave: given, onClose, onRemoved }: MoreProps) {
       .catch((e: any) => toast(e?.message || t('pinLimit')));
   });
   const saveRow: [any, string, () => void] = [wave.saved ? 'bookmark' : 'bookmark-outline', wave.saved ? t('removeFromSaved') : t('saveWave'), need(() => { setMark(wave, 'save', !wave.saved, account.token).catch((e) => toast(e?.message || t('somethingWrong'))); close(); })];
-  const sortRow: [any, string, () => void] = ['folder-open-outline', t('addToCollection'), need(() => { const w = wave; close(); setTimeout(() => setSorting(w), 240); })];
+  const sortRow: [any, string, () => void] = ['folder-open-outline', t('addToCollection'), need(() => { const w = wave; close(() => setSorting(w)); })];
   const track = wave.trackId || (wave.matchedTrackId || 0) || (wave.original && (wave.original.open || originalOf(-wave.original.waveId)?.open) ? -wave.original.waveId : 0);
   const saveWord = t(wave.kind === 'photo' ? 'savePhotosWord' : 'saveVideoWord');
   const actions: [any, string, () => void, string?][] = [
     ...(canDownload ? [[saving ? 'hourglass-outline' : 'w-download', saveWord, download] as [any, string, () => void]] : []),
     ...(wave.mine ? [
-      ['stats-chart-outline', t('insightsWord'), () => { close(); router.push({ pathname: '/wave-insights', params: { id: String(wave.id) } }); }],
+      ['stats-chart-outline', t('insightsWord'), () => close(() => router.push({ pathname: '/wave-insights', params: { id: String(wave.id) } }))],
       ['shield-checkmark-outline', t('checksWord'), () => { api<any>(`/api/app/w/waves/${wave.id}/checks`, { token: account.token }).then((r) => Alert.alert(t('checksWord'), [t(('checkFile_' + r.file) as any), t(('checkRules_' + (['ok', 'review'].includes(r.rules) ? r.rules : 'review')) as any), t(('checkSound_' + r.sound) as any)].join('\n\n'))).catch(() => Alert.alert(t('somethingWrong'))); }],
       saveRow, sortRow,
-      ['pencil', t('editPost'), () => { stashWave(wave); close(); router.push({ pathname: '/wave-edit', params: { id: String(wave.id) } }); }],
+      ['pencil', t('editPost'), () => { stashWave(wave); close(() => router.push({ pathname: '/wave-edit', params: { id: String(wave.id) } })); }],
       ['lock-closed-outline', t('privacySettings'), () => { setPv({ visibility: wave.visibility || 'everyone', allowComments: wave.allowComments, allowDownload: wave.allowDownload !== false }); setView('privacy'); }],
       ['pin-outline', wave.pinned ? t('unpinWave') : t('pinWave'), pin],
     ] as [any, string, () => void][] : [
@@ -152,7 +165,7 @@ function More({ wave: given, onClose, onRemoved }: MoreProps) {
     ] as [any, string, () => void, string][] : [
       ['flag-outline', t('reportWave'), need(() => setView('report')), colors.red],
     ] as [any, string, () => void, string][]),
-    ...fullMenu.items(full).map((x) => [x.icon, x.label, () => { if (x.icon === 'create-outline') close(); x.onPress(); }, ...(x.danger ? [colors.red] : [])] as [any, string, () => void, string?]),
+    ...fullMenu.items(full).map((x) => [x.icon, x.label, () => { if (x.icon === 'create-outline') close(x.onPress); else x.onPress(); }, ...(x.danger ? [colors.red] : [])] as [any, string, () => void, string?]),
   ];
   // Held: the few most asked for.
   const held: [any, string, () => void, string?][] = [
@@ -160,7 +173,7 @@ function More({ wave: given, onClose, onRemoved }: MoreProps) {
     ...(canDownload ? [['w-download', saveWord, download] as [any, string, () => void]] : []),
     ...(wave.kind !== 'photo' ? [['w-speed', t('playbackSpeed') + (viewing.speed !== 1 ? ` ${viewing.speed}x` : ''), () => setView('speed')] as [any, string, () => void]] : []),
     ['w-frame', t('clearDisplay'), () => { setViewing({ clear: true }); close(); }],
-    ...(track && !wave.state ? [['w-song', t('useThisSound'), need(() => { close(); setTimeout(() => startWave(router.push, { sound: String(track) }), 260); })] as [any, string, () => void]] : []),
+    ...(track && !wave.state ? [['w-song', t('useThisSound'), need(() => { close(() => startWave(router.push, { sound: String(track) })); })] as [any, string, () => void]] : []),
     wave.mine ? ['w-more', t('moreOptions'), () => setView('rest')] : ['w-report', t('reportWave'), need(() => setView('report')), colors.red],
   ];
   const canRepost = !wave.mine && !wave.state && (!wave.visibility || wave.visibility === 'everyone') && !wave.noRepost;
@@ -172,6 +185,9 @@ function More({ wave: given, onClose, onRemoved }: MoreProps) {
     ...(canDownload ? [[saving ? 'hourglass-outline' : 'w-download', saveWord, download] as [any, string, () => void]] : []),
     ['w-more', t('moreOptions'), () => setView('rest')],
   ];
+  // What the page it came from has already shown isn't shown again under it.
+  const seen = new Set((root === 'main' ? quick : root === 'hold' ? held : []).map((x) => x[1]));
+  const once = <R extends [any, string, ...any[]]>(rows: R[]) => rows.filter((x) => !seen.has(x[1]));
   // Shown at once; put back, with the reason, if the server didn't take it.
   const set = (change: Partial<Pick<Wave, 'visibility' | 'allowComments' | 'allowDownload'>>) => {
     const was = { visibility: wave.visibility || 'everyone', allowComments: wave.allowComments, allowDownload: wave.allowDownload !== false };
@@ -180,11 +196,11 @@ function More({ wave: given, onClose, onRemoved }: MoreProps) {
   };
   const report = async (reason: string) => {
     try { await api(`/api/app/w/waves/${wave.id}/report`, { method: 'POST', body: { reason }, token: account.token }); } catch (e) { trouble(e); return; }
-    close(); onRemoved?.(wave.id);
+    onRemoved?.(wave.id);
     // Someone else's rights: the owner can also send a full copyright request (handled faster).
-    setTimeout(() => (reason === 'rights'
+    close(() => (reason === 'rights'
       ? Alert.alert(t('reportSent'), t('rightsFormHint'), [{ text: t('done'), style: 'cancel' }, { text: t('rightsForm'), onPress: () => Linking.openURL('https://lukahere.com/copyright.html') }])
-      : toast(t('reportSent'))), 300);
+      : toast(t('reportSent'))));
   };
   const tile = ([icon, label, go]: [any, string, () => void, string?]) => (
     <Press key={label} onPress={go} scaleTo={0.92} style={{ width: 70, alignItems: 'center', gap: 8 }}>
@@ -196,7 +212,7 @@ function More({ wave: given, onClose, onRemoved }: MoreProps) {
   const less = (kind?: 'person' | 'sound' | 'tag', key = '', label = '') => {
     toggle(wave.id, 'not-interested', true, account.token); dropWave(wave.id);
     if (kind) api('/api/app/w/less', { method: 'PUT', body: { kind, key, label }, token: account.token }).catch(() => {});
-    close(); onRemoved?.(wave.id); setTimeout(() => toast(t('lessDone')), 300);
+    onRemoved?.(wave.id); close(() => toast(t('lessDone')));
   };
   const song = wave.trackId ? catalog.byId(wave.trackId) : undefined;
   const reason = (w: string): [any, string] => {
@@ -212,7 +228,7 @@ function More({ wave: given, onClose, onRemoved }: MoreProps) {
     </View>
   );
   return (
-    <Modal visible={shown} transparent animationType="none" onRequestClose={close}>
+    <Modal visible={shown} transparent animationType="none" onRequestClose={close} onDismiss={next.gone}>
       <GestureHandlerRootView style={{ flex: 1 }}>
       {stamping ? <StampedPhotos wave={stamping} onDone={stamped} /> : null}
       <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.35)' }, shade]}><Pressable style={{ flex: 1 }} onPress={close} /></Animated.View>
@@ -288,8 +304,8 @@ function More({ wave: given, onClose, onRemoved }: MoreProps) {
           </View>
         ) : view === 'rest' ? (
           <ScrollView ref={rowsRef} bounces={false} overScrollMode="never" scrollEventThrottle={16} onScroll={(e: any) => { down.value = e.nativeEvent.contentOffset.y; }} showsVerticalScrollIndicator={false} style={{ maxHeight: height * 0.66 }}>
-            <RowScroll contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 10, flexDirection: dir, minHeight: 90 }}>{apps.map(tile)}</RowScroll>
-            {actions.map(([icon, label, go, color]) => (
+            <RowScroll contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 10, flexDirection: dir, minHeight: 90 }}>{once(apps).map(tile)}</RowScroll>
+            {once(actions).map(([icon, label, go, color]) => (
               <Press key={label} onPress={go} style={{ flexDirection: dir, alignItems: 'center', gap: 15, minHeight: 52, paddingHorizontal: 22 }}><Icon name={icon} size={24} color={color || colors.text} /><T weight="medium" size={16.5} numberOfLines={1} style={{ flex: 1, textAlign: rtl ? 'right' : 'left', color: color || colors.text }}>{label}</T></Press>
             ))}
           </ScrollView>

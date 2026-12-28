@@ -37,7 +37,7 @@ import { fullState, useFullMenu, useFullOf } from './FullMenu';
 import { MenuSheet, reportReasons, ToastHost, toast, type MenuItem } from './WaveSheets';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 import { LIKED } from '../lib/theme';
-import { ink, clear } from '../lib/themes';
+import { ink } from '../lib/themes';
 
 type Media = { kind: 'image' | 'sticker' | 'voice'; path?: string; url: string; width: number; height: number; seconds: number };
 type Sticker = { id?: number; path: string; url: string; width: number; height: number };

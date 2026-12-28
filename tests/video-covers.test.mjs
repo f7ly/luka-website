@@ -17,7 +17,7 @@ test('pictures out of videos come one at a time, each once, and one that failed 
 });
 test('drafts and tiles never hand a video to a picture', () => {
   for (const p of ['app/wave-drafts.tsx', 'app/wave-gallery.tsx']) { const s = read(p); assert.doesNotMatch(s, /cover \|\| \w+\.media\[0\]\?\.uri/, p); assert.match(s, /<DraftCover draft=/, p); }
-  assert.match(read('components/WaveGrid.tsx'), /<VideoStill uri=\{x\.video\}/);
+  assert.match(read('components/WaveGrid.tsx'), /<WavePicture wave=\{x\}/); assert.match(read('components/VideoStill.tsx'), /<VideoStill uri=\{wave\.video\}/);
 });
 test('a wave goes up with a cover even when the first picture did not come', () => {
   const s = read('app/wave-post.tsx'); const make = s.slice(s.indexOf('const makePoster = '), s.indexOf('const makePoster = ') + 2600);

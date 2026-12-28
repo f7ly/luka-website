@@ -17,6 +17,11 @@ export function VideoStill({ uri, at = 0.5, opacity = 1 }: { uri: string; at?: n
   if (still) return <Image source={{ uri: still }} style={{ ...FULL, opacity }} contentFit="cover" transition={180} />;
   return <View style={{ ...FULL, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={26} color={colors.muted} /></View>;
 }
+/** A wave's picture wherever it stands small: its cover, a photo's own, or a moment out of its video. It fills what it's in. */
+export function WavePicture({ wave, opacity = 1, fade = 0 }: { wave: { poster?: string | null; kind?: string; video?: string; photos?: string[] | null }; opacity?: number; fade?: number }) {
+  const uri = wave.poster || (wave.kind === 'photo' ? wave.photos?.[0] || wave.video : '');
+  return uri ? <Image source={{ uri }} style={{ ...FULL, opacity }} contentFit="cover" transition={fade} /> : wave.video ? <VideoStill uri={wave.video} opacity={opacity} /> : null;
+}
 /** A draft's: the one picked for it, its first photo, or a moment out of its video. */
 export function DraftCover({ draft, opacity = 1 }: { draft: Draft; opacity?: number }) {
   const [lost, setLost] = useState(''); const picked = (draft.cover || '').split('#')[0];

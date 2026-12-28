@@ -23,6 +23,7 @@ import { findSounds } from '../lib/searchIndex';
 import { useSettings } from '../lib/settings';
 import { apart } from '../lib/words';
 import { handWaves, short, useCity, type Wave } from '../lib/waves';
+import { WavePicture } from '../components/VideoStill';
 
 type Person = { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; following?: boolean };
 type Found = { people: Person[]; tags: { tag: string; count: number }[]; waves: Wave[]; /** More of the waves are there. */ more?: boolean };
@@ -185,10 +186,10 @@ export default function WaveSearch() {
     const wide = (width - 28 - 9) / 2;
     return (
       <View style={{ flexDirection: dir, flexWrap: 'wrap', columnGap: 9, rowGap: 15, paddingHorizontal: 14 }}>
-        {list.map((w) => { const said = (w.title || w.caption || '').replace(/\s+/g, ' ').trim(); const uri = w.poster || (w.kind === 'photo' ? w.video : ''); return (
+        {list.map((w) => { const said = (w.title || w.caption || '').replace(/\s+/g, ' ').trim(); return (
           <Press key={w.id} onPress={() => router.push({ pathname: '/wave', params: { id: String(w.id), list: 'hand:' + handWaves(list) } })} scaleTo={0.98} accessibilityLabel={said || w.author.name} style={{ width: wide }}>
             <View style={{ height: Math.round(wide * 1.27), borderRadius: 20, overflow: 'hidden', backgroundColor: colors.raised }}>
-              {uri ? <Image source={{ uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={180} /> : null}
+              <WavePicture wave={w} fade={180} />
               <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.35)']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 56 }} />
               <View style={{ position: 'absolute', [rtl ? 'left' : 'right']: 10, bottom: 9, flexDirection: 'row', alignItems: 'center', gap: 4 } as any}><Icon name="w-heart-on" size={16} color="#fff" /><T weight="semi" size={13} style={{ color: '#fff' }}>{w.likesHidden ? '' : short(w.likes)}</T></View>
             </View>
@@ -293,7 +294,7 @@ export default function WaveSearch() {
               <RowScroll contentContainerStyle={{ paddingHorizontal: 16, gap: 7, flexDirection: dir }}>
                 {g.waves.map((w) => (
                   <Press key={w.id} onPress={() => router.push({ pathname: '/wave', params: { id: String(w.id), list: `tag:${g.tag}` } })} style={{ width: 110, height: 150, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.raised }}>
-                    {w.poster ? <Image source={{ uri: w.poster }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}
+                    <WavePicture wave={w} />
                   </Press>
                 ))}
               </RowScroll>

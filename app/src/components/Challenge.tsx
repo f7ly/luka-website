@@ -14,6 +14,7 @@ import { handWaves, short, type Wave } from '../lib/waves';
 import { SoundPicker } from './SoundPicker';
 import { MenuSheet, RowScroll, Sheet, toast } from './WaveSheets';
 import { Avatar, Cover, Icon, Press, T, VerifiedBadge } from './ui';
+import { WavePicture } from './VideoStill';
 
 export type ChallengeInfo = { id: number; tag: string; title: string; about: string; prize: string; trackId: number | null; endsAt: string; over: boolean; mine: boolean; by: { id: number; artistId?: number; name: string; avatar: string; verified: boolean } | null };
 
@@ -67,7 +68,7 @@ export function ChallengeBanner({ tag, onSound }: { tag: string; /** The sound t
                 <Animated.View key={b.wave.id} entering={arrive(i)}>
                   <Press onPress={() => router.push({ pathname: '/wave', params: { id: String(b.wave.id), list: 'hand:' + handWaves(data.board.map((x) => x.wave)) } })} style={{ width: 84, gap: 5 }}>
                     <View style={{ width: 84, height: 112, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.raised }}>
-                      {b.wave.poster || b.wave.kind === 'photo' ? <Image source={{ uri: b.wave.poster || b.wave.video }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}
+                      <WavePicture wave={b.wave} />
                       <View style={{ position: 'absolute', top: 5, left: 5, minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 5, backgroundColor: i === 0 ? '#f5b301' : 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={12} style={{ color: '#fff' }}>{i + 1}</T></View>
                     </View>
                     <T size={12} weight="medium" numberOfLines={1} style={{ textAlign: 'center' }}>{b.wave.author.name}</T>

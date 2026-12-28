@@ -3,7 +3,6 @@
 import { goBack } from '../lib/goBack';
 import { Empty } from '../components/Empty';
 import { startWave } from '../lib/waveDraft';
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, View } from 'react-native';
@@ -15,6 +14,7 @@ import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { useFresh } from '../lib/fresh';
+import { WavePicture } from '../components/VideoStill';
 
 type Waiting = { id: number; kind: string; poster: string; caption: string; publishAt: string };
 
@@ -57,7 +57,7 @@ export default function WaveScheduled() {
         {!list ? <ActivityIndicator style={{ marginTop: 30 }} /> : !list.length ? <Empty icon="time-outline" title={t('noScheduled')} said={t('noScheduledSaid')} action={t('makeWave')} onPress={() => startWave(router.push)} /> : list.map((w) => (
           <View key={w.id} style={{ flexDirection: dir, gap: 12 }}>
             <View style={{ width: 72, height: 96, borderRadius: 6, overflow: 'hidden', backgroundColor: colors.raised }}>
-              {w.poster ? <Image source={{ uri: w.poster }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}
+              <WavePicture wave={w} />
             </View>
             <View style={{ flex: 1, gap: 6 }}>
               <T weight="bold" size={14}>{whenLabel(w.publishAt, lang)}</T>

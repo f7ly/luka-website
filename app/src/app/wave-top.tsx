@@ -1,5 +1,4 @@
 // The top of Waves: today, this week or this month; the waves in order, and the people behind them.
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
@@ -13,6 +12,7 @@ import { api, peek } from '../lib/api';
 import { arrive } from '../lib/motion';
 import { useSettings } from '../lib/settings';
 import { handWaves, short, type Wave, type WaveAuthor } from '../lib/waves';
+import { WavePicture } from '../components/VideoStill';
 
 type Data = { days: number; waves: Wave[]; people: (WaveAuthor & { waves: number; points: number })[] };
 export default function WaveTop() {
@@ -43,7 +43,7 @@ export default function WaveTop() {
           <Animated.View key={w.id} entering={arrive(i)}>
             <Press onPress={() => router.push({ pathname: '/wave', params: { id: String(w.id), list: 'hand:' + handWaves(data.waves) } })} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 7 }}>
               {place(i)}
-              <View style={{ width: 66, height: 88, borderRadius: 6, overflow: 'hidden', backgroundColor: colors.raised }}>{w.poster || w.kind === 'photo' ? <Image source={{ uri: w.poster || w.video }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}</View>
+              <View style={{ width: 66, height: 88, borderRadius: 6, overflow: 'hidden', backgroundColor: colors.raised }}><WavePicture wave={w} /></View>
               <View style={{ flex: 1, gap: 4 }}>
                 <T weight="bold" size={14} numberOfLines={2} style={{ textAlign: rtl ? 'right' : 'left' }}>{w.title || w.caption || w.author.name}</T>
                 <T muted size={12} numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left' }}>{w.title || w.caption ? w.author.name : w.author.username ? '@' + w.author.username : ''}</T>

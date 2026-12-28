@@ -16,7 +16,7 @@ import { MainButton } from '../components/kit';
 import { Avatar, Icon, Press, T, tight, VerifiedBadge } from '../components/ui';
 import { WaveTiles } from '../components/WaveGrid';
 import { useAccount } from '../lib/account';
-import { peek } from '../lib/api';
+import { ApiError, peek } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { useFresh } from '../lib/fresh';
 import { useHear } from '../lib/hear';
@@ -49,12 +49,12 @@ export default function SoundPage() {
   // No answer yet: asked again by itself.
   useEffect(() => {
     let on = true; let timer: any;
-    const ask = () => load().catch(() => { if (on) timer = setTimeout(ask, 4000); });
-    ask();
+    const ask = () => load().catch((e) => { if (!on) return; if (e instanceof ApiError && e.status === 404) setData((d) => d || { waves: [], count: 0 } as SoundWaves); else timer = setTimeout(ask, 4000); });
+    if (Number(id)) ask(); else setData({ waves: [], count: 0 } as SoundWaves);
     if (account.token) soundsList(account.token).then((r) => { if (on) setSaved(r.saved.includes(Number(id))); }).catch(() => {});
     return () => { on = false; clearTimeout(timer); };
   }, [id, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
-  useFresh(() => load().catch(() => {}));
+  useFresh(() => { if (Number(id)) load().catch(() => {}); });
   const waves = data?.waves || [];
   // An original sound opened from a link: known once its waves have come.
   const original = own ? waves.find((w) => w.original?.waveId === -Number(id))?.original || originalOf(Number(id)) : undefined;

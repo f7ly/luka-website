@@ -1,6 +1,5 @@
 // Your city and the community: two columns of pictures, each as tall as it was made, with a line or two of what was said,
 // who made it and its likes. A tap opens it full screen, and the ones after it follow on.
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
@@ -10,6 +9,7 @@ import { useSettings } from '../lib/settings';
 import { columnsOf, wordsOn, type Cell } from '../lib/waveColumns';
 import { handWaves, short, type Wave } from '../lib/waves';
 import { Avatar, Icon, Press, T } from './ui';
+import { WavePicture } from './VideoStill';
 
 const GREY = '#1d1d21'; const EDGE = 8; const GAP = 8;
 /** Where each page was left. */
@@ -30,13 +30,13 @@ function Waiting({ width, top }: { width: number; top: number }) {
 }
 
 const Tile = memo(function Tile({ cell, wave: w, open }: { cell: Cell; wave: Wave; open: (id: number) => void }) {
-  const { rtl } = useSettings(); const dir = rtl ? 'row-reverse' as const : 'row' as const; const uri = w.poster || (w.kind === 'photo' ? w.photos?.[0] || w.video : ''); const said = wordsOn(w);
+  const { rtl } = useSettings(); const dir = rtl ? 'row-reverse' as const : 'row' as const; const said = wordsOn(w);
   const line = { color: '#fff', lineHeight: 18, writingDirection: 'auto' as const, textAlign: rtl ? 'right' as const : 'left' as const };
   return (
     <Animated.View entering={FadeIn.duration(220)} style={{ position: 'absolute', left: cell.x, top: cell.y, width: cell.width, height: cell.height }}>
       <Press onPress={() => open(w.id)} scaleTo={0.975} accessibilityLabel={(said || w.author.name) + '، ' + w.author.name}>
         <View style={{ height: cell.picture, borderRadius: 10, overflow: 'hidden', backgroundColor: GREY }}>
-          {uri ? <Image source={{ uri }} recyclingKey={String(w.id)} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={260} /> : null}
+          <WavePicture wave={w} fade={260} />
           <View style={{ position: 'absolute', top: 7, [rtl ? 'left' : 'right']: 7, width: 25, height: 25, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.34)', alignItems: 'center', justifyContent: 'center' } as any}><Icon name={w.kind === 'photo' ? 'images' : 'videocam'} size={14} color="#fff" /></View>
         </View>
         {cell.lines ? <T size={13.5} numberOfLines={cell.lines} maxFontSizeMultiplier={1} style={[line, { marginTop: 7 }]}>{said}</T> : null}

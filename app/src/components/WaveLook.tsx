@@ -1,10 +1,9 @@
 // How a wave sits on the screen: any size is shown whole (nothing cut off) on plain black,
 // unless it is already about the screen's shape; plus the colour filters picked in the editor.
 import type { WordKey } from '../lib/i18n';
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, type ReactNode, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 import { SharpImage } from './SharpImage';
 import type { Tune } from '../lib/tune';
 import type { Clip } from '../lib/waveClips';
