@@ -27,7 +27,7 @@ import { LockIcon } from '../components/LockIcon';
 import { MainButton } from '../components/kit';
 import { GLIDE, TABS_TALL, TabPills, type TabFace } from '../components/TabPill';
 import { SuggestedCards } from '../components/SuggestedPeople';
-import { BannerFade, bannerTall, headAt, PageNote, PersonHead } from '../components/PersonHead';
+import { BannerFade, bannerTall, headAt, PageNote, HandleTap, PersonHead } from '../components/PersonHead';
 import { useFullMenu, type Full } from '../components/FullMenu';
 import { useMark } from '../components/VerifiedSheet';
 import { MenuSheet, reportReasons, toast, type MenuItem } from '../components/WaveSheets';
@@ -47,7 +47,6 @@ import { dropWavesBy, waveById, wavesBy } from '../lib/wavesDb';
 import { appear } from '../lib/motion';
 import { sayWhy } from '../lib/sayWhy';
 import { useSettings, Wearing } from '../lib/settings';
-import { monthYear } from '../lib/saudiDate';
 import { paletteOf, wornAs, type MyTheme } from '../lib/themes';
 import { Ground } from '../components/Backdrop';
 import { short, type Wave, type WaveAuthor } from '../lib/waves';
@@ -331,6 +330,8 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   };
   const list = useMemo(() => allIn(tab), [tab, tagged, data, parts]); // eslint-disable-line react-hooks/exhaustive-deps
   const going = useMemo(() => (leaving ? allIn(leaving.tab) : []), [leaving, tagged, data, parts]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A tap on the @username: about this account (when it was made, and the rest).
+  const aboutIt = data?.joinedAt && a?.id ? () => router.push({ pathname: '/account-about' as any, params: { id: String(a.id) } }) : undefined;
   const emptyOf = (tab: Tab) => tab === 'waves' ? (data?.mine ? t('shareYourDay') : t('noWavesTheirs')) : tab === 'private' ? t('noPrivateWaves') : tab === 'tagged' ? t('noTagged') : tab === 'reposts' ? t('noReposts') : tab === 'saved' ? t('noSavedWaves') : t('noLikedWaves');
   // (Not known yet: its place is kept, so the buttons beside it don't move.)
   const bellThere = Boolean(data && !data.mine && account.token && a?.id && !a.gone && !data.blocked && !data.locked && (data.bell !== undefined || (!answered && !data.private)));
@@ -466,7 +467,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
               {a?.verified ? <Press onPress={() => mark.open(a.id)} hitSlop={10} scaleTo={0.9}><VerifiedBadge tone={a.verified} size={18} owner={a.owner} /></Press> : null}
               {data?.mine ? <View><Icon name="caret-down" size={13} />{others ? <View style={{ position: 'absolute', top: -5, right: -5, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand }} /> : null}</View> : null}
             </Press>
-            <HandleLine username={a?.username} labels={a?.labels} of={a} onMain={toMain} size={14} />
+            <View style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', maxWidth: '100%' }}><HandleTap onPress={aboutIt}><HandleLine username={a?.username} labels={a?.labels} of={a} onMain={toMain} size={14} /></HandleTap></View>
           </View>
         </View>
         <View style={{ flexDirection: dir, flexWrap: 'wrap', columnGap: four ? 16 : 22, rowGap: 6, paddingHorizontal: 22, marginTop: 17 }}>
@@ -476,7 +477,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
           {stat(data?.stats.posts ?? ((data?.stats.followers ?? 0) < 0 ? -1 : data?.waves.length ?? 0), t('postsTab'), () => setTab('waves'))}
         </View>
         </> : data && a ? (
-          <PersonHead of={a} numbers={data.stats} tied={theirs.length} shut={data.blocked} locked={data.private} ring={watch} turn={ringTurn(ringKey, latest)} onDrawn={() => ringDrawn(ringKey, latest)} faceRef={faceRef} onMain={toMain} onMark={a.id ? () => mark.open(a.id) : undefined}
+          <PersonHead of={a} onHandle={aboutIt} numbers={data.stats} tied={theirs.length} shut={data.blocked} locked={data.private} ring={watch} turn={ringTurn(ringKey, latest)} onDrawn={() => ringDrawn(ringKey, latest)} faceRef={faceRef} onMain={toMain} onMark={a.id ? () => mark.open(a.id) : undefined}
             onFace={a.gone ? undefined : watch ? watchStories : openFace} onHold={a.gone ? undefined : openFace} faceLabel={t(watch ? 'storyWord' : 'profilePhoto')}
             note={a.id && !a.gone && !data.blocked && !data.locked && account.token ? <ProfileNote account={a.id} name={a.name} mine={false} over tail={rtl ? 'right' : 'left'} /> : null}
             onFollowing={a.id ? () => people('following') : undefined} onFollowers={a.id ? () => people('followers') : undefined} onTied={() => router.push({ pathname: '/affiliates' as any, params: { id: String(a.id) } })} />
@@ -485,35 +486,29 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
         </View>
         <View style={{ opacity: whole ? 1 : 0 }} pointerEvents={whole ? 'auto' : 'none'}>
         <View onLayout={(e) => { tabsIn.value = e.nativeEvent.layout.height; boxY.value = e.nativeEvent.layout.height + tabsTall; }} style={{ paddingBottom: data?.mine ? 17 : rowed ? 9 : 14 }}>
-        {/* Someone else: what to do comes first. Following them already, writing to them is the big one. */}
+        {a?.bio && !data?.locked ? <T size={15} style={{ paddingHorizontal: data?.mine ? 22 : 20, marginTop: data?.mine ? 11 : 14, lineHeight: 21, writingDirection: 'auto' as any }}>{a.bio}</T> : null}
+        {!data?.locked && data?.links?.length ? (
+          <View style={{ flexDirection: dir, flexWrap: 'wrap', columnGap: 16, rowGap: 8, paddingHorizontal: data?.mine ? 22 : 20, marginTop: data?.mine ? 13 : a?.bio ? 7 : 14 }}>
+            {data.links.map((l) => (
+              <Press key={l} onPress={() => Linking.openURL(l).catch(() => {})} hitSlop={5} style={{ maxWidth: '100%', flexDirection: dir, alignItems: 'center', gap: 5 }}>
+                <Icon name="w-link" size={16} /><T weight="semi" size={14} numberOfLines={1} style={{ flexShrink: 1 }}>{l.replace(/^https?:\/\//, '')}</T>
+              </Press>
+            ))}
+          </View>
+        ) : null}
+        {/* Someone else: what to do comes after what they say about themselves. Following stands first; once they're followed, writing to them is the big one. */}
         {data && !data.mine && !data.banned && (!data.blocked || data.youBlocked) ? (
           <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 16, marginTop: 18 }}>
             {data.blocked ? <View style={{ flex: 1 }}><MainButton label={t('unblockWord')} onPress={() => block(false)} style={BUTTON} /></View> : (
               <>
-                {following && a?.id ? <View style={{ flex: 1 }}>{write(false)}</View> : <View style={{ flex: 1 }}><MainButton label={asked ? t('requestedWord') : following ? t(data.followsMe ? 'friends' : 'followingBtn') : t(data.followsMe ? 'followBack' : 'followBtn')} quiet={asked || following} end={following ? 'w-down' : undefined} onPress={follow} style={BUTTON} /></View>}
-                {following && a?.id ? <MainButton label={t(data.followsMe ? 'friends' : 'followingBtn')} quiet end="w-down" onPress={follow} style={{ ...BUTTON, gap: 5, paddingHorizontal: 17 }} /> : a?.id ? <View style={{ flex: 1 }}>{write(true)}</View> : null}
+                {following && a?.id ? <MainButton label={t(data.followsMe ? 'friends' : 'followingBtn')} quiet end="w-down" onPress={follow} style={{ ...BUTTON, gap: 5, paddingHorizontal: 17 }} /> : <View style={{ flex: 1 }}><MainButton label={asked ? t('requestedWord') : following ? t(data.followsMe ? 'friends' : 'followingBtn') : t(data.followsMe ? 'followBack' : 'followBtn')} quiet={asked || following} end={following ? 'w-down' : undefined} onPress={follow} style={BUTTON} /></View>}
+                {a?.id ? <View style={{ flex: 1 }}>{write(!following)}</View> : null}
                 <Press haptic onPress={() => (account.token ? setSuggest(!suggest) : router.push('/account'))} scaleTo={0.9} accessibilityLabel={t('suggestedForYou')} accessibilityState={{ expanded: suggest }} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: suggest ? colors.solid : colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name="w-add-person-on" size={23} color={suggest ? colors.solidText : colors.text} /></Press>
               </>
             )}
           </View>
         ) : null}
         {suggest && data && !data.mine && !data.blocked ? <SuggestedCards /> : null}
-        {a?.bio && !data?.locked ? <T size={15} style={{ paddingHorizontal: data?.mine ? 22 : 20, marginTop: data?.mine ? 11 : 14, lineHeight: 21, writingDirection: 'auto' as any }}>{a.bio}</T> : null}
-        {(data?.joinedAt && a?.id) || (!data?.locked && data?.links?.length) ? (
-          <View style={{ flexDirection: dir, flexWrap: 'wrap', columnGap: 16, rowGap: 8, paddingHorizontal: data?.mine ? 22 : 20, marginTop: data?.mine ? 13 : a?.bio ? 7 : 14 }}>
-            {(data?.locked ? [] : data?.links || []).map((l) => (
-              <Press key={l} onPress={() => Linking.openURL(l).catch(() => {})} hitSlop={5} style={{ maxWidth: '100%', flexDirection: dir, alignItems: 'center', gap: 5 }}>
-                <Icon name="w-link" size={16} /><T weight="semi" size={14} numberOfLines={1} style={{ flexShrink: 1 }}>{l.replace(/^https?:\/\//, '')}</T>
-              </Press>
-            ))}
-            {data?.joinedAt && a?.id ? (
-              <Press onPress={() => router.push({ pathname: '/account-about' as any, params: { id: String(a.id) } })} hitSlop={5} accessibilityLabel={t('aboutAccount')} style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}>
-                <Icon name="w-calendar" size={16} color={colors.muted} /><T muted size={14}>{t('joinedWhen', { when: monthYear(data.joinedAt, lang, !data.mine) })}</T><Icon name="w-next-b" flip size={12} color={colors.muted} />
-              </Press>
-            ) : null}
-          </View>
-        ) : null}
-
         {data?.mine ? (
           <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 8, paddingHorizontal: 22, marginTop: 14 }}>
             {!a?.bio ? <Small icon="w-plus" label={t('addBio')} onPress={() => router.push({ pathname: '/wave-edit-profile', params: { what: 'bio' } })} /> : null}

@@ -92,7 +92,6 @@ const words = {
   tieWord: ['Link to a main account', 'ربط بحساب رئيسي'],
   untieWord: ['Unlink from main account', 'فك من الحساب الرئيسي'],
   aboutAccount: ['About this account', 'عن هذا الحساب'],
-  joinedWhen: ['Joined {when}', 'انضم في {when}'],
   madeIn: ['Created in', 'انشئ في'],
   madeOn: ['Date created', 'تاريخ الإنشاء'],
   verifiedWord: ['Verified', 'موثّق'],
