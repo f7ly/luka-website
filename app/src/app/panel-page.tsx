@@ -18,7 +18,7 @@ export default function PanelInner() {
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <PageHead title={title[page] || ''} onBack={() => goBack()} />
       <View style={{ flex: 1, paddingTop: 6 }}>
-        {page === 'artists' ? <PanelArtists foot={foot} first={Number(id) || undefined} /> : page === 'verify' ? <PanelVerify foot={foot} first={Number(id) || undefined} /> : page === 'reports' ? <PanelReports foot={foot} /> : page === 'activity' ? <PanelActivity foot={foot} /> : page === 'site' ? <PanelSite foot={foot} /> : page === 'songs' ? <PanelSongs key={turn} foot={foot} state={state} setState={setState} artist={Number(id)} pick={setSong} /> : null}
+        {page === 'artists' ? <PanelArtists foot={foot} /> : page === 'verify' ? <PanelVerify foot={foot} first={Number(id) || undefined} /> : page === 'reports' ? <PanelReports foot={foot} /> : page === 'activity' ? <PanelActivity foot={foot} /> : page === 'site' ? <PanelSite foot={foot} /> : page === 'songs' ? <PanelSongs key={turn} foot={foot} state={state} setState={setState} artist={Number(id)} pick={setSong} /> : null}
       </View>
       {page === 'alert' ? <PanelAdd open first="alert" onClose={() => goBack()} /> : null}
       <SongSheets song={song} onClose={() => setSong(null)} onDone={() => setTurn((n) => n + 1)} />
