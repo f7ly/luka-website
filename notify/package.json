@@ -1,0 +1,8 @@
+{
+  "name": "luka-notify",
+  "private": true,
+  "type": "module",
+  "scripts": { "prepare-core": "node build.mjs", "deploy": "node build.mjs && wrangler deploy" },
+  "dependencies": { "@whiskeysockets/baileys": "7.3.1" },
+  "devDependencies": { "wrangler": "4.171.0" }
+}
