@@ -1,7 +1,7 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
 import { sameArtist, videoOf } from './artist-add.js';
-import { fileLink, isClosed, savedLink, shownLink, useFileKey } from './closed-files.js';
+import { fileLink, isClosed, savedLink, shownLink, useFileKey, leaveFiles } from './closed-files.js';
 import { presenceOf } from './message-actions.js';
 import { joinPaths, joinPlan } from './join-files.js';
 import { followedAmong, pageRunBy } from './ties.js';
@@ -2026,7 +2026,7 @@ async function appApi(request, env, url, ctx) {
       // Everything of the account goes: its waves, comments, likes, messages and settings, the counts
       // it added on other people's waves, and its files (waves, comment pictures, voice notes).
       const avatar = String(listener.avatar_url || '');
-      await db.rpc('app_delete_account', { p_id: me });
+      await db.rpc('app_delete_account', { p_id: me }); await leaveFiles(db, me).catch((e) => console.error('leave files: ' + (e?.message || e)));
       later(ctx, wipeFiles(env, me, avatar));
       return reply({ ok: true });
     }
@@ -3045,7 +3045,7 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
       const who = (await db.select('app_listeners', 'select=id,avatar_url,owner_account&id=eq.' + id + '&limit=1'))?.[0];
       if (!who) return json({ error: 'Not found.' }, 404);
       if (who.owner_account || isOfficial(id)) return json({ error: 'This account can’t be deleted.' }, 403);
-      await db.rpc('app_delete_account', { p_id: id });
+      await db.rpc('app_delete_account', { p_id: id }); await leaveFiles(db, id).catch((e) => console.error('leave files: ' + (e?.message || e)));
       later(ctx, Promise.all([shutLive(env, id), wipeFiles(env, id, String(who.avatar_url || ''))]));
       return json({ ok: true });
     }

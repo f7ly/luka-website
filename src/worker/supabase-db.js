@@ -3,14 +3,14 @@ import { CLOSED, isClosed, roomOf } from './closed-files.js';
 // Supabase REST data layer for the LuKa Cloudflare Worker.
 // Server-side only: SUPABASE_SERVICE_ROLE_KEY must remain a Worker Secret.
 import { ringingAlerts } from './live-notes.js';
-import { READS, tablesOf, WIDE } from './memory.js';
+import { firstHome, homeOf, isMoving, isSecond, notNow, STAYS } from './db-home.js';
+import { JUST_READS, READS, tablesOf, WIDE } from './memory.js';
 import { ALONE } from './one-trip.js';
 
 /** Every alert it writes also rings that person's open phones (live-notes.js). */
 export const createSupabase = (env) => ringingAlerts(plain(env), env);
 function plain(env) {
-  const baseUrl = String(env.SUPABASE_URL || '').replace(/\/+$/, '');
-  const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '');
+  const { base: baseUrl, key: serviceKey } = homeOf(env); const shut = isMoving(env);
 
   if (!baseUrl || !/^https:\/\//i.test(baseUrl)) {
     throw new Error('SUPABASE_URL is missing or invalid.');
@@ -63,6 +63,7 @@ function plain(env) {
     headers = {}
   } = {}) {
     if (!/^[a-z_][a-z0-9_]*$/i.test(table)) throw new Error('Invalid Supabase table name.');
+    if (shut && method !== 'GET') throw notNow();
     const url = baseUrl + '/rest/v1/' + encodeURIComponent(table) + (query ? '?' + query : '');
     const send = (ms) => fetch(url, {
       method,
@@ -148,6 +149,8 @@ function plain(env) {
 
   async function rpc(functionName, args = {}) {
     if (!/^[a-z_][a-z0-9_]*$/i.test(functionName)) throw new Error('Invalid Supabase function name.');
+    if (shut && !READS[functionName] && !JUST_READS.has(functionName) && !STAYS.has(functionName)) throw notNow();
+    const { base: baseUrl, key: serviceKey } = STAYS.has(functionName) ? firstHome(env) : homeOf(env);
     const response = await fetch(baseUrl + '/rest/v1/rpc/' + encodeURIComponent(functionName), {
       method: 'POST',
       headers: {
@@ -176,6 +179,7 @@ function plain(env) {
   }
 
   return Object.freeze({
+    /** The files are kept beside another database than this one. */ filesElsewhere: isSecond(env),
     count: memory ? (table, query = 'select=*') => memory.read(tablesOf(table, query), 'count ' + table + '?' + query, () => count(table, query)) : count,
     select(table, query = 'select=*') {
       const most = Number(/(?:^|&)limit=(\d+)/.exec(query)?.[1]) || 0;
