@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { useFit } from '../lib/screenFit';
 import { useBare } from '../lib/seeking';
+import { usePartner } from '../lib/panel';
 import { useSettings } from '../lib/settings';
 import type { IconName } from './icons';
 import { barTop, BottomBar, type BarItem } from './BottomBar';
@@ -38,7 +39,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
   const aside = useAnimatedStyle(() => ({ transform: [{ translateX: sideAt.value * across * (1 - UNDER) }] }));
   const { colors, rtl, t } = useSettings();
   const account = useAccount();
-  const artistMode = account.asArtist && Boolean(account.listener?.artist);
+  const partner = usePartner(); const artistMode = account.asArtist && Boolean(account.listener?.artist);
   const unread = useUnread(); const fit = useFit();
   const onWaves = state.routes[state.index]?.name === 'waves'; const seeking = Boolean(useBare());
 
@@ -60,7 +61,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
   // Beside the side menu (tablet or computer, in the browser) only the playing song stays down here.
   if (fit.rail && !onWaves) return <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 10 }}><MiniPlayer /></View>;
   // Waves has its own bar (the way back to the music is at its top corner).
-  if (onWaves) return <Animated.View pointerEvents={seeking ? 'none' : 'box-none'} style={[{ position: 'absolute', left: 0, right: 0, bottom: 0 }, cut, seeking && { opacity: 0 }]}><Animated.View pointerEvents="box-none" style={aside}><WavesBar inset={insets.bottom} /></Animated.View></Animated.View>;
+  if (onWaves) return <Animated.View pointerEvents={seeking ? 'none' : 'box-none'} style={[{ position: 'absolute', left: 0, right: 0, bottom: 0 }, cut, seeking && { bottom: -400 }]}><Animated.View pointerEvents="box-none" style={aside}><WavesBar inset={insets.bottom} /></Animated.View></Animated.View>;
   return (
     <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }} pointerEvents="box-none">
       <Modal visible={sheetShown} transparent animationType="none" onRequestClose={() => setSheet(false)}>
@@ -82,7 +83,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
           <Icon name="close" size={24} color={colors.text} />
         </Press>
       </Modal>
-      <LinearGradient pointerEvents="none" colors={[clear(colors.bg, 0), clear(colors.bg, 0.9), colors.bg]} locations={[0, 0.45, 1]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: -30 }} />
+      <LinearGradient pointerEvents="none" colors={[clear(colors.bg, 0), clear(colors.bg, 0.6)]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: -30 }} />
       <MiniPlayer />
       <BottomBar dark={!colors.theme} inset={insets.bottom} items={[
         // Settings › Content and display can hide the Create button, like Spotify.
@@ -92,7 +93,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
           return { key: route.key, icon, iconOn, label: String(descriptors[route.key].options.title ?? route.name), on: focused, dot: route.name === 'waves' && Boolean(unread), onPress: () => (route.name === 'create' ? create() : !focused && navigateToTab(route.key)) } as BarItem;
         }),
         // Signed in as an artist: Studio sits with the tabs (browse and listen as usual, manage from here).
-        ...(artistMode ? [{ key: 'studio', icon: 'w-bars', iconOn: 'w-bars', label: t('studioTab'), on: false, onPress: () => router.push('/studio') } as BarItem] : []),
+        ...(partner ? [{ key: 'studio', icon: 'w-grid', iconOn: 'w-grid-on', label: t('studioTab'), on: false, onPress: () => router.push('/panel') } as BarItem] : artistMode ? [{ key: 'studio', icon: 'w-bars', iconOn: 'w-bars', label: t('studioTab'), on: false, onPress: () => router.push('/studio') } as BarItem] : []),
       ]} />
     </View>
   );
