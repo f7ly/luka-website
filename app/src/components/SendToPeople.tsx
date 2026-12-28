@@ -9,6 +9,7 @@ import { api } from '../lib/api';
 import { localPeople, rememberPeople } from '../lib/localData';
 import { useSettings } from '../lib/settings';
 import { inboxNow, loadInbox, type Person } from '../lib/social';
+import { PersonDot } from './FaceFrame';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 
 export function SendToPeople({ chosen, onToggle, dark, limit = 40, action }: { chosen: number[]; onToggle: (p: Person) => void; /** On a story (white on black). */ dark?: boolean; limit?: number; /** A button of its own on each row (like Instagram's Send / Undo / Sent) instead of the circle. */ action?: (p: Person) => React.ReactNode }) {
@@ -64,7 +65,7 @@ export function SendToPeople({ chosen, onToggle, dark, limit = 40, action }: { c
         const on = chosen.includes(p.id);
         return (
           <Press key={p.id} onPress={() => onToggle(p)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 }} accessibilityLabel={p.name}>
-            <Avatar name={p.name} uri={p.avatar || undefined} size={44} />
+            <View><Avatar name={p.name} uri={p.avatar || undefined} size={44} /><PersonDot id={p.id} size={44} /></View>
             <View style={{ flex: 1 }}>
               <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
                 <T weight="bold" size={15} numberOfLines={1} style={{ color: ink, flexShrink: 1 }}>{p.name}</T>

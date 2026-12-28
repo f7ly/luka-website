@@ -49,7 +49,10 @@ async def main():
     failed = []
     async with async_playwright() as p:
         browser = await p.chromium.launch()
-        for screen in SCREENS:
+        # A few at a time: each one is mostly waiting, and every screen still gets its whole time.
+        few = asyncio.Semaphore(5)
+        async def look(screen):
+          async with few:
             page = await browser.new_page(viewport={'width': 390, 'height': 844})
             crashes = []
             page.on('pageerror', lambda e: crashes.append(str(e)))
@@ -69,8 +72,9 @@ async def main():
             broke = await page.get_by_text('Something went wrong. Try again.').count()
             if crashes or broke:
                 failed.append((screen, crashes[:3] or ['error screen shown']))
-            print(('FAIL ' if crashes or broke else 'ok   ') + screen)
+            print(('FAIL ' if crashes or broke else 'ok   ') + screen, flush=True)
             await page.close()
+        await asyncio.gather(*(look(screen) for screen in SCREENS))
         await browser.close()
     server.shutdown()
     for screen, errs in failed:

@@ -6,7 +6,7 @@ import Constants from 'expo-constants';
 import { Image } from 'expo-image';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, ScrollView, Share, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Platform, ScrollView, Share, View } from 'react-native';
 import type { WordKey } from '../lib/i18n';
 import { findSettings } from '../lib/settingsIndex';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,6 +25,8 @@ import { MenuSheet, toast } from '../components/WaveSheets';
 import { ProveSheet } from '../components/ProveSheet';
 import { SecurityPage } from '../components/SecurityPage';
 import { PhoneRow } from '../components/PhoneRow';
+import { peopleWords, StoryPeople, useStoryLists } from '../components/StoryPeople';
+import { savesStories, saveStories } from '../lib/storySave';
 import { ContentPrefs, WordChips } from '../components/ContentPrefs';
 import { Band, Count, MainButton, MenuRow, Named, PageHead, Pills, SearchBox, SeekScroll } from '../components/kit';
 import { GlassIcon } from '../components/ui';
@@ -34,7 +36,7 @@ import { dayKey, useScreenTime } from '../lib/screenTime';
 import { useBadge } from '../lib/waves';
 import { WavePicture } from '../components/VideoStill';
 
-type S = { private: boolean; comments: string; mentions: string; messages: string; group_adds?: string; hide_unwanted?: boolean; duets: string; story_replies?: string; downloads: boolean; show_liked: boolean; show_likes?: boolean; show_following: boolean; viewer_history: boolean; read_status: boolean; show_active?: boolean; safe_mode: boolean; two_step: boolean; filter_words: string[]; filter_spam: boolean; feed_words?: string[]; suggest_me?: boolean; hide_likes?: boolean; tags?: string; tag_approval?: boolean };
+type S = { private: boolean; comments: string; mentions: string; messages: string; group_adds?: string; hide_unwanted?: boolean; duets: string; story_replies?: string; story_archive?: boolean; story_reshare?: boolean; story_send_on?: boolean; downloads: boolean; show_liked: boolean; show_likes?: boolean; show_following: boolean; viewer_history: boolean; read_status: boolean; show_active?: boolean; safe_mode: boolean; two_step: boolean; filter_words: string[]; filter_spam: boolean; feed_words?: string[]; suggest_me?: boolean; hide_likes?: boolean; tags?: string; tag_approval?: boolean };
 type Page = 'private' | 'restricted' | 'blocked' | 'close' | 'story' | 'story-hide' | 'comments' | 'keywords' | 'mentions' | 'tags' | 'muted' | 'messages' | 'requests' | 'reuse' | 'downloads' | 'liked' | 'faces' | 'following' | 'viewers'
   | 'manage' | 'deleted' | 'manage-visibility' | 'manage-comments' | 'manage-reuse'
   | 'content' | 'feed-words' | 'suggest'
@@ -45,8 +47,8 @@ type Tile = { id: number; kind: string; poster: string; caption: string; visibil
 // One after another, in the order they were pressed: two quick changes never land the wrong way round.
 let line: Promise<unknown> = Promise.resolve();
 /** The one list of settings there is, from the music and from Waves alike (`music`: opened from the music). */
-export default function WaveSettings({ music = false }: { music?: boolean }) {
-  const { page, at } = useLocalSearchParams<{ page?: Page; /** The row it was opened for, from a search. */ at?: WordKey }>();
+export default function WaveSettings({ music = false, over = false }: { music?: boolean; /** Over a story: every page stands over it, and closing it is back on it. */ over?: boolean }) {
+  const { page = over ? 'story' : undefined, at } = useLocalSearchParams<{ page?: Page; /** The row it was opened for, from a search. */ at?: WordKey }>();
   const settings = useSettings();
   const { colors, rtl, lang } = settings;
   const t = settings.t;
@@ -80,7 +82,9 @@ export default function WaveSettings({ music = false }: { music?: boolean }) {
       setS((x) => (x ? { ...x, ...back } : x)); read();
     });
   };
-  const open = (p: Page) => router.push({ pathname: '/wave-settings', params: { page: p } });
+  const open = (p: Page) => router.push({ pathname: over ? '/story-settings' : '/wave-settings', params: { page: p } } as any);
+  const [lists, readLists] = useStoryLists(page === 'story'); const [toPhotos, setToPhotos] = useState(savesStories);
+  useFocusEffect(useCallback(() => { readLists(); }, [page, account.token])); // eslint-disable-line react-hooks/exhaustive-deps
   // The number on the account, read again each time the page is back on screen.
   const [sec, setSec] = useState<Security | null>(peek<Security>(SECURITY, account.token) || null); const readSec = () => { api<Security>(SECURITY, { token: account.token }).then(setSec).catch(() => {}); };
   useFocusEffect(useCallback(() => { if (page === 'account' && account.token) readSec(); }, [page, account.token])); // eslint-disable-line react-hooks/exhaustive-deps
@@ -93,17 +97,11 @@ export default function WaveSettings({ music = false }: { music?: boolean }) {
 
   // What each page loads.
   const sources: Partial<Record<Page, string>> = {
-    muted: '/api/app/w/muted', blocked: '/api/app/s/blocks', restricted: '/api/app/w/restrict', close: '/api/app/w/close-friends', manage: '/api/app/w/manage',
+    muted: '/api/app/w/muted', blocked: '/api/app/s/blocks', restricted: '/api/app/w/restrict', manage: '/api/app/w/manage',
     'manage-visibility': '/api/app/w/manage', 'manage-comments': '/api/app/w/manage', 'manage-reuse': '/api/app/w/manage',
     deleted: '/api/app/w/manage/deleted', watch: '/api/app/w/history/watch', 'comment-history': '/api/app/w/history/comments',
   };
   const load = () => {
-    // Hiding your story: the people it's hidden from, and your followers to pick from.
-    if (page === 'story-hide') {
-      Promise.all([api<any>('/api/app/w/stories/hidden', { token: account.token }).catch(() => ({ people: [] })), api<any>(`/api/app/people/${account.listener?.id}/followers`, { token: account.token }).catch(() => ({ people: [] }))])
-        .then(([h, f]) => setData({ people: h.people || [], found: (f.people || []).slice(0, 60) }));
-      return;
-    }
     const src = page && sources[page]; if (src) { const old = peek<any>(src, account.token); if (old) setData(old); api(src, { token: account.token }).then(setData).catch(() => { if (!old) setData({}); }); }
   };
   // A change to one of these lists that didn't get through: said, and the list goes back to what it really is.
@@ -122,7 +120,7 @@ export default function WaveSettings({ music = false }: { music?: boolean }) {
     'comment-history': t('commentHistory'), 'security-log': t('securityLog'),
     content: t('contentPrefs'), interactions: t('interactions'), help: t('supportLabel'), 'feed-words': t('feedWords'), suggest: t('suggestMe'),
   };
-  const header = (title: string, right?: React.ReactNode) => <PageHead title={title} onBack={() => goBack()} end={right} />;
+  const header = (title: string, right?: React.ReactNode) => <PageHead title={title} onBack={() => goBack()} end={right} done={over} />;
   const side = { textAlign: rtl ? 'right' as const : 'left' as const };
   // The wide line stands between two groups, so the first one has none over it.
   let made = 0;
@@ -161,6 +159,7 @@ export default function WaveSettings({ music = false }: { music?: boolean }) {
   const empty = (text: string) => <T muted style={{ textAlign: 'center', marginTop: 60, paddingHorizontal: 30 }}>{text}</T>;
   const spinner = <ActivityIndicator color={colors.muted} style={{ marginTop: 40 }} />;
 
+  if (page === 'story-hide' || page === 'close') return <StoryPeople kind={page === 'close' ? 'close' : 'hidden'} />;
   if (!had && page) return <View style={{ flex: 1, backgroundColor: colors.page }}>{header(titles[page])}{spinner}{stuck ? empty(t('retrying')) : null}</View>;
 
   // Links from before: it has a page of its own.
@@ -252,55 +251,26 @@ export default function WaveSettings({ music = false }: { music?: boolean }) {
             <Press onPress={() => { send(`/api/app/w/restrict/${p.id}`, 'DELETE'); setData({ people: data.people.filter((x: Person) => x.id !== p.id) }); }}
               style={{ paddingHorizontal: 17, height: 38, borderRadius: 19, backgroundColor: colors.raised, justifyContent: 'center' }}><T weight="bold" size={14.5} maxFontSizeMultiplier={1.15}>{t('unrestrictWord')}</T></Press>
           ))));
-        case 'close': {
-          if (!data) return spinner;
-          const set = async (p: Person, on: boolean) => {
-            setData({ friends: on ? [p, ...data.friends] : data.friends.filter((x: Person) => x.id !== p.id), suggested: on ? data.suggested.filter((x: Person) => x.id !== p.id) : [p, ...data.suggested], found: data.found });
-            send('/api/app/w/close-friends', on ? 'PUT' : 'DELETE', { id: p.id });
-          };
-          const tick = (on: boolean, p: Person) => <Press onPress={() => set(p, !on)} hitSlop={8}>{tickMark(on)}</Press>;
-          const term = word.trim().replace(/^@/, '');
-          const found: Person[] = term ? (data.found || []).filter((p: Person) => !data.friends.some((x: Person) => x.id === p.id)) : [];
-          const search = (q: string) => {
-            setWord(q); const asked = q.trim().replace(/^@/, ''); newest.current = asked;
-            if (!asked) { setData((d: any) => ({ ...d, found: [] })); return; }
-            api<any>('/api/app/w/search?q=' + encodeURIComponent('@' + asked), { token: account.token }).then((r) => { if (newest.current === asked) setData((d: any) => ({ ...d, found: (r.people || []).filter((p: Person) => p.id !== account.listener?.id).slice(0, 30) })); }).catch(() => {});
-          };
-          return <>
-            <T muted size={13.5} style={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4, ...side }}>{t('wavesAndStoriesSetTo')}</T>
-            {searchBox(word, search, t('search'))}
-            {term ? (found.length ? group(t('search'), found.map((p) => personRow(p, tick(false, p), () => set(p, true)))) : null) : null}
-            {group(`${data.friends.length} ${t('selected')}`, data.friends.length ? data.friends.map((p: Person) => personRow(p, tick(true, p), () => set(p, false))) : <T muted style={{ paddingHorizontal: 20, paddingVertical: 12, ...side }}>{t('noOneYet')}</T>)}
-            {!term && data.suggested.length ? group(t('suggestedWord'), data.suggested.map((p: Person) => personRow(p, tick(false, p), () => set(p, true)))) : null}
-          </>;
-        }
         // Stories: who doesn't see them, and who can reply.
-        case 'story': return <>
-          {group(t('viewingWord'), <>
-            {row('', t('hideStoryFrom'), () => open('story-hide'))}
-          </>, t('hideStoryFromHint'))}
-          {choices(t('allowRepliesFrom'), s.story_replies || 'everyone', [['everyone', t('everyone')], ['followers', t('peopleYouFollowOnly')], ['off', t('noOne')]], (k) => save({ story_replies: k }))}
-        </>;
-        case 'story-hide': {
-          if (!data) return spinner;
-          const hidden: Person[] = data.people || [];
-          const set = (p: Person, on: boolean) => {
-            setData({ ...data, people: on ? [p, ...hidden] : hidden.filter((x) => x.id !== p.id) });
-            send(`/api/app/w/stories/hidden/${p.id}`, on ? 'POST' : 'DELETE');
-          };
-          const tick = (on: boolean, p: Person) => <Press onPress={() => set(p, !on)} hitSlop={8}>{tickMark(on)}</Press>;
-          const found: Person[] = (data.found || []).filter((p: Person) => !hidden.some((h) => h.id === p.id));
-          const search = (q: string) => {
-            setWord(q);
-            const term = q.trim().replace(/^@/, '');
-            (term ? api<any>('/api/app/w/search?q=' + encodeURIComponent('@' + term), { token: account.token }) : api<any>(`/api/app/people/${account.listener?.id}/followers`, { token: account.token }))
-              .then((r) => setData((d: any) => ({ ...d, found: (r.people || []).filter((p: Person) => p.id !== account.listener?.id).slice(0, 30) }))).catch(() => {});
-          };
+        case 'story': {
+          const many = (n?: number) => (n === undefined ? '' : peopleWords(t, n));
           return <>
-            <T muted size={13.5} style={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4, ...side }}>{t('hideStoryFromHint')}</T>
-            {searchBox(word, search, t('search'))}
-            {group(`${hidden.length} ${t('hidden')}`, hidden.length ? hidden.map((p) => personRow(p, tick(true, p), () => set(p, false))) : <T muted style={{ paddingHorizontal: 20, paddingVertical: 12, ...side }}>{t('noOneYet')}</T>)}
-            {found.length ? group(word.trim() ? t('search') : t('yourFollowers'), found.map((p) => personRow(p, tick(false, p), () => set(p, true)))) : null}
+            {group(t('viewingWord'), <>
+              {row('', t('hideStoryFrom'), () => open('story-hide'), many(lists.hidden), undefined, undefined, t('hideStoryWhole'))}
+              {row('', t('closeFriends'), () => open('close'), many(lists.close), undefined, undefined, t('closeFriendsShort'))}
+            </>)}
+            {group(t('replyingWord'), <>
+              <Named label={t('allowMessageReplies')}><View style={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 4, gap: 1 }}><T weight="medium" size={17.5} style={side}>{t('allowMessageReplies')}</T><T muted size={13.5} style={side}>{t('allowMessageRepliesHint')}</T></View></Named>
+              {([['everyone', t('everyone')], ['followers', t('peopleYouFollowOnly')], ['off', t('noOne')]] as const).map(([k, words]) => <MenuRow key={k} tall={52} arrow={false} label={words} end={radio((s.story_replies || 'everyone') === k)} onPress={() => save({ story_replies: k })} />)}
+            </>)}
+            {group(t('savingGroup'), <>
+              {Platform.OS === 'web' ? null : toggleRow(t('storyToPhotos'), t('storyToPhotosHint'), toPhotos, (v) => { setToPhotos(v); saveStories(v).then((ok) => { if (!ok) { setToPhotos(false); toast(t('photoAccess')); } }); })}
+              {toggleRow(t('storyToArchive'), t('storyToArchiveHint'), s.story_archive !== false, (v) => save({ story_archive: v }))}
+            </>)}
+            {group(t('sharingGroup'), <>
+              {toggleRow(t('storyReshare'), t('storyReshareHint'), s.story_reshare !== false, (v) => save({ story_reshare: v }))}
+              {toggleRow(t('storySendOn'), t('storySendOnHint'), s.story_send_on !== false, (v) => save({ story_send_on: v }))}
+            </>)}
           </>;
         }
         case 'manage': return group('', <>

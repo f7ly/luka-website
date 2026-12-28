@@ -92,13 +92,13 @@ export function SearchBox({ value, onChange, placeholder, style, end, ...rest }:
 }
 
 /** The top of a page: back, its name in the middle, and what it has at the far side. */
-export function PageHead({ title, onBack, close, end, size = 18, under, plain }: { /** The arrow alone, with nothing round it. */ plain?: boolean; title: ReactNode; onBack: () => void; /** An ✕ in place of the arrow. */ close?: boolean; end?: ReactNode; size?: number; /** A smaller line under the name. */ under?: string }) {
+export function PageHead({ title, onBack, close, done, end, size = 18, under, plain }: { /** The arrow alone, with nothing round it. */ plain?: boolean; title: ReactNode; onBack: () => void; /** An ✕ in place of the arrow. */ close?: boolean; /** A ✓ in place of the arrow. */ done?: boolean; end?: ReactNode; size?: number; /** A smaller line under the name. */ under?: string }) {
   const { t, rtl } = useSettings(); const insets = useSafeAreaInsets();
   return (
     <View style={{ paddingTop: insets.top + 4, paddingHorizontal: plain ? 16 : 14, zIndex: 2 }}>
       <View style={{ height: plain ? 52 : 46, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <View pointerEvents="none" style={{ position: 'absolute', left: 58, right: 58, alignItems: 'center' }}>{typeof title === 'string' ? <T weight="bold" size={size} numberOfLines={1} style={{ textAlign: 'center' }}>{title}</T> : title}{under ? <T muted size={13} numberOfLines={1}>{under}</T> : null}</View>
-        {plain ? <Press onPress={onBack} hitSlop={12} scaleTo={0.88} accessibilityLabel={t(close ? 'closeWord' : 'back')}><Icon name={close ? 'w-close' : 'w-back'} flip={!close} size={26} /></Press> : <GlassIcon icon={close ? 'close' : 'chevron-back'} flip={!close} onPress={onBack} label={t(close ? 'closeWord' : 'back')} />}
+        {plain ? <Press onPress={onBack} hitSlop={12} scaleTo={0.88} accessibilityLabel={t(close ? 'closeWord' : 'back')}><Icon name={close ? 'w-close' : 'w-back'} flip={!close} size={26} /></Press> : <GlassIcon icon={done ? 'w-check-b' : close ? 'close' : 'chevron-back'} flip={!close && !done} onPress={onBack} label={t(done ? 'done' : close ? 'closeWord' : 'back')} />}
         {end || null}
       </View>
     </View>

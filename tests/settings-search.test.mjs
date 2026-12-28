@@ -12,7 +12,7 @@ test('every setting found is on the page it opens', async () => {
   for (const e of ALL_SETTINGS) {
     const part = e.params?.part; const page = e.params?.page; if (!part && !page) continue;
     const code = part ? general : page === 'security' ? security : page === 'content' ? waves + prefs : page === 'account' ? waves + phone : waves;
-    assert.ok(part ? G[part] !== undefined || general.includes(`case '${part}'`) : waves.includes(`case '${page}'`), 'page ' + (part || page));
+    assert.ok(part ? G[part] !== undefined || general.includes(`case '${part}'`) : page === 'close' ? waves.includes("page === 'close') return <StoryPeople") : waves.includes(`case '${page}'`), 'page ' + (part || page));
     assert.ok(code.includes(`t('${e.word}')`) || code.includes(`'${e.word}'`), `${e.word} on ${part || page}`);
   }
   // Every switch and choice there is can be found.
@@ -31,8 +31,10 @@ test('typed either way it comes up, its own name first, and account things only 
 test('every choice has one place: one list for the whole app, the same from the music and from Waves', () => {
   // Signed in, both doors open the same list.
   assert.match(general, /if \(me && !current\) return <WaveSettings music \/>/);
+  // (Story settings also lead to the same close friends, like the story's own menu does.)
   const list = waves.slice(waves.indexOf('  const parts = ['));
   for (const w of ['account', 'securityTitle', 'notificationsWord', 'privateAccount', 'closeFriends', 'interactions', 'playback', 'equalizer', 'listeningPrivacy', 'lookRow', 'contentDisplay', 'contentPrefs', 'activity', 'screenTime', 'dataStorage', 'supportLabel', 'rightsForm', 'aboutApp', 'switchAccount']) {
+    const list = waves.slice(waves.indexOf('  const parts = [')).replace(/case 'story': \{[\s\S]*?\n        \}\n/, '');
     assert.equal(list.split(`Row(t('${w}')`).length + list.split(new RegExp(`row\\('[^']*', t\\('${w}'\\)`)).length - 2, 1, w);
   }
   for (const w of ['blockedWord', 'restrictedAccounts', 'mutedList']) assert.equal(waves.split(`', t('${w}'), () => open(`).length, 2, w);

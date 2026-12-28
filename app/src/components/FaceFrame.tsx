@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import { PixelRatio, Platform, StyleSheet, View } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import { useHere } from '../lib/here';
 import { useSettings } from '../lib/settings';
 
 export const HERE = '#30D158';
@@ -73,6 +74,9 @@ export function HereDot({ size, on, back }: { /** The picture's. */ size: number
   const dot = Math.max(5, size * 0.07); const rim = Math.max(2.5, size * 0.032); const all = (dot + rim) * 2; const at = (size / 2 - dot * 0.35) * Math.SQRT1_2;
   return <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: size / 2 - at - all / 2, top: size / 2 + at - all / 2, width: all, height: all, borderRadius: all / 2, backgroundColor: back || colors.bg, alignItems: 'center', justifyContent: 'center' }, look]}><View style={{ width: dot * 2, height: dot * 2, borderRadius: dot, backgroundColor: HERE }} /></Animated.View>;
 }
+
+/** Someone's green dot, on while they're here. */
+export function PersonDot({ id, size, back }: { id?: number; size: number; back?: string }) { return <HereDot size={size} on={useHere(id)} back={back} />; }
 
 /** A round button on the edge of a picture (+), with the page's colour round it. (Two circles: a border would let a thin line of what's under it through.) */
 export function OnEdge({ size, rim, color, back, children }: { size: number; rim: number; color: string; back?: string; children: React.ReactNode }) {

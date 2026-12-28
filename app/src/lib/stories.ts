@@ -17,7 +17,7 @@ import type { StoryLayout, StorySticker } from '../components/StoryLayers';
 export type Story = {
   /** Hidden or banned (the app's own account sees it still). */ hidden?: boolean;
   id: number; kind: 'photo' | 'video'; media: string; poster: string; duration: number; trackId: number | null; /** The song Content ID heard in its own sound. */ matchedTrackId?: number | null; /** Another wave's original sound heard in it. */ original?: Original; soundStart: number; caption: string; at: string; seen: boolean; mine: boolean;
-  overlays?: Overlay[]; stickers?: StorySticker[]; closeFriends?: boolean; /** Yours, for the people who follow you. */ forFollowers?: boolean; /** Yours, sent only to people in Messages. */ onlySent?: boolean; videoMuted?: boolean; replies?: boolean; filter?: string; liked?: boolean; layout?: StoryLayout | null; drawing?: string;
+  overlays?: Overlay[]; stickers?: StorySticker[]; closeFriends?: boolean; /** Yours, for the people who follow you. */ forFollowers?: boolean; /** Yours, sent only to people in Messages. */ onlySent?: boolean; videoMuted?: boolean; replies?: boolean; /** Its owner doesn't let it be sent in Messages, or added to another's story. */ noSend?: boolean; noReshare?: boolean; filter?: string; liked?: boolean; layout?: StoryLayout | null; drawing?: string;
   /** Yours, still going up (shown from the phone meanwhile), or it couldn't go up. */ uploading?: boolean; failed?: boolean;
   /** Yours: how many saw it (and liked it), and the last few faces. */ views?: number; likes?: number; /** The faces of the ones who liked it (for the hearts floating up). */ likers?: { name: string; avatar: string }[]; viewers?: { name: string; avatar: string }[];
 };

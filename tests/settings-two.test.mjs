@@ -77,7 +77,7 @@ test('what’s picked in the app is kept with the account, and only what belongs
 test('every choice on the settings page is saved and read back', async () => {
   const { s, get, set } = await two();
   try {
-    const all = { private: true, comments: 'followers', mentions: 'none', messages: 'fans', duets: 'none', story_replies: 'off', downloads: false, show_liked: true, show_likes: false, filter_words: ['a'], filter_spam: false, show_following: false, viewer_history: true, read_status: false, show_active: false, safe_mode: false, group_adds: 'known', hide_unwanted: false, feed_words: ['b'], suggest_me: false, hide_likes: true, tags: 'none', tag_approval: true };
+    const all = { private: true, comments: 'followers', mentions: 'none', messages: 'fans', duets: 'none', story_replies: 'off', story_archive: false, story_reshare: false, story_send_on: false, downloads: false, show_liked: true, show_likes: false, filter_words: ['a'], filter_spam: false, show_following: false, viewer_history: true, read_status: false, show_active: false, safe_mode: false, group_adds: 'known', hide_unwanted: false, feed_words: ['b'], suggest_me: false, hide_likes: true, tags: 'none', tag_approval: true };
     for (const [k, v] of Object.entries(all)) await set(7, { [k]: v });
     const got = (await get('/api/app/w/settings', 7)).settings; for (const [k, v] of Object.entries(all)) assert.deepEqual(got[k], v, k);
     const before = (await get('/api/app/w/settings', 8)).settings; assert.equal(before.private, false);

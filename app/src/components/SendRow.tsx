@@ -1,12 +1,12 @@
 // Sending something inside the app in one tap: your chats and groups, the newest first, then the
 // people you follow. Used when sharing a wave and when sharing a song.
-import { HereDot } from './FaceFrame';
+import { PersonDot } from './FaceFrame';
 import { useEffect, useMemo, useState } from 'react';
 import { says } from '../lib/searchIndex';
 import { Platform, TextInput, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { useAccount } from '../lib/account';
-import { api } from '../lib/api';
+import { api, peek } from '../lib/api';
 import { groupTitle, loadGroups, useGroups } from '../lib/groups';
 import { arrive } from '../lib/motion';
 import { useSettings } from '../lib/settings';
@@ -16,22 +16,24 @@ import { GroupFace } from './GroupFace';
 import { Avatar, Icon, Press, T } from './ui';
 import { RowScroll, toast } from './WaveSheets';
 
-type To = { key: string; name: string; at: string; path: string; person?: Person; streak?: any; here?: boolean; faces?: { name: string; avatar: string }[] };
+type To = { key: string; name: string; at: string; path: string; person?: Person; streak?: any; faces?: { name: string; avatar: string }[] };
 
 /** Your chats and groups, the newest first, then the people you follow. */
 function useTo(most: number, all: number) {
   const account = useAccount();
   const chats = useInbox(); const groups = useGroups();
-  const [following, setFollowing] = useState<Person[]>([]);
+  // Everyone at once: whom you follow as last known, and what's new after that.
+  const theirs = `/api/app/people/${account.listener?.id}/following`;
+  const [following, setFollowing] = useState<Person[]>(() => (account.token && peek<{ people: Person[] }>(theirs, account.token)?.people) || []);
   useEffect(() => {
     if (!account.token || !account.listener) return;
     if (!chats) loadInbox();
     loadGroups(account.token);
-    api<{ people: Person[] }>(`/api/app/people/${account.listener.id}/following`, { token: account.token }).then((r) => setFollowing(r.people || [])).catch(() => {});
+    api<{ people: Person[] }>(theirs, { token: account.token }).then((r) => setFollowing(r.people || [])).catch(() => {});
   }, [account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = useMemo((): To[] => {
     const talked: To[] = [
-      ...(chats || []).map((x) => ({ key: 'p' + x.person.id, name: x.person.name, at: x.at, path: `/api/app/s/messages/${x.person.id}`, person: x.person as Person, streak: x.streak, here: x.active?.now })),
+      ...(chats || []).map((x) => ({ key: 'p' + x.person.id, name: x.person.name, at: x.at, path: `/api/app/s/messages/${x.person.id}`, person: x.person as Person, streak: x.streak })),
       ...(groups || []).map((g) => ({ key: 'g' + g.id, name: groupTitle(g), at: g.at, path: `/api/app/s/groups/${g.id}`, faces: g.faces })),
     ].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, most);
     const have = new Set(talked.map((x) => x.key));
@@ -62,6 +64,7 @@ export function SendRow({ what, onSent }: { what: { body?: string; track_id?: nu
             <Press haptic onPress={() => send(x)} scaleTo={0.92} style={{ width: 72, alignItems: 'center', gap: 6 }}>
               <View>
                 {x.faces ? <GroupFace faces={x.faces} size={50} /> : <Avatar name={x.name} uri={x.person?.avatar || undefined} size={50} />}
+                {x.faces ? null : <PersonDot id={x.person?.id} size={50} />}
                 {sent.includes(x.key) ? <Animated.View entering={ZoomIn.springify().damping(12)} style={{ position: 'absolute', right: -2, bottom: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.brand, borderWidth: 2, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><Icon name="checkmark" size={11} color={colors.brandText} /></Animated.View> : null}
               </View>
               <T size={11} numberOfLines={1} style={{ textAlign: 'center' }}>{sent.includes(x.key) ? t('sentWord') : x.name}</T>
@@ -111,7 +114,7 @@ export function SendPick({ body, onSent, onDone }: { body: string; onSent?: () =
               {x.faces ? <GroupFace faces={x.faces} size={58} /> : <Avatar name={x.name} uri={x.person?.avatar || undefined} size={58} />}
               {on ? <Animated.View entering={ZoomIn.duration(140)} style={{ position: 'absolute', right: -7, bottom: -7, width: 28, height: 28, borderRadius: 14, borderWidth: 3, borderColor: '#121317', backgroundColor: colors.solid, alignItems: 'center', justifyContent: 'center' }}><Icon name="w-check-b" size={15} color={colors.solidText} /></Animated.View>
                 : null}
-              {x.faces ? null : <HereDot size={58} on={Boolean(x.here)} back={colors.sheet} />}
+              {x.faces ? null : <PersonDot id={x.person?.id} size={58} back={colors.sheet} />}
             </View>
             <T weight={on ? 'bold' : 'medium'} size={12.5} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ textAlign: 'center', marginTop: 9, maxWidth: 66 }}>{x.name}</T>
             <Streak s={x.streak} name={x.name} size={12.5} still />
