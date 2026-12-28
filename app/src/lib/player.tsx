@@ -878,6 +878,8 @@ const nowWatchers = new Set<() => void>();
 const watchNow = (f: () => void) => { nowWatchers.add(f); return () => { nowWatchers.delete(f); }; };
 /** 'playing', 'paused' or '' for this song (a row redraws only when its own answer changes). */
 export const useSongState = (id: number) => useSyncExternalStore(watchNow, () => (onNow.id !== id ? '' : onNow.playing ? 'playing' : 'paused'), () => '');
+/** Whether a song is playing now, whichever it is. */
+export const useSounding = () => useSyncExternalStore(watchNow, () => onNow.playing, () => false);
 const play: { list: Player['playList'] | null } = { list: null };
 /** Plays a list from anywhere, without following the player. */
 export const playFrom: Player['playList'] = (...a) => play.list?.(...a);
