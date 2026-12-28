@@ -16,7 +16,8 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, interpolate, runOnJS, useAnimatedRef, useAnimatedReaction, useDerivedValue, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming, Extrapolation } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HandleLine, Icon, Press, T, VerifiedBadge } from '../components/ui';
-import { tileRow, WaveTiles } from '../components/WaveGrid';
+import { SHAPE, tileRow, WaveTiles } from '../components/WaveGrid';
+import { DraftCover } from '../components/VideoStill';
 import { useAccount } from '../lib/account';
 import { askedPerson, followPerson, followsPerson, forgetFollows, onFollowMoved, noteAsked, usePeopleFollows } from '../lib/people';
 import { CollectionGrid } from '../components/Collections';
@@ -54,8 +55,9 @@ import { BIG_BOX, BIG_EDGE, FACE_BOX, FACE_EDGE, ProfilePicture, type FaceRing }
 import { ProfileNote } from '../components/Notes';
 import { ringDrawn, ringTurn } from '../lib/ring';
 import { useSideways } from '../lib/seeking';
+import { UNREAD_ELSEWHERE } from '../lib/theme';
 import { handStories, storiesOf, useStories, useStoryPosting, type StoryGroup } from '../lib/stories';
-import { listDrafts } from '../lib/waveDraft';
+import { draftsNow, draftsSize, listDrafts, type Draft } from '../lib/waveDraft';
 import { startWave } from '../lib/waveDraft';
 import { PullSpinner, usePullToRefresh } from '../components/PullSpinner';
 import { StoryHighlights } from '../components/StoryHighlights';
@@ -193,11 +195,13 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const own = data?.mine ? tray.find((g) => g.mine && (which === 'artist' ? Number(g.owner.artistId) === Number(id) : !g.owner.artistId)) : undefined;
   const stories = useMemo(() => (own ? [own] : asOf), [own, asOf]); const wasUp = useRef(false);
   useEffect(() => { if (wasUp.current && !goingUp && account.token && id) storiesOf(which, Number(id), account.token).then((l) => { knownStories.set(which + id + (account.token || ''), l); setStories(l); }); wasUp.current = goingUp; }, [goingUp]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Yours: drafts on this phone and waves waiting for their time, like TikTok's Drafts tile.
-  const [waiting, setWaiting] = useState({ drafts: 0, scheduled: 0, /** Whose drafts. */ of: 0 });
+  // Yours: drafts on this phone, the first tile of your posts, and waves waiting for their time.
+  const [waiting, setWaiting] = useState(() => { const d = draftsNow(); return { drafts: d.length, last: d[0] as Draft | undefined, bytes: 0, scheduled: 0, /** Whose drafts. */ of: whoNow() }; });
+  const countDrafts = useCallback(() => { const of = whoNow(); listDrafts().then(async (d) => { if (of !== whoNow()) return; setWaiting((w) => ({ ...w, drafts: d.length, last: d[0], of })); const bytes = await draftsSize(d); if (of === whoNow()) setWaiting((w) => ({ ...w, bytes })); }).catch(() => {}); }, []);
+  useFocusEffect(useCallback(() => { if (data?.mine) countDrafts(); }, [data?.mine, countDrafts]));
   useEffect(() => {
     if (!data?.mine) return;
-    const count = () => { const of = whoNow(); listDrafts().then((d) => { if (of === whoNow()) setWaiting((w) => ({ ...w, drafts: d.length, of })); }).catch(() => {}); }; count(); const off = onWho(count);
+    const off = onWho(countDrafts);
     api<{ waves: unknown[] }>('/api/app/w/scheduled', { token: account.token }).then((r) => setWaiting((w) => ({ ...w, scheduled: r.waves.length }))).catch(() => {});
     return off;
   }, [data?.mine, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -353,10 +357,11 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const lowY = useSharedValue(0); const tabsIn = useSharedValue(9999); const boxY = useSharedValue(0); const gridY = useSharedValue(-1);
   const tabsAt = useDerivedValue(() => lowY.value + tabsIn.value);
   const [stuck, setStuck] = useState(false);
+  const draftTile = data?.mine && waiting.drafts && account.listener?.id === waiting.of && waiting.last ? <DraftTile last={waiting.last} n={waiting.drafts} bytes={waiting.bytes} width={(width - 6) / 3} /> : undefined;
   // The wave they came from, further down than the screen: a button that goes to it, until it's in sight.
   const goingAside = useSideways();
   const scroller = useAnimatedRef<Animated.ScrollView>();
-  const line = came && tab === 'waves' && whole && !data?.locked && !data?.blocked ? Math.floor(list.findIndex((w) => w.id === came.id) / 3) : -1; const tall = tileRow(width);
+  const line = came && tab === 'waves' && whole && !data?.locked && !data?.blocked ? Math.floor((list.findIndex((w) => w.id === came.id) + (draftTile ? 1 : 0)) / 3) : -1; const tall = tileRow(width);
   const [chip, setChip] = useState(false);
   useAnimatedReaction(() => line >= 0 && gridY.value >= 0 && lowY.value + boxY.value + gridY.value + line * tall + tall * 0.6 > pulled.value + height, (on, was) => { if (on !== was) runOnJS(setChip)(on); }, [line, tall, height]);
   const toWatched = () => scroller.current?.scrollTo({ y: Math.max(0, lowY.value + boxY.value + gridY.value + line * tall - (height - tall) / 2), animated: true });
@@ -391,9 +396,9 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
           data.youBlocked ? <PageNote icon="w-block" title={t('youBlockedName', { name: a?.username ? '@' + a.username : a?.name || '' })} /> : <PageNote icon="w-person" title={t('noPostsWord')} more={t('accountGone')} />
         ) : data?.banned ? <PageNote icon="w-block" title={t('bannedNow')} />
         : data?.locked ? <PageNote lock title={t('privateAccountTitle')} more={t('privateAccountFollow')} />
-        : (k === 'saved' && folders) || k === 'music' ? null : shown.length ? (
+        : (k === 'saved' && folders) || k === 'music' ? null : shown.length || (k === 'waves' && draftTile) ? (
           <>
-            {<View onLayout={(e) => { if (k === tab) gridY.value = e.nativeEvent.layout.y; }}><WaveTiles waves={shown} list="" width={width} watched={k === 'waves' ? came?.id : undefined} /></View>}
+            {<View onLayout={(e) => { if (k === tab) gridY.value = e.nativeEvent.layout.y; }}><WaveTiles waves={shown} list="" width={width} first={k === 'waves' ? draftTile : undefined} watched={k === 'waves' ? came?.id : undefined} /></View>}
           </>
         ) : k === 'tagged' && !tagged ? <ActivityIndicator color={colors.muted} style={{ marginTop: 50 }} /> : data && !data.mine ? (answered ? <PageNote icon="w-grid" title={emptyOf(k)} /> : null) : data ? (
           <View style={{ alignItems: 'center', gap: 14, paddingTop: 50 }}>
@@ -471,7 +476,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
               {data?.private ? <LockIcon size={18} /> : null}
               <T weight="bold" size={23} numberOfLines={2} style={{ flexShrink: 1, lineHeight: 29, textAlign: rtl ? 'right' : 'left' }}>{a?.name || ''}</T>
               {a?.verified ? <Press onPress={() => mark.open(a.id)} hitSlop={10} scaleTo={0.9}><VerifiedBadge tone={a.verified} size={18} owner={a.owner} /></Press> : null}
-              {data?.mine ? <View><Icon name="caret-down" size={13} />{others ? <View style={{ position: 'absolute', top: -5, right: -5, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand }} /> : null}</View> : null}
+              {data?.mine ? <View><Icon name="caret-down" size={13} />{others ? <View style={{ position: 'absolute', top: -5, right: -5, width: 8, height: 8, borderRadius: 4, backgroundColor: UNREAD_ELSEWHERE }} /> : null}</View> : null}
             </Press>
             <View style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', maxWidth: '100%' }}><HandleTap onPress={aboutIt}><HandleLine username={a?.username} labels={a?.labels} of={a} onMain={toMain} size={14} /></HandleTap></View>
           </View>
@@ -518,7 +523,6 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
         {data?.mine ? (
           <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 8, paddingHorizontal: 22, marginTop: 14 }}>
             {!a?.bio ? <Small icon="w-plus" label={t('addBio')} onPress={() => router.push({ pathname: '/wave-edit-profile', params: { what: 'bio' } })} /> : null}
-            {waiting.drafts && account.listener?.id === waiting.of ? <Small icon="w-doc" label={t('drafts')} n={waiting.drafts} onPress={() => router.push('/wave-drafts' as any)} /> : null}
             {waiting.scheduled ? <Small icon="w-clock" label={t('scheduledWaves')} n={waiting.scheduled} onPress={() => router.push('/wave-scheduled')} /> : null}
           </View>
         ) : null}
@@ -600,7 +604,19 @@ function Tops({ items, over, plain, light }: { light?: boolean; /** How far the 
     </View>
   );
 }
-/** A short button with a number beside its word: Add bio, Drafts. */
+/** Your drafts, in front of your posts: the last one's cover, how many, and the room they take. */
+function DraftTile({ last, n, bytes, width }: { last: Draft; n: number; bytes: number; width: number }) {
+  const { t, colors, rtl } = useSettings(); const said = { color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 };
+  return (
+    <Press onPress={() => router.push('/wave-drafts' as any)} scaleTo={0.97} accessibilityLabel={t('draftsCount', { n })} style={{ width, height: width * SHAPE, backgroundColor: colors.raised, overflow: 'hidden' }}>
+      <DraftCover draft={last} />
+      <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.45)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.45)']} locations={[0, 0.3, 0.65, 1]} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
+      <T weight="bold" size={14} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ position: 'absolute', left: 8, right: 8, top: 7, textAlign: rtl ? 'right' : 'left', ...said }}>{t('draftsCount', { n })}</T>
+      {bytes ? <View pointerEvents="none" style={{ position: 'absolute', left: 8, right: 8, bottom: 7, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 4 }}><Icon name="w-archive" size={14} color="#fff" /><T weight="semi" size={13} maxFontSizeMultiplier={1.2} style={said}>{t('megas', { n: bytes < 1e5 ? '0.1' : (bytes / 1e6).toFixed(1) })}</T></View> : null}
+    </Press>
+  );
+}
+/** A short button with a number beside its word: Add bio, Scheduled. */
 function Small({ icon, label, n, onPress }: { icon: any; label: string; n?: number; onPress: () => void }) {
   const { colors, rtl } = useSettings();
   return <Press onPress={onPress} scaleTo={0.95} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6, height: 32, borderRadius: 16, paddingHorizontal: 12, backgroundColor: colors.raised }}><Icon name={icon} size={16} /><T weight="semi" size={13.5} maxFontSizeMultiplier={1.2}>{label}</T>{n ? <T muted size={13.5} maxFontSizeMultiplier={1.2}>{n}</T> : null}</Press>;

@@ -95,6 +95,7 @@ test('no red of the app\'s own is left: only a like that\'s on, and what people 
   const red = ([r, g, b]) => r > 200 && g < 110 && b < 110 && r - Math.max(g, b) > 100; const left = []; const liked = [];
   for (const f of files('app/src')) readFileSync(f, 'utf8').split('\n').forEach((line, n) => {
     if (line === "export const LIKED = '#FF3347';" && f === 'app/src/lib/theme.ts') return;
+    if (line === "export const UNREAD_ELSEWHERE = '#FF3347';" && f === 'app/src/lib/theme.ts') return;
     // The approved drawing of asking to be verified: what was wrong, beside the reason.
     if (line === "export const WRONG = '#ff5a52';" && f === 'app/src/components/VerifyParts.tsx') return;
     if (/^import .*\bLIKED\b.*lib\/theme'/.test(line)) liked.push(f.split('/').pop());
@@ -104,6 +105,8 @@ test('no red of the app\'s own is left: only a like that\'s on, and what people 
   });
   assert.deepEqual(left, []);
   assert.deepEqual(files('app/src').filter((f) => /\bWRONG\b/.test(readFileSync(f, 'utf8'))).filter((f) => !/(VerifyParts|\/verify|IdCheck|IdCamera)\.tsx$/.test(f)), []);
+  // The dot of messages waiting in another account: by your name, and in the list of accounts.
+  assert.deepEqual(files('app/src').filter((f) => /\bUNREAD_ELSEWHERE\b/.test(readFileSync(f, 'utf8'))).map((f) => f.split('/').pop()).sort(), ['SwitchAccount.tsx', 'theme.ts', 'wave-profile.tsx']);
   // A wave's like, the heart of a double tap, a comment's like and the playing song's: nowhere else.
   assert.deepEqual([...new Set(liked)].sort(), ['WaveActions.tsx', 'WaveComments.tsx', 'WaveFeed.tsx', 'player.tsx', 'wave-comments-inbox.tsx', 'wave-detail.tsx']);
 });

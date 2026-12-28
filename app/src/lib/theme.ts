@@ -90,5 +90,7 @@ export const wordsFont = (rtl: boolean) => (rtl ? 'Cairo_700Bold' : Platform.OS 
 export const spring = { damping: 16, stiffness: 220, mass: 0.7 };
 /** A like that's on, on every ground. */
 export const LIKED = '#FF3347';
+/** The dot of messages waiting in another account of yours. */
+export const UNREAD_ELSEWHERE = '#FF3347';
 /** Words waiting to be written, over a picture. */
 export const OVER_FAINT = 'rgba(255,255,255,0.62)';
