@@ -8,6 +8,7 @@ import { Ahead } from './ahead.js';
 import { askThere, copyOn } from './second-db.js';
 import { createSupabase } from './supabase-db.js';
 import { forgetNear, Memory } from './memory.js';
+import { keepDue, keepOn } from './keep.js';
 import { isMoving, nearOf } from './db-home.js';
 
 // One of them, so every write passes the memory it may have made old (it can serve hundreds of calls a second).
@@ -91,7 +92,11 @@ export async function nearDb(request, env, url, ctx) {
 
 export class NearDb {
   /** While the database moves: page after page, until the plan is through. */
-  async alarm() { if (isMoving(this.env) && (await copyOn(this.env))) await this.state.storage.setAlarm(Date.now() + 50); }
+  async alarm() {
+    if (isMoving(this.env)) { if (await copyOn(this.env)) await this.state.storage.setAlarm(Date.now() + 50); return; }
+    // A copy of the rows, a file at a time (keep.js). One that fails is tried again by itself, and from there at the next call.
+    if (await keepOn(this.env, this.state.storage)) await this.state.storage.setAlarm(Date.now() + 50);
+  }
   constructor(state, env) { this.state = state; this.env = env; this.memory = new Memory(); this.ahead = new Ahead(state.storage); }
 
   async fetch(request) {
@@ -99,6 +104,7 @@ export class NearDb {
     const url = new URL(request.url);
     if (url.pathname === '/time') return new Response('', { status: (await askThere(this.env, url.searchParams.get('which'))) ? 200 : 502 });
     if (url.pathname === '/copy') { if (!(await this.state.storage.getAlarm())) await this.state.storage.setAlarm(Date.now() + 10); return new Response('ok'); }
+    if (url.pathname === '/keep') { if (!(await this.state.storage.getAlarm()) && (await keepDue(this.state.storage))) await this.state.storage.setAlarm(Date.now() + 10); return new Response('ok'); }
     if (url.pathname === '/forget') { this.memory.forget(); return new Response('ok'); }
     const answer = await run(request, { ...this.env, TRIP: new OneTrip(), ...(url.pathname === '/api/app/catalog' ? {} : { MEMORY: this.memory, AHEAD: this.ahead }) }, url, { waitUntil: (job) => this.state.waitUntil(job) });
     if (!answer) return new Response(JSON.stringify({ error: 'Not found.' }), { status: 404, headers: { 'content-type': 'application/json; charset=utf-8' } });

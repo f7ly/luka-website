@@ -19,6 +19,7 @@ import { lookAgain } from './judge.js';
 import { remindStreaks } from './app-social.js';
 import { keepCopying, timeBoth } from './second-db.js';
 import { isMoving } from './db-home.js';
+import { keepCopy } from './keep.js';
 import { soundsWaiting } from './content-id.js';
 import { fillVectors } from './vectors.js';
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
@@ -2029,6 +2030,7 @@ export default {
     if (controller.cron === WATCH) { ctx.waitUntil(watchFiles(createSupabase(env), env).catch((e) => console.error('watch files: ' + (e?.message || e)))); return; }
     // Every 5 minutes: scheduled waves whose time has come go live. Nothing else runs that often.
     if (controller.cron === '*/5 * * * *') {
+      ctx.waitUntil(keepCopy(env).catch((e) => console.error('keep: ' + (e?.message || e))));
       // Once an hour, here and not with the hourly work: one run may only make so many calls, and that one uses them up.
       const at = new Date(controller.scheduledTime || Date.now()).getUTCMinutes(); if (at >= 30 && at < 35) ctx.waitUntil(lookAgain(env, createSupabase(env), settleWave).catch((e) => console.error('look again: ' + (e?.message || e))));
       else ctx.waitUntil(closeFiles(createSupabase(env), env).catch((e) => console.error('close files: ' + (e?.message || e))));
