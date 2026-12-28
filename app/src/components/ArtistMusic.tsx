@@ -17,7 +17,8 @@ import { useFresh } from '../lib/fresh';
 import { startWave } from '../lib/waveDraft';
 import { handWaves, short, type Wave } from '../lib/waves';
 import { useTrackMenu } from './TrackMenu';
-import { Avatar, Cover, Icon, Press, T, tight } from './ui';
+import { Avatar, Icon, Press, RowPlace, T, tight, WholeCover } from './ui';
+import { placeOf, useCoverSize } from '../lib/coverSize';
 import { toast } from './WaveSheets';
 
 export type ArtistMusicData = { mine: boolean; pinned: number[]; fans: Wave[]; uses: Record<string, number>; made: number[]; /** Yours only: the trdds with a featured wave. */ featured?: number[]; seconds: Record<string, number> };
@@ -29,13 +30,18 @@ const NEW_DAYS = 30;
 export const usedAndLong = (n: number, seconds: number, t: (k: any, v?: any) => string) => [n === 1 ? t('oneWaveWord') : t('nWavesWord', { n: short(n) }), seconds ? clock(seconds) : ''].filter(Boolean).join(' · ');
 const isNew = (x: Track) => Date.now() - Date.parse(x.createdAt) < NEW_DAYS * 864e5;
 
-const FRONT = 212, SMALL = 170 / FRONT, STEP = 289, OUT = 72, DISC = FRONT * 0.94, SHELF = 12;
+const FRONT = 212, SMALL = 170 / FRONT, STEP = 289, PEEK = 59, DISC = FRONT * 0.94, SHELF = 12;
+/** The front cover's room: whole whatever its shape, a video's wider than a square one is. */
+const ROOM = { width: 256, height: FRONT };
 /** A cover with its record half out of it; the record turns while it's heard. The next one waits smaller and dimmer beside it. */
 function Sleeve({ track, i, at, state, rtl, onPress, onLongPress }: { track: Track; i: number; at: SharedValue<number>; state: string; rtl: boolean; onPress: () => void; onLongPress: () => void }) {
   const { t, colors } = useSettings(); const calm = useReducedMotion(); const way = rtl ? -1 : 1; const on = state === 'playing';
-  const turn = useSharedValue(0); const out = useSharedValue(OUT);
+  const { width, height } = useCoverSize(track, ROOM); const k = height / FRONT;
+  // The record is as high as its cover, and the same part of it looks out of any shape.
+  const rest = width - DISC * k + PEEK * k - (DISC * (1 - k)) / 2;
+  const turn = useSharedValue(0); const out = useSharedValue(0);
   useEffect(() => {
-    out.value = withTiming(on ? OUT + 14 : OUT, { duration: 420, easing: Easing.out(Easing.cubic) });
+    out.value = withTiming(on ? 14 : 0, { duration: 420, easing: Easing.out(Easing.cubic) });
     if (on && !calm) turn.value = withRepeat(withTiming(turn.value + 360, { duration: 7000, easing: Easing.linear }), -1, false); else cancelAnimation(turn);
     return () => cancelAnimation(turn);
   }, [on, calm]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -43,16 +49,16 @@ function Sleeve({ track, i, at, state, rtl, onPress, onLongPress }: { track: Tra
     const d = i - at.value; const far = Math.min(1, Math.abs(d));
     return { opacity: 1 - 0.45 * far, zIndex: far < 0.5 ? 2 : 1, transform: [{ translateX: way * d * (d < 0 ? STEP + 40 : STEP) }, { scale: 1 - (1 - SMALL) * far }] as any };
   });
-  const disc = useAnimatedStyle(() => ({ transform: [{ translateX: way * out.value }, { rotate: turn.value % 360 + 'deg' }] as any }));
+  const disc = useAnimatedStyle(() => ({ transform: [{ translateX: way * (rest + out.value) }, { scale: k }, { rotate: turn.value % 360 + 'deg' }] as any }));
   const edge = rtl ? 'right' as const : 'left' as const;
   return (
-    <Animated.View style={[{ position: 'absolute', top: 18, [edge]: 22, width: FRONT, height: FRONT }, place]}>
+    <Animated.View style={[{ position: 'absolute', top: 18, [edge]: 22, width, height: FRONT, justifyContent: 'center' }, place]}>
       <Animated.View style={[{ position: 'absolute', [edge]: 0, top: (FRONT - DISC) / 2, width: DISC, height: DISC, borderRadius: DISC / 2, backgroundColor: '#0c0c0d', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }, disc]}>
         {RINGS.map((r) => <View key={r} style={{ position: 'absolute', width: r, height: r, borderRadius: r / 2, borderWidth: 1.4, borderColor: '#1d1d20' }} />)}
         <Image source={{ uri: track.cover }} style={{ width: 80, height: 80, borderRadius: 40 }} contentFit="cover" />
       </Animated.View>
       <Press onPress={onPress} onLongPress={onLongPress} scaleTo={0.98} accessibilityLabel={track.title + ', ' + t(state && state !== 'paused' ? 'pause' : 'play')} style={{ borderRadius: 24, boxShadow: colors.dark ? `${way * 8}px 0px 22px rgba(0,0,0,0.6)` : `${way * 3}px 3px 16px rgba(0,0,0,0.22)` } as any}>
-        <Cover uri={track.cover} size={FRONT} radius={24} />
+        <WholeCover track={track} room={ROOM} radius={24} />
       </Press>
     </Animated.View>
   );
@@ -61,12 +67,12 @@ const RINGS = Array.from({ length: 16 }, (_, k) => DISC - 8 - k * 7);
 
 function Song({ track, data, state, onHear, onMore }: { track: Track; data: ArtistMusicData; state: string; onHear: () => void; onMore: () => void }) {
   const { t, colors, rtl } = useSettings();
-  const dir = rtl ? 'row-reverse' as const : 'row' as const; const n = data.uses[track.id] || 0;
+  const dir = rtl ? 'row-reverse' as const : 'row' as const; const n = data.uses[track.id] || 0; const { width, height } = useCoverSize(track, placeOf(58));
   return (
     <View style={{ flexDirection: dir, alignItems: 'center', gap: 13, minHeight: 76, paddingHorizontal: 14, paddingVertical: 6 }}>
       <Press song onPressIn={() => warmTrack(track)} onPress={onHear} accessibilityLabel={track.title + ', ' + t(state && state !== 'paused' ? 'pause' : 'play')}>
-        <Cover uri={track.cover} size={58} radius={16} />
-        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.12)' }}><PlayIcon playing={Boolean(state) && state !== 'paused'} size={21} color="#fff" /></View>
+        <RowPlace><WholeCover track={track} room={placeOf(58)} radius={14} />
+          <View style={{ position: 'absolute', width, height, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.12)' }}><PlayIcon playing={Boolean(state) && state !== 'paused'} size={21} color="#fff" /></View></RowPlace>
       </Press>
       <Press onPress={() => router.push({ pathname: '/sound', params: { id: String(track.id) } })} onLongPress={onMore} scaleTo={0.99} style={{ flex: 1, minWidth: 0, gap: 3 }}>
         <T weight="semi" size={17} numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left' }}>{track.title}</T>
@@ -131,6 +137,8 @@ export function ArtistMusic({ id, rows }: { id: number; /** How many trdds are d
     { icon: 'w-clip', label: t(missing(x) ? 'featuredAdd' : 'seeItsWaves'), onPress: () => itsWaves(x) },
     ...(d.mine ? [{ icon: pinned ? 'w-pin-on' : 'w-pin', label: t(pinned ? 'unpinTrdd' : 'pinTrdd'), onPress: () => { pin(x.id, !pinned); } }] : []),
   ] }); };
+  // A long name takes smaller letters and a second line, never ones too small to read.
+  const long = now?.title.length || 0; const size = long <= 11 ? 31 : long <= 15 ? 26 : 19;
   const side = { textAlign: rtl ? 'right' as const : 'left' as const };
   // The first time: nothing half there.
   if (!data && !late) return <ActivityIndicator color={colors.muted} style={{ marginTop: 90 }} />;
@@ -145,7 +153,7 @@ export function ArtistMusic({ id, rows }: { id: number; /** How many trdds are d
       </GestureDetector>
       <View style={{ flexDirection: dir, alignItems: 'center', gap: 19, paddingTop: 15, paddingHorizontal: 18 }}>
         <Press onPress={() => router.push({ pathname: '/sound', params: { id: String(now.id) } })} scaleTo={0.99} style={{ flex: 1, minWidth: 0 }}>
-          <T weight="bold" size={31} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.62} style={{ lineHeight: 37, ...side, letterSpacing: tight(now.title, -1.4) }}>{now.title}</T>
+          <T weight="bold" size={size} numberOfLines={size > 25 ? 1 : 2} style={{ lineHeight: Math.round(size * 1.25), ...side, letterSpacing: tight(now.title, -size * 0.045) }}>{now.title}</T>
           <T muted size={14.5} numberOfLines={1} style={side}>{pinned ? <T weight="bold" size={14.5}>{t('pinnedWord')}{'  '}</T> : null}{isNew(now) ? <T weight="bold" size={14.5}>{t('newWord')}{'  '}</T> : null}{usedAndLong(d.uses[now.id] || 0, d.seconds[now.id] || 0, t)}</T>
         </Press>
         <Press onPress={() => itsWaves(now)} hitSlop={9} accessibilityLabel={t(missing(now) ? 'featuredAdd' : 'seeItsWaves')}><Icon name="w-clip" size={25} />

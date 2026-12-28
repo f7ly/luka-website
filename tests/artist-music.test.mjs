@@ -95,3 +95,18 @@ test('an artist’s profile has its four tabs, with something in them or not; ot
   const { readFileSync } = await import('node:fs'); const src = readFileSync(new URL('../app/src/app/wave-profile.tsx', import.meta.url), 'utf8');
   for (const x of ["data?.mine || songs || data?.waves.length", "(songs || data?.reposts?.length ? [{ key: 'reposts'", "(songs || data?.tagged ? [{ key: 'tagged'", "data && !tagId) setTagged([])", "if (lost || bare)"]) assert.ok(src.includes(x), x);
 });
+test('an artist nobody runs from an account has the same tab: lengths and uses, and nothing to change', async () => {
+  const { s, fan } = await world();
+  try {
+    s.db.seed('app_artists', [{ id: 8, name: 'Pk', username: 'pk', account_id: null, published: 1, listener_page: 0 }]);
+    s.db.seed('app_tracks', [{ id: 80, artist_id: 8, published: 1, title: 'p', duration_ms: 268191 }]); s.db.seed('app_waves', [wave(40, 2, 80)]);
+    for (const token of [fan, undefined]) { const r = await s.call('GET', '/api/app/w/music/8', { token }); assert.equal(r.status, 200); assert.deepEqual([r.data.seconds, r.data.uses, r.data.mine, r.data.fans], [{ 80: 268 }, { 80: 1 }, false, []]); }
+    assert.equal((await s.call('PUT', '/api/app/w/music/8/pin', { token: fan, body: { trackId: 80, on: true } })).status, 404); assert.equal((await s.call('PUT', '/api/app/w/music/8/pin', { body: { trackId: 80, on: true } })).status, 401);
+    assert.equal((await s.call('GET', '/api/app/w/sound/80', {})).data.mine, false);
+  } finally { s.done(); }
+});
+test('covers on an artist’s tab and a sound’s page are whole, and a long name stays readable', async () => {
+  const { readFileSync } = await import('node:fs'); const read = (p) => readFileSync(new URL('../app/src/' + p, import.meta.url), 'utf8');
+  const tab = read('components/ArtistMusic.tsx'); assert.doesNotMatch(tab, /<Cover |adjustsFontSizeToFit/); assert.match(tab, /<WholeCover track=\{track\} room=\{ROOM\}/); assert.match(tab, /<RowPlace/);
+  assert.match(read('app/sound.tsx'), /const TALL = Math\.min\(width, Math\.round\(width \/ shape\)\);/);
+});

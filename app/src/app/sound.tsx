@@ -21,6 +21,7 @@ import { useCatalog } from '../lib/catalog';
 import { useFresh } from '../lib/fresh';
 import { useHear } from '../lib/hear';
 import { originalOf, originalTrack } from '../lib/originals';
+import { useCoverSize } from '../lib/coverSize';
 import { usePlayer, warmTrack } from '../lib/player';
 import { clear } from '../lib/themes';
 import { useSettings } from '../lib/settings';
@@ -61,7 +62,8 @@ export default function SoundPage() {
   useEffect(() => { if (track && track.id > 0) warmTrack(track); }, [track?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const w = (width - GAP * 2) / 3; const cell = { width: w, height: w * 1.364, backgroundColor: colors.raised };
   const y = useSharedValue(0); const onScroll = useAnimatedScrollHandler((e) => { y.value = e.contentOffset.y; });
-  const TALL = width; const top = insets.top + 4;
+  // The cover's own shape, side to side: a video's is lower, an upright one stops at a square.
+  const { shape } = useCoverSize(track || {}, { width, height: width }); const TALL = Math.min(width, Math.round(width / shape)); const top = insets.top + 4;
   const stretch = useAnimatedStyle(() => ({ transform: [{ translateY: Math.min(0, y.value) }, { scale: y.value < 0 ? 1 - y.value / TALL : 1 }] as any }));
   const bar = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [TALL * 0.55, TALL * 0.68], [0, 1], Extrapolation.CLAMP) }));
   const round = (icon: any, label: string, onPress: () => void, flip?: boolean) => <Press onPress={onPress} hitSlop={6} scaleTo={0.9} accessibilityLabel={label} style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: colors.veil, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={22} flip={flip} /></Press>;
@@ -77,7 +79,7 @@ export default function SoundPage() {
   ) : null;
   const canUse = !own || Boolean(originalOf(track.id)?.open);
   // A long name takes smaller letters and a second line, never a cut in the middle of a word.
-  const size = title.length <= 9 ? 62 : title.length <= 14 ? 46 : title.length <= 24 ? 38 : 30;
+  const size = title.length <= 9 ? 62 : title.length <= 14 ? 46 : title.length <= 24 ? 38 : title.length <= 50 ? 30 : 23; const wide = TALL < width * 0.8;
   const blank = (k: number) => <View key={'b' + k} style={[cell, { opacity: 0.45 }]} />;
   const word = (icon: any, label: string, onPress: () => void) => <Press onPress={onPress} hitSlop={10} scaleTo={0.95} style={{ flexDirection: dir, alignItems: 'center', gap: 7 }}><Icon name={icon} size={22} /><T weight="semi" size={15}>{label}</T></Press>;
   return (
@@ -86,10 +88,10 @@ export default function SoundPage() {
         <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, height: TALL, backgroundColor: colors.raised }, stretch]}>
           {track.cover ? <Image source={{ uri: track.cover }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} /> : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="w-song" size={90} color={colors.faint} /></View>}
           <LinearGradient colors={[colors.dark ? 'rgba(0,0,0,0.38)' : 'rgba(255,255,255,0.35)', clear(colors.bg, 0)]} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: TALL * 0.26 }} />
-          <LinearGradient colors={[clear(colors.bg, 0), clear(colors.bg, 0.72), colors.bg]} locations={[0, 0.6, 1]} style={{ position: 'absolute', top: TALL * 0.44, left: 0, right: 0, bottom: -1 }} />
+          <LinearGradient colors={[clear(colors.bg, 0), clear(colors.bg, 0.72), colors.bg]} locations={[0, 0.6, 1]} style={{ position: 'absolute', top: TALL * (wide ? 0.62 : 0.44), left: 0, right: 0, bottom: -1 }} />
         </Animated.View>
-        <View style={{ minHeight: TALL - 54, paddingTop: top + 60, justifyContent: 'flex-end', paddingHorizontal: 17 }}>
-          <T weight="bold" size={size} numberOfLines={size > 40 ? 1 : 2} adjustsFontSizeToFit={size > 40} minimumFontScale={0.6} accessibilityRole="header" style={{ lineHeight: Math.round(size * (/[\u0600-\u06ff]/.test(title) ? 1.35 : 1.06)), textAlign: rtl ? 'right' : 'left', letterSpacing: tight(title, -size * 0.055) }}>{title}</T>
+        <View style={{ minHeight: wide ? TALL + 46 : TALL - 54, paddingTop: top + 60, justifyContent: 'flex-end', paddingHorizontal: 17 }}>
+          <T weight="bold" size={size} numberOfLines={size > 40 ? 1 : size > 25 ? 2 : 3} adjustsFontSizeToFit={size > 40} minimumFontScale={0.6} accessibilityRole="header" style={{ lineHeight: Math.round(size * (/[\u0600-\u06ff]/.test(title) ? 1.35 : size > 30 ? 1.06 : 1.16)), textAlign: rtl ? 'right' : 'left', letterSpacing: tight(title, -size * 0.055) }}>{title}</T>
         </View>
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 14, paddingHorizontal: 17, marginTop: 7 }}>
           <Press onPress={toArtist} scaleTo={0.99} style={{ flex: 1, minWidth: 0, flexDirection: dir, alignItems: 'center', gap: 7 }}>
