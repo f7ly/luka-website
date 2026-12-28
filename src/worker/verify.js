@@ -65,6 +65,15 @@ async function markedOnes(db, id) {
   const [p, page] = await Promise.all([db.select('app_listeners', 'select=verified&id=eq.' + Number(id) + '&limit=1').then(one), pageOf(db, id)]);
   return Boolean(badge(page || p) || badge(p));
 }
+/** What stands behind an account's mark: what it is, since when, and where else it is. The day has been written down only since late
+ *  December 2026: for one from before it's looked for in Studio's own log, and else only its month is said (they're all from that one). */
+async function aboutMark(db, id, p, page) {
+  let at = (page && Number(page.verified) ? page.verified_at : p.verified_at) || null;
+  const [labels, asked, gave] = await Promise.all([labelsOf(db, id), db.select('app_verify_requests', 'select=links&account_id=eq.' + Number(id) + '&kind=eq.ask&status=eq.yes&order=id.desc&limit=1').then(one),
+    at ? null : db.select('studio_activity', 'select=created_at&entity=eq.' + encodeURIComponent('app account') + '&entity_id=eq.' + Number(id) + '&action=eq.gave&detail=like.' + encodeURIComponent('*Blue badge') + '&order=id.desc&limit=1').then(one).catch(() => null)]);
+  if (!at && gave?.created_at) { const t = Date.parse(String(gave.created_at).replace(' ', 'T').replace(/(\d\d:\d\d(?::\d\d(?:\.\d+)?)?)$/, '$1Z')); if (t) at = new Date(t).toISOString(); }
+  return { kind: labels[0] === 'official' ? 'official' : page || labels[0] === 'artist' ? 'artist' : 'person', at, ...(at ? {} : { month: '2026-12-15T00:00:00Z' }), accounts: Object.keys(asked?.links || {}) };
+}
 const lastOf = async (db, id) => one(await db.select('app_verify_requests', 'select=*&account_id=eq.' + Number(id) + '&kind=eq.ask&order=id.desc&limit=1'));
 /** What its own person sees of a request: never the picture, nor where it is. */
 const shown = (r) => (!r || r.status === 'withdrawn' ? null : { status: r.status, sentAt: r.created_at, links: r.links || {}, idKind: r.id_kind || '', ageOk: Boolean(r.age_ok), decidedAt: r.decided_at || null,
@@ -86,18 +95,20 @@ export async function handleVerify({ path, method, request, db, env, me, listene
     const id = Number(of[1]);
     const [p, page, hid, paused] = await Promise.all([db.select('app_listeners', 'select=id,verified,verified_at,locked&id=eq.' + id + '&limit=1').then(one), pageOf(db, id), blockBetween(db, me, id), pausedOnes(db, me)]);
     if (!p || hid || p.locked || paused.has(id) || !(badge(page) || badge(p))) return fail('Not found.', 404);
-    const [labels, asked] = await Promise.all([labelsOf(db, id), db.select('app_verify_requests', 'select=links&account_id=eq.' + id + '&kind=eq.ask&status=eq.yes&order=id.desc&limit=1').then(one)]);
-    return reply({ kind: labels[0] === 'official' ? 'official' : page || labels[0] === 'artist' ? 'artist' : 'person', at: (page && Number(page.verified) ? page.verified_at : p.verified_at) || null, accounts: Object.keys(asked?.links || {}) });
+    return reply(await aboutMark(db, id, p, page));
   }
 
   if (!me) return fail('Sign in first.', 401);
   if (path === '/api/app/verify' && method === 'GET') {
-    if (!can) return reply({ can: false });
-    const [last, marked] = await Promise.all([lastOf(db, me), markedOnes(db, me)]);
+    // Verified already: their own page about it, open to them whether asking is open to everyone or not.
+    const [p, page] = await Promise.all([db.select('app_listeners', 'select=id,verified,verified_at&id=eq.' + Number(me) + '&limit=1').then(one), pageOf(db, me)]);
+    const marked = Boolean(badge(page || p) || badge(p)); const mark = marked && p ? await aboutMark(db, me, p, page) : null;
+    if (!can) return reply({ can: false, ...(mark ? { marked, mark } : {}) });
+    const last = await lastOf(db, me);
     // A number shows once signing in with one is open to everyone (the owner's accounts see it before).
     const phoneOn = phoneOpen(env) || (owner && phoneReady(env));
     const phone = phoneOn ? one(await db.select('app_sign_ins', 'select=sub&listener_id=eq.' + Number(me) + '&way=eq.phone&limit=1'))?.sub : '';
-    return reply({ can: true, marked, again: owner, email: shortMail(listener.email), phoneOn, phone: shortPhone(phone), asked: last?.status === 'yes' && !marked ? null : shown(last) });
+    return reply({ can: true, marked, ...(mark ? { mark } : {}), again: owner, email: shortMail(listener.email), phoneOn, phone: shortPhone(phone), asked: last?.status === 'yes' && !marked ? null : shown(last) });
   }
   if (!can) return fail('Not found.', 404);
   if (method !== 'POST') return null;

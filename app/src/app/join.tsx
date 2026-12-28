@@ -42,7 +42,7 @@ export default function Join() {
   const on = (said: Asks | void) => {
     const asks: Asks | null = said || null;
     if (asks?.locked) { leave(); Alert.alert(t('tooYoungTitle'), t('tooYoungBody')); return; }
-    if (asks?.needCode) { setJoining(null); router.replace({ pathname: '/account', params: { email: asks.login, ticket: asks.ticket, to: asks.sentTo, digits: String(asks.digits), by: asks.by || '', can: (asks.can || []).join(','), home: '1' } }); return; }
+    if (asks?.needCode) { setJoining(null); router.replace({ pathname: '/account', params: { email: asks.login, ticket: asks.ticket, to: asks.sentTo, digits: String(asks.digits), by: asks.by || '', can: (asks.can || []).join(','), toPhone: asks.to?.phone || '', toEmail: asks.to?.email || '', home: '1' } }); return; }
     if (asks?.needMore && byPhone) { setMailOk(mail.trim().toLowerCase()); go('born'); return; }
     if (asks?.needMore) { setName(asks.name || ''); setHandle(asks.username || ''); setPicture(asks.picture || ''); go('name'); return; }
     setJoining(null); goHome();

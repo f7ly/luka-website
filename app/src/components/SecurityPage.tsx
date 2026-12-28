@@ -11,7 +11,6 @@ import { useSettings } from '../lib/settings';
 import { askWay, isOutside, WAY, WAYS, type Way } from '../lib/ways';
 import { lockAvailable, useAppLockSetting } from './AppLock';
 import { ProveSheet, SECURITY, type Proof, type Security } from './ProveSheet';
-import { PhoneRow } from './PhoneRow';
 import { Icon, Press, T } from './ui';
 import { Band, MainButton, MenuRow, Named } from './kit';
 import { ago } from '../lib/social';
@@ -90,7 +89,6 @@ export function SecurityPage({ part, when }: { part: 'security' | 'security-log'
       </> : null}
       <MenuRow tall={64} icon="w-key" label={t('password')} value={data.hasPassword ? '' : t('setPassword')} onPress={() => router.push('/password')} />
       {data.hasPassword ? <MenuRow tall={64} icon="w-shield" label={t('twoStepVerification')} on={data.twoStep} onSwitch={(v) => setAsk(v ? 'on' : 'off')} /> : <MenuRow tall={64} icon="w-shield" label={t('twoStepVerification')} hint={t('twoStepNeedsPassword')} onPress={() => router.push('/password')} />}
-      <PhoneRow data={data} onChange={load} />
       {data.twoStep ? <MenuRow tall={64} icon="w-doc" label={t('backupCodes')} value={t('backupLeft', { n: data.backupLeft })} onPress={() => setAsk('codes')} /> : null}
       {lockAvailable() ? <MenuRow tall={64} icon="w-face-id" label={t('appLock')} on={lock} onSwitch={(v) => { setLock(v); }} /> : null}
       {ways.length ? <Band /> : null}

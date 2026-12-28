@@ -3,6 +3,7 @@
 // is the same one from page to page, so the keyboard stays where it is and nothing written is lost.
 import { goBack, goHome } from '../lib/goBack';
 import { tourNext } from '../components/Tour';
+import { MenuRow } from '../components/kit';
 import { CodeBoxes } from '../components/CodeBoxes';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -15,7 +16,7 @@ import { useAccount, type Step2 } from '../lib/account';
 import { cleanUsername, useUsernameCheck } from '../lib/usernameCheck';
 import { useSettings } from '../lib/settings';
 
-type Step = 'name' | 'username' | 'email' | 'password' | 'code';
+type Step = 'name' | 'username' | 'email' | 'password' | /** 2-step: where the code goes. */ 'pick' | 'code';
 const NEW: Step[] = ['name', 'username', 'email', 'password'];
 const MAIL = /^\S+@\S+\.\S+$/;
 
@@ -23,8 +24,8 @@ export default function LogIn() {
   const { t, colors, rtl, lang } = useSettings();
   const account = useAccount();
   const insets = useSafeAreaInsets();
-  const { mode, email: knownEmail, ticket: given, to: sentBefore, digits: givenDigits, by: sentBy, can: canBy, home, forgot: lost } = useLocalSearchParams<{ /** The code asked for after Telegram: then home. */ home?: string; /** From the link in an email: a new password is set after the code. */ forgot?: string; mode?: string; email?: string; /** Already asked for (an artist's new account): straight to the code, then back. */ ticket?: string; to?: string; digits?: string; /** Where the 2-step code went, and where it can go. */ by?: string; can?: string }>();
-  const [step, setStep] = useState<Step>(given ? 'code' : mode === 'signup' ? 'name' : 'email');
+  const { mode, email: knownEmail, ticket: given, to: sentBefore, digits: givenDigits, by: sentBy, can: canBy, toPhone, toEmail, home, forgot: lost } = useLocalSearchParams<{ /** The code asked for after Telegram: then home. */ home?: string; /** From the link in an email: a new password is set after the code. */ forgot?: string; mode?: string; email?: string; /** Already asked for (an artist's new account): straight to the code, then back. */ ticket?: string; to?: string; digits?: string; /** Where the 2-step code went, and where it can go. */ by?: string; can?: string; /** Nothing sent yet: they pick one of these. */ toPhone?: string; toEmail?: string }>();
+  const [step, setStep] = useState<Step>(given ? (toPhone ? 'pick' : 'code') : mode === 'signup' ? 'name' : 'email');
   const [email, setEmail] = useState(knownEmail || '');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
@@ -65,7 +66,8 @@ export default function LogIn() {
     } finally { setBusy(false); }
   };
 
-  const stepCode = (way: string) => run(async () => { const n = await account.stepCode(ticket, way, lang); setTicket(n.ticket); setSentTo(n.sentTo); setDigits(n.digits); setBy(n.by); setCan(n.can); setCode(''); });
+  const [places, setPlaces] = useState({ phone: toPhone || '', email: toEmail || '' });
+  const stepCode = (way: string) => run(async () => { const n = await account.stepCode(ticket, way, lang); setTicket(n.ticket); setSentTo(n.sentTo); setDigits(n.digits); setBy(n.by); setCan(n.can); setCode(''); setBackup(''); if (step === 'pick') go('code'); });
   // Asked for again while signing up: the same details, a new code and ticket.
   const sendCode = () => run(async () => { if (creating && ticket) { const n = await account.signUp(name.trim(), login, password, handle.trim()); setTicket(n.ticket); setSentTo(n.sentTo); setDigits(n.digits); setCode(''); return; } const sent = await account.sendCode(login); if (!ticket) setBackup(''); setSentTo(sent.sentTo); setDigits(sent.digits); setCode(''); go('code'); });
   // Refused: the boxes empty, ready for it to be typed again.
@@ -76,14 +78,14 @@ export default function LogIn() {
     if (creating && handleState === 'invalid') throw new Error(t('usernameRules'));
     // A new account: the code sent to its email makes it. 2-step verification: the password was right, now the code.
     const twoStep = creating ? await account.signUp(name.trim(), login, password, handle.trim()) : await account.signIn(login, password, lang);
-    if (twoStep) { const went = creating ? null : twoStep as Step2; setBy(went?.by || ''); setCan(went?.can || []); setTicket(twoStep.ticket); setSentTo(twoStep.sentTo); setDigits(twoStep.digits); setCode(''); setBackup(''); go('code'); }
+    if (twoStep) { const went = creating ? null : twoStep as Step2; setBy(went?.by || ''); setCan(went?.can || []); if (went?.to) { setPlaces(went.to); setBackup(''); go('pick'); return; } setTicket(twoStep.ticket); setSentTo(twoStep.sentTo); setDigits(twoStep.digits); setCode(''); setBackup(''); go('code'); }
   });
   const i = NEW.indexOf(step); const at = creating && i >= 0 ? i + 1 : 0;
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/welcome'));
-  const back = () => (given || step === 'name' ? leave() : step === 'code' ? go(creating || forgot.current || backup === 'password' ? (creating ? 'password' : 'email') : cameFrom.current, -1) : creating ? go(NEW[i - 1], -1) : step === 'password' ? go('email', -1) : leave());
+  const back = () => (given || step === 'name' ? leave() : step === 'code' ? go(creating || forgot.current || backup === 'password' ? (creating ? 'password' : 'email') : cameFrom.current, -1) : creating ? go(NEW[i - 1], -1) : step === 'pick' ? go('password', -1) : step === 'password' ? go('email', -1) : leave());
   // Where the code was asked from: the email, or a password that needs one too.
   const cameFrom = useRef<Step>('email'); useEffect(() => { if (step !== 'code') cameFrom.current = step; }, [step]);
-  const good = { name: Boolean(name.trim()), username: Boolean(handle) && !['taken', 'invalid', 'checking'].includes(handleState), email: creating ? MAIL.test(login) : loginOk, password: creating ? password.length >= 8 : password.length > 0, code: code.length === (backup ? 12 : digits) }[step];
+  const good = { name: Boolean(name.trim()), username: Boolean(handle) && !['taken', 'invalid', 'checking'].includes(handleState), email: creating ? MAIL.test(login) : loginOk, password: creating ? password.length >= 8 : password.length > 0, pick: false, code: code.length === (backup ? 12 : digits) }[step];
   const next = () => {
     if (busy || !good) return;
     if (creating) { if (step === 'password') { withPassword(); return; } go(NEW[i + 1]); return; }
@@ -99,6 +101,7 @@ export default function LogIn() {
     username: { title: t('askUsername'), value: handle, set: (v) => setHandle(cleanUsername(v)), hint: '@luka', latin: true, extra: { autoCapitalize: 'none', textContentType: 'none', autoComplete: 'off', maxLength: 11, keyboardType: Platform.OS === 'ios' ? 'ascii-capable' : 'default' } },
     email: { title: t(creating ? 'askEmail' : lost ? 'forgotPassword' : 'welcomeBack'), value: email, set: setEmail, hint: creating ? 'name@email.com' : t('emailOrUsername'), latin: true, extra: creating ? { ...mail, autoComplete: 'email', textContentType: 'emailAddress' } : { ...mail, autoComplete: 'username', textContentType: 'username' } },
     password: { title: t(creating ? 'askPassword' : 'yourPassword'), value: password, set: typed, latin: true, extra: { autoCapitalize: 'none', secureTextEntry: !seen, autoComplete: creating ? 'new-password' : 'current-password', textContentType: creating ? 'newPassword' : 'password' } },
+    pick: { title: t('codeWhere'), value: '', set: () => {} },
     code: { title: t(backup ? 'backupType' : 'codeTitle'), value: code, set: (v) => setCode(digitsOf(v).slice(0, 12)), hint: '0000 0000 0000', latin: true, extra: { keyboardType: 'number-pad', textContentType: 'none', autoComplete: 'off' } },
   };
   const now = onIt[step]; const boxes = step === 'code' && !backup;
@@ -114,10 +117,13 @@ export default function LogIn() {
         <Animated.View style={slide}>
           <Asked title={now.title}>
             {/* It stays on the page under the digits, so there's always something the keyboard belongs to. */}
-            <View style={boxes ? { position: 'absolute', left: 22, right: 22, top: 0, opacity: 0 } : null} pointerEvents={boxes ? 'none' : 'auto'} accessibilityElementsHidden={boxes} importantForAccessibility={boxes ? 'no-hide-descendants' : 'auto'}>
+            {step === 'pick' ? <View style={{ marginTop: 22, marginHorizontal: -20 }}>
+              {([['email', 'w-mail', t('emailLabel'), places.email], ['phone', 'w-phone', t('phoneNumber'), places.phone]] as const).map(([way, icon, label, to]) => <MenuRow key={way} tall={72} icon={icon} label={label} hint={'\u2066' + to + '\u2069'} onPress={() => { if (!busy) stepCode(way); }} />)}
+              {error ? <T size={15} style={{ marginTop: 12, marginHorizontal: 20, color: colors.danger, textAlign: rtl ? 'right' : 'left' }}>{error}</T> : null}
+            </View> : <View style={boxes ? { position: 'absolute', left: 22, right: 22, top: 0, opacity: 0 } : null} pointerEvents={boxes ? 'none' : 'auto'} accessibilityElementsHidden={boxes} importantForAccessibility={boxes ? 'no-hide-descendants' : 'auto'}>
               <BigField input={line} value={now.value} onChange={(v) => { setError(''); now.set(v); }} hint={now.hint} lead={step === 'username' ? '@' : ''} latin={now.latin} end={mark} note={boxes ? '' : said} bad={Boolean(error) || (step === 'username' && handleState === 'taken')}
                 autoFocus={!given} returnKeyType="next" submitBehavior="submit" blurOnSubmit={false} onSubmitEditing={() => (step === 'code' ? (good ? checkCode() : undefined) : next())} {...now.extra} />
-            </View>
+            </View>}
             {boxes ? <View style={{ marginTop: 16 }}>
               <CodeBoxes now value={code} onChange={(v) => { setError(''); setCode(v); }} digits={digits} onFull={(v) => checkCode(v)} busy={busy} wrong={wrong} />
               <T size={15.5} style={{ marginTop: 14, color: error ? colors.danger : colors.muted, textAlign: rtl ? 'right' : 'left' }}>{error || (second && by === 'phone' ? t('phoneSentTo', { phone: '\u2066' + sentTo + '\u2069' }) : t('codeSentTo', { email: '\u2068' + (sentTo || login) + '\u2069' }))}</T>
@@ -132,13 +138,13 @@ export default function LogIn() {
             {(given && !second) || backup ? null : <SmallPill icon="w-reload" label={t('resendShort')} off={busy} onPress={() => (second ? stepCode(by) : sendCode())} />}
             {otherWay && !backup ? <SmallPill icon={otherWay === 'phone' ? 'w-phone' : 'w-mail'} label={otherWay === 'phone' ? 'WhatsApp' : t('emailLabel')} off={busy} onPress={() => stepCode(otherWay)} /> : null}
             {creating || given || ticket ? null : <SmallPill icon="w-key" label={t('usePassword')} onPress={() => go('password')} />}
-            {ticket && !creating && !given && backup !== 'password' ? <SmallPill icon={backup ? 'w-mail' : 'w-key'} label={t(backup ? 'useCode' : 'backupUse')} onPress={() => { setError(''); setCode(''); setBackup(backup ? '' : 'code'); }} /> : null}
-          </View> : <View style={{ flex: 1 }}>
+            {ticket && !creating && (!given || second || places.phone) && backup !== 'password' ? <SmallPill icon={backup ? 'w-mail' : 'w-key'} label={t(backup ? 'useCode' : 'backupUse')} onPress={() => { setError(''); setCode(''); setBackup(backup ? '' : 'code'); if (backup && !by && places.phone) go('pick', -1); }} /> : null}
+          </View> : step === 'pick' ? <View style={{ flex: 1, flexDirection: dir }}><SmallPill icon="w-key" label={t('backupUse')} off={busy} onPress={() => { setCode(''); setBackup('code'); go('code'); }} /></View> : <View style={{ flex: 1 }}>
             {creating && step === 'name' ? other(t('haveAccountQ'), t('logIn'), () => { setCreating(false); setTicket(''); go('email'); })
               : !creating && step === 'email' ? other(t('newHereQ'), t('signUpShort'), () => { setCreating(true); setTicket(''); go('name'); })
               : !creating && step === 'password' ? <Press onPress={() => { forgot.current = true; setTicket(''); sendCode(); }} disabled={busy} hitSlop={10}><T weight="bold" size={15.5}>{t('forgotPassword')}</T></Press> : null}
           </View>}
-          {boxes ? (busy ? <ActivityIndicator color={colors.text} style={{ width: 48, height: 48 }} /> : null) : <OnButton label={t(step === 'password' && !creating ? 'logIn' : 'continue')} busy={busy} off={!good} onPress={() => (step === 'code' ? checkCode() : next())} />}
+          {boxes || step === 'pick' ? (busy ? <ActivityIndicator color={colors.text} style={{ width: 48, height: 48 }} /> : null) : <OnButton label={t(step === 'password' && !creating ? 'logIn' : 'continue')} busy={busy} off={!good} onPress={() => (step === 'code' ? checkCode() : next())} />}
         </View>
         {creating && step !== 'code' ? <LegalLinks /> : null}
       </ScrollView>

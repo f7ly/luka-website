@@ -1,6 +1,5 @@
 // Settings: one open list with a wide line between its groups, each row opening its own page. Every page is this screen with
 // ?page=…, so the back gesture walks back through them.
-import { useMark } from '../components/VerifiedSheet';
 import { goBack, goHome } from '../lib/goBack';
 import { askHere } from '../lib/social';
 import Constants from 'expo-constants';
@@ -85,12 +84,10 @@ export default function WaveSettings({ music = false }: { music?: boolean }) {
   const [sec, setSec] = useState<Security | null>(peek<Security>(SECURITY, account.token) || null); const readSec = () => { api<Security>(SECURITY, { token: account.token }).then(setSec).catch(() => {}); };
   useFocusEffect(useCallback(() => { if (page === 'account' && account.token) readSec(); }, [page, account.token])); // eslint-disable-line react-hooks/exhaustive-deps
   // Asked for as the page opens, so a tap on Verification goes on at once.
-  const mark = useMark();
   useEffect(() => { if (page === 'account' && account.token) api(VERIFY, { token: account.token }).catch(() => {}); }, [page, account.token]);
   const openVerify = async () => {
     const v = peek<Verify>(VERIFY, account.token) || await api<Verify>(VERIFY, { token: account.token }).catch(() => null);
-    if (!v?.can) Alert.alert(t('verification'), myBadge(account.listener) ? t('verifiedByLuka') : t('yourAccountIsNotVerified'));
-    else if (v.marked && !v.again) mark.open(account.listener?.id); else router.push('/verify' as any);
+    if (v?.can || v?.marked) router.push('/verify' as any); else Alert.alert(t('verification'), myBadge(account.listener) ? t('verifiedByLuka') : t('yourAccountIsNotVerified'));
   };
 
   // What each page loads.
@@ -383,7 +380,7 @@ export default function WaveSettings({ music = false }: { music?: boolean }) {
       <View style={{ flex: 1, backgroundColor: colors.page }}>
         {header(titles[page])}
         <SeekScroll label={at ? t(at) : undefined} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 10, paddingBottom: insets.bottom + 60 }}>{body}</SeekScroll>
-        {offSheet}{mark.sheet}
+        {offSheet}
         <ProveSheet open={leaving} danger title={t('deleteAccount')} note={t('deleteAccountAsk')} action={t('deleteAccount')} onClose={() => setLeaving(false)} onProof={async (proof) => { await account.deleteAccount(proof); setLeaving(false); goHome(); }} />
         <MenuSheet open={ask} onClose={() => setAsk(false)} title={t('refreshFeedHint')} items={[{ icon: 'w-reload', label: t('refreshFeed'), danger: true, onPress: () => { api('/api/app/w/settings', { method: 'PATCH', body: { feed_reset: true }, token: account.token }).then(() => { forgetTaste(); toast(t('refreshFeedDone')); }).catch(() => toast(t('somethingWrong'))); } }]} />
       </View>

@@ -4,20 +4,18 @@ import { View } from 'react-native';
 import { api } from '../lib/api';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
-import { shortDate } from '../lib/saudiDate';
-import type { Site } from '../lib/verifyLinks';
+import { monthYear, shortDate } from '../lib/saudiDate';
 import { Panel } from './Panel';
 import { Press, T } from './ui';
-import { BigSeal, Cards, Line, SITE_LOOK, useLook } from './VerifyParts';
+import { BigSeal, Cards, Line, SITE_LOOK, useLook, type Mark } from './VerifyParts';
 
-export type Mark = { kind: 'person' | 'artist' | 'official'; at: string | null; accounts: Site[] };
 /** What stands behind a mark, in a card. */
 export function MarkCard({ mark, dark }: { mark: Mark; dark?: boolean }) {
   const { t, lang } = useSettings(); const look = useLook(); const said = (v: string) => <T size={15} numberOfLines={2} style={{ color: look.soft, flexShrink: 1, maxWidth: 190 }}>{v}</T>;
   return (
     <Cards dark={dark}>
       <Line icon="w-person" title={t(mark.kind === 'official' ? 'labelOfficial' : mark.kind === 'artist' ? 'labelArtist' : 'personWord')} />
-      {mark.at ? <Line icon="w-clock" title={t('verifiedWord')} end={said(shortDate(mark.at, lang))} /> : null}
+      {mark.at || mark.month ? <Line icon="w-clock" title={t('verifiedWord')} end={said(mark.at ? shortDate(mark.at, lang) : monthYear(mark.month!, lang))} /> : null}
       {mark.accounts.length ? <Line icon="w-link" title={t('accountsWord')} end={said(mark.accounts.map((s) => t(SITE_LOOK[s].name)).join(lang === 'ar' ? '، ' : ', '))} /> : null}
     </Cards>
   );

@@ -69,7 +69,7 @@ export default function Phone() {
   const check = (v: string) => run(async () => {
     const asks = (await account.withWay('phone', { ticket, code: v, phone: number, key, lang })) || null;
     if (link) { toast(t('phoneAdded')); goBack(); return; }
-    if (asks?.needCode) router.replace({ pathname: '/account', params: { email: asks.login, ticket: asks.ticket, to: asks.sentTo, digits: String(asks.digits), by: asks.by || '', can: (asks.can || []).join(','), home: '1' } });
+    if (asks?.needCode) router.replace({ pathname: '/account', params: { email: asks.login, ticket: asks.ticket, to: asks.sentTo, digits: String(asks.digits), by: asks.by || '', can: (asks.can || []).join(','), toPhone: asks.to?.phone || '', toEmail: asks.to?.email || '', home: '1' } });
     else if (asks?.needMore) { setJoining({ ticket: asks.ticket || '', asks }); router.replace('/join' as any); } else goHome();
   });
   const back = () => (ticket ? go('', -1) : link || router.canGoBack() ? goBack() : router.replace('/welcome'));
