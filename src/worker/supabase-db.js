@@ -2,7 +2,7 @@ import { wrongWithWhole } from './file-kinds.js';
 import { CLOSED, isClosed, roomOf } from './closed-files.js';
 // Supabase REST data layer for the LuKa Cloudflare Worker.
 // Server-side only: SUPABASE_SERVICE_ROLE_KEY must remain a Worker Secret.
-import { tablesOf } from './memory.js';
+import { READS, tablesOf, WIDE } from './memory.js';
 import { ALONE } from './one-trip.js';
 
 export function createSupabase(env) {
@@ -18,10 +18,21 @@ export function createSupabase(env) {
 
   // Inside a batch (see near-db.js): the same read asked twice at once is one trip. Any write starts over.
   const reads = env.READS; const memory = env.MEMORY;
+  // What this page asks is noted, for it to be asked together next time (see ahead.js).
+  const noted = (kind, name, said, rows) => {
+    if (!env.ASKED) return rows;
+    const q = { kind, name, said }; env.ASKED.push(q);
+    // (Too much of it to be kept: it would only be asked twice.)
+    rows.then((r) => { if (Array.isArray(r) && r.length > WIDE) q.big = true; }, () => { q.big = true; }); return rows;
+  };
   async function request(table, options = {}) {
     const { method = 'GET', query = '', headers } = options;
     // Beside the database, a moment's memory of what it said (see memory.js).
-    if (memory) return method === 'GET' ? memory.read(tablesOf(table, query), table + '?' + query + JSON.stringify(headers || '') + (options.prefer || ''), () => ask(table, options)) : memory.write(table, method, () => ask(table, options));
+    if (memory && method === 'GET') {
+      const rows = memory.read(tablesOf(table, query), table + '?' + query + JSON.stringify(headers || '') + (options.prefer || ''), () => ask(table, options));
+      return headers && Object.keys(headers).length || options.prefer ? rows : noted('get', table, query, rows);
+    }
+    if (memory) return memory.write(table, method, () => ask(table, options));
     if (!reads) return ask(table, options);
     if (method !== 'GET') { reads.clear(); return ask(table, options); }
     const key = table + '?' + query + JSON.stringify(headers || '') + (options.prefer || '');
@@ -199,7 +210,7 @@ export function createSupabase(env) {
         prefer: returning ? 'return=representation' : 'return=minimal'
       });
     },
-    rpc: memory ? (name, args = {}) => memory.call(name, args, () => rpc(name, args)) : rpc
+    rpc: memory ? (name, args = {}) => { const rows = memory.call(name, args, () => rpc(name, args)); return READS[name] ? noted('rpc', name, JSON.stringify(args), rows) : rows; } : rpc
   });
 }
 

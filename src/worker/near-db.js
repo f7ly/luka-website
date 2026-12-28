@@ -4,12 +4,14 @@
 // there, asks everything next door in a few milliseconds each, and one answer comes back.
 import { handleAppApi } from './app-api.js';
 import { OneTrip } from './one-trip.js';
+import { Ahead } from './ahead.js';
+import { createSupabase } from './supabase-db.js';
 import { forgetNear, Memory, NEAR_ROOM } from './memory.js';
 
 // One of them, so every write passes the memory it may have made old (it can serve hundreds of calls a second).
 // Accounts, Waves, stories, messages, people, likes, follows, the catalog, mixes, charts, jams and posts.
 // Files and app updates stay near the listener (they're kept at the edge).
-const NEAR = /^\/api\/app\/(w\/|s\/|x\/|people(\/|$)|follows(\/|$)|likes(\/|$)|playlists(\/|$)|alerts$|me$|history|gifts|batch$|catalog$|for-you$|jam(\/|$)|posts(\/|$)|charts(\/|$)|device\/accounts$|artist(\/|$)|tracks\/\d+\/(reaction|reactions)$|plays$|username\/check$|w\/upload$|w\/comment-upload$)/;
+const NEAR = /^\/api\/app\/(w\/|s\/|x\/|people(\/|$)|follows(\/|$)|likes(\/|$)|playlists(\/|$)|alerts$|version$|me(\/(security|theme))?$|history|gifts|batch$|catalog$|for-you$|jam(\/|$)|posts(\/|$)|charts(\/|$)|device\/accounts$|artist(\/|$)|tracks\/\d+\/(reaction|reactions)$|plays$|username\/check$|w\/upload$|w\/comment-upload$)/;
 // Files themselves stay near the listener; asking where to send one is only words.
 export const runsNearDb = (path) => NEAR.test(path) && (/^\/api\/app\/w\/(comment-)?upload$/.test(path) || !/upload|\/live|\/(avatar|cover|file|image|audio|canvas)$/.test(path));
 
@@ -18,6 +20,17 @@ const roomOf = (request, path) => {
   if (path === '/api/app/catalog') return 'near-catalog';
   return NEAR_ROOM;
 };
+
+/** One call answered here; the questions it asked last time go out together first (see ahead.js). */
+async function answered(request, env, url, ctx) {
+  const key = env.AHEAD && env.MEMORY ? await env.AHEAD.key(request, url).catch(() => null) : null;
+  if (!key) return handleAppApi(request, env, url, ctx);
+  await env.AHEAD.ask(key, createSupabase(env)).catch(() => 0);
+  const asked = [];
+  const answer = await handleAppApi(request, { ...env, ASKED: asked }, url, ctx);
+  if (answer?.status === 200) env.AHEAD.learn(key, asked);
+  return answer;
+}
 
 // Pages that each ask for several things ask for all of them in one trip: { paths: [...] } gives
 // { answers: [{ status, data }] } in the same order. Only reading, and only what runs here anyway.
@@ -37,7 +50,7 @@ async function batch(request, env, url, ctx) {
     try {
       const headers = new Headers(request.headers); headers.delete('content-type'); headers.delete('content-length');
       if (typeof have[i] === 'string' && /^[a-f0-9]{1,40}$/.test(have[i])) headers.set('x-have', have[i]);
-      const answer = await handleAppApi(new Request(at.toString(), { headers, ...(request.cf ? { cf: request.cf } : {}) }), shared, at, ctx);
+      const answer = await answered(new Request(at.toString(), { headers, ...(request.cf ? { cf: request.cf } : {}) }), shared, at, ctx);
       const mark = answer?.headers.get('x-mark');
       if (answer?.headers.get('x-same')) return { status: 200, same: true, mark };
       return { status: answer?.status || 404, ...(mark ? { mark } : {}), data: answer ? await answer.json().catch(() => null) : null };
@@ -45,7 +58,7 @@ async function batch(request, env, url, ctx) {
   }));
   return json({ answers });
 }
-const run = (request, env, url, ctx) => (url.pathname === '/api/app/batch' ? batch : handleAppApi)(request, env, url, ctx);
+const run = (request, env, url, ctx) => (url.pathname === '/api/app/batch' ? batch : answered)(request, env, url, ctx);
 
 /** Runs an app call beside the database; here as before when that isn't possible. */
 export async function nearDb(request, env, url, ctx) {
@@ -74,13 +87,13 @@ export async function nearDb(request, env, url, ctx) {
 }
 
 export class NearDb {
-  constructor(state, env) { this.state = state; this.env = env; this.memory = new Memory(); }
+  constructor(state, env) { this.state = state; this.env = env; this.memory = new Memory(); this.ahead = new Ahead(state.storage); }
 
   async fetch(request) {
     const began = Date.now();
     const url = new URL(request.url);
     if (url.pathname === '/forget') { this.memory.forget(); return new Response('ok'); }
-    const answer = await run(request, { ...this.env, TRIP: new OneTrip(), ...(url.pathname === '/api/app/catalog' ? {} : { MEMORY: this.memory }) }, url, { waitUntil: (job) => this.state.waitUntil(job) });
+    const answer = await run(request, { ...this.env, TRIP: new OneTrip(), ...(url.pathname === '/api/app/catalog' ? {} : { MEMORY: this.memory, AHEAD: this.ahead }) }, url, { waitUntil: (job) => this.state.waitUntil(job) });
     if (!answer) return new Response(JSON.stringify({ error: 'Not found.' }), { status: 404, headers: { 'content-type': 'application/json; charset=utf-8' } });
     const headers = new Headers(answer.headers);
     headers.set('server-timing', 'near;dur=' + (Date.now() - began));
