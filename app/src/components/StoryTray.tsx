@@ -20,22 +20,24 @@ import { Avatar, Icon, Press, T } from './ui';
 /** What colour a ring is: new, new for close friends, or seen. */
 export const ringColour = (dark: boolean, fresh: boolean, close?: boolean) => (fresh ? (close ? CLOSE_GREEN : dark ? '#ffffff' : '#000000') : dark ? '#62656D' : '#B4B7BE');
 
+/** The ring while a story goes up: it turns. */
+function Turning({ size }: { size: number }) {
+  const { colors } = useSettings(); const turn = useSharedValue(0);
+  useEffect(() => { turn.value = withRepeat(withTiming(360, { duration: 1100, easing: Easing.linear }), -1, false); return () => cancelAnimation(turn); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const spin = useAnimatedStyle(() => ({ transform: [{ rotate: turn.value + 'deg' }] }));
+  return (
+    <Animated.View style={[{ position: 'absolute', width: size, height: size }, spin]}>
+      <LinearGradient colors={colors.dark ? ['#ffffff', '#ffffff', 'transparent'] : ['#000000', '#000000', 'transparent']} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={{ width: size, height: size, borderRadius: size / 2 }} />
+    </Animated.View>
+  );
+}
+
 /** A face with its story's ring (new, for close friends, or seen); `none`: no story, so no ring. `who`: their green dot while they're here. */
 export function StoryRing({ uri, name, size, fresh, close, none, who, here, back, children, spinning }: { uri?: string; name: string; size: number; fresh: boolean; close?: boolean; none?: boolean; who?: number; /** Known here already. */ here?: boolean; /** What it stands on, when it isn't the page. */ back?: string; children?: React.ReactNode; /** Going up: the ring turns, like Instagram's. */ spinning?: boolean }) {
-  const turn = useSharedValue(0);
-  useEffect(() => {
-    if (spinning) turn.value = withRepeat(withTiming(360, { duration: 1100, easing: Easing.linear }), -1, false);
-    else { cancelAnimation(turn); turn.value = 0; }
-  }, [spinning]); // eslint-disable-line react-hooks/exhaustive-deps
-  const spin = useAnimatedStyle(() => ({ transform: [{ rotate: turn.value + 'deg' }] }));
   const { colors } = useSettings(); const said = useHere(who); const on = here ?? said; const { line, gap } = ringOf(size); const ringed = spinning || !none;
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      {spinning ? (
-        <Animated.View style={[{ position: 'absolute', width: size, height: size }, spin]}>
-          <LinearGradient colors={colors.dark ? ['#ffffff', '#ffffff', 'transparent'] : ['#000000', '#000000', 'transparent']} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={{ width: size, height: size, borderRadius: size / 2 }} />
-        </Animated.View>
-      ) : null}
+      {spinning ? <Turning size={size} /> : null}
       {ringed ? <View style={{ position: 'absolute', width: size - line * 2, height: size - line * 2, borderRadius: size / 2, backgroundColor: back || colors.bg }} /> : null}
       <Avatar name={name} uri={uri} size={ringed ? size - (line + gap) * 2 : size} />
       {spinning ? null : none ? <HereDot size={size} on={on} back={back} /> : <Ring box={size} line={line} color={ringColour(colors.dark, fresh, close)} here={on} />}
@@ -61,18 +63,19 @@ export const FACE_BOX = 98; export const FACE_EDGE = 8;
 export const BIG_BOX = 112; export const BIG_EDGE = 8;
 const LINE = 2.8;
 export type FaceRing = { fresh: boolean; close?: boolean } | null;
-export function ProfilePicture({ uri, name, ring, who, turn = 0, onDrawn, big, grey }: { big?: boolean; /** Without its colours (blocked). */ grey?: boolean; uri?: string; name: string; ring: FaceRing; /** Whose: the green dot while they're here. */ who?: number; /** Another number: the ring draws itself, once (0: it just stands there). */ turn?: number; onDrawn?: () => void }) {
+export function ProfilePicture({ uri, name, ring, who, turn = 0, onDrawn, big, grey, spinning }: { /** A story of yours is going up: the ring turns. */ spinning?: boolean; big?: boolean; /** Without its colours (blocked). */ grey?: boolean; uri?: string; name: string; ring: FaceRing; /** Whose: the green dot while they're here. */ who?: number; /** Another number: the ring draws itself, once (0: it just stands there). */ turn?: number; onDrawn?: () => void }) {
   const BOX = big ? BIG_BOX : FACE_BOX; const EDGE = big ? BIG_EDGE : FACE_EDGE;
   const { colors } = useSettings(); const size = BOX - EDGE * 2; const here = useHere(who); const color = ringColour(colors.dark, Boolean(ring?.fresh), ring?.close);
   const has = Boolean(ring); const [drawn, setDrawn] = useState(0); const was = useRef(has); // (`was`: a ring was already there when this turn began)
-  const drawing = has && turn > 0 && drawn !== turn; const told = useRef(onDrawn); told.current = onDrawn; const end = useCallback(() => { was.current = true; setDrawn(turn); told.current?.(); }, [turn]);
+  const drawing = has && !spinning && turn > 0 && drawn !== turn; const told = useRef(onDrawn); told.current = onDrawn; const end = useCallback(() => { was.current = true; setDrawn(turn); told.current?.(); }, [turn]);
   useEffect(() => { if (!has) was.current = false; }, [has]);
   return (
     <View style={{ width: BOX, height: BOX, alignItems: 'center', justifyContent: 'center' }}>
       {/* The page shows between the ring and the picture. */}
-      {ring ? <View style={{ position: 'absolute', width: BOX - LINE * 2, height: BOX - LINE * 2, borderRadius: BOX / 2, backgroundColor: colors.bg }} /> : null}
-      {!ring ? null : drawing ? <View style={{ position: 'absolute', width: BOX, height: BOX }}><RingDashes box={BOX} edge={LINE} shades={[color, color]} fresh={!was.current} turn={turn} onEnd={end} /></View> : <Ring box={BOX} line={LINE} color={color} here={here} late={turn > 0} />}
-      <View key="face" style={grey ? { isolation: 'isolate' } as any : undefined}><Avatar name={name} uri={uri} size={size} />{grey ? <Greyed round={size / 2} /> : null}{ring ? null : <HereDot size={size} on={here} />}</View>
+      {spinning ? <Turning size={BOX} /> : null}
+      {ring || spinning ? <View style={{ position: 'absolute', width: BOX - LINE * 2, height: BOX - LINE * 2, borderRadius: BOX / 2, backgroundColor: colors.bg }} /> : null}
+      {!ring || spinning ? null : drawing ? <View style={{ position: 'absolute', width: BOX, height: BOX }}><RingDashes box={BOX} edge={LINE} shades={[color, color]} fresh={!was.current} turn={turn} onEnd={end} /></View> : <Ring box={BOX} line={LINE} color={color} here={here} late={turn > 0} />}
+      <View key="face" style={grey ? { isolation: 'isolate' } as any : undefined}><Avatar name={name} uri={uri} size={size} />{grey ? <Greyed round={size / 2} /> : null}{ring || spinning ? null : <HereDot size={size} on={here} />}</View>
     </View>
   );
 }

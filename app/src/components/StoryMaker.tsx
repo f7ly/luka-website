@@ -16,10 +16,10 @@ import { DragSheet } from './DragSheet';
 import { WhenPicker } from './WhenPicker';
 import { STORY_GRADIENT, type StorySticker } from './StoryLayers';
 import { findPeopleLocal, rememberPeople } from '../lib/localData';
-import { FONT_STYLES, MOVES, MovingWords, OVERLAY_COLORS, OverlayText } from './WaveOverlays';
+import { FONT_STYLES, MOVES, MovingWords, OVERLAY_COLORS, OverlayText, STORY_FONTS } from './WaveOverlays';
 import { Avatar, Icon, Press, T } from './ui';
 
-export const NEW_WORDS: Overlay = { text: '', x: 0.5, y: 0.42, color: '#ffffff', style: 'plain', size: 30, font: 'modern', align: 'center' };
+export const NEW_WORDS: Overlay = { text: '', x: 0.5, y: 0.42, color: '#ffffff', style: 'plain', size: 30, font: 'classic', align: 'center' };
 const RECENT_EMOJI = 'luka.emojiRecent';
 // Arabic searched loosely: أ إ آ as ا, ة as ه, ى as ي, no diacritics.
 const fold = (v: string) => v.replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
@@ -101,13 +101,13 @@ export function StoryTextTool({ start, k, onDone, moves }: { start: Overlay; k: 
         ) : (
           <>
             <T weight="bold" size={13} style={{ color: '#fff', textAlign: 'center' }}>{fontName ? t(fontName.word) : ''}</T>
-            <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16 }}>
-              {FONT_STYLES.filter((f) => !f.wave).map((f) => {
+            <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16, flexGrow: 1, justifyContent: 'center' }}>
+              {FONT_STYLES.filter((f) => STORY_FONTS.includes(f.key)).map((f) => {
                 const on = (o.font || 'modern') === f.key;
                 return (
                   <Press key={f.key} onPress={() => setO({ ...o, font: f.key })} accessibilityLabel={t(f.word)}
                     style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, borderColor: '#fff', backgroundColor: on ? '#fff' : 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-                    <OverlayText o={{ ...NEW_WORDS, text: 'Aa', size: 17, font: f.key, color: on ? '#000' : '#fff', style: 'plain' }} />
+                    <OverlayText flat o={{ ...NEW_WORDS, text: 'Aa', size: 17, font: f.key, color: on ? '#000' : '#fff', style: 'plain' }} />
                   </Press>
                 );
               })}

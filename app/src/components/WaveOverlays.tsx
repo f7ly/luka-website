@@ -19,10 +19,11 @@ const dark = (hex: string) => {
 };
 
 // Text styles, like Instagram's: each one an iPhone font (other places use the app's own).
-export const FONT_STYLES: { key: string; word: WordKey; ios?: string; upper?: boolean; /** For Arabic letters. */ ar?: string; /** Lit from behind. */ glow?: boolean; /** Leans: by its own letters, or tilted where they have none (Arabic). */ lean?: boolean; /** On waves only. */ wave?: boolean }[] = [
+export const FONT_STYLES: { key: string; word: WordKey; ios?: string; upper?: boolean; /** For Arabic letters. */ ar?: string; /** Lit from behind. */ glow?: boolean; /** Leans: by its own letters, or tilted where they have none (Arabic). */ lean?: boolean; /** Two more of the same words under it, down to the right. */ deep?: boolean; /** On waves only. */ wave?: boolean }[] = [
   { key: 'modern', word: 'wordsModern' },
   { key: 'sans', word: 'wordsClassic', wave: true },
   { key: 'classic', word: 'wordsClassic' },
+  { key: 'depth', word: 'wordsDepth', ios: 'AvenirNext-HeavyItalic', lean: true, deep: true },
   { key: 'signature', word: 'wordsSignature', ios: 'SnellRoundhand-Bold' },
   { key: 'typewriter', word: 'wordsTypewriter', ios: 'AmericanTypewriter-Semibold' },
   { key: 'strong', word: 'wordsStrong', ios: 'Futura-CondensedExtraBold', upper: true },
@@ -35,35 +36,45 @@ export const FONT_STYLES: { key: string; word: WordKey; ios?: string; upper?: bo
   { key: 'retro', word: 'wordsRetro', ios: 'Georgia-BoldItalic', ar: 'Farah', wave: true },
   { key: 'comic', word: 'wordsComic', ios: 'ChalkboardSE-Bold', ar: 'DamascusBold', wave: true },
 ];
+/** The styles for new words on a story. The others above stay for stories that were written with them. */
+export const STORY_FONTS = ['classic', 'depth'];
 /** The styles for words on a wave, in their order (a story has its own). */
 export const WAVE_FONTS = ['sans', 'slant', 'elegance', 'neon', 'retro', 'comic', 'typewriter', 'signature', 'strong', 'squeeze', 'deco', 'poster'];
 /** The same words as a wave shows them: the first style there is its own. */
 export const waveWords = (o: Overlay): Overlay => (!o.font || o.font === 'modern' ? { ...o, font: 'sans' } : o);
 const ARABIC = /[\u0600-\u06ff]/; const LATIN = /[A-Za-z]/;
-/** The letters of the editor and of words on waves. Arabic is the phone's own. */
+/** The letters of the editor. Arabic is the phone's own. */
 export const SANS = Platform.OS === 'web' ? 'TikTokSans_600SemiBold, Cairo_700Bold, system-ui, sans-serif' : 'TikTokSans_600SemiBold';
 export const sansFor = (words: string) => (Platform.OS === 'ios' && ARABIC.test(words) && !LATIN.test(words) ? { fontFamily: 'System', fontWeight: '600' as const } : { fontFamily: SANS });
+/** Classic, on a wave or a story: those letters have no Arabic, so Arabic is in Geeza Pro, light and with slanted tops. */
+const classicFor = (words: string) => (Platform.OS === 'ios' && ARABIC.test(words) && !LATIN.test(words) ? { fontFamily: 'GeezaPro' } : { fontFamily: SANS });
 const fontOf = (key: string | undefined, fallback: string, words = '') => {
-  if (key === 'sans' || key === 'classic') return sansFor(words);
+  if (key === 'sans' || key === 'classic') return classicFor(words);
   const f = FONT_STYLES.find((x) => x.key === key);
+  // Those letters have no Arabic: the phone's own, as heavy.
+  if (Platform.OS === 'ios' && f?.deep && ARABIC.test(words) && !LATIN.test(words)) return { fontFamily: 'System', fontWeight: '900' as const };
   if (Platform.OS === 'ios' && f?.ar && ARABIC.test(words)) return { fontFamily: f.ar };
   return { fontFamily: Platform.OS === 'ios' && f?.ios ? f.ios : fallback };
 };
 
 /** Round the letters, close enough together for a smooth line. */
 const ROUND = Array.from({ length: 16 }, (_, i) => [Math.cos((i / 8) * Math.PI), Math.sin((i / 8) * Math.PI)]);
+/** Halfway between two colours. */
+export const between = (a: string, b: string) => '#' + [1, 3, 5].map((i) => Math.round((parseInt(a.slice(i, i + 2), 16) + parseInt(b.slice(i, i + 2), 16)) / 2).toString(16).padStart(2, '0')).join('');
+/** How far each one under the words stands from the last, for the size of the letters. */
+const STEP = 0.05;
 export const wordLook = (o: Overlay, fallback: string) => ({
   ...fontOf(o.font, fallback, o.text), fontSize: o.size, lineHeight: o.size * 1.25, textAlign: (o.align || 'center') as 'left' | 'center' | 'right',
   ...(FONT_STYLES.find((x) => x.key === o.font)?.upper ? { textTransform: 'uppercase' as const } : {}),
 });
 /** `max`: the widest a line gets; what's behind the words then stands outside it, so the lines never break elsewhere. */
-export function OverlayText({ o, max, input, still }: { o: Overlay; max?: number; /** Its picture doesn't move (the wave isn't on screen). */ still?: boolean; /** Written in place (stories). */ input?: (style: any) => React.ReactNode }) {
+export function OverlayText({ o, max, input, still, flat }: { o: Overlay; /** Only the letters (the button that picks them). */ flat?: boolean; max?: number; /** Its picture doesn't move (the wave isn't on screen). */ still?: boolean; /** Written in place (stories). */ input?: (style: any) => React.ReactNode }) {
   const { rtl } = useSettings();
   const style = FONT_STYLES.find((x) => x.key === o.font);
   const box = o.style === 'box'; const soft = o.style === 'soft'; const glow = Boolean(style?.glow) && !box; const lean = Boolean(style?.lean) && (Platform.OS !== 'ios' || ARABIC.test(o.text));
   if (o.pic && !input) return <MovingPicture pic={o.pic} size={o.size} text={o.text} still={still} />;
   if (o.style === 'emoji') return input ? <>{input({ fontSize: o.size, lineHeight: Math.round(o.size * 1.2), textAlign: 'center' })}</> : <T style={{ fontSize: o.size, lineHeight: Math.round(o.size * 1.2), textAlign: 'center' }}>{o.text}</T>;
-  const line = o.style === 'outline' && !glow && !input; const ink = dark(o.color) ? '#fff' : '#000'; const thick = o.size * 0.075;
+  const line = o.style === 'outline' && !glow && !input; const ink = dark(o.color) ? '#fff' : '#000'; const deep = Boolean(style?.deep) && !flat && (o.style === 'plain' || o.style === 'lift'); const thick = o.size * 0.075;
   const text = {
     ...wordLook(o, wordsFont(rtl)), ...(max ? { maxWidth: max } : {}),
     ...(o.style === 'lift' || style?.lean ? { paddingRight: o.size * 0.12, paddingBottom: o.size * 0.06 } : {}),
@@ -71,7 +82,7 @@ export function OverlayText({ o, max, input, still }: { o: Overlay; max?: number
     ...(glow ? { padding: o.size * 0.6, margin: -o.size * 0.6, ...(max ? { maxWidth: max + o.size * 1.2 } : {}) } : {}),
     color: box ? (dark(o.color) ? '#fff' : '#000') : glow ? '#fff' : o.color,
     // A hard shadow, down to the right.
-    ...(o.style === 'lift' ? { textShadowColor: ink, textShadowRadius: 0.1, textShadowOffset: { width: o.size * 0.07, height: o.size * 0.085 } } : glow ? { textShadowColor: o.color, textShadowRadius: Math.max(6, o.size * 0.4), textShadowOffset: { width: 0, height: 0 } }
+    ...(deep || (flat && style?.deep) ? {} : o.style === 'lift' ? { textShadowColor: ink, textShadowRadius: 0.1, textShadowOffset: { width: o.size * 0.07, height: o.size * 0.085 } } : glow ? { textShadowColor: o.color, textShadowRadius: Math.max(6, o.size * 0.4), textShadowOffset: { width: 0, height: 0 } }
       : o.style === 'outline' ? (input ? { textShadowColor: ink, textShadowRadius: 3, textShadowOffset: { width: 0, height: 0 } } : {})
       : box || soft || o.font === 'sans' ? {} : { textShadowColor: 'rgba(0,0,0,0.55)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } }),
   };
@@ -80,7 +91,9 @@ export function OverlayText({ o, max, input, still }: { o: Overlay; max?: number
     <View style={[lean ? { transform: [{ skewX: '-12deg' }] } : null, box || soft ? { backgroundColor: soft ? o.color + '55' : o.color, ...pad } : null]}>
       {/* The line round the letters: the same words behind, a little to each side. */}
       {line ? ROUND.map(([x, y], i) => <T key={i} aria-hidden importantForAccessibility="no" accessibilityElementsHidden style={[text, { position: 'absolute', left: 0, right: 0, top: 0, maxWidth: undefined, color: ink, textShadowRadius: 0, textShadowColor: 'transparent', transform: [{ translateX: x * thick }, { translateY: y * thick }] }]}>{o.text}</T>) : null}
-      {input ? input(text) : <T style={text}>{o.text}</T>}
+      {/* The two under the words, the far one first. While writing, the words are drawn here too, so the three always sit together. */}
+      {deep ? [2, 1, ...(input ? [0] : [])].map((n) => <T key={'deep' + n} aria-hidden importantForAccessibility="no" accessibilityElementsHidden pointerEvents="none" style={[text, { position: 'absolute', left: 0, right: 0, top: 0, maxWidth: undefined, color: n === 2 ? (ink === '#fff' ? '#ffffff' : '#000000') : n ? between(o.color, ink === '#fff' ? '#ffffff' : '#000000') : o.color, transform: [{ translateX: n * STEP * o.size }, { translateY: n * STEP * o.size }] }]}>{o.text}</T>) : null}
+      {input ? input(deep ? { ...text, paddingTop: 0, color: 'transparent' } : text) : <T style={text}>{o.text}</T>}
     </View>
   );
 }
