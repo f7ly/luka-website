@@ -31,7 +31,12 @@ const random = () => [...crypto.getRandomValues(new Uint8Array(32))].map((b) => 
 export const sixDigits = () => { let s = ''; while (s.length < 6) for (const b of crypto.getRandomValues(new Uint8Array(12))) if (b < 250 && s.length < 6) s += b % 10; return s; };
 const codeHash = (ticket, code) => hashOf('phone:' + ticket + ':' + code);
 
-/** Sends one of them from a number of ours: { id } at WhatsApp, or { no }, its kind of error. `button`: what goes in its first button. */
+/** Meta's words about an error, with no key and no number in them. */
+const clean = (env, said, phone) => String(said || '').split(val(env, 'WHATSAPP_TOKEN')).join('').split(phone).join('…').replace(/\d{9,}/g, '…').slice(0, 240);
+/** The last answers of Meta, for the owner's WhatsApp page: never a number or a code. */
+export const keepLast = (db, part, value) => db.upsert('settings', [{ key: 'whatsapp_' + part, value: JSON.stringify({ at: new Date().toISOString(), ...value }).slice(0, 4000) }], { onConflict: 'key', returning: false }).catch(() => {});
+
+/** Sends one of them from a number of ours: { id } at WhatsApp, or { no, said }, its kind of error and Meta's words. `button`: what goes in its first button. */
 export async function sendFrom(env, from, phone, name, said, button) {
   try {
     // The templates are kept in Arabic only.
@@ -41,7 +46,7 @@ export async function sendFrom(env, from, phone, name, said, button) {
         components: [{ type: 'body', parameters: [{ type: 'text', text: said }] }, { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: button }] }] } }),
     });
     const told = await answer.json().catch(() => null);
-    const r = answer.ok && told?.messages?.[0]?.id ? { id: String(told.messages[0].id) } : { no: Number(told?.error?.code) || answer.status };
+    const r = answer.ok && told?.messages?.[0]?.id ? { id: String(told.messages[0].id) } : { no: Number(told?.error?.code) || answer.status, said: clean(env, told?.error?.error_data?.details || told?.error?.message, phone) };
     // Only the kind of error: never the number or the code.
     if (!r.id) console.error('whatsapp not sent', name, r.no);
     return r;
@@ -64,7 +69,8 @@ export async function askCode({ db, env, request, data, fail, reply, listener = 
   if (room === 'wait') return fail('Wait a minute, then ask for another code.', 429);
   if (room === 'many') return fail('Too many codes for now. Try later, or sign in another way.', 429);
   if (room !== 'ok') return fail('We couldn’t send the code on WhatsApp. Try again later, or sign in another way.', 502);
-  const id = await send(env, phone, CODE, code, code);
+  const { id, no: why, said } = await sendFrom(env, val(env, 'WHATSAPP_PHONE_ID'), phone, CODE, code, code);
+  if (!id) await keepLast(db, 'failed', { from: val(env, 'WHATSAPP_PHONE_ID'), no: why, said });
   const at = 'ticket_hash=eq.' + key;
   if (!id) { await db.update('app_phone_codes', at, { used: true, counted: false, state: 'failed' }, { returning: false }).catch(() => {}); return fail('We couldn’t send the code on WhatsApp. Try again later, or sign in another way.', 502); }
   await db.update('app_phone_codes', at, { message_hash: await hashOf(id) }, { returning: false }).catch(() => {});

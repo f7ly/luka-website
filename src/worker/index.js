@@ -1290,7 +1290,7 @@ export default {
         // The number LuKaWaves sends from: the owner's alone.
         if (path === '/api/admin/whatsapp') {
           if (role !== 'owner') return json({ error: 'هذي الصفحة للمالك فقط.' }, 403);
-          return handleWhatsApp({ request, env, json });
+          return handleWhatsApp({ request, env, json, db: createSupabase(env) });
         }
         // Supabase is active for public content, settings, CMS libraries,
         // release metadata, support tickets, analytics and activity.
