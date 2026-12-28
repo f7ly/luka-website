@@ -13,6 +13,7 @@ import { forgetFollows, followMoved } from './people';
 import { preloadProfileCounts } from './profileCounts';
 import { syncLists } from './extras';
 import { syncUnread } from './social';
+import { keepLists, listsNow, listsOf } from './accountsReady';
 import { useSettings } from './settings';
 import type { MyTheme } from './themes';
 
@@ -95,8 +96,6 @@ const TOKEN_KEY = 'luka.session';
 const LOCAL_LIKES = 'luka.likes';
 const SAVED_KEY = 'luka.accounts';
 const ARTIST_MODE_KEY = 'luka.asArtist';
-/** Each account's likes, playlists and follows kept on the phone (luka.cache.<id>). */
-const CACHE_KEY = 'luka.cache.';
 const AccountContext = createContext<Account | null>(null);
 
 /** A picture goes up; back once the server's copy is loaded, so the old one never flashes back. */
@@ -153,10 +152,12 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     if (!current) return;
     const asked = Date.now();
     try {
-      const [me, liked, lists] = await Promise.all([
+      // All in one trip.
+      const [me, liked, lists, f] = await Promise.all([
         api('/api/app/me', { token: current }),
         api('/api/app/likes', { token: current }),
         api('/api/app/playlists', { token: current }),
+        api('/api/app/follows', { token: current }).catch(() => null),
       ]);
       // A theme picked since this was asked for stays.
       if (me.listener && themed.current.at > asked && themed.current.id === me.listener.id) me.listener.theme = themed.current.theme;
@@ -179,10 +180,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
       setLikes((old) => (same(old, liked.likes || []) ? old : liked.likes || []));
       setPlaylists((old) => (same(old, lists.playlists || []) ? old : lists.playlists || []));
-      const f = await api('/api/app/follows', { token: current }).catch(() => null);
       if (f) setFollows((old) => (same(old, f.follows || []) ? old : f.follows || []));
       // A copy on the phone, so switching back to this account shows everything at once.
-      if (me.listener?.id) AsyncStorage.setItem(CACHE_KEY + me.listener.id, JSON.stringify({ likes: liked.likes || [], playlists: lists.playlists || [], follows: f?.follows || [] })).catch(() => {});
+      if (me.listener?.id) keepLists(me.listener.id, { likes: liked.likes || [], playlists: lists.playlists || [], follows: f?.follows || listsNow(me.listener.id)?.follows || [] });
     } catch (error: any) {
       if (error?.status === 401) {
         // Asked once more before letting go of it: one wrong answer never signs anybody out.
@@ -200,7 +200,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const id = listener?.id;
     if (!id || !ready) return;
-    const t = setTimeout(() => { AsyncStorage.setItem(CACHE_KEY + id, JSON.stringify({ likes, playlists, follows })).catch(() => {}); }, 600);
+    const t = setTimeout(() => keepLists(id, { likes, playlists, follows }), 600);
     return () => clearTimeout(t);
   }, [likes, playlists, follows, listener?.id, ready]);
 
@@ -227,10 +227,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         setToken(current);
         if (entry) {
           setListener(entry.listener);
-          try {
-            const cached = JSON.parse((await AsyncStorage.getItem(CACHE_KEY + entry.listener.id)) || '{}');
-            setLikes(cached.likes || []); setPlaylists(cached.playlists || []); setFollows(cached.follows || []);
-          } catch { /* none yet */ }
+          const cached = await listsOf(entry.listener.id);
+          setLikes(cached.likes || []); setPlaylists(cached.playlists || []); setFollows(cached.follows || []);
         }
       }
       // Without a saved copy of the account (rare), its details are waited for, but never long.
@@ -286,21 +284,20 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         // goes dark), then everything changes underneath.
         if (!quiet) setSwitching(true);
         forgetFollows();
-        const started = Date.now();
-        let cached: { likes?: number[]; playlists?: Playlist[]; follows?: number[] } = {};
-        if (entry) { try { cached = JSON.parse((await AsyncStorage.getItem(CACHE_KEY + entry.listener.id)) || '{}'); } catch { /* none */ } }
-        if (!quiet) await new Promise((r) => setTimeout(r, Math.max(0, 550 - (Date.now() - started))));
+        // Already in memory (see accountsReady.ts): nothing is waited for but the screen going dim.
+        const [cached] = await Promise.all([entry ? listsOf(entry.listener.id) : ({} as Awaited<ReturnType<typeof listsOf>>), quiet ? null : new Promise((r) => setTimeout(r, 180))]);
+        const known = Boolean(entry && cached.likes);
         setAsArtist(artistMode);
         setToken(next);
         if (entry) setListener(entry.listener);
         setLikes(cached.likes || []); setPlaylists(cached.playlists || []); setFollows(cached.follows || []);
         SecureStore.setItemAsync(TOKEN_KEY, next).catch(() => {});
         if (quiet) { reload(next).catch(() => {}); return true; }
-        // The dots stay while the account's own data arrives (never more than 2.5 s).
-        await Promise.race([reload(next), new Promise((r) => setTimeout(r, 2500))]);
-        const left = 1300 - (Date.now() - started);
-        if (left > 0) await new Promise((r) => setTimeout(r, left));
-        setTimeout(() => setSwitching(false), 250);
+        // Everything it shows is on the phone: the server is asked behind. Its first time here, the dots stay until it
+        // has arrived (never more than 2.5 s).
+        const news = reload(next).catch(() => {});
+        if (!known) await Promise.race([news, new Promise((r) => setTimeout(r, 2500))]);
+        setTimeout(() => setSwitching(false), 60);
         return true;
       },
       forget: async (id) => {

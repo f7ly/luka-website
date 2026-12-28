@@ -12,6 +12,7 @@ import { ringCatalog } from './live-notes.js';
 import { byName, plain } from './find-names.js';
 import { countryOf, keepCountry } from './account-about.js';
 import { NO_VPN, overVpn } from './vpn.js';
+import { PHONE_FULL, phoneFull } from './phone-accounts.js';
 import { handlePhone, phoneOpen, rightStepCode, sendStepCode, shownPhone, stepPhone, tellTicket, whatsappHook } from './phone.js';
 import { handleOutside, nameOfWay, noMail, openWays, shownMail } from './outside.js';
 import { badge, markAs } from './badge.js';
@@ -93,6 +94,7 @@ async function startSession(db, listenerId, request = null, by = null) {
   // A locked account (under 13, or banned) gets no new session.
   const lock = ((await sure(() => db.select('app_listeners', 'select=locked&id=eq.' + Number(listenerId) + '&limit=1'))) || [])[0]?.locked;
   if (lock) { const e = new Error(lock === 'ban' ? 'This account is suspended.' : 'This account can\u2019t be used.'); e.locked = true; throw e; }
+  if (await phoneFull(db, request, sha256, listenerId)) { const e = new Error(PHONE_FULL); e.locked = true; throw e; }
   const token = toBase64(crypto.getRandomValues(new Uint8Array(32))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const expires = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
   const who = request ? await whoIsAsking(request) : null;
@@ -1123,6 +1125,7 @@ async function appApi(request, env, url, ctx) {
       if (!listener) {
         if (!(await switchOn(db, 'signups'))) return fail('New accounts are paused for a little while. Try again later.', 503);
         if (overVpn(request)) return fail(NO_VPN, 403);
+        if (await phoneFull(db, request, sha256)) return fail(PHONE_FULL, 403);
         // Signing up with a password: what was filled in before the code. Only the newest try with this email's
         // own ticket counts, and every other one waiting for this email goes.
         const ticket = text(data.ticket, 80);
@@ -1155,6 +1158,7 @@ async function appApi(request, env, url, ctx) {
       if (!listener) {
         if (!(await switchOn(db, 'signups'))) return fail('New accounts are paused for a little while. Try again later.', 503);
         if (overVpn(request)) return fail(NO_VPN, 403);
+        if (await phoneFull(db, request, sha256)) return fail(PHONE_FULL, 403);
         const name = text(data.name, 60) || 'LuKa listener'; const bad = await nameLook(name); if (bad) return fail(bad);
         const created = await db.insert('app_listeners', { email, name, username: await freeUsername(db, name), password_hash: 'apple$' + claims.sub, ...countryOf(request) });
         listener = created[0];
@@ -1166,7 +1170,7 @@ async function appApi(request, env, url, ctx) {
     if (/^\/api\/app\/(ways\/|phone\/|(google|telegram|discord)\/back$)/.test(path)) {
       const outside = (from) => handleOutside({ from, path, method, url, db, env, body: async () => { const d = await body(request); choosing = d.choose === true; return d; }, reply, fail, help: {
         tooMany: (n) => consumeRateLimit(request, 'app-way' + path.slice(path.lastIndexOf('/')), n, 15 * 60), freeUsername: (name) => freeUsername(db, name), country: countryOf(request), text, validEmail, cleanHandle, goodHandle: (h) => USERNAME.test(h), nameLook, bornOf, usernameTaken: (h) => usernameTaken(db, h),
-        closed: async () => (!(await switchOn(db, 'signups')) ? fail('New accounts are paused for a little while. Try again later.', 503) : overVpn(request) ? fail(NO_VPN, 403) : null),
+        closed: async () => (!(await switchOn(db, 'signups')) ? fail('New accounts are paused for a little while. Try again later.', 503) : overVpn(request) ? fail(NO_VPN, 403) : (await phoneFull(db, request, sha256)) ? fail(PHONE_FULL, 403) : null),
         signedIn: () => listenerFrom(request, db), twoStep: twoStepOn,
         sentTo: async (email) => ({ sentTo: maskEmail(email), digits: await codeDigits(db) }),
         sendCode: async (email) => (!(await maySendCode(db, email, (await whoIsAsking(request)).ip)) ? fail('Too many codes. Wait 15 minutes and try again.', 429) : !(await sendEmailCode(env, db, email)).ok ? fail('We could not send the code. Try again in a minute.', 502) : null),
@@ -1277,16 +1281,17 @@ async function appApi(request, env, url, ctx) {
       const ids = (rows || []).map((row) => Number(row.listener_id));
       if (!ids.length) return reply({ accounts: [] });
       const firstDay = 'select=listener_id,day&device_hash=eq.' + encodeURIComponent(deviceHash) + '&listener_id=not.is.null&order=day.asc&limit=1';
-      const [people, runs, began] = await Promise.all([
+      const [people, runs, began, unread] = await Promise.all([
         db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified,created_at&id=in.(' + ids.join(',') + ')'),
         db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id' + WAVE_FACE + '&listener_page=eq.0&account_id=in.(' + ids.join(',') + ')').catch(() => []),
         db.select('app_active_days', firstDay).then((r) => r?.[0] || null).catch(() => undefined),
+        db.select('app_messages', 'select=to_id&read_at=is.null&to_id=in.(' + ids.join(',') + ')&limit=1000').catch(() => []),
       ]);
       const byId = new Map((people || []).map((p) => [Number(p.id), p]));
       // Accounts that run an artist page come back as that artist (name, picture, badge).
       const artistOf = new Map((runs || []).map((a) => [Number(a.account_id), { id: Number(a.id), name: a.name, username: a.username || '', avatar: mediaUrl(env, url, a.avatar_url), verified: badge(a), owner: Boolean(Number(a.owner)), waves: ((f) => ({ name: f.name, username: f.username || '', avatar: mediaUrl(env, url, f.avatar_url) }))(waveFace(a)) }]));
       // What's waiting in each one's messages (the red number beside it).
-      const waiting = new Map(); for (const m of (await db.select('app_messages', 'select=to_id&read_at=is.null&to_id=in.(' + ids.join(',') + ')&limit=1000').catch(() => [])) || []) waiting.set(Number(m.to_id), (waiting.get(Number(m.to_id)) || 0) + 1);
+      const waiting = new Map(); for (const m of unread || []) waiting.set(Number(m.to_id), (waiting.get(Number(m.to_id)) || 0) + 1);
       return reply({ accounts: ids.map((id) => byId.get(id)).filter(Boolean).map((p) => ({ ...publicListener(p), unread: waiting.get(Number(p.id)) || 0, artist: artistOf.get(Number(p.id)) || null, artistId: artistOf.get(Number(p.id))?.id || 0 })), first: await firstOn(db, began, people || []) });
     }
     // A song started on a phone: counts the artist's monthly listeners (one per phone per day).

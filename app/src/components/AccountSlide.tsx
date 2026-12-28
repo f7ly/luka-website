@@ -46,22 +46,22 @@ export function AccountSlide() {
     const ids: ReturnType<typeof setTimeout>[] = [];
     const later = (ms: number, f: () => void) => { ids.push(setTimeout(f, ms)); };
     // A moment for the page to be drawn, then both move together.
-    later(60, () => {
-      const go = { duration: 400, easing: Easing.bezier(0.25, 0.1, 0.2, 1) };
+    later(40, () => {
+      const go = { duration: 300, easing: Easing.bezier(0.25, 0.1, 0.2, 1) };
       leaving.value = withTiming(1, go); into.value = withTiming(1, go);
-      grown.value = withDelay(260, withTiming(1, { duration: 340, easing: Easing.out(Easing.cubic) }));
+      grown.value = withDelay(180, withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) }));
       setSaid(to); pill.value = 0; pill.value = withDelay(120, withTiming(1, { duration: 320, easing: Easing.out(Easing.cubic) }));
     });
     // Covered: the app itself becomes that account underneath, on the same profile.
-    later(400, () => setThere(true));
-    later(680, async () => {
+    later(300, () => setThere(true));
+    later(470, async () => {
       cover(true);
       await now.current.switchTo(to.token, Boolean(to.listener.artist), true);
       try { goMine(); } catch { /* already there */ }
       leaving.value = 0;
     });
-    later(1750, () => { fade.value = withTiming(0, { duration: 160 }); });
-    later(1930, () => { busy.current = false; setThere(false); setTo(null); cover(false); });
+    later(1050, () => { fade.value = withTiming(0, { duration: 140 }); });
+    later(1200, () => { busy.current = false; setThere(false); setTo(null); cover(false); });
     return () => { ids.forEach(clearTimeout); cover(false); };
   }, [to]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

@@ -1,6 +1,6 @@
 // LuKa Waves on the phone: the waves' shape, the calls to the server, and small helpers.
 import { useSyncExternalStore } from 'react';
-import { api } from './api';
+import { api, peek } from './api';
 import type { Edits } from '../components/WaveLook';
 import type { Overlay } from './waveDraft';
 import Storage, { readNow } from './storage';
@@ -307,7 +307,13 @@ let badge: { activity: number; requests: number; system: SystemNow; /** What the
 const badgeWatchers = new Set<() => void>();
 const setBadge = (next: typeof badge) => { badge = next; badgeWatchers.forEach((f) => f()); };
 export const useBadge = () => useSyncExternalStore((f) => { badgeWatchers.add(f); return () => { badgeWatchers.delete(f); }; }, () => badge, () => badge);
-export const loadBadge = (token: string | null) => { if (!token) { setBadge({ activity: 0, requests: 0, system: NO_SYSTEM }); return; } api<typeof badge>('/api/app/w/badge', { token }).then((r) => setBadge({ activity: r.activity || 0, requests: r.requests || 0, system: r.system || NO_SYSTEM, kinds: r.kinds || NO_KINDS })).catch(() => {}); };
+const badgeOf = (r?: Partial<typeof badge>) => ({ activity: r?.activity || 0, requests: r?.requests || 0, system: r?.system || NO_SYSTEM, kinds: r?.kinds || NO_KINDS });
+let badgeFor: string | null = null;
+export const loadBadge = (token: string | null) => {
+  // Another account: its own numbers from the phone at once, never the last one's.
+  if (token !== badgeFor) { badgeFor = token; setBadge(badgeOf(token ? peek<typeof badge>('/api/app/w/badge', token) : undefined)); }
+  if (token) api<typeof badge>('/api/app/w/badge', { token }).then((r) => { if (token === badgeFor) setBadge(badgeOf(r)); }).catch(() => {});
+};
 export const systemSeen = (token: string | null) => { if (!badge.system.unread) return; setBadge({ ...badge, system: { ...badge.system, unread: 0 } }); if (token) api('/api/app/w/system/read', { method: 'POST', token }).catch(() => {}); };
 export const activitySeen = (token: string | null) => { setBadge({ ...badge, activity: 0, kinds: NO_KINDS }); if (token) api('/api/app/w/activity/seen', { method: 'POST', token }).catch(() => {}); };
 

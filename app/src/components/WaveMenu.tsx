@@ -9,19 +9,20 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { inWaves, useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
 import { api, peek } from '../lib/api';
+import { addAccount, readyOthers } from '../lib/accountsReady';
 import { slideTo } from '../lib/accountSlide';
 import { Band, MainButton, MenuRow, PageHead } from './kit';
 import { Avatar, Icon, Press } from './ui';
 
 export function WaveMenu({ open, onClose, songs }: { open: boolean; onClose: () => void; /** An artist with trdds of their own. */ songs?: boolean }) {
-  const { t, colors, rtl } = useSettings();
+  const { t, colors, rtl, lang } = useSettings();
   const account = useAccount(); const me = account.listener; const SOON = '/api/app/w/scheduled'; const [soon, setSoon] = useState(0);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const wide = width; const away = rtl ? -1 : 1;
   const [shown, setShown] = useState(false);
   const p = useSharedValue(0);
-  useEffect(() => { if (!open || !account.token) return; setSoon(peek<{ waves: unknown[] }>(SOON, account.token)?.waves?.length || 0); api<{ waves: unknown[] }>(SOON, { token: account.token }).then((r) => setSoon(r.waves?.length || 0)).catch(() => {}); account.refreshSaved().catch(() => {}); }, [open, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!open || !account.token) return; setSoon(peek<{ waves: unknown[] }>(SOON, account.token)?.waves?.length || 0); api<{ waves: unknown[] }>(SOON, { token: account.token }).then((r) => setSoon(r.waves?.length || 0)).catch(() => {}); account.refreshSaved().catch(() => {}); readyOthers(account.saved, account.listener?.id || 0, 45000); }, [open, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (open) { setShown(true); p.value = withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) }); }
     else p.value = withTiming(0, { duration: 220, easing: Easing.in(Easing.cubic) }, (done) => { if (done) runOnJS(setShown)(false); });
@@ -49,7 +50,7 @@ export function WaveMenu({ open, onClose, songs }: { open: boolean; onClose: () 
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, transform: [{ scaleX: rtl ? -1 : 1 }] }} contentContainerStyle={{ height: 84, alignItems: 'center', gap: 15, paddingHorizontal: 14 }}>
                 <Press onPress={onClose} scaleTo={0.95} accessibilityLabel={face(me).name} style={{ padding: 2.8, borderWidth: 2.2, borderColor: colors.solid, borderRadius: 30, transform: [{ scaleX: rtl ? -1 : 1 }] }}><Avatar name={face(me).name} uri={face(me).avatar || undefined} size={48} /></Press>
                 {others.map((x) => <Press key={x.listener.id} haptic scaleTo={0.93} accessibilityLabel={face(x.listener).name} onPress={() => { onClose(); setTimeout(() => { if (x.token) slideTo({ token: x.token, listener: x.listener }); else router.push('/welcome'); }, 230); }} style={{ opacity: 0.6, transform: [{ scaleX: rtl ? -1 : 1 }] }}><Avatar name={face(x.listener).name} uri={face(x.listener).avatar || undefined} size={48} /></Press>)}
-                <Press onPress={go('/welcome')} scaleTo={0.93} accessibilityLabel={t('addAccount')} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' }}><Icon name="w-plus-b" size={20} /></Press>
+                <Press onPress={() => { onClose(); setTimeout(() => addAccount(account.saved, lang, () => router.push('/welcome')), 230); }} scaleTo={0.93} accessibilityLabel={t('addAccount')} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' }}><Icon name="w-plus-b" size={20} /></Press>
               </ScrollView>
               <Band />
               {row('w-history', t('activityCenter'), { pathname: '/wave-settings', params: { page: 'activity' } })}

@@ -46,6 +46,7 @@ import { orGone } from '../lib/gone';
 import { dropWavesBy, waveById, wavesBy } from '../lib/wavesDb';
 import { appear } from '../lib/motion';
 import { sayWhy } from '../lib/sayWhy';
+import { onWho, whoNow } from '../lib/who';
 import { useSettings, Wearing } from '../lib/settings';
 import { paletteOf, wornAs, type MyTheme } from '../lib/themes';
 import { Ground } from '../components/Backdrop';
@@ -189,11 +190,12 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   // Asked again each time the profile is back on screen, so the ring goes grey once you've watched.
   useFocusEffect(useCallback(() => { if (account.token && id) storiesOf(which, Number(id), account.token).then((l) => { knownStories.set(which + id + (account.token || ''), l); setStories(l); setAsked1(true); }); }, [which, id, account.token])); // eslint-disable-line react-hooks/exhaustive-deps
   // Yours: drafts on this phone and waves waiting for their time, like TikTok's Drafts tile.
-  const [waiting, setWaiting] = useState({ drafts: 0, scheduled: 0 });
+  const [waiting, setWaiting] = useState({ drafts: 0, scheduled: 0, /** Whose drafts. */ of: 0 });
   useEffect(() => {
     if (!data?.mine) return;
-    listDrafts().then((d) => setWaiting((w) => ({ ...w, drafts: d.length }))).catch(() => {});
+    const count = () => { const of = whoNow(); listDrafts().then((d) => { if (of === whoNow()) setWaiting((w) => ({ ...w, drafts: d.length, of })); }).catch(() => {}); }; count(); const off = onWho(count);
     api<{ waves: unknown[] }>('/api/app/w/scheduled', { token: account.token }).then((r) => setWaiting((w) => ({ ...w, scheduled: r.waves.length }))).catch(() => {});
+    return off;
   }, [data?.mine, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const watchStories = () => { if (!stories.length) return; handStories(stories); router.push({ pathname: '/story', params: { key: stories[0].key, from: 'profile' } }); };
 
@@ -512,7 +514,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
         {data?.mine ? (
           <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 8, paddingHorizontal: 22, marginTop: 14 }}>
             {!a?.bio ? <Small icon="w-plus" label={t('addBio')} onPress={() => router.push({ pathname: '/wave-edit-profile', params: { what: 'bio' } })} /> : null}
-            {waiting.drafts ? <Small icon="w-doc" label={t('drafts')} n={waiting.drafts} onPress={() => router.push('/wave-drafts' as any)} /> : null}
+            {waiting.drafts && account.listener?.id === waiting.of ? <Small icon="w-doc" label={t('drafts')} n={waiting.drafts} onPress={() => router.push('/wave-drafts' as any)} /> : null}
             {waiting.scheduled ? <Small icon="w-clock" label={t('scheduledWaves')} n={waiting.scheduled} onPress={() => router.push('/wave-scheduled')} /> : null}
           </View>
         ) : null}
