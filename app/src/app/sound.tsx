@@ -21,7 +21,7 @@ import { useCatalog } from '../lib/catalog';
 import { useFresh } from '../lib/fresh';
 import { useHear } from '../lib/hear';
 import { originalOf, originalTrack } from '../lib/originals';
-import { usePlayer } from '../lib/player';
+import { usePlayer, warmTrack } from '../lib/player';
 import { clear } from '../lib/themes';
 import { useSettings } from '../lib/settings';
 import { startWave } from '../lib/waveDraft';
@@ -58,9 +58,10 @@ export default function SoundPage() {
   // An original sound opened from a link: known once its waves have come.
   const original = own ? waves.find((w) => w.original?.waveId === -Number(id))?.original || originalOf(Number(id)) : undefined;
   const track = catalog.byId(Number(id)) || (own ? originalTrack(original) : undefined);
+  useEffect(() => { if (track && track.id > 0) warmTrack(track); }, [track?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const w = (width - GAP * 2) / 3; const cell = { width: w, height: w * 1.364, backgroundColor: colors.raised };
   const y = useSharedValue(0); const onScroll = useAnimatedScrollHandler((e) => { y.value = e.contentOffset.y; });
-  const TALL = Math.round((470 / 393) * width); const top = insets.top + 4;
+  const TALL = width; const top = insets.top + 4;
   const stretch = useAnimatedStyle(() => ({ transform: [{ translateY: Math.min(0, y.value) }, { scale: y.value < 0 ? 1 - y.value / TALL : 1 }] as any }));
   const bar = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [TALL * 0.55, TALL * 0.68], [0, 1], Extrapolation.CLAMP) }));
   const round = (icon: any, label: string, onPress: () => void, flip?: boolean) => <Press onPress={onPress} hitSlop={6} scaleTo={0.9} accessibilityLabel={label} style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: colors.veil, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={22} flip={flip} /></Press>;

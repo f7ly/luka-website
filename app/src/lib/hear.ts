@@ -5,6 +5,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { useAwake } from './awake';
 import { usePlayer } from './player';
+import { keepSong, localSong } from './songCache';
 import { useWavesPlace } from './wavesNav';
 
 export function useHear() {
@@ -23,7 +24,10 @@ export function useHear() {
     if (id === track.id) { if (wanted) audio.pause(); else audio.play(); setWanted(!wanted); return; }
     if (!track.audioUrl) return;
     if (player.playing) player.hush();
-    audio.replace({ uri: track.audioUrl }); audio.play(); setId(track.id); setWanted(true);
+    // The phone's own copy starts at once; otherwise it's streamed, and kept for the next time.
+    const song = track.id > 0; const mine = song ? localSong(track.audioUrl) : null;
+    audio.replace({ uri: mine || track.audioUrl }); audio.play(); setId(track.id); setWanted(true);
+    if (song && !mine) setTimeout(() => keepSong(track.audioUrl), 800);
   };
   /** '' (not this one), 'loading', 'playing' or 'paused'. */
   const stateOf = (track: number) => (track !== id ? '' : !wanted ? 'paused' : status.playing && !status.isBuffering ? 'playing' : 'loading');
