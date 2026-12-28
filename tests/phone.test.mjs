@@ -199,7 +199,8 @@ run('our own sender can’t, or isn’t there: said, not counted, and it can be 
 });
 run('our own sender: a ticket opened, answered and moved are each told once', async (s) => {
   const n = sender(s); const db = createSupabase(s.env); const tell = (more = {}) => tellTicket({ db, env: s.env, ticket: 55, account: 7, ...more }); await s.person(7); s.link(7);
-  assert.deepEqual([await tell({ kind: 'ticket_new' }), await tell(), await tell({ kind: 'ticket_state', state: 'closed' }), await tell({ kind: 'ticket_new' }), await tell(), await tell({ kind: 'ticket_state', state: 'closed' })], [true, true, true, false, false, false]);
-  assert.deepEqual(n.told.map((m) => [m.kind, m.values.number, m.values.state]), [['ticket_new', 55, ''], ['ticket_reply', 55, ''], ['ticket_state', 55, 'مغلقة']]);
+  assert.deepEqual([await tell({ kind: 'ticket_new' }), await tell(), await tell({ kind: 'ticket_closed' }), await tell({ kind: 'ticket_new' }), await tell(), await tell({ kind: 'ticket_closed' })], [true, true, true, false, false, false]);
+  assert.deepEqual(n.told.map((m) => [m.kind, m.values.number, m.lang]), [['ticket_new', 55, 'ar'], ['ticket_reply', 55, 'ar'], ['ticket_closed', 55, 'ar']]);
+  s.db.rows('tickets').push({ id: 56, message: 'My song is missing' }, { id: 57, message: 'أغنيتي missing' }); for (const ticket of [56, 57]) await tell({ ticket }); assert.deepEqual(n.told.slice(-2).map((m) => m.lang), ['en', 'ar'], 'in the language it was written in');
 });
 run('with Meta only, opening and moving a ticket say nothing', async (s, wa) => { const db = createSupabase(s.env); await s.person(7); s.link(7); assert.equal(await tellTicket({ db, env: s.env, ticket: 5, account: 7, kind: 'ticket_new' }), false); assert.equal(wa.sent.length, 0); });

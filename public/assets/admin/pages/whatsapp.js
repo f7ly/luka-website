@@ -18,7 +18,7 @@ const WHY = {
   empty: 'Write the message.',
   long: 'The message is too long.',
 };
-const NAMES = { code: 'Sign-in code', ticket_new: 'Ticket opened', ticket_reply: 'Reply on a ticket', ticket_state: 'Ticket state changed' };
+const NAMES = { code: 'Sign-in code', ticket_new: 'Ticket opened', ticket_reply: 'Reply on a ticket', ticket_in_progress: 'Ticket in progress', ticket_closed: 'Ticket closed', ticket_open: 'Ticket opened again', ticket_state: 'Ticket state changed' };
 const STATES = { sending: ['Sending', 'warn'], sent: ['Sent', 'good'], delivered: ['Delivered', 'good'], failed: ['Failed', 'bad'] };
 const reason = (r, needs = '') => (r.why === 'needs' ? t('Keep {x} in the message.', { x: '{' + needs + '}' }) : t(WHY[r.why] || WHY.line));
 const state = (s) => html`<span class="badge ${STATES[s]?.[1] || ''}">${t(STATES[s]?.[0] || s)}</span>`;
@@ -54,7 +54,7 @@ function tryForm() {
 function wordsForm(kind) {
   const w = words.find((x) => x.kind === kind); if (!w) return;
   const m = openModal(t(NAMES[kind] || kind), html`
-    <form id="wordsForm" data-id="${kind}"><div class="form-grid">${textarea('العربية', 'ar', w.ar, { rows: 5 })}${textarea('English', 'en', w.en, { rows: 5 })}</div>
+    <form id="wordsForm" data-id="${kind}"><div class="form-grid">${textarea('العربية', 'ar', w.ar, { rows: 7 })}${textarea('English', 'en', w.en, { rows: 7 })}</div>
       ${formActions(cancelButton(), button(t('Save'), { type: 'submit', kind: 'primary' }))}</form>`);
   m.querySelector('[name=ar]').dir = 'rtl'; m.querySelector('[name=en]').dir = 'ltr';
 }
