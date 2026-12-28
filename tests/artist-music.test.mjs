@@ -91,3 +91,7 @@ test('a trdd’s length is read from the start of its file, once', async () => {
     assert.deepEqual(s.db.rows('app_tracks').map((x) => x.duration_ms), [185500, 0, null], 'storage busy: asked again later');
   } finally { s.done(); }
 });
+test('an artist’s profile has its four tabs, with something in them or not; others’ show what they have', async () => {
+  const { readFileSync } = await import('node:fs'); const src = readFileSync(new URL('../app/src/app/wave-profile.tsx', import.meta.url), 'utf8');
+  for (const x of ["data?.mine || songs || data?.waves.length", "(songs || data?.reposts?.length ? [{ key: 'reposts'", "(songs || data?.tagged ? [{ key: 'tagged'", "data && !tagId) setTagged([])", "if (lost || bare)"]) assert.ok(src.includes(x), x);
+});
