@@ -41,14 +41,7 @@ const OPEN = [
 ];
 export const openTo = (method, rest) => OPEN.find(([methods, rx]) => methods.includes(method) && rx.test(rest)) || null;
 
-const replies = (tk) => { try { const r = JSON.parse(tk.user_replies || '[]'); return Array.isArray(r) ? r : []; } catch { return []; } };
-export const waits = (tk) => {
-  if (tk.status === 'closed') return false; const said = replies(tk).at(-1);
-  if (!said) return !tk.admin_reply;
-  return !(said.sender === 'admin' || said.type === 'admin' || said.sender === 'ai') || (Boolean(tk.ai_handoff) && said.sender === 'ai');
-};
-
-export async function handlePartnerPanel({ request, env, url, ctx, db, me, json, hand, note, shut, bump, faces, picture, file }) {
+export async function handlePartnerPanel({ request, env, url, ctx, db, me, json, hand, note, shut, bump, faces, picture, file, ticket }) {
   const path = url.pathname; const method = request.method; const who = await partnerOf(db, me);
   if (path === '/api/app/panel' && method === 'GET') return json(who ? { ok: true, chief: who.chief } : { ok: false });
   if (!who) return json({ error: 'Not allowed.' }, 403);
@@ -59,21 +52,21 @@ export async function handlePartnerPanel({ request, env, url, ctx, db, me, json,
     const week = encodeURIComponent(new Date(Date.now() - 7 * 864e5).toISOString()); const gone = (await list(db.select('app_artists', 'select=id&removed=is.true'))).map((a) => Number(a.id)); const mine = gone.length ? '&artist_id=not.in.(' + gone.join(',') + ')' : '';
     const days = Number(url.searchParams.get('days')) || 30; const n = (table, q) => db.count(table, q).catch(() => 0);
     const [pulse, tickets, asks, reports, held, drafts, stuck, people, songs] = await Promise.all([
-      db.rpc('app_panel_pulse', { p_days: days }), list(db.select('tickets', 'select=*&status=neq.closed&order=updated_at.desc&limit=200')),
+      db.rpc('app_panel_pulse', { p_days: days }), db.rpc('app_panel_tickets', { p_kind: 'waiting', p_most: 5 }).catch(() => null),
       list(db.select('app_verify_requests', 'select=id,account_id,created_at&status=eq.open&order=id.asc&limit=50')).catch(() => []),
       list(db.select('app_wave_reports', 'select=wave_id,reason,created_at&handled=eq.false&order=created_at.desc&limit=200')).catch(() => []),
       list(db.select('app_waves', 'select=id&status=eq.review&limit=100')).catch(() => []),
       list(db.select('app_tracks', 'select=id,title,artist_id,artwork_url,created_at&published=eq.0&or=(media_url.neq.,youtube_id.not.is.null)&created_at=gte.' + week + mine + '&order=id.desc&limit=4')).catch(() => []),
       n('app_tracks', 'select=id&published=eq.1&media_url=eq.&youtube_id=neq.' + mine), n('app_listeners', 'select=id'), n('app_tracks', 'select=id&published=eq.1' + mine),
     ]);
-    const open = tickets.filter(waits); const waves = [...new Set([...held.map((w) => Number(w.id)), ...reports.map((r) => Number(r.wave_id))])];
+    const open = (tickets?.rows || []).slice(0, 5); const waves = [...new Set([...held.map((w) => Number(w.id)), ...reports.map((r) => Number(r.wave_id))])];
     const rows = waves.length ? await list(db.select('app_waves', 'select=id,account_id,poster_path,caption,created_at&id=in.(' + waves.slice(0, 5).join(',') + ')')) : [];
-    const found = await faces([...new Set([...open.slice(0, 5).map((t) => Number(t.listener_id)), ...asks.map((a) => Number(a.account_id)), ...rows.map((w) => Number(w.account_id))].filter(Boolean))]);
+    const found = await faces([...new Set([...open.map((t) => Number(t.account)), ...asks.map((a) => Number(a.account_id)), ...rows.map((w) => Number(w.account_id))].filter(Boolean))]);
     const names = drafts.length ? await list(db.select('app_artists', 'select=id,name&id=in.(' + [...new Set(drafts.map((d) => Number(d.artist_id)).filter(Boolean)), 0].join(',') + ')')) : [];
     const person = (id) => { const f = id ? found.get(Number(id)) : null; return f?.name ? { id: Number(id), name: f.name, avatar: f.avatar || '', verified: f.verified } : null; };
-    return json({ ...(pulse || {}), top: (pulse?.top || []).map((x) => ({ ...x, art: picture(x.art || '') })), total: { people, songs }, counts: { tickets: open.length, verify: asks.length, waves: waves.length, stuck },
+    return json({ ...(pulse || {}), top: (pulse?.top || []).map((x) => ({ ...x, art: picture(x.art || '') })), total: { people, songs }, counts: { tickets: Number(tickets?.waiting) || 0, verify: asks.length, waves: waves.length, stuck },
       todo: [
-        ...open.slice(0, 5).map((t) => { const last = replies(t).at(-1); return { kind: 'ticket', id: Number(t.id), who: person(t.listener_id) || { name: t.name || '#' + t.id, avatar: '' }, text: String(last ? last.message || '' : t.message || '').slice(0, 200), at: last?.at || last?.created_at || t.created_at }; }),
+        ...open.map((t) => ({ kind: 'ticket', id: Number(t.id), who: person(t.account) || { name: t.name || '#' + t.id, avatar: '' }, text: t.text || '', at: t.at })),
         ...asks.slice(0, 5).map((a) => ({ kind: 'verify', id: Number(a.id), who: person(a.account_id), at: a.created_at })).filter((a) => a.who),
         ...rows.map((w) => ({ kind: 'wave', id: Number(w.id), who: person(w.account_id), text: String(w.caption || '').slice(0, 120), picture: w.poster_path ? file(w.poster_path) : '', reason: reports.find((r) => Number(r.wave_id) === Number(w.id))?.reason || '', at: w.created_at })).filter((w) => w.who),
         ...drafts.map((d) => ({ kind: 'draft', id: Number(d.id), title: d.title, artist: names.find((a) => Number(a.id) === Number(d.artist_id))?.name || '', picture: picture(d.artwork_url || ''), at: d.created_at })),
@@ -87,8 +80,8 @@ export async function handlePartnerPanel({ request, env, url, ctx, db, me, json,
       list(db.select('app_artists', 'select=id,account_id,name,username,avatar_url,wave_name,wave_username,wave_avatar,verified,owner&listener_page=eq.0&account_id=not.is.null')),
       list(db.select('app_affiliates', 'select=account_id&main_id=eq.' + OFFICIAL)), list(db.select('app_artist_labels', 'select=account_id,shown')).catch(() => []),
     ]);
-    const tied = new Set(ties.map((r) => Number(r.account_id)));
-    return json({ people: people.map((p) => { const id = Number(p.id); const a = pages.find((x) => Number(x.account_id) === id); const tag = tags.find((x) => Number(x.account_id) === id);
+    const tied = new Set(ties.map((r) => Number(r.account_id))); const by = (rows) => new Map(rows.map((r) => [Number(r.account_id), r])); const pageOf = by([...pages].reverse()), tagOf = by([...tags].reverse());
+    return json({ people: people.map((p) => { const id = Number(p.id); const a = pageOf.get(id); const tag = tagOf.get(id);
       return { id, artistId: a ? Number(a.id) : null, name: a?.wave_name || a?.name || p.name || '', username: a?.wave_username || a?.username || p.username || '', avatar: picture(a?.wave_avatar || a?.avatar_url || p.avatar_url || ''), verified: badge(a) || badge(p), banned: p.locked === 'ban', artist: tag ? Boolean(tag.shown) : Boolean(a), partner: tied.has(id) || isOfficial(id), since: p.created_at }; }) });
   }
   const one = rest.match(/^people\/(\d+)$/);
@@ -128,12 +121,21 @@ export async function handlePartnerPanel({ request, env, url, ctx, db, me, json,
   // Songs, looked for here: there are thousands. (Removed artists' are left out.)
   if (rest === 'songs' && method === 'GET') {
     const q = String(url.searchParams.get('q') || '').replace(/[,()"\\*%&=]/g, ' ').trim().slice(0, 60); const state = url.searchParams.get('state'); const artist = Number(url.searchParams.get('artist')) || 0; const from = Math.max(0, Number(url.searchParams.get('from')) || 0);
-    const gone = artist ? [] : (await list(db.select('app_artists', 'select=id&removed=is.true'))).map((x) => Number(x.id));
-    const where = (artist ? '&artist_id=eq.' + artist : gone.length ? '&artist_id=not.in.(' + gone.join(',') + ')' : '') + (q ? '&title=ilike.' + encodeURIComponent('*' + q + '*') : '')
-      + ({ on: '&published=eq.1', draft: '&published=eq.0', file: '&published=eq.1&media_url=eq.&youtube_id=neq.' }[state] || '');
-    const rows = await list(db.select('app_tracks', 'select=id,title,artist_id,artwork_url,published,media_url,youtube_id,kind,created_at' + where + '&order=id.desc&limit=51&offset=' + from));
-    const ids = [...new Set(rows.map((r) => Number(r.artist_id)).filter(Boolean))]; const names = ids.length ? await list(db.select('app_artists', 'select=id,name&id=in.(' + ids.join(',') + ')')) : [];
-    return json({ more: rows.length > 50, songs: rows.slice(0, 50).map((r) => ({ id: Number(r.id), title: r.title || '', artistId: Number(r.artist_id) || null, artist: names.find((x) => Number(x.id) === Number(r.artist_id))?.name || '', art: picture(r.artwork_url || ''), state: !Number(r.published) ? 'draft' : r.media_url ? 'on' : 'file' })) });
+    // Any word of the title or the artist's name, however it's written; the closest first.
+    const rows = (await db.rpc('app_panel_songs', { p_q: q, p_state: ['on', 'draft', 'file'].includes(state) ? state : '', p_artist: artist || null, p_from: from, p_most: 51 })) || [];
+    return json({ more: rows.length > 50, songs: rows.slice(0, 50).map((r) => ({ id: Number(r.id), title: r.title || '', artistId: Number(r.artist_id) || null, artist: r.artist || '', art: picture(r.art || ''), state: !Number(r.published) ? 'draft' : r.file ? 'on' : 'file' })) });
+  }
+  // Tickets: a page of one kind with what was said last in each; everything said comes with the one that's open.
+  if (rest === 'tickets' && method === 'GET') {
+    const kind = ['answered', 'closed'].includes(url.searchParams.get('kind')) ? url.searchParams.get('kind') : 'waiting'; const most = Math.min(500, Math.max(1, Number(url.searchParams.get('most')) || 50));
+    const got = (await db.rpc('app_panel_tickets', { p_kind: kind, p_most: most })) || {}; const rows = got.rows || []; const page = rows.slice(0, most); const who = await faces(page.map((r) => Number(r.account)).filter(Boolean));
+    return json({ waiting: Number(got.waiting) || 0, more: rows.length > most, tickets: page.map((r) => { const f = who.get(Number(r.account)); return { id: Number(r.id), who: f ? { id: f.id, name: f.name, avatar: f.avatar || '', verified: f.verified } : { name: r.name || '#' + r.id, avatar: '' }, text: r.text || '', at: r.at }; }) });
+  }
+  const talk = rest.match(/^tickets\/(\d+)$/);
+  if (talk && method === 'GET') {
+    const row = first(await list(db.select('tickets', 'select=*&id=eq.' + Number(talk[1]) + '&limit=1'))); if (!row) return json({ error: 'Not found.' }, 404);
+    const { email: _mail, device_hash: _device, ...shown } = ticket(row); const f = (await faces([Number(row.listener_id)].filter(Boolean))).get(Number(row.listener_id));
+    return json({ ticket: { ...shown, ...(f ? { listener: { id: f.id, name: f.name, avatar: f.avatar || '', verified: f.verified } } : {}) } });
   }
   // One song or one artist: only what's sent changes, the rest is kept as it is.
   const thing = rest.match(/^(songs|artists)\/(\d+)$/);

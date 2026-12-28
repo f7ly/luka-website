@@ -10,7 +10,7 @@ import { Avatar, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/
 import { MenuSheet, RowScroll, toast } from '../components/WaveSheets';
 import { absolute, api } from '../lib/api';
 import { goBack } from '../lib/goBack';
-import { by, putFile, sure, useDo, usePanel } from '../lib/panel';
+import { by, PANEL, putFile, sure, useDo, usePanel } from '../lib/panel';
 import { useSettings } from '../lib/settings';
 
 function Picture({ uri }: { uri: string }) {
@@ -19,11 +19,11 @@ function Picture({ uri }: { uri: string }) {
 }
 export default function PanelTicket() {
   const { id } = useLocalSearchParams<{ id: string }>(); const { t, colors, font, rtl } = useSettings(); const dir = useDir(); const insets = useSafeAreaInsets(); const { run, busy, setBusy, token } = useDo();
-  const { data, failed, load, set } = usePanel<{ tickets: Ticket[] }>(by('tickets'), 4); const quick = usePanel<{ quickReplies: { title: string; text: string }[] }>(by('tickets/quick-replies'), 300);
-  const tk = data?.tickets.find((x) => x.id === Number(id)); const [draft, setDraft] = useState(''); const [menu, setMenu] = useState(false); const scroll = useRef<any>(null); const told = useRef(0);
+  const { data, failed, load, set } = usePanel<{ ticket: Ticket }>(PANEL + '/tickets/' + id, 4); const quick = usePanel<{ quickReplies: { title: string; text: string }[] }>(by('tickets/quick-replies'), 300);
+  const tk = data?.ticket; const [draft, setDraft] = useState(''); const [menu, setMenu] = useState(false); const scroll = useRef<any>(null); const told = useRef(0);
   const said = useMemo<Said[]>(() => { if (!tk) return []; const r = repliesOf(tk); return [{ sender: 'user', message: tk.message, image_url: tk.image_url, at: tk.created_at }, ...(r.length || !tk.admin_reply ? r : [{ sender: 'admin', message: tk.admin_reply, image_url: tk.admin_image_url, at: tk.admin_reply_at }])]; }, [tk]);
   useEffect(() => { const x = setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 80); return () => clearTimeout(x); }, [said.length]);
-  const save = async (body: Record<string, unknown>, after?: () => void) => { const ok = await run(by('tickets/' + id), 'PUT', body); if (!ok) return false; if (data && body.status) set({ tickets: data.tickets.map((x) => (x.id === Number(id) ? { ...x, status: body.status as Ticket['status'] } : x)) }); after?.(); load(); return true; };
+  const save = async (body: Record<string, unknown>, after?: () => void) => { const ok = await run(by('tickets/' + id), 'PUT', body); if (!ok) return false; if (data && body.status) set({ ticket: { ...data.ticket, status: body.status as Ticket['status'] } }); after?.(); load(); return true; };
   const send = async () => { const words = draft.trim(); if (!words || busy) return; setDraft(''); if (!(await save({ admin_reply: words, ...(tk?.status === 'open' ? { status: 'in_progress' } : {}) }))) setDraft(words); };
   const picture = async () => { const p = await pickPicture(0.8); if (!p) return; setBusy(true); try { const url = await putFile(token, p); await save({ admin_reply: draft.trim(), admin_image_url: url }, () => setDraft('')); } catch (e: any) { toast(e?.message || t('somethingWrong')); } finally { setBusy(false); } };
   const write = (v: string) => { setDraft(v); if (v.trim() && Date.now() - told.current > 2500) { told.current = Date.now(); api(by('tickets/' + id + '/typing'), { method: 'PUT', body: {}, token, keep: false }).catch(() => {}); } };

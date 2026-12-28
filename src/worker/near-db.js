@@ -19,6 +19,12 @@ const NEAR = /^\/api\/app\/(w\/|s\/|x\/|people(\/|$)|follows(\/|$)|likes(\/|$)|p
 // (Asking for the mark is sent with a photo: that goes from here.)
 export const runsNearDb = (path, method = 'GET') => NEAR.test(path) && !(path === '/api/app/verify' && method !== 'GET') && (/^\/api\/app\/w\/(comment-)?upload$/.test(path) || !/upload|\/live|\/(avatar|cover|file|image|audio|canvas)$/.test(path));
 
+/** The control panel's pages, and answering a ticket. (Its other changes may take long or carry files: those go from here.) */
+export const panelNear = (path, method = 'GET') => /^\/api\/app\/panel(\/|$)/.test(path) && (method === 'GET' ? !/\/photo\//.test(path) : method === 'PUT' && /\/x\/tickets\/\d+(\/typing)?$/.test(path));
+// It's made of the dashboard's own routes, so it's handed over by index.js.
+let panel = null;
+export const usePanel = (answer) => { panel = answer; };
+
 const roomOf = (env, path) => {
   // One keeps the catalog ready for everyone.
   if (path === '/api/app/catalog') return nearOf(env).catalog;
@@ -62,11 +68,11 @@ async function batch(request, env, url, ctx) {
   }));
   return json({ answers });
 }
-const run = (request, env, url, ctx) => (url.pathname === '/api/app/batch' ? batch : answered)(request, env, url, ctx);
+const run = (request, env, url, ctx) => (url.pathname === '/api/app/batch' ? batch : panel && /^\/api\/app\/panel(\/|$)/.test(url.pathname) ? panel : answered)(request, env, url, ctx);
 
 /** Runs an app call beside the database; here as before when that isn't possible. */
 export async function nearDb(request, env, url, ctx) {
-  if (!env.NEAR_DB || !runsNearDb(url.pathname, request.method)) {
+  if (!env.NEAR_DB || !(runsNearDb(url.pathname, request.method) || panelNear(url.pathname, request.method))) {
     const answer = await run(request, env, url, ctx);
     // Written from here (a sign-in, a new picture): what's kept beside the database goes before the phone asks again.
     if (env.NEAR_DB && !['GET', 'HEAD'].includes(request.method) && !/^\/api\/app\/(metrics|errors)$/.test(url.pathname)) { const gone = forgetNear(env); if (/upload/.test(url.pathname)) ctx?.waitUntil?.(gone); else await gone; }

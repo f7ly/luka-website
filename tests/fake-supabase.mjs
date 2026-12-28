@@ -219,6 +219,18 @@ const followed = (db, me) => { const off = blockedOf(db, me); const runs = new S
 const faceOf = (db, id) => { const l = db.rowsOf('app_listeners').find((x) => Number(x.id) === Number(id)); const a = db.rowsOf('app_artists').find((x) => Number(x.account_id) === Number(id) && !Number(x.listener_page));
   return l ? { id: Number(id), ...(a ? { artistId: Number(a.id) } : {}), name: a ? a.wave_name || a.name : l.name || '', username: (a ? a.wave_username || a.username : l.username) || '', avatar: (a ? a.wave_avatar || a.avatar_url : l.avatar_url) || '', verified: Boolean(Number((a || l).verified)) } : null; };
 const BUILTIN_RPCS = {
+  // As supabase/migrations/20270214_panel_quick.sql has them (tried on a real database in panel-sql.test.mjs).
+  app_panel_tickets: ({ p_kind, p_most }, db) => {
+    const all = db.rowsOf('tickets').map((t) => { let l = null; try { l = JSON.parse(t.user_replies || '[]').at(-1) || null; } catch { /* none */ } return { t, l, waiting: t.status !== 'closed' && (l ? !(['admin', 'ai'].includes(l.sender) || l.type === 'admin') || Boolean(t.ai_handoff && l.sender === 'ai') : !t.admin_reply) }; });
+    const of = { waiting: (x) => x.waiting, answered: (x) => !x.waiting && x.t.status !== 'closed', closed: (x) => x.t.status === 'closed' }[p_kind];
+    return { waiting: all.filter((x) => x.waiting).length, rows: all.filter(of).sort((a, b) => String(b.t.updated_at).localeCompare(String(a.t.updated_at)) || b.t.id - a.t.id).slice(0, p_most + 1).map(({ t, l }) => ({ id: t.id, name: t.name, status: t.status, text: l?.message || t.message || '', at: l?.at || t.created_at, account: t.listener_id || null })) };
+  },
+  app_panel_songs: ({ p_q, p_state, p_artist, p_from, p_most }, db) => {
+    const artist = new Map(db.rowsOf('app_artists').map((a) => [Number(a.id), a])); const words = String(p_q || '').toLowerCase().split(/\s+/).filter(Boolean);
+    return db.rowsOf('app_tracks').filter((t) => { const a = artist.get(Number(t.artist_id)); const said = (t.title + ' ' + (a?.name || '')).toLowerCase(); return (p_artist ? Number(t.artist_id) === Number(p_artist) : !a?.removed) && words.every((w) => said.includes(w)) && ({ on: t.published === 1, draft: t.published === 0, file: t.published === 1 && !t.media_url && Boolean(t.youtube_id) }[p_state] ?? true); })
+      .sort((a, b) => b.id - a.id).slice(p_from, p_from + p_most).map((t) => ({ id: t.id, title: t.title, artist_id: t.artist_id, artist: artist.get(Number(t.artist_id))?.name || '', art: t.artwork_url || '', published: t.published, file: Boolean(t.media_url) }));
+  },
+  app_panel_sound: (_a, db) => { const m = new Map(); for (const t of db.rowsOf('app_tracks')) { if (!t.artist_id) continue; const c = m.get(t.artist_id) || { id: t.artist_id, tracks: 0, live: 0, ready: 0, waiting: 0, failed: 0 }; m.set(t.artist_id, c); c.tracks++; if (Number(t.published)) { c.live++; c[t.media_url ? 'ready' : Number(t.audio_tries) >= 3 ? 'failed' : 'waiting']++; } } return [...m.values()]; },
   // As supabase/migrations/20270125_more_settings.sql has it.
   app_tag_say: ({ p_wave, p_me, p_yes }, db) => {
     const w = db.rowsOf('app_waves').find((r) => Number(r.id) === Number(p_wave)); const has = (k) => (w?.[k] || []).map(Number).includes(Number(p_me)); const less = (k) => (w[k] || []).map(Number).filter((x) => x !== Number(p_me));
