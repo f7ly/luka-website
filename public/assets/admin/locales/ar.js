@@ -1133,6 +1133,9 @@ export default {
   "Rejected": "مرفوض",
   "In review": "قيد المراجعة",
   "Refresh": "تحديث",
+  "No other account has this message to copy.": "ما فيه حساب ثاني فيه هذي الرسالة ننسخها منه.",
+  "Sent to Meta for approval": "انرسلت لـ Meta للموافقة",
+  "Add": "إضافة",
 };
 
 /** Explanation lines that are left out of the interface in both languages. */

@@ -21,9 +21,13 @@ async function meta(env, at, { method = 'GET', body } = {}) {
     if (answer.ok && !told?.error) return { data: told || {} };
     const no = Number(told?.error?.code) || answer.status;
     console.error('whatsapp page', method, no);
-    return { no, why: whyOf(no) };
+    // Meta's own words for people, when it has some.
+    return { no, why: whyOf(no), said: String(told?.error?.error_user_msg || '').split(val(env, 'WHATSAPP_TOKEN')).join('').slice(0, 240) };
   } catch { return { no: 0, why: 'busy' }; }
 }
+
+/** The accounts written down in WHATSAPP_ACCOUNTS: Meta doesn't always tell which ones a key was given. */
+const written = (env) => val(env, 'WHATSAPP_ACCOUNTS').split(/[\s,;]+/).filter(isId);
 
 /** The key as Meta sees it: whether it still works, until when, and the WhatsApp accounts it was given. */
 async function keyState(env) {
@@ -50,22 +54,36 @@ async function accountOf(env, id) {
   };
 }
 
+/** The code's message, as Meta writes it. The ticket's one is copied from another account of ours that has it. */
+const CODE_MESSAGE = { category: 'AUTHENTICATION', components: [{ type: 'BODY', add_security_recommendation: true }, { type: 'FOOTER', code_expiration_minutes: 5 }, { type: 'BUTTONS', buttons: [{ type: 'OTP', otp_type: 'COPY_CODE' }] }] };
+async function addMessage(env, id, name) {
+  let made = name === CODE ? CODE_MESSAGE : null;
+  if (!made) for (const from of written(env).filter((x) => x !== id)) {
+    const r = await meta(env, from + '/message_templates?' + new URLSearchParams({ name, fields: 'name,language,category,components' }));
+    const t = (r.data?.data || []).find((x) => x.name === name && x.language === 'ar');
+    if (t) { made = { category: t.category, components: t.components }; break; }
+  }
+  if (!made) return { no: 0, why: 'noCopy' };
+  return meta(env, id + '/message_templates', { method: 'POST', body: { name, language: 'ar', ...made } });
+}
+
 export async function handleWhatsApp({ request, env, json }) {
   if (request.method === 'GET') {
     const typed = new URL(request.url).searchParams.get('account'); const key = await keyState(env);
-    const ids = [...new Set([...(isId(typed) ? [typed] : []), ...key.accounts])].slice(0, 6);
+    const ids = [...new Set([...(isId(typed) ? [typed] : []), ...written(env), ...key.accounts])].slice(0, 6);
     const { accounts: _, ...shown } = key;
     return json({ key: shown, open: phoneOpen(env), accounts: key.ok ? await Promise.all(ids.map((id) => accountOf(env, id))) : [] });
   }
   if (request.method !== 'POST') return json({ error: 'Not found' }, 404);
   const data = await request.json().catch(() => ({})); const id = String(data.id || '');
   if (!isId(id)) return json({ ok: false, no: 100, why: 'id' });
-  const done = (r) => json(r.why ? { ok: false, no: r.no, why: r.why } : { ok: true });
+  const done = (r) => json(r.why ? { ok: false, no: r.no, why: r.why, ...(r.said ? { said: r.said } : {}) } : { ok: true });
   if (data.do === 'register') {
     if (!/^\d{6}$/.test(String(data.pin || ''))) return json({ ok: false, no: 0, why: 'sixDigits' });
     return done(await meta(env, id + '/register', { method: 'POST', body: { messaging_product: 'whatsapp', pin: String(data.pin) } }));
   }
   if (data.do === 'reports') return done(await meta(env, id + '/subscribed_apps', { method: 'POST' }));
+  if (data.do === 'template' && [CODE, TICKET].includes(data.name)) return done(await addMessage(env, id, data.name));
   if (data.do === 'try') {
     const phone = gulf(data.phone); if (!phone) return json({ ok: false, no: 0, why: 'phone' });
     const code = sixDigits(); const r = await sendFrom(env, id, phone, CODE, code, code);
