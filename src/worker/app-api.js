@@ -349,8 +349,26 @@ async function readCatalog(db, lean) {
 let catalogReady = null; let catalogComing = null;
 const shelf = () => { try { return globalThis.caches?.default || null; } catch { return null; } };
 const shelfKey = (version) => 'https://app.lukahere.com/__catalog/' + encodeURIComponent(version);
-async function leanCatalog(env, db, ctx) {
-  const version = String(((await db.select('settings', 'select=value&key=eq.catalog_version&limit=1').catch(() => [])) || [])[0]?.value || '0');
+// How long the database is waited for when there's a copy to give instead.
+const PATIENCE = 1500;
+/** The last one built, here or in the cache beside it; null when there's none. */
+async function lastCatalog() {
+  if (catalogReady) return catalogReady;
+  const kept = await shelf()?.match(shelfKey('last')).catch(() => null); if (!kept) return null;
+  try { return { mark: kept.headers.get('x-mark'), listeners: JSON.parse(kept.headers.get('x-listeners') || '{}'), text: await kept.text() }; } catch { return null; }
+}
+/** The catalog; the last one when the database is slow to say or doesn't, and the new one comes behind it. */
+export async function leanCatalog(env, db, ctx, patience = PATIENCE) {
+  let bell; const slow = new Promise((r) => { bell = setTimeout(() => r(null), patience); });
+  const now = freshCatalog(env, db, ctx);
+  try { const got = await Promise.race([now, slow]); if (got) return got; } catch (problem) { const last = await lastCatalog(); if (last) return last; throw problem; } finally { clearTimeout(bell); }
+  const last = await lastCatalog(); if (!last) return now;
+  ctx?.waitUntil?.(now.catch(() => {})); if (!ctx?.waitUntil) now.catch(() => {});
+  return last;
+}
+async function freshCatalog(env, db, ctx) {
+  const rows = await db.select('settings', 'select=value&key=eq.catalog_version&limit=1').catch(async () => { if (await lastCatalog()) throw new Error('The database did not answer.'); return []; });
+  const version = String((rows || [])[0]?.value || '0');
   // After a quiet spell this copy starts empty: the last one built is still in the cache beside it.
   if (catalogReady?.version !== version && !(catalogComing?.version === version)) {
     const kept = await shelf()?.match(shelfKey(version)).catch(() => null);
@@ -367,6 +385,8 @@ async function leanCatalog(env, db, ctx) {
     catalogReady = { version, at: Date.now(), mark, listeners, text: JSON.stringify({ ...data, mark }) };
     const put = shelf()?.put(shelfKey(version), new Response(catalogReady.text, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=86400', 'x-mark': mark, 'x-listeners': JSON.stringify(listeners) } }));
     if (put) ctx?.waitUntil?.(put.catch(() => {}));
+    const last = shelf()?.put(shelfKey('last'), new Response(catalogReady.text, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=604800', 'x-mark': mark, 'x-listeners': JSON.stringify(listeners) } }));
+    if (last) ctx?.waitUntil?.(last.catch(() => {}));
     // Kept by its mark too, for the phones that will still have it when the next one comes.
     const byMark = shelf()?.put(shelfKey('mark:' + mark), new Response(catalogReady.text, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=1209600' } }));
     if (byMark) ctx?.waitUntil?.(byMark.catch(() => {}));
