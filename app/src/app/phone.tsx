@@ -1,5 +1,6 @@
 // Coming in with a phone number: the number, then the code sent to it on WhatsApp. The same two pages add or change the
 // number from Settings › Security (`link`).
+import { goBack, goHome } from '../lib/goBack';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
@@ -67,11 +68,11 @@ export default function Phone() {
   const send = () => { if (!good || busy) return; if ('no' in read) { setError(t(read.no === 'wrong' ? 'phoneWrong' : link ? 'phoneFarLink' : 'phoneFar')); return; } if (link) { if (ticket && proof.current.password) run(() => askLink(proof.current)); else setAsk(true); } else run(async () => sent(await api('/api/app/phone/code', { method: 'POST', body: { phone: number, key, lang, was: ticket || undefined } }))); };
   const check = (v: string) => run(async () => {
     const asks = (await account.withWay('phone', { ticket, code: v, phone: number, key, lang })) || null;
-    if (link) { toast(t('phoneAdded')); if (router.canGoBack()) router.back(); else router.replace({ pathname: '/wave-settings', params: { page: 'security' } }); return; }
+    if (link) { toast(t('phoneAdded')); goBack(); return; }
     if (asks?.needCode) router.replace({ pathname: '/account', params: { email: asks.login, ticket: asks.ticket, to: asks.sentTo, digits: String(asks.digits), home: '1' } });
-    else if (asks?.needMore) { setJoining({ ticket: asks.ticket || '', asks }); router.replace('/join' as any); } else router.replace('/');
+    else if (asks?.needMore) { setJoining({ ticket: asks.ticket || '', asks }); router.replace('/join' as any); } else goHome();
   });
-  const back = () => (ticket ? go('', -1) : router.canGoBack() ? router.back() : router.replace(link ? '/' : '/welcome'));
+  const back = () => (ticket ? go('', -1) : link || router.canGoBack() ? goBack() : router.replace('/welcome'));
   const note = error || (lost ? t(link ? 'phoneNotThereLink' : 'phoneNotThere') : '');
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.page }}>
