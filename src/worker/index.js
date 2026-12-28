@@ -23,6 +23,7 @@ import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { closeFiles } from './close-files.js';
 import { closeOld, closeSongs, dropLeft, fileLink, isClosed, mayOpen, openFaces, savedLink, useFileKey } from './closed-files.js';
 import { readLengths } from './artist-music.js';
+import { outsideGulf } from './gulf-only.js';
 import { handlePartnerPanel } from './partner-panel.js';
 import { shutLive } from './live-notes.js';
 import { cleanStories, cleanWaves, publishScheduled, rankWaves } from './app-waves.js';
@@ -774,6 +775,7 @@ async function startAudioPuller(env) {
 
 export default {
   async fetch(request, env, ctx) {
+    const closed = await outsideGulf(request); if (closed) return guardPage(closed);
     useFileKey(env);
     const answer = await this.answer(request, env, ctx);
     // Changed from LuKa Studio: what's kept beside the database (memory.js) goes at once.
