@@ -33,7 +33,7 @@ tag = "alerts-v1"
 new_sqlite_classes = ["Alerts"]
 
 [triggers]
-crons = ["*/10 * * * *", "* * * * *"]
+crons = ["* * * * *"]
 
 [observability]
 enabled = true
