@@ -184,3 +184,22 @@ run('a number on another account is refused there too', async (s) => {
 run('the only way in stays', async (s) => {
   const { token } = (await s.join()).data; const r = await s.call('POST', '/api/app/me/ways/phone/off', { token, body: {} }); assert.equal(r.status, 409); assert.equal(s.db.rows('app_sign_ins').length, 1);
 });
+
+/** Our own sender, played by the test. */
+const sender = (s) => { const told = []; const n = { told, answer: () => ({ id: 'OURS' + told.length, state: 'delivered' }) }; s.env.NOTIFY = { send: async (m) => { told.push(m); return n.answer(); } }; for (const k of ['WHATSAPP_TOKEN', 'WHATSAPP_APP_SECRET', 'WHATSAPP_VERIFY_TOKEN', 'WHATSAPP_PHONE_ID']) delete s.env[k]; return n; };
+run('our own sender: the code goes through it, in their language, and nothing goes to Meta', async (s, wa, rows) => {
+  const n = sender(s); assert.equal((await s.call('GET', '/api/app/phone/ready')).data.on, true); const a = await s.ask(ONE, { lang: 'en' }); assert.equal(a.status, 200);
+  const { to, kind, lang, values } = n.told[0]; assert.deepEqual([to, kind, lang], ['966500000001', 'code', 'en']); assert.match(values.code, /^\d{6}$/); assert.equal(rows[0].state, 'delivered'); assert.ok(!JSON.stringify([rows, a.data]).includes(values.code));
+  assert.equal((await s.check(a.data.ticket, values.code)).data.needMore, true); assert.equal(wa.sent.length, 0);
+  assert.equal((await s.ask('0500000009')).status, 403, 'still only the numbers allowed'); s.env.WHATSAPP_MORE_NUMBERS = '0500000009'; assert.equal((await s.ask('0500000009')).status, 200);
+});
+run('our own sender can’t, or isn’t there: said, not counted, and it can be asked again', async (s, wa, rows) => {
+  const n = sender(s); const fine = n.answer; n.answer = () => ({ no: 'link' }); assert.equal((await s.ask()).status, 502); assert.deepEqual([rows[0].counted, rows[0].used, rows[0].state], [false, true, 'failed']);
+  n.answer = () => { throw new Error('gone'); }; assert.equal((await s.ask()).status, 502); n.answer = fine; assert.equal((await s.ask()).status, 200); assert.equal(s.db.rows('settings').length, 0);
+});
+run('our own sender: a ticket opened, answered and moved are each told once', async (s) => {
+  const n = sender(s); const db = createSupabase(s.env); const tell = (more = {}) => tellTicket({ db, env: s.env, ticket: 55, account: 7, ...more }); await s.person(7); s.link(7);
+  assert.deepEqual([await tell({ kind: 'ticket_new' }), await tell(), await tell({ kind: 'ticket_state', state: 'closed' }), await tell({ kind: 'ticket_new' }), await tell(), await tell({ kind: 'ticket_state', state: 'closed' })], [true, true, true, false, false, false]);
+  assert.deepEqual(n.told.map((m) => [m.kind, m.values.number, m.values.state]), [['ticket_new', 55, ''], ['ticket_reply', 55, ''], ['ticket_state', 55, 'مغلقة']]);
+});
+run('with Meta only, opening and moving a ticket say nothing', async (s, wa) => { const db = createSupabase(s.env); await s.person(7); s.link(7); assert.equal(await tellTicket({ db, env: s.env, ticket: 5, account: 7, kind: 'ticket_new' }), false); assert.equal(wa.sent.length, 0); });
