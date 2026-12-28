@@ -1,5 +1,5 @@
 import { legalPage } from './legal-pages.js';
-import { withListeners } from './faces.js';
+import { cardsOf, withListeners } from './faces.js';
 import { badge } from './badge.js';
 import { watchMilestones } from './milestones.js';
 import { chatClock } from './chat-more.js';
@@ -22,6 +22,8 @@ import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { closeFiles } from './close-files.js';
 import { closeOld, closeSongs, dropLeft, fileLink, isClosed, mayOpen, openFaces, savedLink, useFileKey } from './closed-files.js';
 import { readLengths } from './artist-music.js';
+import { handlePartnerPanel } from './partner-panel.js';
+import { shutLive } from './live-notes.js';
 import { cleanStories, cleanWaves, publishScheduled, rankWaves } from './app-waves.js';
 import { tellLive } from './live-notes.js';
 import { handleTikTok } from './tiktok-dl.js';
@@ -33,7 +35,7 @@ import { forgetNear } from './memory.js';
 import { signInState } from './audio-import.js';
 import { songsOut } from './studio-room.js';
 import { tidySongFiles } from './song-files.js';
-import { announceRelease, appHome, appWebPage, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, namePage, wavePage, handleAppAdmin, handleAppApi, bumpCatalog, extrasRound, kickWorkflow, sharePage, spotifyRound, syncAllArtists } from './app-api.js';
+import { announceRelease, appHome, appWebPage, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, namePage, wavePage, handleAppAdmin, handleAppApi, listenerFrom, mediaUrl, bumpCatalog, extrasRound, kickWorkflow, sharePage, spotifyRound, syncAllArtists } from './app-api.js';
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const ADMIN_USERNAME = 'LuKa';
@@ -114,7 +116,10 @@ function adminCookieValues(request) {
     .map(part => part.slice(COOKIE.length + 1))
     .filter(value => /^[A-Za-z0-9_-]{40,60}$/.test(value));
 }
+/** Requests the app's control panel hands on (see partner-panel.js), each with who it is for. Nothing from outside can be in here. */
+const handed = new WeakMap();
 async function getAdminSession(request, env) {
+  if (handed.has(request)) return handed.get(request);
   try {
     const tokenValues = [...new Set(adminCookieValues(request))];
     if (!tokenValues.length) return null;
@@ -775,14 +780,29 @@ export default {
     return guardPage(answer, { app: new URL(request.url).hostname === APP_HOST });
   },
 
+  // The control panel inside the app: who is asking is checked there, then the dashboard's own routes answer.
+  async panel(request, env, url, ctx) {
+    const db = createSupabase(env); const me = await listenerFrom(request, db); const picture = (v) => mediaUrl(env, url, v);
+    const hand = (method, to, data = null, from = null) => {
+      const headers = new Headers(); const type = from?.headers.get('content-type'); if (type) headers.set('content-type', type); else if (data) headers.set('content-type', 'application/json');
+      const body = ['GET', 'HEAD'].includes(method) ? undefined : from ? from.body : data ? JSON.stringify(data) : undefined;
+      const next = new Request(url.origin + '/api/admin/' + to, { method, headers, body, ...(body && from ? { duplex: 'half' } : {}) });
+      handed.set(next, { role: 'owner', member_id: null, user_id: null, by: me?.username ? '@' + me.username : String(me?.name || '') });
+      return this.fetch(next, env, ctx);
+    };
+    const answer = await handlePartnerPanel({ request, env, url, ctx, db, me, json, hand, note: (...words) => recordStudioActivity(env, ...words), shut: (id) => shutLive(env, id), bump: () => bumpCatalog(env), faces: cardsOf(db, picture), picture, file: (p) => url.origin + fileLink(p) });
+    answer.headers.set('cache-control', 'no-store, private'); return answer;
+  },
+
   async answer(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
 
     try {
+      if (path === '/api/app/panel' || path.startsWith('/api/app/panel/')) return await this.panel(request, env, url, ctx);
       // app.lukahere.com belongs to the iPhone app only: its API, song files, shared links and
       // updates. Nothing of the website (pages, maintenance screen, dashboard) answers here.
-      if (url.hostname === APP_HOST) {
+      if (url.hostname === APP_HOST && !handed.has(request)) {
         if (path === '/.well-known/apple-app-site-association' || path === '/apple-app-site-association') return appleAppSiteAssociation(env);
         if (path.startsWith('/api/app/')) {
           const done = await nearDb(request, env, url, ctx);
@@ -1291,7 +1311,7 @@ export default {
         }
         // Requests to be verified: the owner's alone.
         if (path.startsWith('/api/admin/verify')) {
-          const done = await handleVerifyAdmin({ path, method: request.method, request, env, db: createSupabase(env), role, json, later: (job) => ctx.waitUntil(Promise.resolve(job).catch(() => {})), bump: () => bumpCatalog(env) });
+          const done = await handleVerifyAdmin({ path, method: request.method, request, env, db: createSupabase(env), role, by: adminSession.by || 'owner', json, later: (job) => ctx.waitUntil(Promise.resolve(job).catch(() => {})), bump: () => bumpCatalog(env) });
           return done || json({ error: 'Not found' }, 404);
         }
         // The number LuKaWaves sends from: the owner's alone.

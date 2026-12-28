@@ -39,7 +39,7 @@ ANSWERS = {
 SCREENS = ['/', '/search', '/library', '/waves', '/wave-profile?kind=person&id=5', '/wave-detail?id=1', '/wave-search',
            '/wave-activity', '/messages', '/settings', '/wave-settings', '/profile', '/support', '/account',
            '/person?id=5', '/artist?id=9', '/people-list?id=5&kind=followers', '/who', '/welcome', '/player', '/playlists', '/top',
-           '/edit-profile', '/wave-edit-profile', '/following', '/uploads', '/insights', '/studio', '/story', '/story-create', '/wave-scheduled',
+           '/edit-profile', '/wave-edit-profile', '/following', '/uploads', '/insights', '/studio', '/panel', '/panel-ticket?id=1', '/panel-person?id=1', '/panel-page?page=artists', '/panel-page?page=verify', '/panel-page?page=reports', '/panel-page?page=activity', '/panel-page?page=site', '/story', '/story-create', '/wave-scheduled',
            '/wave-requests', '/wave-insights', '/wave-insights?id=1', '/wave-collection?id=1', '/find-people', '/listening', '/wave-qr?id=5&name=LuKa&username=luka', '/wave-post', '/wave?id=1&comment=2', '/wave-settings?page=content', '/wave-settings?page=feed-words']
 
 async def main():

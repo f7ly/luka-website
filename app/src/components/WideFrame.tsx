@@ -12,13 +12,14 @@ import { startWave } from '../lib/waveDraft';
 import { useBadge } from '../lib/waves';
 import { goWaves, useWavesPlace } from '../lib/wavesNav';
 import { Logo } from './Logo';
+import { usePartner } from '../lib/panel';
 import { Avatar, Icon, Press, T } from './ui';
 
 function Rail({ width }: { width: number }) {
   const { t, colors, rtl } = useSettings();
   const account = useAccount(); const me = account.listener;
   const at = usePathname(); const place = useWavesPlace(); const badge = useBadge(); const unread = useUnread();
-  const wide = width > 100;
+  const wide = width > 100; const partner = usePartner();
   const waiting = badge.activity + badge.requests + badge.system.unread + (Number(unread) || 0);
   const open = (to: string) => { if (at === to) return; router.dismissAll?.(); router.navigate(to as any); };
   const waves = (to: 'feed' | 'inbox' | 'profile') => { goWaves(to); open('/waves'); };
@@ -43,7 +44,7 @@ function Rail({ width }: { width: number }) {
         {row('pulse', t('wavesTab'), onWaves && place === 'feed', () => waves('feed'))}
         {row('chatbubble-ellipses', t('inboxWord'), onWaves && place === 'inbox', () => waves('inbox'), waiting)}
         {row('library', t('yourLibrary'), at === '/library', () => open('/library'))}
-        {account.asArtist && me?.artist ? row('stats-chart', t('studioTab'), at === '/studio', () => open('/studio')) : null}
+        {partner ? row('grid', t('studioTab'), at === '/panel', () => open('/panel')) : account.asArtist && me?.artist ? row('stats-chart', t('studioTab'), at === '/studio', () => open('/studio')) : null}
         {row('settings', t('settings'), at === '/settings', () => open('/settings'))}
       </View>
       <Press onPress={() => startWave(router.push)} scaleTo={0.97} accessibilityLabel={t('postWave')} style={{ marginTop: 18, height: 46, borderRadius: 23, backgroundColor: colors.solid, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>

@@ -121,7 +121,7 @@ async function wipeFiles(env, id, avatar) {
   // A picture of their ID, if one was waiting: it goes now, not with the next round.
   await dropIdPhotos(createSupabase(env), storage).catch(() => {});
 }
-async function listenerFrom(request, db) {
+export async function listenerFrom(request, db) {
   const header = request.headers.get('authorization') || '';
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
   if (!token || token.length > 200) return null;

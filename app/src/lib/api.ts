@@ -91,7 +91,7 @@ export function peek<T = any>(path: string, token?: string | null): T | undefine
 // database: every screen's answer, one row each (the 600 most recent), written in batches. Without it:
 // profiles, messages, settings and Waves, the 80 latest, in one stored list.
 const KEEP = sqliteReady
-  ? /^\/api\/app\/(?!alerts|catalog|batch|ping|version|username|device|errors|code|w\/(export|upload|comment-upload|search|feed|badge)|support\/upload)/
+  ? /^\/api\/app\/(?!alerts|catalog|batch|ping|version|username|device|errors|code|panel|w\/(export|upload|comment-upload|search|feed|badge)|support\/upload)/
   : /^\/api\/app\/(w\/(profile|settings|activity|sounds|feed|manage|close-friends)|s\/(inbox|messages)|me\b|people\/)/;
 const STORE = 'luka.answers.v1';
 let order: string[] = [];
