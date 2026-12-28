@@ -8,6 +8,7 @@ import { pop, settle } from '../lib/motion';
 import { useSettings } from '../lib/settings';
 import { wordsFont } from '../lib/theme';
 import type { Overlay } from '../lib/waveDraft';
+import { MovingPicture } from './MovingPicture';
 import { Placed } from './StoryLayers';
 import { T } from './ui';
 
@@ -56,10 +57,11 @@ export const wordLook = (o: Overlay, fallback: string) => ({
   ...(FONT_STYLES.find((x) => x.key === o.font)?.upper ? { textTransform: 'uppercase' as const } : {}),
 });
 /** `max`: the widest a line gets; what's behind the words then stands outside it, so the lines never break elsewhere. */
-export function OverlayText({ o, max, input }: { o: Overlay; max?: number; /** Written in place (stories). */ input?: (style: any) => React.ReactNode }) {
+export function OverlayText({ o, max, input, still }: { o: Overlay; max?: number; /** Its picture doesn't move (the wave isn't on screen). */ still?: boolean; /** Written in place (stories). */ input?: (style: any) => React.ReactNode }) {
   const { rtl } = useSettings();
   const style = FONT_STYLES.find((x) => x.key === o.font);
   const box = o.style === 'box'; const soft = o.style === 'soft'; const glow = Boolean(style?.glow) && !box; const lean = Boolean(style?.lean) && (Platform.OS !== 'ios' || ARABIC.test(o.text));
+  if (o.pic && !input) return <MovingPicture pic={o.pic} size={o.size} text={o.text} still={still} />;
   if (o.style === 'emoji') return input ? <>{input({ fontSize: o.size, lineHeight: Math.round(o.size * 1.2), textAlign: 'center' })}</> : <T style={{ fontSize: o.size, lineHeight: Math.round(o.size * 1.2), textAlign: 'center' }}>{o.text}</T>;
   const line = o.style === 'outline' && !glow && !input; const ink = dark(o.color) ? '#fff' : '#000'; const thick = o.size * 0.075;
   const text = {
@@ -96,7 +98,7 @@ export const MOVES: { key: NonNullable<Overlay['move']> | ''; word: WordKey }[] 
   { key: '', word: 'wordsStill' }, { key: 'fade', word: 'wordsFade' }, { key: 'rise', word: 'wordsRise' }, { key: 'pop', word: 'wordsPop' }, { key: 'type', word: 'wordsTyping' }, { key: 'beat', word: 'wordsBeat' }, { key: 'swing', word: 'wordsSwing' },
 ];
 /** Words that come on with a movement: played each time they show (or `run` changes). */
-export function MovingWords({ o, run = 0, max }: { o: Overlay; run?: number | boolean; max?: number }) {
+export function MovingWords({ o, run = 0, max, still }: { o: Overlay; run?: number | boolean; max?: number; still?: boolean }) {
   const p = useSharedValue(o.move ? 0 : 1);
   const [letters, setLetters] = useState(o.move === 'type' ? 0 : -1);
   useEffect(() => {
@@ -122,10 +124,10 @@ export function MovingWords({ o, run = 0, max }: { o: Overlay; run?: number | bo
     if (move === 'swing') return { transform: [{ rotate: p.value * 5 + 'deg' }] };
     return {};
   }) as any;
-  if (!move) return <OverlayText o={o} max={max} />;
+  if (!move) return <OverlayText o={o} max={max} still={still} />;
   // The whole text keeps its room while it's typed, so nothing jumps.
   if (letters >= 0 && letters < [...o.text].length) return <View><View style={{ opacity: 0 }}><OverlayText o={o} max={max} /></View><View style={{ position: 'absolute', top: 0, left: 0, right: 0 }}><OverlayText o={{ ...o, text: [...o.text].slice(0, letters).join('') || ' ' }} max={max} /></View></View>;
-  return <Animated.View style={style}><OverlayText o={o} max={max} /></Animated.View>;
+  return <Animated.View style={style}><OverlayText o={o} max={max} still={still} /></Animated.View>;
 }
 
 export function WaveOverlays({ overlays, width: w, height: h, now, run }: { /** Changes when the wave comes on screen: moving words start again. */ run?: boolean; overlays?: Overlay[]; /** Which are on (see onNow); all of them when left out. */ now?: string; /** A smaller box than the screen (the post page): positions and sizes follow it. */ width?: number; height?: number }) {
@@ -139,7 +141,7 @@ export function WaveOverlays({ overlays, width: w, height: h, now, run }: { /** 
         if (now && now[i] === '0') return null;
         const o = waveWords(scale === 1 ? one : { ...one, size: one.size * scale });
         const max = o.base && o.style !== 'emoji' ? (wordsRoom(screen.width) * scale * one.size) / o.base : undefined;
-        return <Placed key={i} x={o.x} y={o.y} w={width} h={height} rotate={o.rotate} wide={Boolean(max)}><MovingWords o={o} run={run} max={max} /></Placed>;
+        return <Placed key={i} x={o.x} y={o.y} w={width} h={height} rotate={o.rotate} wide={Boolean(max)}><MovingWords o={o} run={run} max={max} still={run === false} /></Placed>;
       })}
     </View>
   );

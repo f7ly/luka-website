@@ -12,6 +12,7 @@ import { createSupabaseStorage } from './supabase-db.js';
 import { followedAmong, followersAmong, followersOf } from './ties.js';
 import { badge } from './badge.js';
 import { stitchesOf, stitchIn } from './stitch.js';
+import { cleanPicture, lookForStickers } from './wave-stickers.js';
 import { linkCard } from './link-card.js';
 import { WAVE_FACE, waveFace } from './faces.js';
 import { handleWaveIdentity, waveNames } from './wave-identity.js';
@@ -561,6 +562,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     await db.remove('app_sessions', 'listener_id=eq.' + me, { returning: false });
     return reply({ ok: true });
   }
+  // Moving stickers and GIFs for a wave.
+  if (path === '/api/app/w/moving' && method === 'GET') return me ? reply(await lookForStickers(env, url, ctx)) : reply({ error: 'Sign in first.' }, 401);
   // Places to pick from: your city (from the connection, never your exact spot), then the ones waves are posted from.
   if (path === '/api/app/w/places' && method === 'GET') {
     const q = text(url.searchParams.get('q'), 40).toLowerCase(); const cf = request.cf || {}; const count = new Map();
@@ -1366,7 +1369,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     text: text(o?.text, 200), x: num(o?.x, 0, 1, 0.5), y: num(o?.y, 0, 1, 0.5),
     color: /^#[0-9a-f]{6}$/i.test(o?.color || '') ? o.color : '#ffffff',
     style: ['plain', 'box', 'outline', 'soft', 'lift', 'emoji'].includes(o?.style) ? o.style : 'plain',
-    size: num(o?.size, 12, 220, 26), rotate: num(o?.rotate, -180, 180, 0), font: text(o?.font, 30), align: ['left', 'center', 'right'].includes(o?.align) ? o.align : 'center',
+    size: num(o?.size, 12, 220, 26), rotate: num(o?.rotate, -180, 180, 0), font: text(o?.font, 30), align: ['left', 'center', 'right'].includes(o?.align) ? o.align : 'center', ...cleanPicture(o?.pic),
   })).filter((o) => o.text) : []);
   // The account behind an @name, as it's written: an artist by their page's name, everyone else by their own.
   const namedBy = async (handle) => {
@@ -2325,7 +2328,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         if (!Number.isFinite(when) || when < Date.now() + 4 * 60e3 || when > Date.now() + 30 * 864e5) return {};
         return { status: 'scheduled', publish_at: new Date(when).toISOString() };
       })(),
-      overlays: Array.isArray(data.overlays) ? data.overlays.slice(0, 10).map((o) => ({ text: text(o.text, 120), x: num(o.x, 0, 1, 0.5), y: num(o.y, 0, 1, 0.5), color: /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color : '#ffffff', style: ['plain', 'box', 'outline', 'soft', 'lift', 'emoji'].includes(o.style) ? o.style : 'plain', size: num(o.size, 12, 220, 26), rotate: num(o.rotate, -180, 180, 0), font: text(o.font, 30), ...(Number(o.base) >= 10 ? { base: num(o.base, 10, 90, 26) } : {}), align: ['left', 'center', 'right'].includes(o.align) ? o.align : 'center', ...(TEXT_MOVES.includes(o.move) ? { move: o.move } : {}), ...(num(o.to, 0, MAX_SECONDS, 0) > num(o.from, 0, MAX_SECONDS, 0) ? { from: num(o.from, 0, MAX_SECONDS, 0), to: num(o.to, 0, MAX_SECONDS, 0) } : {}) })).filter((o) => o.text) : [],
+      overlays: Array.isArray(data.overlays) ? data.overlays.slice(0, 10).map((o) => ({ text: text(o.text, 120), x: num(o.x, 0, 1, 0.5), y: num(o.y, 0, 1, 0.5), color: /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color : '#ffffff', style: ['plain', 'box', 'outline', 'soft', 'lift', 'emoji'].includes(o.style) ? o.style : 'plain', size: num(o.size, 12, 220, 26), rotate: num(o.rotate, -180, 180, 0), font: text(o.font, 30), ...(Number(o.base) >= 10 ? { base: num(o.base, 10, 90, 26) } : {}), align: ['left', 'center', 'right'].includes(o.align) ? o.align : 'center', ...cleanPicture(o.pic), ...(TEXT_MOVES.includes(o.move) ? { move: o.move } : {}), ...(num(o.to, 0, MAX_SECONDS, 0) > num(o.from, 0, MAX_SECONDS, 0) ? { from: num(o.from, 0, MAX_SECONDS, 0), to: num(o.to, 0, MAX_SECONDS, 0) } : {}) })).filter((o) => o.text) : [],
     };
     if (data.stitch && !photo) { const s = await stitchIn(data.stitch, { db, num, canSee, mayReuse }); if (!s) return fail('This wave can’t be stitched.'); row.stitch = s; }
     Object.assign(row, await carried(data, { text, num, db, me, settingsOf, blockedWith, nums }));

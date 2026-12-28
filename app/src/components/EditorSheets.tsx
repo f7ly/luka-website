@@ -2,21 +2,17 @@
 // over the picture, which goes on playing above them, and follow the finger down to close.
 import { Image } from 'expo-image';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Switch } from './Switch';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { EMOJI_GROUPS } from '../lib/emojis';
-import type { WordKey } from '../lib/i18n';
 import { useSettings } from '../lib/settings';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
-import Storage, { readNow } from '../lib/storage';
 import { KeyboardSpace } from './KeyboardSpace';
 import { sansFor } from './WaveOverlays';
 import { SearchBox } from './kit';
-import type { IconName } from './icons';
 import { Icon, Press, T } from './ui';
 
 const ICONS = { stars: require('../../assets/edit/stars.png'), draw: require('../../assets/edit/draw.png'), ring: require('../../assets/edit/ring.png'), round: require('../../assets/edit/round.png'), flip: require('../../assets/edit/flip.png'), flash: require('../../assets/edit/flash.png'), flashoff: require('../../assets/edit/flashoff.png'), timer: require('../../assets/edit/timer.png'), layout: require('../../assets/edit/layout.png'), speed: require('../../assets/edit/speed.png'), prompter: require('../../assets/edit/prompter.png'), settings: require('../../assets/edit/settings.png'), share: require('../../assets/edit/share.png'), cut: require('../../assets/edit/cut.png'), sticker: require('../../assets/edit/sticker.png'), filters: require('../../assets/edit/filters.png') };
@@ -34,14 +30,15 @@ export function W({ children, size = 15, color = '#fff', style, lines = 1 }: { c
 const UP = { duration: 280, easing: Easing.out(Easing.cubic) };
 
 /** A sheet inside the page. `tall`: how much of the screen it takes; `grows`: a pull up opens it to the top. */
-export function EditorSheet({ open, onClose, tall, grows, shade, head, children }: { open: boolean; onClose: () => void; tall: number; grows?: boolean; /** Darkens what's behind it. */ shade?: boolean; head?: ReactNode; children: ReactNode }) {
+export function EditorSheet({ open, onClose, tall, grows, raised, shade, head, children }: { /** Up to the top (something is being looked for). */ raised?: boolean; open: boolean; onClose: () => void; tall: number; grows?: boolean; /** Darkens what's behind it. */ shade?: boolean; head?: ReactNode; children: ReactNode }) {
   const { height: H } = useWindowDimensions(); const insets = useSafeAreaInsets(); const { colors } = useSettings();
-  const rest = Math.max(insets.top + 6, H - tall); const full = insets.top + 6;
+  const full = insets.top + 6; const rest = raised ? full : Math.max(full, H - tall);
   const top = useSharedValue(H); const from = useSharedValue(0); const dark = useSharedValue(0);
-  const [there, setThere] = useState(open);
+  const [there, setThere] = useState(open); const leaving = useRef<any>(null);
   useEffect(() => {
+    clearTimeout(leaving.current);
     if (open) { setThere(true); top.value = withTiming(rest, UP); dark.value = withTiming(1, UP); }
-    else { dark.value = withTiming(0, { duration: 200 }); top.value = withTiming(H, { duration: 220, easing: Easing.in(Easing.quad) }, (ok) => { if (ok) runOnJS(setThere)(false); }); }
+    else { dark.value = withTiming(0, { duration: 200 }); top.value = withTiming(H, { duration: 220, easing: Easing.in(Easing.quad) }); leaving.current = setTimeout(() => setThere(false), 230); }
   }, [open, rest]); // eslint-disable-line react-hooks/exhaustive-deps
   const drag = Gesture.Pan().activeOffsetY([-5, 5])
     .onStart((e) => { from.value = top.value - e.translationY; })
@@ -62,7 +59,7 @@ export function EditorSheet({ open, onClose, tall, grows, shade, head, children 
     </View>
   );
 }
-const Handle = () => { const { colors } = useSettings(); return <View style={{ alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: colors.faint, opacity: 0.75, marginTop: 10 }} />; };
+export const Handle = () => { const { colors } = useSettings(); return <View style={{ alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: colors.faint, opacity: 0.75, marginTop: 10 }} />; };
 
 /** How loud, as a thick bar with a handle: the finger anywhere on it moves it. */
 function LoudBar({ icon, label, value, onChange, off }: { icon: any; label: string; value: number; onChange: (v: number) => void; off?: boolean }) {
@@ -123,47 +120,6 @@ export function PostSettings({ open, onClose, visibility, onVisibility, toggles 
         {section(t('whoCanWatch'), who.map(([k, icon, label, hint]) => line(icon, label, hint, <View style={{ width: 21, height: 21, borderRadius: 11, borderWidth: visibility === k ? 6.5 : 1.6, borderColor: visibility === k ? colors.over : colors.faint, backgroundColor: 'transparent' }} />, () => onVisibility(k))))}
         {section(t('videoPrivacy'), toggles.filter((x) => !x.more).map(flip))}
         {section(t('advancedSettings'), toggles.filter((x) => x.more).map(flip))}
-      </ScrollView>
-    </EditorSheet>
-  );
-}
-
-const RECENT = 'luka.recentEmoji';
-const SHELVES: [string, string][] = [
-  ['🔥', '👉 ✌️ 🔥 💯 😂 😍 😭 🥹 😎 🤯 🫡 👏 🙌 🤝 💪 👑 🚀 🎉 👀 💀 🥶 🤩 😤 🫶'], ['✨', '✨ ⭐ 🌟 💫 ⚡ 💥 🎆 🎇 🌈 ☀️ 🌙 ❄️ 🫧 🎊 🪩 💎'],
-  ['❤️', '❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 🩷 🩵 💖 💗 💓 💘 💝 💕 💔 ❤️‍🔥 😘 🥰 💋 🌹 💐'], ['↗️', '👉 👈 👆 👇 ➡️ ⬅️ ⬆️ ⬇️ ↗️ ↘️ ↩️ 🔄 📍 ❗ ❓ ✅ ❌ ⭕ 🔔 📣'],
-  ['🎵', '🎵 🎶 🎧 🎤 🎸 🎹 🥁 🎷 🎺 🎻 📻 💿 🎼 🔊 🎙️ 🪗'], ['🍕', '🍕 🍔 🍟 🌮 🍿 🍩 🍫 🍦 🧋 ☕ 🍉 🍓 🥑 🍰 🧃 🍣'], ['🌿', '🌿 🌸 🌺 🌻 🌴 🌵 🍀 🦋 🐱 🐶 🐎 🐫 🦁 🐼 🕊️ 🌊'], ['🚗', '🚗 🏎️ 🏍️ ✈️ 🚁 🛞 🏁 ⛽ 🏝️ 🏜️ 🏙️ 🌃 🇸🇦 🏆 ⚽ 🎮'],
-];
-const STICKERS = [...new Set(SHELVES.flatMap(([, all]) => all.split(' ')))];
-export type StickerPill = { key: string; label: string; icon?: IconName; /** White, with black words. */ lit?: boolean; /** Larger letters. */ big?: boolean; /** Two to a row. */ wide?: number; node?: ReactNode; onPress: () => void };
-export function StickersSheet({ open, onClose, pills, onEmoji }: { open: boolean; onClose: () => void; pills: StickerPill[]; onEmoji: (e: string) => void }) {
-  const { t, rtl, colors } = useSettings(); const { height: H } = useWindowDimensions(); const insets = useSafeAreaInsets(); const dir = rtl ? 'row-reverse' as const : 'row' as const;
-  const [tab, setTab] = useState<'recent' | 'stickers' | 'emoji'>('stickers'); const [q, setQ] = useState(''); const [shown, setShown] = useState(64);
-  const [recent, setRecent] = useState<string[]>([]);
-  useEffect(() => { if (open) { try { setRecent(JSON.parse(readNow(RECENT) || '[]')); } catch { /* none */ } } else { const id = setTimeout(() => { setQ(''); setTab('stickers'); }, 260); return () => clearTimeout(id); } }, [open]);
-  useEffect(() => { setShown(64); const id = setTimeout(() => setShown(5000), 420); return () => clearTimeout(id); }, [tab, open]);
-  const put = (e: string) => { const next = [e, ...recent.filter((x) => x !== e)].slice(0, 32); setRecent(next); Storage.setItem(RECENT, JSON.stringify(next)).catch(() => {}); onEmoji(e); };
-  const term = q.trim().toLowerCase();
-  const found = term ? EMOJI_GROUPS.flatMap((g) => g.emoji.filter((e, i) => e === term || g.names[i].includes(term) || g.namesAr[i].includes(term))).slice(0, 160) : [];
-  const grid = (list: string[], across: number, size: number) => <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 8, rowGap: 9 }}>{list.map((e, i) => <Text key={e + i} onPress={() => put(e)} allowFontScaling={false} accessibilityRole="button" accessibilityLabel={e} style={{ width: `${100 / across}%`, fontSize: size, lineHeight: Math.round(size * 1.24), textAlign: 'center' }}>{e}</Text>)}</View>;
-  const tabs: [typeof tab, IconName, WordKey][] = [['recent', 'w-star', 'recentlyUsed'], ['stickers', 'w-sticker', 'stickers'], ['emoji', 'w-smile', 'emojiWord']];
-  return (
-    <EditorSheet open={open} onClose={onClose} tall={Math.max(440, H * 0.653)} grows head={<>
-      <Handle />
-      <SearchBox value={q} onChange={setQ} placeholder={t('searchStickers')} style={{ marginTop: 14, marginHorizontal: 14, marginBottom: 8, backgroundColor: colors.card }} />
-    </>}>
-      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" stickyHeaderIndices={term ? undefined : [1]} contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}>
-        {term ? (found.length ? grid(found, 5, 42) : <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noEmojiFound')}</T>) : (
-          <View style={{ gap: 8, paddingHorizontal: 14, paddingTop: 4 }}>
-            {[pills.filter((p) => !p.wide), pills.filter((p) => p.wide)].map((line, i) => <View key={i} style={{ flexDirection: dir, gap: 8 }}>{line.map((p) => <Press key={p.key} onPress={p.onPress} scaleTo={0.96} accessibilityLabel={p.label} style={{ flexGrow: 1, flexShrink: 1, flexBasis: p.wide ? 0 : 'auto', height: 76, borderRadius: 26, paddingHorizontal: 12, flexDirection: dir, alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: p.lit ? colors.over : colors.card }}>
-              {p.node || <>{p.icon ? <Icon name={p.icon} size={22} color={p.lit ? colors.overText : colors.text} /> : null}<T weight="bold" size={p.big ? 23 : 19} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ flexShrink: 1, letterSpacing: -0.5, color: p.lit ? colors.overText : colors.text }}>{p.label}</T></>}
-            </Press>)}</View>)}
-          </View>
-        )}
-        {term ? null : <View style={{ flexDirection: dir, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 6, backgroundColor: colors.sheet }}>
-          {tabs.map(([k, icon, word]) => <Press key={k} onPress={() => setTab(k)} accessibilityLabel={t(word)} style={{ flex: 1, height: 46, alignItems: 'center', justifyContent: 'center' }}><View style={{ width: 60, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: tab === k ? colors.over : 'transparent' }}><Icon name={icon} size={24} color={tab === k ? colors.overText : colors.muted} /></View></Press>)}
-        </View>}
-        {term ? null : tab === 'recent' ? (recent.length ? grid(recent, 5, 42) : <T muted style={{ textAlign: 'center', marginTop: 34 }}>{t('nothingYet')}</T>) : tab === 'emoji' ? grid(EMOJI_GROUPS.flatMap((g) => g.emoji).slice(0, shown), 7, 36) : grid(STICKERS, 5, 42)}
       </ScrollView>
     </EditorSheet>
   );
