@@ -83,6 +83,7 @@ const closed = async (s) => {
 };
 run('a private account gives strangers its name, picture and numbers, and nothing else', async (s) => {
   const { owner, fan, other } = await closed(s);
+  s.db.seed('app_artists', [{ id: 90, name: 'B', published: 1, account_id: null, listener_page: 0 }]); s.db.seed('app_tracks', [5, 6].map((id) => ({ id, artist_id: 90, title: 's' + id, published: 1, private: 0, media_url: '/media/audio/' + id + '.m4a' })));
   for (const token of [other, undefined]) {
     const x = (await s.call('GET', '/api/app/s/person/10', { token }));
     if (x.status === 200) assert.deepEqual([x.data.bio, x.data.city, x.data.spotlight, x.data.likes, x.data.reposts, x.data.plays], ['', '', [], [], [], {}]);

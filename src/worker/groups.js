@@ -117,6 +117,11 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
   ]);
   const inside = nums(members, 'account_id'); const self = members.find((m) => Number(m.account_id) === me);
   if (!group || !self) return fail('You’re not in this group.', 404);
+  // Its owner's account is gone: whoever helps run it, or has been there longest, takes over.
+  if (!Number(group.owner_id)) {
+    group.owner_id = Number((members.find((m) => m.admin) || members[0]).account_id);
+    await db.update('app_groups', 'id=eq.' + id + '&owner_id=is.null', { owner_id: group.owner_id }, { returning: false });
+  }
   const boss = Number(group.owner_id) === me; const runs = boss || Boolean(self.admin);
 
   // Its link: anyone in it can share it; whoever runs it can turn it off (or a new one, the old one stops).

@@ -64,6 +64,7 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
       me ? db.select('app_follows', 'select=artist_id&listener_id=eq.' + me + '&artist_id=eq.' + aid + '&limit=1').then((r) => Boolean(r?.length)).catch(() => false) : Promise.resolve(false),
     ]);
     if (!artist || (Number(artist.published) === 0 && Number(artist.account_id) !== me)) return fail('Not found.', 404);
+    if (Number(artist.account_id) !== me && (!(await openArtists(db, [aid])).size || (await blockBetween(db, me, artist.account_id)))) return fail('Not found.', 404);
     const pIds = ids(presaves, 'id');
     const [savers, mine] = pIds.length ? await Promise.all([
       db.select('app_presave_users', 'select=presave_id&presave_id=in.(' + pIds.join(',') + ')&limit=100000').catch(() => []),
@@ -127,10 +128,13 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
   // ---------- Signed in ----------
   if (!me) return need();
 
+  /** Whether this artist's page is there for whoever asks. */
+  const pageThere = async (id) => Boolean((await openArtists(db, [id])).size) && !(await blockBetween(db, me, ((await db.select('app_artists', 'select=account_id&id=eq.' + Number(id) + '&limit=1')) || [])[0]?.account_id));
   // Pre-save: the song is liked for you the moment it comes out, with an alert.
   const presaveX = path.match(/^\/api\/app\/x\/presave\/(\d+)$/);
   if (presaveX && (method === 'POST' || method === 'DELETE')) {
     const pid = Number(presaveX[1]);
+    if (method === 'POST') { const p = ((await db.select('app_presaves', 'select=artist_id&id=eq.' + pid + '&limit=1')) || [])[0]; if (!p || !(await pageThere(p.artist_id))) return fail('Not found.', 404); }
     if (method === 'POST') await db.upsert('app_presave_users', [{ presave_id: pid, listener_id: me }], { onConflict: 'presave_id,listener_id', returning: false });
     else await db.remove('app_presave_users', 'presave_id=eq.' + pid + '&listener_id=eq.' + me, { returning: false });
     return reply({ ok: true });
@@ -155,9 +159,10 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
   const pollX = path.match(/^\/api\/app\/x\/polls\/(\d+)$/);
   if (pollX) {
     const pid = Number(pollX[1]);
+    const post = ((await db.select('app_posts', 'select=poll,artist_id&id=eq.' + pid + '&limit=1')) || [])[0];
+    if (!post?.poll || !(await pageThere(post.artist_id))) return fail('Not found.', 404);
     if (method === 'POST') {
       const choice = Math.floor(Number((await body(request)).choice));
-      const post = (await db.select('app_posts', 'select=poll&id=eq.' + pid + '&limit=1').catch(() => []))?.[0];
       const options = post?.poll?.options || [];
       if (!(choice >= 0 && choice < options.length)) return fail('Pick an answer.');
       await db.upsert('app_poll_votes', [{ post_id: pid, listener_id: me, choice }], { onConflict: 'post_id,listener_id', returning: false });
@@ -304,6 +309,8 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
     const at = new Date(data.release_at);
     if (!title) return fail('Write the song title.');
     if (!(at.getTime() > Date.now())) return fail('Pick a day in the future.');
+    // Each one tells every follower.
+    if (((await db.select('app_presaves', 'select=id&artist_id=eq.' + aid + '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - 864e5).toISOString()) + '&limit=10')) || []).length >= 10) return fail('Slow down a little.', 429);
     const cover = /^\/media\//.test(String(data.cover || '')) ? String(data.cover) : (artist.avatar_url || '');
     await db.insert('app_presaves', { artist_id: aid, title, release_at: at.toISOString(), cover_url: cover }, { returning: false });
     // Followers hear about the countdown (one statement in the database, however many they are).
@@ -454,7 +461,7 @@ export async function extrasRound(env, db) {
     }
     // Not out in the app yet: try again next hour (for up to three days).
     if (!tid && now - new Date(p.release_at) < 3 * 864e5) continue;
-    const savers = (await db.select('app_presave_users', 'select=listener_id&presave_id=eq.' + Number(p.id)).catch(() => [])) || [];
+    const savers = (await db.select('app_presave_users', 'select=listener_id&presave_id=eq.' + Number(p.id) + '&order=listener_id.asc&limit=30000').catch(() => [])) || [];
     if (tid && savers.length) await db.upsert('app_likes', savers.map((s) => ({ listener_id: Number(s.listener_id), item_id: tid })), { onConflict: 'listener_id,item_id', returning: false }).catch(() => {});
     for (let i = 0; i < savers.length; i += 500) {
       await db.insert('app_alerts', savers.slice(i, i + 500).map((s) => ({ title: 'LuKaWaves', body: (tid ? '🎉 Out now: ' : '⏳ ') + p.title, listener_id: Number(s.listener_id), ...(tid ? { note: { kind: 'songOut', data: { song: String(p.title || '').slice(0, 80) } } } : {}) })), { returning: false }).catch(() => {});
