@@ -23,3 +23,12 @@ run('translate: the language is found, and only another one is asked for', async
   assert.equal((await go('I love this song', 'ar')).data.text, 'أحب هالأغنية'); assert.deepEqual(asked, [{ text: 'I love this song', source_lang: 'en', target_lang: 'ar' }]);
   assert.equal((await go('I love this song', 'en')).data.same, true); assert.equal(asked.length, 1);
 });
+
+run('the "…" of a profile: your story hidden from them, and shown again; both said with the restriction', async (s) => {
+  const a = await s.person(1); const b = await s.person(2); const said = async () => (await s.call('GET', '/api/app/w/restrict/2', { token: a })).data; const tray = async () => (await s.call('GET', '/api/app/w/stories', { token: b })).data.groups.length;
+  s.db.seed('app_people_follows', [{ follower_id: 2, followee_id: 1 }]);
+  await s.call('POST', '/api/app/w/stories', { token: a, body: { media: 'waves/1/aa.jpg' } }); assert.equal(await tray(), 1); assert.deepEqual(await said(), { on: false, storyHidden: false });
+  await s.call('POST', '/api/app/w/stories/hidden/2', { token: a }); assert.equal(await tray(), 0); assert.deepEqual(await said(), { on: false, storyHidden: true });
+  assert.equal((await s.call('GET', '/api/app/w/restrict/1', { token: b })).data.storyHidden, false, 'they aren’t told');
+  await s.call('DELETE', '/api/app/w/stories/hidden/2', { token: a }); assert.equal(await tray(), 1); assert.equal((await said()).storyHidden, false);
+});

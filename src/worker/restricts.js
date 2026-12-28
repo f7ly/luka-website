@@ -14,7 +14,11 @@ export async function handleRestricts({ path, method, db, me, reply, fail, faces
   }
   const x = path.match(/^\/api\/app\/w\/restrict\/(\d+)$/); if (!x) return null;
   const other = Number(x[1]);
-  if (method === 'GET') return reply({ on: await isRestricted(db, me, other) });
+  if (method === 'GET') {
+    // (With whether your stories are hidden from them: the same menu says both.)
+    const [on, hid] = await Promise.all([isRestricted(db, me, other), db.select('app_story_hidden', 'select=viewer_id&owner_id=eq.' + me + '&viewer_id=eq.' + other + '&limit=1').catch(() => [])]);
+    return reply({ on, storyHidden: (hid || []).length > 0 });
+  }
   if (other === me) return fail('Pick someone else.');
   if (method === 'PUT') await db.upsert('app_restricts', [{ account_id: me, other_id: other }], { onConflict: 'account_id,other_id', ignoreDuplicates: true, returning: false });
   else if (method === 'DELETE') await db.remove('app_restricts', 'account_id=eq.' + me + '&other_id=eq.' + other, { returning: false });

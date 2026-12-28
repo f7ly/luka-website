@@ -265,12 +265,14 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
     show(on); if (on) askAlerts().catch(() => {});
     api(`/api/app/w/bell/${a.id}`, { method: on ? 'PUT' : 'DELETE', token: account.token }).catch((e: any) => { show(!on); toast(sayWhy(e, t)); });
   };
-  const [limited, setLimited] = useState(false); const theirId = data?.mine ? 0 : a?.id || 0;
-  useEffect(() => { if (!theirId || !account.token) return; const w = setTimeout(() => { api<{ on: boolean }>('/api/app/w/restrict/' + theirId, { token: account.token }).then((r) => setLimited(r.on)).catch(() => {}); }, 900); return () => clearTimeout(w); }, [theirId, account.token]);
+  const [limited, setLimited] = useState(false); const [noStory, setNoStory] = useState(false); const theirId = data?.mine ? 0 : a?.id || 0;
+  useEffect(() => { if (!theirId || !account.token) return; const w = setTimeout(() => { api<{ on: boolean; storyHidden?: boolean }>('/api/app/w/restrict/' + theirId, { token: account.token }).then((r) => { setLimited(r.on); setNoStory(Boolean(r.storyHidden)); }).catch(() => {}); }, 900); return () => clearTimeout(w); }, [theirId, account.token]);
   const limit = () => {
     const go = (on: boolean) => { setLimited(on); api('/api/app/w/restrict/' + theirId, { method: on ? 'PUT' : 'DELETE', token: account.token }).then(() => toast(t(on ? 'restrictedNow' : 'restrictOff'))).catch((e: any) => { setLimited(!on); toast(e?.message || t('somethingWrong')); }); };
     if (limited) go(false); else setTimeout(() => setMenu({ title: t('restrictHint', { name: a?.name || '' }), items: [{ icon: 'eye-off-outline', label: t('restrictWord'), onPress: () => go(true) }] }), 320);
   };
+  // Your stories don't show to them (the same list as Settings › Story › Hide story from).
+  const hideStory = () => { const on = !noStory; const name = a?.username || a?.name || ''; setNoStory(on); api('/api/app/w/stories/hidden/' + theirId, { method: on ? 'POST' : 'DELETE', token: account.token }).then(() => toast(t(on ? 'noLongerSees' : 'unhiddenFrom', { name }), true)).catch((e: any) => { setNoStory(!on); toast(e?.message || t('somethingWrong')); }); };
   // Shown to who the server allows, and done there: the page then reads itself again.
   const power = (act: string, reason?: string) => {
     api<{ powers: Profile['powers'] }>('/api/app/w/power', { method: 'POST', body: { account: theirId, act, reason }, token: account.token })
@@ -292,10 +294,11 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   // "…": what you do about them, then their link, then what only some accounts may do. (Share has its own button beside it.)
   const [dots, setDots] = useState(false);
   const dotItems = [
-    ...(theirId && account.token && !data?.youBlocked ? [{ icon: 'eye-off-outline', label: t(limited ? 'unrestrictWord' : 'restrictWord'), onPress: limit }] : []),
+    ...(theirId && account.token && !data?.youBlocked ? [{ icon: 'w-minus-circle', label: t(limited ? 'unrestrictWord' : 'restrictWord'), onPress: limit }] : []),
     { icon: 'ban-outline', label: data?.youBlocked ? t('unblockWord') : t('blockWord'), onPress: () => block(!data?.youBlocked) },
     { icon: 'flag-outline', label: t('reportAccount'), danger: true, onPress: reportUser },
     ...(data?.followsMe ? [{ icon: 'person-remove-outline', label: t('removeFollower'), onPress: () => { api(`/api/app/w/followers/${a!.id}`, { method: 'DELETE', token: account.token }).then(load).catch((e: any) => toast(e?.message || t('somethingWrong'))); } }] : []),
+    ...(theirId && account.token && !data?.youBlocked ? [{ icon: noStory ? 'w-eye' : 'eye-off-outline', label: t(noStory ? 'unhideYourStory' : 'hideYourStory'), onPress: hideStory }] : []),
     { icon: 'link-outline', label: t('copyLink'), line: true, onPress: () => { Clipboard.setStringAsync(link).then(() => toast(t('linkCopied'))).catch(() => toast(t('somethingWrong'))); } },
     { icon: 'qr-code-outline', label: t('qrCode'), onPress: () => router.push({ pathname: '/wave-qr' as any, params: { kind: which, id: String(Number(id)), name: a?.name || '', username: a?.username || '', avatar: a?.avatar || '', verified: typeof (a?.verified as unknown) === 'string' ? String(a?.verified) : a?.verified ? '1' : '', owner: a?.owner ? '1' : '' } }) },
     ...(songs ? [{ icon: 'person-circle-outline', label: t('artistPageWord'), onPress: () => router.push({ pathname: '/artist', params: { id: String(a!.artistId) } }) }] : []),
