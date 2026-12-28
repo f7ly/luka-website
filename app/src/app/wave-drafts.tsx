@@ -1,12 +1,12 @@
 // Drafts: every wave you kept for later, checked as you look: ready, or what's wrong with it. Tap one to
 // carry on; choose several to delete them together.
-import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { goBack } from '../lib/goBack';
 import { GlassIcon, Icon, Press, T } from '../components/ui';
+import { DraftCover } from '../components/VideoStill';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
 import { checkFiles, type Finding } from '../lib/waveCheck';
@@ -68,7 +68,7 @@ export default function WaveDrafts() {
             return (
               <View key={d.id} style={{ width: size, gap: 5 }}>
                 <Press onPress={() => open(d)} onLongPress={() => drop([d.id])} scaleTo={0.97} style={{ width: size, height: size * 1.34, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.raised }}>
-                  <Image source={{ uri: d.cover || d.media[0]?.uri }} style={{ width: '100%', height: '100%', opacity: bad?.stops ? 0.35 : 1 }} contentFit="cover" />
+                  <DraftCover draft={d} opacity={bad?.stops ? 0.35 : 1} />
                   <View style={{ position: 'absolute', left: 6, bottom: 6, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, height: 20, borderRadius: 5, backgroundColor: 'rgba(0,0,0,0.6)' }}>
                     <Icon name={v ? 'videocam' : 'images'} size={11} color="#fff" /><T weight="bold" size={11} style={{ color: '#fff' }}>{v ? clock(Math.round(d.media[0].duration || 0)) : d.media.length}</T>
                   </View>

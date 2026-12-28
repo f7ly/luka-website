@@ -32,6 +32,7 @@ import { TagPeople, type Tagged } from '../components/TagPeople';
 import { ReplyCard } from '../components/WaveFeed';
 import { MenuSheet, toast } from '../components/WaveSheets';
 import { Avatar, GlassIcon, Icon, Press, T } from '../components/ui';
+import { coverOf } from '../lib/videoCovers';
 import { stillAt, voiceWithin } from '../lib/waveEdit';
 import { canvasOf, fileAt, goingUp, lineSeconds, partOf, secondsOf, startsOf, tooLong, withMore } from '../lib/clipFiles';
 import { lineFrames, useJoined } from '../lib/joinedPlayer';
@@ -308,7 +309,7 @@ function WavePost({ phone }: { phone: Palette }) {
     if (!video || Platform.OS === 'web') return;
     let on = true;
     if (many) { const off = lineFrames(files, each, [firstStill], (_i, p) => { if (on && p) setThumb(p); }, 900); return () => { on = false; off(); }; }
-    (player as any).generateThumbnailsAsync?.([stillAt(clips[0]?.a || 0, clips[0]?.b || trimTo)]).then((list: any[]) => { if (on) setThumb(list?.[0] || null); }).catch(() => {});
+    (player as any).generateThumbnailsAsync?.([stillAt(clips[0]?.a || 0, clips[0]?.b || trimTo)]).then(async (list: any[]) => { if (!on) return; if (list?.[0]) { setThumb(list[0]); return; } setThumb(null); const kept = await coverOf(video.uri, firstStill, 1080); if (on && kept) setThumb({ uri: kept }); }).catch(() => {});
     return () => { on = false; };
   }, [video?.uri, clips[0]?.a, many]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -355,7 +356,8 @@ function WavePost({ phone }: { phone: Palette }) {
         const blob = await new Promise<Blob | null>((done) => canvas.toBlob((b) => done(b), 'image/jpeg', 0.8));
         return blob ? { blob, type: 'image/jpeg' } : null;
       }
-      if (!thumb || !thumbRef.current) return null;
+      // The phone hadn't the first picture ready: taken straight out of the video.
+      if (!thumb || !thumbRef.current) { const kept = await coverOf(opening!.uri, many ? fileAt(files, firstStill).at : firstStill, 1080); return kept ? { uri: kept, type: 'image/jpeg' } : null; }
       const { captureRef } = require('react-native-view-shot');
       const file = await captureRef(thumbRef, { format: 'jpg', quality: 0.8, result: 'tmpfile' });
       return { uri: /^file:/.test(file) ? file : 'file://' + file, type: 'image/jpeg' };
