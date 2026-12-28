@@ -1,3 +1,4 @@
+import { $, $$ } from './core/dom.js';
 /**
  * LuKa Studio — entry point.
  *
@@ -9,11 +10,10 @@
  *
  * UI patterns adapted from MIT-licensed satnaing/shadcn-admin and 6sfy/guns.lol.
  */
-import { $, $$ } from './core/dom.js';
 import { lang, onLangChange, setLang, t, translateStatic } from './core/i18n.js';
 import { isOn as maintenanceIsOn, loadMaintenance, renderPill, setMaintenance } from './core/maintenance.js';
-import { reduceMotion, replay, startMotion } from './core/motion.js';
-import { positionPill, renderNav, setTopTitle } from './core/nav.js';
+import { reduceMotion, replay } from './core/motion.js';
+import { renderNav, setTopTitle } from './core/nav.js';
 import { onWaitingChange, startWatching, stopWatching } from './core/notifications.js';
 import { closePalette, handlePaletteClick, openPalette } from './core/palette.js';
 import { closePreview, handlePreviewClick } from './core/preview.js';
@@ -221,11 +221,9 @@ document.addEventListener('keyup', (event) => {
 onPageChange((page) => { renderNav(); setTopTitle(page); });
 onWaitingChange(() => renderNav());
 setUnauthorizedHandler(() => showSignIn());
-window.addEventListener('resize', positionPill);
 
 applyShellLanguage();
 watchFileInputs();
-startMotion();
 
 refreshSession()
   .then((session) => {

@@ -54,10 +54,10 @@ export function openItemForm(item = {}) {
         ${select(t('Type'), 'kind', item.kind || 'release', [['release', t('Release')], ['visual', t('Photo for the gallery')]])}
         ${input(t('Title'), 'title', item.title, { required: true })}
         ${textarea(t('Description'), 'description', item.description)}
-        ${fileInput(t('Image'), 'artwork_file', 'image/*', { hint: item.artwork_url ? t('Leave empty to keep the current artwork.') : '' })}
+        ${fileInput(t('Image'), 'artwork_file', 'image/*')}
         ${input(t('Image link'), 'artwork_url', item.artwork_url, { type: 'url', placeholder: 'https://' })}
         <div class="release-only">
-          ${fileInput(t('Audio file (optional)'), 'audio_file', 'audio/*', { hint: item.file_url ? t('Leave empty to keep the current file.') : '' })}
+          ${fileInput(t('Audio file (optional)'), 'audio_file', 'audio/*')}
           ${input(t('Audio link'), 'file_url', item.file_url, { type: 'url', placeholder: 'https://' })}
           ${input(t('Listen link (Spotify, Apple Music…)'), 'external_url', item.external_url, { type: 'url', wide: true, placeholder: 'https://' })}
         </div>

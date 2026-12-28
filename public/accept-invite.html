@@ -2,14 +2,13 @@
 <html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#08090b">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#000000">
 <title>Accept invitation — LuKa Studio</title>
-<link rel="stylesheet" href="/assets/admin/platform.css?v=20261107-platform-01">
+<link rel="stylesheet" href="/assets/admin/platform.css?v=20261228-look-01">
 </head>
 <body>
 <main class="login-screen">
-<section class="login-art"><div class="wordmark">LuKa<span>®</span></div><div class="login-statement"><small>TEAM ACCESS / PRIVATE WORKSPACE</small><h1>Your work<br>starts here.</h1><p>Accept your invitation to join the LuKa artist workspace.</p></div><div class="login-foot">LUKA STUDIO · TEAM ACCESS</div></section>
-<section class="login-form-wrap"><form id="acceptForm" class="login-card"><div class="wordmark">LuKa<span>®</span></div><div class="eyebrow">INVITATION / ACCEPT</div><h2>Create your password.</h2><p>Choose a secure password with at least 12 characters to activate your account.</p><div class="field"><label for="newPassword">NEW PASSWORD</label><input id="newPassword" type="password" minlength="12" autocomplete="new-password" required></div><div class="field"><label for="confirmPassword">CONFIRM PASSWORD</label><input id="confirmPassword" type="password" minlength="12" autocomplete="new-password" required></div><button class="btn primary" type="submit">Activate account ↗</button><div id="acceptError" class="login-error" hidden></div></form></section>
+<section class="login-stage"><form id="acceptForm" class="login-card"><div class="login-top"><div class="brand-mark" aria-hidden="true"></div><div class="wordmark">LuKa Studio</div></div><h2>Create your password</h2><div class="field"><label for="newPassword">New password, 12 characters or more</label><input id="newPassword" type="password" minlength="12" autocomplete="new-password" required></div><div class="field"><label for="confirmPassword">Write it again</label><input id="confirmPassword" type="password" minlength="12" autocomplete="new-password" required></div><button class="btn primary" type="submit">Start</button><div id="acceptError" class="login-error" hidden></div></form></section>
 </main>
 <script>
 (function(){
@@ -36,7 +35,7 @@
       const data=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(data.error||'Could not activate your account.');
       location.replace('/admin');
-    }catch(err){error.textContent=err.message;error.hidden=false;button.disabled=false;button.textContent='Activate account ↗'}
+    }catch(err){error.textContent=err.message;error.hidden=false;button.disabled=false;button.textContent='Start'}
   });
 })();
 </script>

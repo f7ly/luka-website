@@ -47,7 +47,6 @@ async function load(view) {
     ${pageHeading(t('My accounts'), {
       actions: [button(t('Preview'), { action: 'preview' }), button(t('Add account'), { action: 'add', kind: 'primary' })],
     })}
-    <p class="muted list-note">${t('Instagram, X, YouTube, Spotify and Apple Music feed the website’s buttons. Other accounts show on the profile card.')}</p>
     ${list.length
       ? html`<ul class="media-list">${list.map((entry) => html`
         <li class="media-row">
@@ -61,7 +60,7 @@ async function load(view) {
             ${rowButton('remove', entry.id, t('Delete'), 'danger')}
           </div>
         </li>`)}</ul>`
-      : empty(t('No accounts yet'), t('Use Add account to put the first one in.'))}`);
+      : empty(t('No accounts yet'))}`);
 }
 
 function openForm(entry) {

@@ -22,10 +22,10 @@ async function load(view, params) {
   const { content = [] } = await api('/api/admin/content');
   releases = content.filter((item) => item.kind === 'release');
   render(view, html`
-    ${pageHeading(t('Lyrics & credits'), { intro: t('Private to you. Not shown on the website.') })}
+    ${pageHeading(t('Lyrics & credits'))}
     ${releases.length
       ? html`<div class="release-picker">${releases.map(chip)}</div><div id="releaseEditor"></div>`
-      : html`${empty(t('No releases yet'), t('Add a release in My work first.'))}${button(t('My work'), { go: 'work' })}`}`);
+      : html`${empty(t('No releases yet'))}${button(t('My work'), { go: 'work' })}`}`);
   const wanted = releases.find((release) => String(release.id) === params.release) || releases[0];
   if (wanted) await showRelease(view, wanted.id);
 }

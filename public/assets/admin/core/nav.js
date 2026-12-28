@@ -14,7 +14,6 @@ export function renderNav() {
   const waiting = waitingCount();
 
   render('#navigation', html`
-    <span class="nav-pill" aria-hidden="true"></span>
     ${groups.map((group) => html`
       <div class="nav-group">
         ${pages.filter((page) => page.group === group).map((page) => html`
@@ -31,19 +30,6 @@ export function renderNav() {
       </div>`)}`);
 
   $('#userRole').textContent = statusLabel(role());
-  requestAnimationFrame(positionPill);
-}
-
-/** Slides the glass highlight to the active item. */
-export function positionPill() {
-  const pill = $('#navigation .nav-pill');
-  const active = $('#navigation .nav-item.active');
-  if (!pill) return;
-  pill.style.opacity = active ? '1' : '0';
-  if (active) {
-    const offset = active.getBoundingClientRect().top - $('#navigation').getBoundingClientRect().top;
-    pill.style.setProperty('--pill-y', `${offset}px`);
-  }
 }
 
 export function setTopTitle(page) {

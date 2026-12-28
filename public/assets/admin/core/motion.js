@@ -1,15 +1,7 @@
-/**
- * Motion: page entrance, counting numbers, the light that follows the pointer,
- * and the tilt on the sign-in card. Everything stops when the device asks for
- * reduced motion.
- */
-import { $, $$ } from './dom.js';
+import { $$ } from './dom.js';
+/** Motion: page entrance and counting numbers. Everything stops when the device asks for reduced motion. */
 
 export const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const finePointer = window.matchMedia('(pointer: fine)').matches;
-
-const LIT_SURFACES = '.panel, .today-item, .ticket-card, .kpi, .empty-state, .login-card';
-
 /** Replays the entrance animation on a freshly rendered page. */
 export function playEntrance(view) {
   view.classList.remove('page-enter');
@@ -21,7 +13,7 @@ export function playEntrance(view) {
 /** Whole numbers in summary tiles count up from zero. */
 export function countUp(root) {
   if (reduceMotion) return;
-  $$('.kpi strong, .ticket-stat b, .today-item strong', root).forEach((el) => {
+  $$('.kpi strong, .ticket-stat b', root).forEach((el) => {
     const text = el.textContent.trim();
     if (!/^[\d,]+$/.test(text) || el.dataset.counted) return;
     const target = Number(text.replace(/,/g, ''));
@@ -38,37 +30,9 @@ export function countUp(root) {
   });
 }
 
-function markLit(root) {
-  $$(LIT_SURFACES, root).forEach((el) => el.classList.add('lit'));
-}
-
-function followPointer() {
-  let frame = 0;
-  let last = null;
-  document.addEventListener('pointermove', (event) => {
-    last = event;
-    if (frame) return;
-    frame = requestAnimationFrame(() => {
-      frame = 0;
-      const surface = last.target.closest?.('.lit');
-      if (surface) {
-        const box = surface.getBoundingClientRect();
-        surface.style.setProperty('--mx', `${last.clientX - box.left}px`);
-        surface.style.setProperty('--my', `${last.clientY - box.top}px`);
-      }
-    });
-  }, { passive: true });
-}
-
 /** Restarts a one-off CSS animation class (e.g. the sign-in shake). */
 export function replay(el, className) {
   el.classList.remove(className);
   void el.offsetWidth;
   el.classList.add(className);
-}
-
-export function startMotion() {
-  markLit(document.body);
-  new MutationObserver(() => markLit(document.body)).observe(document.body, { childList: true, subtree: true });
-  if (finePointer) followPointer();
 }

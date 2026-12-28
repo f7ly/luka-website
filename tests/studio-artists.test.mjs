@@ -128,3 +128,14 @@ test('users who sent up a song are not among the artists whose sound is pulled',
     assert.equal((await ask(s, 'GET', 'artists')).data.artists.length, 2);
   } finally { s.done(); }
 });
+
+test('studio: the first page’s numbers, what’s missing its sound, and the newest songs', async () => {
+  const s = setup(); const day = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  s.db.seed('app_artists', [{ id: 1, name: 'Nour', published: 1, listener_page: 0 }, { id: 2, name: 'Gone', published: 1, removed: true, listener_page: 0 }]);
+  s.db.seed('app_tracks', [{ id: 1, artist_id: 1, title: 'A', published: 1, media_url: '/media/a.mp3', youtube_id: 'a', audio_tries: 0 }, { id: 2, artist_id: 1, title: 'B', published: 1, media_url: '', youtube_id: 'b', audio_tries: 3 }, { id: 3, artist_id: 1, title: 'C', published: 0, media_url: '', youtube_id: '', audio_tries: 0 }, { id: 4, artist_id: 2, title: 'D', published: 1, media_url: '', youtube_id: 'd', audio_tries: 0 }]);
+  s.db.seed('app_track_listens', [{ device_hash: 'x', track_id: 1, day: day(1) }, { device_hash: 'y', track_id: 1, day: day(2) }, { device_hash: 'x', track_id: 1, day: day(40) }]);
+  try {
+    const u = new URL('https://lukahere.com/api/admin/app/overview'); const d = await (await handleAppAdmin(new Request(u), s.env, u, 'owner')).json();
+    assert.deepEqual([d.songs, d.artists, d.listens, d.before, d.waiting, d.failed], [2, 1, 2, 1, 0, 1]); assert.deepEqual(d.latest.map((x) => [x.title, x.artist, x.state, x.heard]), [['C', 'Nour', 'draft', 0], ['B', 'Nour', 'file', 0], ['A', 'Nour', 'published', 3]]);
+  } finally { s.done(); }
+});

@@ -32,7 +32,6 @@ export function openPreview(getDraft, { anchor = '' } = {}) {
           <button class="btn small" type="button" data-preview-device="phone">${t('Phone')}</button>
           <button class="btn small" type="button" data-preview-refresh>${t('Refresh')}</button>
           <button class="btn small primary" type="button" data-close-preview>${t('Close')}</button>
-          <small>${t('Only you see this preview. Nothing is published until you save.')}</small>
         </div>
         <div class="preview-stage"><iframe title="${t('Website preview')}" src="/?preview=1${anchor}"></iframe></div>
       </section>

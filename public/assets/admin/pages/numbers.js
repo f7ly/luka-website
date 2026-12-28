@@ -8,7 +8,7 @@ import { num } from '../core/format.js';
 import { t } from '../core/i18n.js';
 import { go, reload } from '../core/router.js';
 import {
-  barChart, button, cancelButton, closeModal, empty, fileInput, formActions, kpi, kpis, notice, openModal,
+  lineChart, button, cancelButton, closeModal, empty, fileInput, formActions, kpi, kpis, notice, openModal,
   pageHeading, panel, select, table, toast,
 } from '../core/ui.js';
 
@@ -69,7 +69,7 @@ async function load(view, params) {
 
   render(view, html`
     ${pageHeading(t('Numbers'), {
-      intro: t('Platform numbers appear after you import their reports.'),
+      
       actions: [button(t('Download CSV template'), { action: 'template' }), button(t('Import a report'), { action: 'import', kind: 'primary' })],
     })}
     <div class="toolbar">
@@ -84,14 +84,14 @@ async function load(view, params) {
       kpi(t('Imported plays'), num(totals.plays || 0)),
     ])}
     <div class="grid two">
-      ${panel(t('Visits per day'), barChart(visits.daily || [], { limit: 60 }))}
+      ${panel(t('Visits per day'), lineChart(visits.daily || [], { limit: 60 }))}
       ${panel(t('Where visitors are'), countries(visits.places || []))}
     </div>
     ${panel(t('Imported reports'), metrics.length
       ? table([t('Date'), t('Source'), t('Measure'), t('Value'), t('Song / place')], metrics.slice(-40).reverse().map((row) => html`
           <tr><td>${row.metric_date}</td><td>${t(SOURCES[row.source] || row.source)}</td><td>${t(MEASURES[row.metric] || row.metric)}</td>
             <td>${num(row.value)}</td><td>${[row.track_title, row.country_code, row.city].filter(Boolean).join(' · ')}</td></tr>`))
-      : empty(t('No reports imported yet'), t('Export a CSV from Spotify for Artists, Apple Music for Artists or YouTube Studio, then import it here.')))}`);
+      : empty(t('No reports imported yet')))}`);
 
   $('#rangeSelect', view).addEventListener('change', (event) => go('numbers', { range: event.target.value }));
 }
