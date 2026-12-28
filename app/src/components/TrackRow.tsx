@@ -7,6 +7,7 @@ import { useOnline } from '../lib/online';
 import { playFrom, useSongState, warmTrack } from '../lib/player';
 import { downloadMark, onPhone, subscribeDownloads } from '../lib/songCache';
 import { useSettings } from '../lib/settings';
+import { compact } from '../lib/social';
 import { Icon, Press, RowCover, T, tight, useRow } from './ui';
 
 function Bar({ delay, active }: { delay: number; active: boolean }) {
@@ -42,7 +43,7 @@ function DownloadMark({ url }: { url: string }) {
   );
 }
 
-export const TrackRow = memo(function TrackRow({ track, list, number, onMenu }: { track: Track; list: Track[]; number?: number; onMenu?: (track: Track) => void }) {
+export const TrackRow = memo(function TrackRow({ track, list, number, plays, onMenu }: { track: Track; list: Track[]; number?: number; /** How many times it was played, after the name. */ plays?: number; onMenu?: (track: Track) => void }) {
   const { t, colors } = useSettings();
   const state = useSongState(track.id);
   const row = useRow();
@@ -68,6 +69,7 @@ export const TrackRow = memo(function TrackRow({ track, list, number, onMenu }: 
           {track.hidden ? <Icon name="eye-off-outline" size={14} color={colors.muted} /> : null}
           {!external && track.audioUrl ? <DownloadMark url={track.audioUrl} /> : null}
           <T muted size={14} numberOfLines={1} style={{ flexShrink: 1 }}>{external ? t('opensIn', { app: sourceName[track.source] }) : artistOf(track).name}</T>
+          {plays ? <View style={[row, { gap: 3, flexShrink: 0 }]}><Icon name="play" size={11} color={colors.muted} /><T muted size={13}>{compact(plays)}</T></View> : null}
         </View>
       </View>
       {onMenu && (

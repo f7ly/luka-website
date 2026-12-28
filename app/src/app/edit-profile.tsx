@@ -10,7 +10,7 @@ import { Avatar, GlassIcon, GlassText, Icon, Press, T, useRow } from '../compone
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { cleanUsername, USERNAME_RULE } from '../lib/usernameCheck';
-import { patchProfile, profileNow } from '../components/ProfileExtras';
+import { CompleteProfile, patchProfile, profileNow } from '../components/ProfileExtras';
 import { useSettings } from '../lib/settings';
 
 export default function EditProfile() {
@@ -120,6 +120,7 @@ export default function EditProfile() {
         <Press onPress={changePhoto} hitSlop={8}><T weight="bold" size={14}>{t('changePhoto')}</T></Press>
       </View>
 
+      {bio !== null ? <CompleteProfile done={[Boolean(shown), Boolean(bio.trim()), Boolean(city?.trim()), Boolean(me.username)]} /> : null}
       <View style={{ marginTop: 26, marginHorizontal: 16, gap: 7 }}>
         {field(t('nameLabel'), <TextInput value={name} onChangeText={setName} maxLength={60} autoCorrect={false} returnKeyType="done" onSubmitEditing={save} accessibilityLabel={t('nameLabel')} style={{ ...box, flex: 1, writingDirection: 'auto' } as any} />)}
         {/* @username: how people find you in search. */}

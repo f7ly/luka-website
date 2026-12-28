@@ -10,6 +10,7 @@ import { toTrack, useCatalog, type Track } from '../lib/catalog';
 import { timeLeft } from '../lib/extras';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
+import { SIDE } from './MusicParts';
 import { TrackRow } from './TrackRow';
 import { useTrackMenu } from './TrackMenu';
 import { Icon, Press, T, useRow, WholeCover } from './ui';
@@ -58,6 +59,7 @@ export function ArtistTop({ artistId, extras }: { artistId: number; extras: Retu
   if (!data) return null;
   const pinned = data.pinned ? catalog.byId(data.pinned) : undefined;
   const early: Track[] = (data.early || []).map(toTrack);
+  if (!pinned && !early.length && !data.presaves.some((p) => !p.trackId)) return null;
 
   const toggleSave = async (p: Presave) => {
     if (!account.listener) { router.push('/account'); return; }
@@ -66,9 +68,9 @@ export function ArtistTop({ artistId, extras }: { artistId: number; extras: Retu
   };
 
   return (
-    <View style={{ gap: 14, marginTop: 16 }}>
+    <View style={{ gap: 14, marginBottom: 20 }}>
       {data.presaves.filter((p) => !p.trackId).map((p) => (
-        <View key={p.id} style={{ marginHorizontal: 16, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.line, gap: 12 }}>
+        <View key={p.id} style={{ marginHorizontal: SIDE, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.line, gap: 12 }}>
           <View style={[row, { alignItems: 'center', gap: 12 }]}>
             <WholeCover track={p} room={placeOf(58)} radius={14} />
             <View style={{ flex: 1, gap: 2 }}>
@@ -87,7 +89,7 @@ export function ArtistTop({ artistId, extras }: { artistId: number; extras: Retu
       ))}
 
       {pinned ? (
-        <Press onPress={() => player.playList([pinned], pinned.id)} scaleTo={0.98} style={[row, { marginHorizontal: 16, alignItems: 'center', gap: 12 }]}>
+        <Press onPress={() => player.playList([pinned], pinned.id)} scaleTo={0.98} style={[row, { marginHorizontal: SIDE, alignItems: 'center', gap: 12 }]}>
           <WholeCover track={pinned} room={placeOf(58)} radius={14} />
           <View style={{ flex: 1, gap: 2 }}>
             <View style={[row, { alignItems: 'center', gap: 5 }]}><Icon name="pin" size={13} color={colors.muted} /><T muted size={12}>{t('pinnedPick')}</T></View>
@@ -99,7 +101,7 @@ export function ArtistTop({ artistId, extras }: { artistId: number; extras: Retu
 
       {early.length ? (
         <View>
-          <View style={[row, { alignItems: 'center', gap: 6, paddingHorizontal: 16, marginBottom: 4 }]}>
+          <View style={[row, { alignItems: 'center', gap: 6, paddingHorizontal: SIDE, marginBottom: 4 }]}>
             <Icon name="sparkles" size={16} /><T weight="bold" size={17}>{t('earlyAccess')}</T>
           </View>
           {early.map((track) => <TrackRow key={track.id} track={track} list={early} onMenu={menu.open} />)}
@@ -128,8 +130,8 @@ export function ArtistBottom({ artistId, extras }: { artistId: number; extras: R
   return (
     <View style={{ gap: 10, marginTop: 24 }}>
       {data.events.length ? (
-        <View style={{ paddingHorizontal: 16, gap: 10 }}>
-          <T weight="bold" size={21}>{t('concerts')}</T>
+        <View style={{ paddingHorizontal: SIDE, gap: 10 }}>
+          <T weight="bold" size={22}>{t('concerts')}</T>
           {data.events.map((e) => {
             const d = new Date(e.startsAt);
             return (
@@ -149,9 +151,9 @@ export function ArtistBottom({ artistId, extras }: { artistId: number; extras: R
         </View>
       ) : null}
 
-      <View style={{ paddingHorizontal: 16, gap: 10, marginTop: 10 }}>
+      <View style={{ paddingHorizontal: SIDE, gap: 10, marginTop: 10 }}>
         <View style={[row, { alignItems: 'center', justifyContent: 'space-between' }]}>
-          <T weight="bold" size={21}>{t('questionsAnswered')}</T>
+          <T weight="bold" size={22}>{t('questionsAnswered')}</T>
           <Press onPress={() => (account.listener ? setAsking(!asking) : router.push('/account'))} hitSlop={8}><T weight="bold" size={14}>{t('askArtist')}</T></Press>
         </View>
         {asking ? (

@@ -2,7 +2,7 @@
 import { ClockOver } from '../lib/clock';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Modal, Pressable, useWindowDimensions, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
@@ -11,12 +11,14 @@ import { api } from '../lib/api';
 import { startUpload } from '../lib/upload';
 import { askName } from './TrackMenu';
 import { preloadProfileCounts } from '../lib/profileCounts';
-import { useSettings } from '../lib/settings';
-import { Avatar, Icon, Press, T, useRow, VerifiedBadge } from './ui';
-import { ground } from '../lib/themes';
+import { useSettings, Wearing } from '../lib/settings';
+import { ofMusic, opposite } from '../lib/themes';
+import { FaceName } from './FaceTop';
+import { Avatar, Icon, Press, T, tight, useRow, VerifiedBadge } from './ui';
+import { Wave } from './Wave';
 
 export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { t, colors, rtl } = useSettings();
+  const { t, colors: own, rtl } = useSettings(); const colors = ofMusic(own);
   const account = useAccount();
   const insets = useSafeAreaInsets();
   const row = useRow();
@@ -36,50 +38,37 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
   if (!me) return null;
   const go = (fn: () => void) => { onClose(); setTimeout(fn, 260); };
   const others = account.saved.filter((x) => x.listener.id !== me.id);
-  const panel = ground(colors, '#1f1f22', '#f4f4f6', 'bg');
-  const card = ground(colors, '#2a2a2e', '#ffffff', 'surface');
+  // The page's own two sides: the account above the waves, in the opposite colours, the places to go under them.
+  const over = opposite(colors); const now = account.asArtist && me.artist ? me.artist : null;
+  const name = now ? now.name : me.name; const picture = now ? now.avatar || undefined : myPicture(me);
 
   const item = (icon: any, label: string, onPress: () => void) => (
-    <Press onPress={() => go(onPress)} scaleTo={0.98} style={[row, { gap: 18, paddingHorizontal: 22, paddingVertical: 16 }]}>
+    <Press onPress={() => go(onPress)} scaleTo={0.98} style={[row, { gap: 18, paddingHorizontal: 24, minHeight: 57, alignItems: 'center' }]}>
       <Icon name={icon} size={26} />
-      <T size={17}>{label}</T>
+      <T weight="semi" size={19} style={{ flex: 1, letterSpacing: tight(label, -0.57) }}>{label}</T>
     </Press>
   );
 
   return (
-    <Modal visible={shown} transparent animationType="none" onRequestClose={onClose}><ClockOver dark={colors.dark} />
-      <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.4)' }, dim]}>
+    <Modal visible={shown} transparent animationType="none" onRequestClose={onClose}><ClockOver dark={over.dark} />
+      <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' }, dim]}>
         <Pressable style={{ flex: 1 }} onPress={onClose} />
       </Animated.View>
       <View pointerEvents="box-none" style={{ flex: 1, flexDirection: rtl ? 'row-reverse' : 'row' }}>
-        <Animated.View style={[{ width: panelWidth, backgroundColor: panel, paddingTop: insets.top + 16 }, slide]}>
-          <View style={{ marginHorizontal: 10, borderRadius: 14, backgroundColor: card, overflow: 'hidden' }}>
+        <Animated.View style={[{ width: panelWidth, backgroundColor: colors.bg, overflow: 'hidden' }, rtl ? { borderTopLeftRadius: 36, borderBottomLeftRadius: 36 } : { borderTopRightRadius: 36, borderBottomRightRadius: 36 }, slide]}>
+          <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 8 }}>
+          <Wearing colors={over}>
+          <View style={{ backgroundColor: over.bg, paddingTop: insets.top + 13, paddingBottom: 15 }}>
             {/* Who is using the app now: the listener, or the artist page linked to this account. */}
-            {account.asArtist && me.artist ? (
-              <Press onPress={() => go(() => router.push('/profile'))} scaleTo={0.98} style={[row, { gap: 14, padding: 14 }]}>
-                <Avatar name={me.artist.name} uri={me.artist.avatar || undefined} size={52} />
-                <View style={{ flex: 1 }}>
-                  <View style={[row, { gap: 6 }]}>
-                    <T weight="bold" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{me.artist.name}</T>
-                    {me.artist.verified ? <VerifiedBadge page={me.artist} tone={me.artist.verified} size={15} owner={me.artist.owner} /> : null}
-                  </View>
-                  <T muted size={14}>{t('viewProfile')}</T>
-                </View>
-              </Press>
-            ) : (
-              <Press onPress={() => go(() => router.push('/profile'))} scaleTo={0.98} style={[row, { gap: 14, padding: 14 }]}>
-                <Avatar name={me.name} uri={myPicture(me)} size={52} />
-                <View style={{ flex: 1 }}>
-                  <View style={[row, { gap: 6 }]}>
-                    <T weight="bold" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{me.name}</T>
-                    {me.verified ? <VerifiedBadge of={me} tone={me.verified} size={15} /> : null}
-                  </View>
-                  <T muted size={14}>{t('viewProfile')}</T>
-                </View>
-              </Press>
-            )}
+            <Press onPress={() => go(() => router.push('/profile'))} scaleTo={0.98} style={[row, { gap: 15, paddingHorizontal: 24, alignItems: 'center' }]}>
+              <Avatar name={name} uri={picture} size={62} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <FaceName room={panelWidth - 125} most={30} badge={now ? (now.verified ? <VerifiedBadge page={now} tone={now.verified} size={20} owner={now.owner} /> : null) : me.verified ? <VerifiedBadge of={me} tone={me.verified} size={20} /> : null}>{name}</FaceName>
+                <T muted size={15}>{t('viewProfile')}</T>
+              </View>
+            </Press>
             {/* The other accounts as small round pictures, then "Add account", like Spotify. */}
-            <View style={[row, { gap: 18, paddingHorizontal: 14, paddingTop: 4, paddingBottom: 14, flexWrap: 'wrap' }]}>
+            <View style={[row, { columnGap: Math.min(9, Math.floor((panelWidth - 34 - 66 * 4) / 3)), rowGap: 12, paddingHorizontal: 17, marginTop: 24, flexWrap: 'wrap', alignItems: 'flex-start' }]}>
               {others.map((x) => {
                 const name = x.listener.artist?.name || x.listener.name;
                 return (
@@ -87,34 +76,38 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
                     // Signed out on this phone (or the session ended): log in to it instead of doing nothing.
                     // The page underneath stays: the music, now that account's.
                     if (!(await account.switchTo(x.token, Boolean(x.listener.artist)))) router.push('/account');
-                  })} scaleTo={0.92} style={{ alignItems: 'center', gap: 6, width: 58 }}>
+                  })} scaleTo={0.92} accessibilityLabel={name} style={{ alignItems: 'center', gap: 6, width: 66 }}>
                     {/* An artist account shows as the artist. */}
-                    <Avatar name={name} uri={x.listener.artist ? x.listener.artist.avatar || undefined : x.listener.avatar} size={40} />
-                    <T size={11} numberOfLines={1} muted>{(name || '').split(' ')[0]}</T>
+                    <Avatar name={name} uri={x.listener.artist ? x.listener.artist.avatar || undefined : x.listener.avatar} size={48} />
+                    <T size={11.5} numberOfLines={1} muted>{(name || '').split(' ')[0]}</T>
                   </Press>
                 );
               })}
-              <Press onPress={() => go(() => router.push('/welcome'))} scaleTo={0.92} style={{ alignItems: 'center', gap: 6, width: 58 }}>
-                <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: ground(colors, '#3a3a3f', '#e6e6ea'), alignItems: 'center', justifyContent: 'center' }}>
-                  <Icon name="add" size={24} color={colors.muted} />
+              <Press onPress={() => go(() => router.push('/welcome'))} scaleTo={0.92} accessibilityLabel={t('addAccount')} style={{ alignItems: 'center', gap: 6, width: 66 }}>
+                <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: over.raised, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name="add" size={22} />
                 </View>
-                <T size={11} numberOfLines={1} muted>{t('addAccount')}</T>
+                <T size={11.5} numberOfLines={1} muted>{t('add')}</T>
               </Press>
             </View>
           </View>
+          <Wave color={over.bg} crest={132} />
+          </Wearing>
           <View style={{ marginTop: 14 }}>
-            {item('time-outline', t('recentsMenu'), () => router.push({ pathname: '/collection', params: { kind: 'recent' } }))}
-            {item('heart-outline', t('likedMenu'), () => router.push({ pathname: '/playlist/[id]', params: { id: 'liked' } }))}
-            {account.listener && !account.listener.artist ? item('cloud-upload-outline', t('uploadSong'), () => startUpload(account as any, t)) : null}
-            {account.listener ? item('gift-outline', t('gifts'), () => router.push('/gifts')) : null}
-            {item('stats-chart-outline', t('yourListening'), () => router.push('/listening' as any))}
-            {account.listener ? item('sparkles-outline', t('wrapped'), () => router.push('/wrapped')) : null}
-            {account.listener && !account.listener.artist ? item('people-circle-outline', t('joinTeam'), () => askName(t('teamCode'), '', async (code) => {
+            {item('w-t-recent', t('recentsMenu'), () => router.push({ pathname: '/collection', params: { kind: 'recent' } }))}
+            {item('w-t-heart', t('likedMenu'), () => router.push({ pathname: '/playlist/[id]', params: { id: 'liked' } }))}
+            {account.listener && !account.listener.artist ? item('w-t-upload', t('uploadSong'), () => startUpload(account as any, t)) : null}
+            {account.listener ? item('w-t-gift', t('gifts'), () => router.push('/gifts')) : null}
+            {item('w-t-bars', t('yourListening'), () => router.push('/listening' as any))}
+            {account.listener ? item('w-t-spark', t('wrapped'), () => router.push('/wrapped')) : null}
+            {account.listener && !account.listener.artist ? item('w-t-people', t('joinTeam'), () => askName(t('teamCode'), '', async (code) => {
               try { const r = await api<{ artist: { name: string } }>('/api/app/x/team/join', { method: 'POST', body: { code }, token: account.token }); await account.reload(); Alert.alert(t('joined'), r.artist.name); }
               catch (e: any) { Alert.alert(e?.message || t('somethingWrong')); }
             }, t)) : null}
-            {item('settings-outline', t('settingsPrivacy'), () => router.push('/settings'))}
+            {item('w-t-gear', t('settingsPrivacy'), () => router.push('/settings'))}
           </View>
+          </ScrollView>
+          <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, backgroundColor: over.bg }} />
         </Animated.View>
       </View>
     </Modal>

@@ -35,6 +35,7 @@ const words = {
   topFifty: ['Top 50', 'أعلى ٥٠'],
   keepListening: ['Pick up where you left off', 'كمّل من وين وقفت'],
   allTracks: ['Everything by LuKa', 'كل شي من لوكا'],
+  everythingBy: ['Everything by {name}', 'كل شي من {name}'],
   play: ['Play', 'تشغيل'],
   pause: ['Pause', 'إيقاف مؤقت'],
   next: ['Next', 'التالي'],
