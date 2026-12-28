@@ -52,6 +52,19 @@ export async function sendFrom(env, from, phone, name, said, button) {
     return r;
   } catch (e) { console.error('whatsapp not sent', name, String(e?.name || 'failed')); return { no: 0 }; }
 }
+/** The code through a company here that sends on WhatsApp from its own number (Authentica): used once its key is in
+ *  AUTHENTICA_KEY. The code is still made and checked by us. */
+export const byCompany = (env) => Boolean(val(env, 'AUTHENTICA_KEY'));
+export async function sendByCompany(env, phone, code) {
+  try {
+    const answer = await fetch('https://api.authentica.sa/api/v2/send-otp', { method: 'POST', signal: AbortSignal.timeout(12000), headers: { 'X-Authorization': val(env, 'AUTHENTICA_KEY'), accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify({ method: 'whatsapp', phone: '+' + phone, otp: code }) });
+    const told = await answer.json().catch(() => null);
+    if (answer.ok && told && told.success !== false && told.status !== false) return { ok: true };
+    const said = told?.errors?.[0]?.message || told?.message || '';
+    console.error('code not sent by the company', answer.status);
+    return { no: answer.status, said: clean(env, String(said).split(val(env, 'AUTHENTICA_KEY')).join('').split(code).join('…'), phone) };
+  } catch (e) { console.error('code not sent by the company', String(e?.name || 'failed')); return { no: 0, said: '' }; }
+}
 const send = async (env, ...what) => (await sendFrom(env, val(env, 'WHATSAPP_PHONE_ID'), ...what)).id || null;
 
 /** Asks for a code. The answer is the same whoever the number belongs to. `listener`: adding it to that account. */
@@ -69,11 +82,12 @@ export async function askCode({ db, env, request, data, fail, reply, listener = 
   if (room === 'wait') return fail('Wait a minute, then ask for another code.', 429);
   if (room === 'many') return fail('Too many codes for now. Try later, or sign in another way.', 429);
   if (room !== 'ok') return fail('We couldn’t send the code on WhatsApp. Try again later, or sign in another way.', 502);
-  const { id, no: why, said } = await sendFrom(env, val(env, 'WHATSAPP_PHONE_ID'), phone, CODE, code, code);
-  if (!id) await keepLast(db, 'failed', { from: val(env, 'WHATSAPP_PHONE_ID'), no: why, said });
+  const company = byCompany(env);
+  const { id, ok, no: why, said } = company ? await sendByCompany(env, phone, code) : await sendFrom(env, val(env, 'WHATSAPP_PHONE_ID'), phone, CODE, code, code);
+  if (!id && !ok) await keepLast(db, 'failed', { from: company ? 'company' : val(env, 'WHATSAPP_PHONE_ID'), no: why, said });
   const at = 'ticket_hash=eq.' + key;
-  if (!id) { await db.update('app_phone_codes', at, { used: true, counted: false, state: 'failed' }, { returning: false }).catch(() => {}); return fail('We couldn’t send the code on WhatsApp. Try again later, or sign in another way.', 502); }
-  await db.update('app_phone_codes', at, { message_hash: await hashOf(id) }, { returning: false }).catch(() => {});
+  if (!id && !ok) { await db.update('app_phone_codes', at, { used: true, counted: false, state: 'failed' }, { returning: false }).catch(() => {}); return fail('We couldn’t send the code on WhatsApp. Try again later, or sign in another way.', 502); }
+  if (id) await db.update('app_phone_codes', at, { message_hash: await hashOf(id) }, { returning: false }).catch(() => {});
   return reply({ ticket, digits: 6, wait: 60 });
 }
 

@@ -79,3 +79,17 @@ test('what Meta said is kept for the owner, with no number, code or key in it', 
     const v = JSON.parse(kept[0].value); assert.deepEqual([v.from, v.ok, v.no], ['22222', false, 132001]); assert.match(v.said, /login_code missing/); assert.ok(!/9665|tok-shh/.test(kept[0].value));
   }).finally(() => { globalThis.fetch = real; console.error = said; });
 });
+
+test('a code through the company: our own code, a Gulf number, and why when it says no', async () => {
+  const real = globalThis.fetch; const said = console.error; console.error = () => {}; const asked = []; const kept = []; let answer = () => Response.json({ success: true });
+  globalThis.fetch = async (u, init) => { asked.push({ u: String(u), key: init.headers['X-Authorization'], ...JSON.parse(init.body) }); return answer(); };
+  const db = { upsert: async (t, rows) => { kept.push(rows[0].value); } };
+  const go = async (env, phone = '0500000001') => (await handleWhatsApp({ request: new Request('https://lukahere.com/api/admin/whatsapp', { method: 'POST', body: JSON.stringify({ do: 'tryCompany', phone }) }), env, json, db })).json();
+  const env = { ...ENV, AUTHENTICA_KEY: 'company-shh' };
+  try {
+    assert.equal((await go(ENV)).why, 'noCompany'); assert.equal((await go(env, '12')).why, 'phone'); assert.equal(asked.length, 0);
+    assert.deepEqual(await go(env), { ok: true }); assert.deepEqual([asked[0].u, asked[0].key, asked[0].method, asked[0].phone], ['https://api.authentica.sa/api/v2/send-otp', 'company-shh', 'whatsapp', '+966500000001']); assert.match(asked[0].otp, /^\d{6}$/);
+    answer = () => Response.json({ message: 'bad company-shh' }, { status: 401 }); const no = await go(env); assert.equal(no.why, 'companyKey'); assert.ok(!JSON.stringify([no, kept]).includes('company-shh')); assert.ok(!JSON.stringify(kept).includes('500000001'));
+    answer = () => Response.json({ success: false, message: 'no balance' }); assert.deepEqual(await go(env), { ok: false, no: 200, why: 'company', said: 'no balance' });
+  } finally { globalThis.fetch = real; console.error = said; }
+});
