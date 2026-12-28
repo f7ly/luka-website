@@ -2699,6 +2699,7 @@ const words = {
   lookOcean: ['Ocean', 'بحري'],
   wordsModern: ['Modern', 'حديث'],
   wordsClassic: ['Classic', 'كلاسيك'],
+  wordsDepth: ['Depth', 'بارز'],
   wordsSignature: ['Signature', 'توقيع'],
   wordsTypewriter: ['Typewriter', 'آلة كاتبة'],
   wordsStrong: ['Strong', 'عريض'],
