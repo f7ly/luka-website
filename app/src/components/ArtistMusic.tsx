@@ -11,7 +11,7 @@ import { PlayButton, PlayIcon } from './Moving';
 import { api, keepAnswer, peek } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { useHear } from '../lib/hear';
-import { clock } from '../lib/player';
+import { clock, warmTrack } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { useFresh } from '../lib/fresh';
 import { startWave } from '../lib/waveDraft';
@@ -64,7 +64,7 @@ function Song({ track, data, state, onHear, onMore }: { track: Track; data: Arti
   const dir = rtl ? 'row-reverse' as const : 'row' as const; const n = data.uses[track.id] || 0;
   return (
     <View style={{ flexDirection: dir, alignItems: 'center', gap: 13, minHeight: 76, paddingHorizontal: 14, paddingVertical: 6 }}>
-      <Press song onPress={onHear} accessibilityLabel={track.title + ', ' + t(state && state !== 'paused' ? 'pause' : 'play')}>
+      <Press song onPressIn={() => warmTrack(track)} onPress={onHear} accessibilityLabel={track.title + ', ' + t(state && state !== 'paused' ? 'pause' : 'play')}>
         <Cover uri={track.cover} size={58} radius={16} />
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.12)' }}><PlayIcon playing={Boolean(state) && state !== 'paused'} size={21} color="#fff" /></View>
       </Press>
@@ -97,6 +97,8 @@ export function ArtistMusic({ id, rows }: { id: number; /** How many trdds are d
     const at = (x: Track) => { const i = d.pinned.indexOf(x.id); return i < 0 ? 99 : i; };
     return [...catalog.songsOf(id)].sort((a, b) => at(a) - at(b) || String(b.createdAt).localeCompare(String(a.createdAt)) || b.id - a.id);
   }, [catalog, id, d.pinned]);
+  // The first ones are ready before they're tapped.
+  useEffect(() => { const x = setTimeout(() => songs.slice(0, 5).forEach(warmTrack), 600); return () => clearTimeout(x); }, [id, songs.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const pin = async (track: number, on: boolean) => {
     if (!data) return;
     const next = { ...data, pinned: on ? [track, ...data.pinned] : data.pinned.filter((x) => x !== track) };

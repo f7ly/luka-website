@@ -15,12 +15,9 @@ test('trending says how many waves each hashtag has and shows one of them', asyn
   assert.equal(r.words.find((w) => w.tag === 'night').count, 1); assert.equal(r.city, undefined);
 });
 
-test('the search button over a wave has words in it, never only an emoji', async () => {
-  const { stripTypeScriptTypes } = await import('node:module'); const { readFileSync } = await import('node:fs');
-  const { searchFor } = await import('data:text/javascript,' + encodeURIComponent(stripTypeScriptTypes(readFileSync(new URL('../app/src/lib/waveSearch.ts', import.meta.url), 'utf8'))));
-  assert.equal(searchFor({ tags: [], location: '', title: '😉' }), ''); assert.equal(searchFor({ tags: ['🔥'], location: '…', title: '😉 !!' }), '');
-  assert.equal(searchFor({ tags: [], location: '', title: '😉' }, 'Echo'), 'Echo');
-  assert.equal(searchFor({ tags: ['fyp', 'بحر_جدة'], location: '', title: '😉' }), 'بحر جدة'); assert.equal(searchFor({ tags: [], location: '', title: 'ليلة حلوة 😉' }), 'ليلة حلوة 😉');
+test('no search is suggested over a wave: only its place, its people and its playlist', async () => {
+  const { readFileSync } = await import('node:fs'); const src = readFileSync(new URL('../app/src/components/WaveFeed.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /searchFor|'w-search'/); assert.match(src, /strip === 'series'/); assert.match(src, /q: wave\.location/);
 });
 
 test('the sound’s disc is its cover alone, with no black around it, standing still', async () => {

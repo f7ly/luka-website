@@ -234,8 +234,14 @@ export function createSupabaseStorage(env) {
       });
       return response.json();
     },
-    async download(key, range = '') {
+    async download(key, range = '', { play = false } = {}) {
       const from = (room) => fetch(baseUrl + '/storage/v1/object/' + room + '/' + storagePath(key), { headers: range ? { ...headers, range } : headers });
+      // Playing a song (they're for everyone): the open road skips the look at who's asking, so the first bytes come sooner.
+      if (play && String(key).startsWith('audio/') && !isClosed(key)) {
+        const open = await fetch(baseUrl + '/storage/v1/object/public/' + STORAGE_BUCKET + '/' + storagePath(key), { headers: range ? { range } : {} }).catch(() => null);
+        if (open?.ok) return open;
+        await open?.body?.cancel().catch(() => {});
+      }
       const first = await from(roomOf(key));
       if (!isClosed(key) || ![400, 404].includes(first.status)) return first;
       // Not moved into the closed room yet (see closeOld).

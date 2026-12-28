@@ -40,7 +40,6 @@ import { clipMoment } from '../lib/clipMoment';
 import { setDeck, setPlaying } from '../lib/waveDeck';
 import { isPosted, posted } from '../lib/justPosted';
 import { clock, patchWave, setViewing, showsWords, stashWave, reportView, setMark, setRepost, short, subscribeWaves, useViewing, wavesVersion, withChanges, type Said, type Wave } from '../lib/waves';
-import { searchFor } from '../lib/waveSearch';
 import { Avatar, Icon, Press, smallCover, T, VerifiedBadge, tight } from './ui';
 import { arrive, leave } from '../lib/motion';
 import { RichText } from './RichText';
@@ -419,9 +418,8 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
   // While the line is held there's only the picture and the line.
   const seeking = Boolean(useBare()) && active;
   const side = rtl ? 'left' : 'right';
-  // Over the name: its playlist, a search that goes with it, or (your own) sending it round.
-  const look = opened && wave.mine ? '' : searchFor(wave, heardSong && heardSong.id > 0 ? heardSong.title : undefined);
-  const strip = wave.state ? '' : wave.series ? 'series' : opened && wave.mine ? 'spread' : !wave.mine && look ? 'search' : '';
+  // Over the name: its playlist, or (your own) sending it round.
+  const strip = wave.state ? '' : wave.series ? 'series' : opened && wave.mine ? 'spread' : '';
   const bottom = bottomInset + 12;
   // How tall the words are: the dots of a photo wave and the rising comments stand right above them.
   const [words, setWords] = useState(90);
@@ -532,9 +530,9 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
             ) : null}
             <TaggedPill wave={wave} />
             {strip ? (
-              <Press onPress={() => (strip === 'series' ? router.push({ pathname: '/wave-playlist' as any, params: { id: String(wave.series!.id), name: wave.series!.name } }) : strip === 'spread' ? share() : router.push({ pathname: '/wave-search', params: { q: look } }))} style={PILL(rtl)}>
-                <Icon name={strip === 'series' ? 'albums-outline' : strip === 'spread' ? 'flame' : 'w-search'} size={14} color="#fff" />
-                <T weight="semi" size={13} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{strip === 'series' ? t('playlistColon', { name: wave.series!.name }) + '  ' + wave.series!.at + '/' + wave.series!.count : strip === 'spread' ? t('spreadWave') : look}</T>
+              <Press onPress={() => (strip === 'series' ? router.push({ pathname: '/wave-playlist' as any, params: { id: String(wave.series!.id), name: wave.series!.name } }) : share())} style={PILL(rtl)}>
+                <Icon name={strip === 'series' ? 'albums-outline' : 'flame'} size={14} color="#fff" />
+                <T weight="semi" size={13} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{strip === 'series' ? t('playlistColon', { name: wave.series!.name }) + '  ' + wave.series!.at + '/' + wave.series!.count : t('spreadWave')}</T>
               </Press>
             ) : null}
           </View>
