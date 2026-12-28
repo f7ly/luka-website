@@ -669,20 +669,26 @@ async function appApi(request, env, url, ctx) {
       const isStream = (title) => unwantedTitle(title);
       const seen = new Set();
       const videos = (Array.isArray(data.videos) ? data.videos : []).filter((v) => /^[\w-]{11}$/.test(String(v.id || '')) && !isStream(v.title) && !seen.has(v.id) && seen.add(v.id)).slice(0, 1500);
-      const known = new Set();
+      const known = new Set(); const undated = [];
       for (let i = 0; i < videos.length; i += 500) {
         const chunk = videos.slice(i, i + 500).map((v) => '"' + v.id + '"').join(',');
-        for (const row of (await db.select('app_tracks', 'select=youtube_id&youtube_id=in.(' + chunk + ')')) || []) known.add(row.youtube_id);
+        for (const row of (await db.select('app_tracks', 'select=id,youtube_id,released_at&youtube_id=in.(' + chunk + ')')) || []) { known.add(row.youtube_id); if (!row.released_at) undated.push(row); }
         for (const row of (await db.select('app_skipped_videos', 'select=youtube_id&youtube_id=in.(' + chunk + ')').catch(() => [])) || []) known.add(row.youtube_id);
       }
       // Oldest first, so the newest gets the highest number and shows on top.
       const fresh = videos.filter((v) => !known.has(v.id)).reverse();
+      // Only asked which are new, to read their own names first.
+      if (data.ask === true) return reply({ fresh: fresh.map((v) => v.id) });
+      const dated = (v) => /^\d{4}-\d{2}-\d{2}/.test(String(v?.published || ''));
+      // Songs here without their day get it (a few each hour), so old ones don't stand among the new.
+      const byId = new Map(videos.map((v) => [v.id, v]));
+      for (const row of undated.filter((x) => dated(byId.get(x.youtube_id))).slice(0, 20)) await db.update('app_tracks', 'id=eq.' + Number(row.id) + '&released_at=is.null', { released_at: byId.get(row.youtube_id).published }, { returning: false }).catch(() => {});
       const live = Number(artist.auto_publish ?? 1) ? 1 : 0;
       for (let i = 0; i < fresh.length; i += 1000) {
         await db.upsert('app_tracks', fresh.slice(i, i + 1000).map((v) => ({
           artist_id: artist.id, kind: 'frequency', title: String(v.title || 'Untitled').slice(0, 160), description: '',
           artwork_url: `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`, youtube_id: v.id,
-          released_at: /^\d{4}-\d{2}-\d{2}/.test(String(v.published || '')) ? v.published : null,
+          released_at: dated(v) ? v.published : null,
           published: live, from_release: v.release ? 1 : 0,
         })), { onConflict: 'youtube_id', returning: false });
       }
@@ -1496,7 +1502,8 @@ async function appApi(request, env, url, ctx) {
         const rows = (await db.select('app_follows', 'select=artist_id&listener_id=in.(' + fans.slice(i, i + 300).join(',') + ')&limit=30000').catch(() => [])) || [];
         for (const r of rows) { const a = Number(r.artist_id); if (a !== aid) count.set(a, (count.get(a) || 0) + 1); }
       }
-      const ids = [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([id]) => id);
+      const near = [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([id]) => id);
+      const here = await openArtists(db, near); const ids = near.filter((id) => here.has(id)).slice(0, 10);
       return new Response(JSON.stringify({ artists: ids }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
     }
     // What a playlist invite link shows before joining: its name, who made it and how many songs.

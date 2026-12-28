@@ -6,7 +6,7 @@ The rule: a YouTube channel link is videos -> frequencies (its whole Videos tab)
 A Topic / YouTube Music link is releases -> its videos and its Releases tab (albums, singles).
 Playlist links (?list=): every song in them, as releases.
 """
-import json, os, subprocess, sys, urllib.parse, urllib.request, datetime
+import concurrent.futures, json, os, subprocess, sys, urllib.parse, urllib.request, datetime
 
 API = 'https://lukahere.com'
 UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
@@ -32,7 +32,7 @@ if os.path.exists('cookies.txt') and 'youtube' in open('cookies.txt', errors='ig
 
 def flat(url, limit=1000):
     try:
-        out = subprocess.run(['yt-dlp', *COOKIES, '--no-warnings', '--flat-playlist', '-I', f'1:{limit}', '-J', url],
+        out = subprocess.run(['yt-dlp', *COOKIES, '--no-warnings', '--flat-playlist', '--extractor-args', 'youtubetab:approximate_date', '-I', f'1:{limit}', '-J', url],
                              capture_output=True, text=True, timeout=300)
         return (json.loads(out.stdout or '{}') or {}).get('entries') or []
     except Exception as e:  # noqa: BLE001
@@ -42,7 +42,7 @@ def flat(url, limit=1000):
 
 def flat_info(url, limit=5000):
     try:
-        out = subprocess.run(['yt-dlp', *COOKIES, '--no-warnings', '--flat-playlist', '-I', f'1:{limit}', '-J', url],
+        out = subprocess.run(['yt-dlp', *COOKIES, '--no-warnings', '--flat-playlist', '--extractor-args', 'youtubetab:approximate_date', '-I', f'1:{limit}', '-J', url],
                              capture_output=True, text=True, timeout=300)
         if out.returncode and not out.stdout:
             print('  yt-dlp:', (out.stderr or '').strip()[-300:])
@@ -57,6 +57,23 @@ def when(entry):
         return datetime.datetime.utcfromtimestamp(entry['timestamp']).strftime('%Y-%m-%dT%H:%M:%SZ')
     d = entry.get('upload_date') or ''
     return f'{d[:4]}-{d[4:6]}-{d[6:8]}T00:00:00Z' if len(d) == 8 else None
+
+
+def own_title(vid):
+    """A video's name as its maker wrote it (a channel's list may give it translated), or nothing."""
+    try:
+        page = 'https://www.youtube.com/oembed?format=json&url=' + urllib.parse.quote('https://www.youtube.com/watch?v=' + vid, safe='')
+        return str(json.load(urllib.request.urlopen(urllib.request.Request(page, headers={'user-agent': UA}), timeout=10)).get('title') or '')
+    except Exception:  # noqa: BLE001 - the list's name stays
+        return ''
+
+
+def named(videos, fresh, ask=None):
+    """The same videos, the new ones under their own names."""
+    new = [v['id'] for v in videos if v['id'] in set(fresh)]
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        names = dict(zip(new, pool.map(ask or own_title, new)))
+    return [{**v, 'title': names.get(v['id']) or v['title']} for v in videos]
 
 
 def videos_of(entries, release):
@@ -144,7 +161,9 @@ def read_artist(a):
             unique.append(v)
     added = moved = 0
     for i in range(0, len(unique), 1500):  # in parts, so the server stays within its limits
-        r = call('/api/app/channels', {'artist_id': a['id'], 'videos': unique[i:i + 1500], 'reclassify': os.environ.get('RECLASSIFY') == 'true'})
+        part = unique[i:i + 1500]
+        part = named(part, call('/api/app/channels', {'artist_id': a['id'], 'videos': part, 'ask': True}).get('fresh') or [])
+        r = call('/api/app/channels', {'artist_id': a['id'], 'videos': part, 'reclassify': os.environ.get('RECLASSIFY') == 'true'})
         added += r.get('added') or 0
         moved += r.get('moved') or 0
     print(f"artist {a['id']}: {len(unique)} videos, {added} new, {moved} moved between frequencies and releases")
