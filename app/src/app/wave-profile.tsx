@@ -141,7 +141,9 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const [tab, showTab] = useState<Tab>(!me && !who && params.tab === 'saved' ? 'saved' : 'waves');
   // The tab before stays beside the next one while the two slide over with the pill.
   const [leaving, setLeaving] = useState<{ tab: Tab; way: number } | null>(null); const slide = useSharedValue(1); const order = useRef<Tab[]>([]);
+  const picked = useRef(false);
   const setTab = (to: Tab) => {
+    picked.current = true;
     if (to === tab) return; const way = (order.current.indexOf(to) > order.current.indexOf(tab) ? 1 : -1) * (rtl ? -1 : 1);
     setLeaving({ tab, way }); showTab(to); slide.value = 0; slide.value = withTiming(1, GLIDE, (done) => { if (done) runOnJS(setLeaving)(null); });
   };
@@ -155,7 +157,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   // Waves they're tagged in, asked for when that tab opens.
   const [tagged, setTagged] = useState<Wave[] | null>(null);
   const tagId = Number(data?.author.id) || 0;
-  useEffect(() => { if (tab === 'tagged' && tagId) api<{ waves: Wave[] }>(`/api/app/w/tagged/${tagId}`, { token: account.token }).then((r) => setTagged(r.waves)).catch(() => setTagged((l) => l || [])); }, [tab, tagId, account.token]);
+  useEffect(() => { if (tab === 'tagged' && data && !tagId) setTagged([]); else if (tab === 'tagged' && tagId) api<{ waves: Wave[] }>(`/api/app/w/tagged/${tagId}`, { token: account.token }).then((r) => setTagged(r.waves)).catch(() => setTagged((l) => l || [])); }, [tab, tagId, Boolean(data), account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   // Not there any more, or no answer: said, never an empty shape forever.
   const [missing, setMissing] = useState<'' | 'gone' | 'failed'>('');
   const load = () => api<Profile>(path, { token: account.token }).then((p) => { setMissing(''); setData(p); }).catch((e) => setMissing(e instanceof ApiError && e.status === 404 ? 'gone' : 'failed'));
@@ -305,11 +307,11 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const tabs: TabFace[] = [
     // An artist with the label: their trdds.
     ...(songs ? [{ key: 'music', label: t('musicTab'), off: 'w-song', on: 'w-song-on' }] : []),
-    ...(data?.mine || data?.waves.length || (data?.next?.waves || 0) > 0 ? [{ key: 'waves', label: t('postsTab'), off: 'w-grid', on: 'w-grid-on' }] : []),
+    ...(data?.mine || songs || data?.waves.length || (data?.next?.waves || 0) > 0 ? [{ key: 'waves', label: t('postsTab'), off: 'w-grid', on: 'w-grid-on' }] : []),
     ...(data?.mine ? [{ key: 'private', label: t('privateWord'), off: 'w-lock', on: 'w-lock-on' }] : []),
-    // Only when there's something in them: they reposted, or someone tagged them. (The same arrows as on the wave.)
-    ...(data?.reposts?.length ? [{ key: 'reposts', label: t('repostsWord'), image: require('../../assets/repost.png') }] : []),
-    ...(data?.tagged ? [{ key: 'tagged', label: t('taggedWord'), off: 'w-person', on: 'w-person-on', boxed: !data.mine }] : []),
+    // An artist has them all. Others, only when there's something in them: they reposted, or someone tagged them. (The same arrows as on the wave.)
+    ...(songs || data?.reposts?.length ? [{ key: 'reposts', label: t('repostsWord'), image: require('../../assets/repost.png') }] : []),
+    ...(songs || data?.tagged ? [{ key: 'tagged', label: t('taggedWord'), off: 'w-person', on: 'w-person-on', boxed: !data.mine }] : []),
     ...(data?.mine ? [{ key: 'saved', label: t('savedWaves'), off: 'w-save', on: 'w-save-on' }] : []),
     ...(data?.showLiked && (data.mine || data.liked?.length) ? [{ key: 'liked', label: t('likesWord'), off: 'w-heart', on: 'w-heart-on' }] : []),
   ];
@@ -317,7 +319,9 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   // (Someone else's: only what has something in it. One alone needs no row.) Before their answer comes, the waves are where it stays.
   const answered = (data?.stats.followers ?? -1) >= 0; const home = (answered && tabs[0]?.key as Tab) || 'waves';
   const lost = Boolean(data) && tab !== home && !tabs.some((x) => x.key === tab) || (answered && tab === 'waves' && home !== 'waves' && !tabs.some((x) => x.key === 'waves'));
-  useEffect(() => { if (lost) { setLeaving(null); showTab(home); } }, [lost, home]);
+  // An artist with no waves yet opens on their trdds.
+  const bare = Boolean(songs && answered && !data?.mine && tab === 'waves' && !picked.current && !data?.waves.length && !data?.next?.waves);
+  useEffect(() => { if (lost || bare) { setLeaving(null); showTab(home); } }, [lost, bare, home]);
   const rowed = Boolean(data?.mine || (!data?.locked && !data?.blocked && tabs.length > 1)); const tabsTall = rowed ? TABS_TALL : 0;
   const foundIn = (k: Tab) => (k === 'tagged' ? tagged || [] : k === 'liked' ? data?.liked : k === 'private' ? data?.privateWaves : k === 'reposts' ? data?.reposts : k === 'saved' ? data?.saved : data?.waves) || [];
   const allIn = (k: Tab) => {

@@ -12,8 +12,9 @@ export async function handleArtistMusic({ db, me, path, method, request, reply, 
   const id = Number(m[1]); const part = m[2] || '';
   const artist = (await db.select('app_artists', 'select=id,account_id&id=eq.' + id + '&published=eq.1&limit=1'))?.[0];
   const account = Number(artist?.account_id) || 0;
-  if (!artist || !account) return fail('Not found.', 404);
-  const mine = me === account;
+  if (!artist) return fail('Not found.', 404);
+  // (A page nobody runs from an account is no one's.)
+  const mine = Boolean(account) && me === account;
   // Waves by others with one of the artist's trdds, and open to everyone.
   const fansOf = async (only) => {
     const list = [];
@@ -29,7 +30,7 @@ export async function handleArtistMusic({ db, me, path, method, request, reply, 
     return list.filter((w) => Number(w.account_id) !== account && (from.has(Number(w.track_id)) || from.has(Number(w.matched_track_id))));
   };
   if (!part && method === 'GET') {
-    if (!mine) {
+    if (!mine && account) {
       const [blocked, conf] = await Promise.all([blockedWith(), settingsOf([account])]);
       if (blocked.has(account)) return fail('Not found.', 404);
       if (conf(account).private && !(await myFollows().then((f) => f.artists.has(id) || f.people.has(account)))) return fail('Not found.', 404);

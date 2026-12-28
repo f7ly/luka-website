@@ -25,3 +25,8 @@ test('the sound’s disc is its cover alone, with no black around it, standing s
   const disc = src.slice(src.indexOf('function Disc('), src.indexOf('function Heart(')); assert.ok(disc.length > 200);
   assert.doesNotMatch(disc, /backgroundColor|rotate|withRepeat/); assert.match(disc, /width: 36, height: 36, borderRadius: 18/);
 });
+
+test('a wave nobody reposted yet says so in words: no empty place between the buttons', async () => {
+  const { readFileSync } = await import('node:fs'); const src = readFileSync(new URL('../app/src/components/WaveFeed.tsx', import.meta.url), 'utf8');
+  assert.match(src, /<RepostButton [^>]*count=\{wave\.reposts \? full\(wave\.reposts\) : t\('repostWave'\)\}/);
+});

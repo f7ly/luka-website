@@ -502,7 +502,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
         {wave.allowComments ? <SideButton icon="w-comment-on" label={wave.comments ? full(wave.comments) : t('addFirst')} says={t('comments')} onPress={askComments} /> : null}
         {/* On yours the bookmark has its place here; on others' it's in the two lines. */}
         {wave.mine && !wave.state ? <SaveButton on={wave.saved} label={wave.saves ? full(wave.saves) : t('save')} says={t('saveWave')} onPress={keep} /> : null}
-        {canRepost ? <RepostButton on={wave.reposted} count={wave.reposts ? full(wave.reposts) : ''} onPress={() => repost()} /> : null}
+        {canRepost ? <RepostButton on={wave.reposted} count={wave.reposts ? full(wave.reposts) : t('repostWave')} onPress={() => repost()} /> : null}
         <ShareOrSong song={Boolean(heardSong)} cover={heardSong ? heardSong.cover || (own ? '' : wave.author.avatar) : ''} name={heardSong?.title || ''} active={active} label={wave.shares ? full(wave.shares) : t('share')} says={t('share')} onShare={share} onSong={() => onSong(wave)} onHold={options} />
       </View>
       </OverPicture>
