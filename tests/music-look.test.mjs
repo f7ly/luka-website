@@ -46,3 +46,22 @@ test('the player keeps everything it could do: what has no button of its own is 
   assert.match(menu, /downloadSongs\(/); assert.doesNotMatch(player, /<Wave\b|<Band\b/);
   for (const x of ['opposite(', 'player.toggle', 'player.next', 'player.previous', 'player.close', "'/player'"]) assert.ok(mini.includes(x), x);
 });
+
+test('the pages of people: edit and the empty places are for their owner, everyone else follows and writes', () => {
+  const extras = read('components/ProfileExtras.tsx'); const face = read('components/FaceTop.tsx');
+  assert.match(extras, /\{mine \? Array\.from\(\{ length: Math\.max\(0, 3 - spot\.length\)/, 'empty places'); assert.match(extras, /spot\.length \|\| mine \?/);
+  for (const [p, edit] of [['app/artist.tsx', "'/studio'"], ['app/person.tsx', "'/edit-profile'"]]) {
+    const page = read(p); const i = page.indexOf('mine ? <MyButtons'); assert.ok(i > 0, p);
+    const [own, others] = page.slice(i, page.indexOf('})}>', i)).split(' : (');
+    assert.ok(own.includes(edit) && !own.includes("t('message')"), p + ' own'); assert.ok(others.includes("t('followArtist')") && others.includes("t('message')") && !others.includes('MyButtons'), p + ' others');
+  }
+  for (const x of ["'/settings'", "'/insights'", "t('share')", "t('edit')"]) assert.ok(face.includes(x), x);
+  assert.match(read('app/edit-profile.tsx'), /<CompleteProfile /); assert.doesNotMatch(read('app/profile.tsx'), /completeProfile/i);
+  for (const x of ['startRadio', 'shuffleAll', 'ArtistTop', 'ArtistBottom', 'releases', 'PostCard', 'artist.links', 'fullMenu', 'audience', 'toggleFollow']) assert.ok(read('app/artist.tsx').includes(x), x);
+});
+
+test('the side menu keeps every account and every place to go', () => {
+  const menu = read('components/SideMenu.tsx');
+  for (const x of ['account.switchTo(', "'/welcome'", "kind: 'recent'", "id: 'liked'", 'startUpload(', "'/gifts'", "'/listening'", "'/wrapped'", 'team/join', "'/settings'", "'/profile'"]) assert.ok(menu.includes(x), x);
+  assert.match(menu, /<ScrollView/, 'reachable on a short phone'); assert.match(menu, /<ClockOver dark=\{over\.dark\}/);
+});
