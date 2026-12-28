@@ -365,7 +365,7 @@ function Numbers({ n, bottom, lang, dir, align }: { n: StoryNumbers; bottom: num
 
 /** One of your stories in the fan. */
 function FanCard({ s, i, at, open, on, rtl, top, left, label, onPress }: { s: Story; i: number; at: SharedValue<number>; open: SharedValue<number>; on: boolean; rtl: boolean; top: number; left: number; label: string; onPress: () => void }) {
-  const still = s.kind === 'photo' ? s.media : s.poster; const way = rtl ? -1 : 1; const tall = CARD.w * 2.17;
+  const still = s.kind === 'photo' ? s.media : s.poster; const way = rtl ? -1 : 1; const tall = (CARD.w * 16) / 9;
   const look = useAnimatedStyle(() => {
     const d = (i - at.value) * way; const far = Math.min(1, Math.abs(d)); const past = Math.max(0, Math.abs(d) - 1);
     // The story itself shrinks into the middle one's place: that one shows once it's there. The others come in around it.

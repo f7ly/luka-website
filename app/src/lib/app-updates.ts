@@ -26,6 +26,8 @@ let route: { path: string; params: Record<string, string> } = { path: HOME, para
 let base = HOME;
 // Screens where you're in the middle of making something: the switch waits until you leave them.
 const MAKING = /^\/(story|wave-create|wave-post|wave-camera|wave-gallery|wave-more|wave-edit-profile|edit-profile|studio|chat|ticket|new-message|support|account)/;
+// Pages that only show what was handed to them: there's nothing on them after the switch.
+const FLEETING = /^\/story(-create)?$/;
 // Chats keep what you were writing, so away from the app they don't hold it.
 const KEPT = /^\/chat/;
 
@@ -206,7 +208,11 @@ let landed: Before | null | undefined;
 /** Where the app was when new code came in, if that's why it's starting. */
 function landing(): Before | null {
   if (landed !== undefined) return landed;
-  try { const r = JSON.parse(readNow(BACK_TO) || 'null'); landed = r && typeof r.path === 'string' ? r : null; } catch { landed = null; }
+  try {
+    const r = JSON.parse(readNow(BACK_TO) || 'null'); landed = r && typeof r.path === 'string' ? r : null;
+    // What a story shows isn't kept over the switch: you're back on the tab under it, never on an empty black page.
+    if (landed && FLEETING.test(landed.path)) landed = { ...landed, path: baseOf(landed), params: {} };
+  } catch { landed = null; }
   return landed as Before | null;
 }
 /** The tab the app starts on. */
