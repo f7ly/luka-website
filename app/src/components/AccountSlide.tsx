@@ -11,7 +11,7 @@ import { coloursOf, savedLook, useSettings, Wearing } from '../lib/settings';
 import { wornAs } from '../lib/themes';
 import { cover } from '../lib/awake';
 import { ClockOver } from '../lib/clock';
-import { goHome } from '../lib/goBack';
+import { goMine } from '../lib/goBack';
 import { Avatar, T } from './ui';
 import { WavesBar } from './WavesBar';
 
@@ -52,12 +52,12 @@ export function AccountSlide() {
       grown.value = withDelay(260, withTiming(1, { duration: 340, easing: Easing.out(Easing.cubic) }));
       setSaid(to); pill.value = 0; pill.value = withDelay(120, withTiming(1, { duration: 320, easing: Easing.out(Easing.cubic) }));
     });
-    // Covered: the app itself becomes that account underneath, on For You (heard once this is gone).
+    // Covered: the app itself becomes that account underneath, on the same profile.
     later(400, () => setThere(true));
     later(680, async () => {
       cover(true);
       await now.current.switchTo(to.token, Boolean(to.listener.artist), true);
-      try { goHome(); } catch { /* already there */ }
+      try { goMine(); } catch { /* already there */ }
       leaving.value = 0;
     });
     later(1750, () => { fade.value = withTiming(0, { duration: 160 }); });

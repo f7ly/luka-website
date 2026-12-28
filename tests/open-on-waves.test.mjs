@@ -29,3 +29,12 @@ test('no page goes back on its own terms, or into the app by the music', () => {
   const walk = (d) => readdirSync(new URL('../' + d, import.meta.url), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(d + '/' + e.name) : [d + '/' + e.name]));
   for (const f of [...walk('app/src/app'), ...walk('app/src/components')]) { const s = read(f); assert.ok(!/router\.back\(\) : router\.replace\('\/(waves)?'/.test(s), f); if (!/_layout|jam\/\[code\]/.test(f)) assert.ok(!/router\.replace\('\/'\)/.test(s), f); }
 });
+
+test('another account picked in Waves stays on that account’s profile, never thrown to For You', async () => {
+  const goBack = read('app/src/lib/goBack.ts').replace(/^import .*$/gm, ''); const did = [];
+  globalThis.__nav = { router: { canDismiss: () => true, dismissAll: () => did.push('dismiss'), replace: (x) => did.push(x), canGoBack: () => false }, freshWaves: () => did.push('feed'), goWaves: (x) => did.push(x), HOME: '/waves', behind: () => '/waves', routeNow: () => '' };
+  const G = await import('data:text/javascript,' + encodeURIComponent('const { router, freshWaves, goWaves, HOME, behind, routeNow } = globalThis.__nav;' + stripTypeScriptTypes(goBack)));
+  G.goMine(); assert.deepEqual(did, ['feed', 'profile', 'dismiss', '/waves']);
+  const slide = read('app/src/components/AccountSlide.tsx'); assert.match(slide, /goMine\(\)/); assert.doesNotMatch(slide, /goHome/);
+  assert.match(read('app/src/app/who.tsx'), /else if \(mine\) goMine\(\); else goHome\(\);/);
+});
