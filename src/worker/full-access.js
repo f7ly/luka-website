@@ -1,6 +1,6 @@
 // The app's own account (@LuKaWaves, 19): everything about anyone's account, from the three dots in the app. Each request is
 // checked here by the number of who is signed in, and again in the database, which writes what was done in the same step.
-import { openCopy } from './closed-files.js';
+import { leaveFiles, openCopy } from './closed-files.js';
 import { createSupabaseStorage } from './supabase-db.js';
 import { isOfficial, labelsOf, specialOnes } from './labels.js';
 import { waveFace, wavesStart } from './faces.js';
@@ -105,7 +105,7 @@ export async function handleFull(all) {
     const said = await db.rpc('app_full_person', { p_actor: me, p_target: id, p_act: act, p_reason: act === 'ban' ? REASONS[data.reason]?.[0] || '' : '' });
     if (said !== 'ok' && said !== 'same') return fail(...(NO[said] || NO.no));
     if (said === 'ok' && act === 'ban') ctx.waitUntil(shut(id));
-    if (act === 'delete') { ctx.waitUntil(shut(id)); ctx.waitUntil(wipe(id, person.avatar_url)); }
+    if (act === 'delete') { ctx.waitUntil(leaveFiles(db, id).catch((e) => console.error('leave files: ' + (e?.message || e)))); ctx.waitUntil(shut(id)); ctx.waitUntil(wipe(id, person.avatar_url)); }
     if (said === 'ok') ctx.waitUntil(bump());
     return reply({ ok: true, full: act === 'delete' ? null : await fullFor(db, me, id) });
   }

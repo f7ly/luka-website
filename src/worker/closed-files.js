@@ -116,9 +116,23 @@ export function hmac(key, words) {
   return [...sha256(join(pad(0x5c), sha256(join(pad(0x36), enc.encode(words)))))].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+const words = (rows, name) => (rows || []).map((r) => (typeof r === 'string' ? r : r?.[name])).filter(Boolean);
+/** The same, when the files are kept beside another database: this one says what nothing uses, that one what is there. */
+async function leftInside(db, most) {
+  const due = words(await db.rpc('app_files_due', { p_limit: most }), 'app_files_due'); if (!due.length) return [];
+  const inside = words(await db.rpc('app_files_inside', { p_paths: due }), 'app_files_inside');
+  await db.rpc('app_files_gone', { p_paths: due, p_inside: inside }); return inside;
+}
+/** An account that's gone: every file under its own name is left behind (where the files are elsewhere, deleting it can't see them). */
+export async function leaveFiles(db, id) {
+  if (!db.filesElsewhere) return;
+  const all = words(await db.rpc('app_files_of', { p_id: Number(id) }), 'app_files_of');
+  for (let i = 0; i < all.length; i += 500) await db.upsert('app_files_left', all.slice(i, i + 500).map((path) => ({ path })), { onConflict: 'path', ignoreDuplicates: true, returning: false });
+}
+
 /** Files nothing uses any more (a deleted song, message, wave or account): the database says which, a while after. */
 export async function dropLeft(db, storage, most = 60) {
-  const rows = (await db.rpc('app_files_to_drop', { p_limit: most })) || [];
+  const rows = db.filesElsewhere ? await leftInside(db, most) : (await db.rpc('app_files_to_drop', { p_limit: most })) || [];
   const go = rows.map((r) => (typeof r === 'string' ? r : r?.app_files_to_drop)).filter(Boolean).slice(0, 200);
   if (go.length) await storage.removeMany(go);
   return go.length;

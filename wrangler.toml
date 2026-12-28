@@ -6,6 +6,8 @@ keep_vars = true
 
 [vars]
 SUPABASE_URL = "https://zqahlelnmxknwunixknl.supabase.co"
+# Where the database is: see src/worker/db-home.js (the files stay at SUPABASE_URL).
+DB_HOME = "first"
 
 # Workers AI: checks pictures posted in the app (Clef decision model).
 [ai]

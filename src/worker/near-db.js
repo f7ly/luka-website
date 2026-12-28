@@ -5,9 +5,10 @@
 import { handleAppApi } from './app-api.js';
 import { OneTrip } from './one-trip.js';
 import { Ahead } from './ahead.js';
-import { askThere } from './second-db.js';
+import { askThere, copyOn } from './second-db.js';
 import { createSupabase } from './supabase-db.js';
-import { forgetNear, Memory, NEAR_ROOM } from './memory.js';
+import { forgetNear, Memory } from './memory.js';
+import { isMoving, nearOf } from './db-home.js';
 
 // One of them, so every write passes the memory it may have made old (it can serve hundreds of calls a second).
 // Accounts, Waves, stories, messages, people, likes, follows, the catalog, mixes, charts, jams and posts.
@@ -17,10 +18,10 @@ const NEAR = /^\/api\/app\/(w\/|s\/|x\/|people(\/|$)|follows(\/|$)|likes(\/|$)|p
 // (Asking for the mark is sent with a photo: that goes from here.)
 export const runsNearDb = (path, method = 'GET') => NEAR.test(path) && !(path === '/api/app/verify' && method !== 'GET') && (/^\/api\/app\/w\/(comment-)?upload$/.test(path) || !/upload|\/live|\/(avatar|cover|file|image|audio|canvas)$/.test(path));
 
-const roomOf = (request, path) => {
+const roomOf = (env, path) => {
   // One keeps the catalog ready for everyone.
-  if (path === '/api/app/catalog') return 'near-catalog';
-  return NEAR_ROOM;
+  if (path === '/api/app/catalog') return nearOf(env).catalog;
+  return nearOf(env).one;
 };
 
 /** One call answered here; the questions it asked last time go out together first (see ahead.js). */
@@ -74,7 +75,7 @@ export async function nearDb(request, env, url, ctx) {
   const body = ['GET', 'HEAD'].includes(request.method) ? null : await request.arrayBuffer();
   const make = () => new Request(url.toString(), { method: request.method, headers: request.headers, ...(body?.byteLength ? { body } : {}), ...(request.cf ? { cf: request.cf } : {}) });
   try {
-    const answer = await env.NEAR_DB.get(env.NEAR_DB.idFromName(roomOf(request, url.pathname)), { locationHint: 'oc' }).fetch(make());
+    const answer = await env.NEAR_DB.get(env.NEAR_DB.idFromName(roomOf(env, url.pathname)), { locationHint: nearOf(env).hint }).fetch(make());
     return new Response(answer.body, answer);
   } catch (problem) {
     console.error('Near the database failed, running here: ' + (problem?.message || problem));
@@ -89,12 +90,15 @@ export async function nearDb(request, env, url, ctx) {
 }
 
 export class NearDb {
+  /** While the database moves: page after page, until the plan is through. */
+  async alarm() { if (isMoving(this.env) && (await copyOn(this.env))) await this.state.storage.setAlarm(Date.now() + 50); }
   constructor(state, env) { this.state = state; this.env = env; this.memory = new Memory(); this.ahead = new Ahead(state.storage); }
 
   async fetch(request) {
     const began = Date.now();
     const url = new URL(request.url);
     if (url.pathname === '/time') return new Response('', { status: (await askThere(this.env, url.searchParams.get('which'))) ? 200 : 502 });
+    if (url.pathname === '/copy') { if (!(await this.state.storage.getAlarm())) await this.state.storage.setAlarm(Date.now() + 10); return new Response('ok'); }
     if (url.pathname === '/forget') { this.memory.forget(); return new Response('ok'); }
     const answer = await run(request, { ...this.env, TRIP: new OneTrip(), ...(url.pathname === '/api/app/catalog' ? {} : { MEMORY: this.memory, AHEAD: this.ahead }) }, url, { waitUntil: (job) => this.state.waitUntil(job) });
     if (!answer) return new Response(JSON.stringify({ error: 'Not found.' }), { status: 404, headers: { 'content-type': 'application/json; charset=utf-8' } });

@@ -17,7 +17,8 @@ import { WATCH, noteBadFile, watchFiles } from './file-check.js';
 import { fileHeaders, guardPage } from './page-guard.js';
 import { lookAgain } from './judge.js';
 import { remindStreaks } from './app-social.js';
-import { copyOn, timeBoth } from './second-db.js';
+import { keepCopying, timeBoth } from './second-db.js';
+import { isMoving } from './db-home.js';
 import { soundsWaiting } from './content-id.js';
 import { fillVectors } from './vectors.js';
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
@@ -799,6 +800,7 @@ export default {
   },
 
   async answer(request, env, ctx) {
+    const copying = keepCopying(env); if (copying) ctx.waitUntil(copying);
     const url = new URL(request.url);
     const path = url.pathname;
 
@@ -2018,6 +2020,8 @@ export default {
 
   // Run ticket cleanup on the configured Cron Trigger, not on every request.
   async scheduled(controller, env, ctx) {
+    // The database is on its way: only its copying goes on.
+    if (isMoving(env)) { ctx.waitUntil(Promise.resolve(keepCopying(env))); return; }
     // Files that came or changed, looked at from the inside: a round of its own, since one run may only make so many calls.
     // Every fourth of those rounds instead: files that aren't for everyone go into the closed room, and songs follow whether they're private.
     if (controller.cron === WATCH && new Date(controller.scheduledTime || Date.now()).getUTCMinutes() % 20 === 2) { ctx.waitUntil((async () => { const db = createSupabase(env), store = createSupabaseStorage(env); const faces = await openFaces(db, store); const songs = await closeSongs(db, store); if (faces || songs) await bumpCatalog(env); await closeOld(db, store); })().catch((e) => console.error('closed files: ' + (e?.message || e)))); return; }
@@ -2025,7 +2029,6 @@ export default {
     if (controller.cron === WATCH) { ctx.waitUntil(watchFiles(createSupabase(env), env).catch((e) => console.error('watch files: ' + (e?.message || e)))); return; }
     // Every 5 minutes: scheduled waves whose time has come go live. Nothing else runs that often.
     if (controller.cron === '*/5 * * * *') {
-      ctx.waitUntil(copyOn(env).catch((e) => console.error('second: ' + (e?.message || e))));
       // Once an hour, here and not with the hourly work: one run may only make so many calls, and that one uses them up.
       const at = new Date(controller.scheduledTime || Date.now()).getUTCMinutes(); if (at >= 30 && at < 35) ctx.waitUntil(lookAgain(env, createSupabase(env), settleWave).catch((e) => console.error('look again: ' + (e?.message || e))));
       else ctx.waitUntil(closeFiles(createSupabase(env), env).catch((e) => console.error('close files: ' + (e?.message || e))));

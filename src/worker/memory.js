@@ -1,6 +1,7 @@
 // What the database said a moment ago, kept beside it (see near-db.js): the same small question isn't asked again
 // until something it was about is written. Every write the app makes passes through here and drops what it touched;
 // writes made elsewhere (LuKa Studio, the pullers, the clocks) say so with forget(), and nothing is kept long anyway.
+import { nearOf } from './db-home.js';
 const KEEP = 45e3; const MOST = 2500; export const WIDE = 400;
 // Songs are written from many places: those are kept only for a moment.
 const SHORT = new Set(['app_tracks', 'app_alerts', 'app_metrics', 'settings', 'tickets', 'app_verify_requests']);
@@ -22,7 +23,7 @@ export const READS = {
   app_follow_list: ['app_people_follows', 'app_follows', 'app_artists', 'app_listeners', 'app_message_blocks', 'app_paused', 'app_wave_settings', 'app_follow_requests'],
   app_wave_recent_stats: ['app_waves'], app_wave_algo_stats: ['app_waves'], app_streaks: ['app_messages'], app_story_numbers: ['app_story_views', 'app_stories'],
 };
-const JUST_READS = new Set(['app_chart_songs', 'app_full_hidden', 'app_catalog_songs', 'app_files_used', 'app_auth_person', 'app_reads', 'app_find_waves', 'app_heard_songs', 'app_story_month', 'app_streaks_ending', 'app_studio_report', 'app_studio_song', 'app_studio_sounds', 'app_studio_stats', 'app_studio_track_stats', 'app_tracks_alike', 'app_usage',
+export const JUST_READS = new Set(['app_chart_songs', 'app_full_hidden', 'app_catalog_songs', 'app_files_used', 'app_auth_person', 'app_reads', 'app_find_waves', 'app_heard_songs', 'app_story_month', 'app_streaks_ending', 'app_studio_report', 'app_studio_song', 'app_studio_sounds', 'app_studio_stats', 'app_studio_track_stats', 'app_tracks_alike', 'app_usage',
   'app_vectors_missing', 'app_wave_best_times', 'app_wave_insights', 'app_waves_overview', 'app_metrics_add', 'app_error_log', 'app_count_city', 'app_count_drop', 'app_count_play']);
 const WRITES = { app_tag_say: ['app_waves'], app_ticket_say: ['tickets'], app_wave_bump: ['app_waves'], app_wave_comment_bump: ['app_wave_comments'], app_wave_comment_dislike_bump: ['app_wave_comments'], app_alert_followers: ['app_alerts'], app_story_stepped: ['app_story_views', 'app_stories'], app_highlight_opened: ['app_highlights'] };
 
@@ -66,6 +67,5 @@ export const tablesOf = (table, query) => [...new Set([table, ...[...String(quer
 /** From anywhere that isn't beside the database: something was written, so what's kept there goes. */
 export function forgetNear(env) {
   if (!env?.NEAR_DB || env.MEMORY) return Promise.resolve();
-  return env.NEAR_DB.get(env.NEAR_DB.idFromName(NEAR_ROOM), { locationHint: 'oc' }).fetch('https://near/forget', { method: 'POST' }).then(() => {}, () => {});
+  return env.NEAR_DB.get(env.NEAR_DB.idFromName(nearOf(env).one), { locationHint: nearOf(env).hint }).fetch('https://near/forget', { method: 'POST' }).then(() => {}, () => {});
 }
-export const NEAR_ROOM = 'near-one';
