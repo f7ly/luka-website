@@ -26,7 +26,7 @@ export function SongVideo({ track, uri, playing, room, radius }: { track: Song; 
 
 function Film({ uri, playing, failed }: { uri: string; playing: boolean; failed: () => void }) {
   const { position } = useProgress();
-  const film = useVideoPlayer(Platform.OS === 'web' ? uri : { uri, useCaching: true }, (p) => { p.muted = true; p.loop = false; p.audioMixingMode = 'mixWithOthers'; p.showNowPlayingNotification = false; });
+  const film = useVideoPlayer(Platform.OS === 'web' ? uri : { uri, useCaching: true }, (p) => { p.muted = true; p.loop = false; p.audioMixingMode = 'doNotMix'; });
   const [ready, setReady] = useState(false); const heard = useRef({ at: position, when: Date.now() }); const moved = useRef(0);
   // Seen once its first picture is drawn; where nobody says so, a moment after it's ready.
   const seen = useSharedValue(0); const show = () => { seen.value = withTiming(1, { duration: 200 }); };

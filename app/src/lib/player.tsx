@@ -19,6 +19,7 @@ import { donate, hidePlaying, setEqualizer } from '../../modules/luka-device';
 import { useEqGains } from './equalizer';
 import { isOnline } from './online';
 import { playsInApp, useCatalog, type Track } from './catalog';
+import { keeper, lockCover } from './lockScreen';
 import { useSettings } from './settings';
 import { keyOf } from './songKey';
 import type { YouTubeHandle } from './youtube-engine.types';
@@ -80,6 +81,7 @@ function shuffled<T>(list: T[], keepFirst?: T) {
   return keepFirst ? [keepFirst, ...rest] : rest;
 }
 
+const LOCK = { showNextTrack: true, showPreviousTrack: true };
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const { artistOf, tracks: allTracks } = useCatalog();
   const { flags, privateSession } = useSettings();
@@ -236,10 +238,19 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const playlist = playlistRef.current;
     if (!playlist || !track) return;
     const who = artistOf(track);
-    const metadata = { title: track.title, artist: who.name, albumTitle: 'LuKaWaves', artworkUrl: track.cover || who.avatar || undefined };
-    if (first) playlist.setActiveForLockScreen(true, metadata, { showNextTrack: true, showPreviousTrack: true });
+    const metadata = { title: track.title, artist: who.name, albumTitle: 'LuKaWaves', artworkUrl: lockCover(track, who.avatar) };
+    if (first) playlist.setActiveForLockScreen(true, metadata, LOCK);
     else playlist.updateLockScreenMetadata(metadata);
   }, [artistOf]);
+
+  // It stays there whatever the app's videos do (see lockScreen.ts).
+  const holdLock = useRef<ReturnType<typeof keeper> | null>(null);
+  if (!holdLock.current) holdLock.current = keeper(() => {
+    if (Platform.OS !== 'ios' || !nowPlaying.current || modeRef.current !== 'file' || !lockShown.current) return;
+    setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' }).then(() => { if (nowPlaying.current && lockShown.current) live.current.showOnLockScreen(queueRef.current[indexRef.current], true); }).catch(() => {});
+  });
+  useEffect(() => { const sub = AppState.addEventListener('change', () => holdLock.current?.again()); return () => { sub.remove(); holdLock.current?.stop(); }; }, []);
+  useEffect(() => { if (status.playing) holdLock.current?.again(); }, [status.playing, current?.id]);
 
   const isFile = (track?: Track) => Boolean(track && track.source === 'file' && track.audioUrl);
 
