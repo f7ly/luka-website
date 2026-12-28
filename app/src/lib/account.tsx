@@ -24,8 +24,8 @@ export type Playlist = { id: number; name: string; items: number[]; on_profile?:
 export type Saved = { token: string; listener: Listener };
 
 /** 2-step verification: the ticket for its code, where the code went ('phone' or 'email'), and where it can go. */
-export type Step2 = { ticket: string; sentTo: string; digits: number; by: string; can: string[] };
-const step2 = (r: any): Step2 => ({ ticket: String(r.ticket), sentTo: String(r.sentTo || ''), digits: Number(r.digits) || 8, by: String(r.by || 'email'), can: Array.isArray(r.can) ? r.can : ['email'] });
+export type Step2 = { ticket: string; sentTo: string; digits: number; by: string; can: string[]; /** Nothing sent yet: they pick one of these. */ to?: { phone: string; email: string } };
+const step2 = (r: any): Step2 => ({ ticket: String(r.ticket), sentTo: String(r.sentTo || ''), digits: Number(r.digits) || 8, by: String(r.by || 'email'), can: Array.isArray(r.can) ? r.can : ['email'], ...(r.choose && r.to ? { to: r.to } : {}) });
 
 type Account = {
   ready: boolean;
@@ -351,7 +351,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         catch { const back = on ? likesRef.current.filter((x) => x !== id) : [id, ...likesRef.current]; likesRef.current = back; setLikes(back); }
       },
       signIn: async (email, password, lang) => {
-        const r = await api<any>('/api/app/login', { method: 'POST', body: { email, password, lang } });
+        const r = await api<any>('/api/app/login', { method: 'POST', body: { email, password, lang, choose: true } });
         if (r?.needCode) return step2(r);
         await begin(r);
       },
@@ -362,7 +362,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       emailChanged: (email) => { const next = listenerRef.current && { ...listenerRef.current, email }; if (!next) return; setListener(next); if (token) storeSaved(saved.map((x) => (x.token === token ? { ...x, listener: next } : x))); },
       signInWithApple: async (identityToken, name) => begin(await api('/api/app/apple', { method: 'POST', body: { identityToken, name } })),
       withWay: async (step, body, photo) => {
-        const r = await api<any>(step === 'phone' ? '/api/app/phone/check' : '/api/app/ways/' + step, { method: 'POST', token: token || undefined, body });
+        const r = await api<any>(step === 'phone' ? '/api/app/phone/check' : '/api/app/ways/' + step, { method: 'POST', token: token || undefined, body: { ...body, choose: true } });
         if (!r?.token) return r;
         await begin(r);
         // The picture picked on the phone goes up behind, and shows meanwhile.

@@ -12,7 +12,7 @@ import { ringCatalog } from './live-notes.js';
 import { byName, plain } from './find-names.js';
 import { countryOf, keepCountry } from './account-about.js';
 import { NO_VPN, overVpn } from './vpn.js';
-import { handlePhone, phoneOpen, rightStepCode, sendStepCode, stepPhone, tellTicket, whatsappHook } from './phone.js';
+import { handlePhone, phoneOpen, rightStepCode, sendStepCode, shownPhone, stepPhone, tellTicket, whatsappHook } from './phone.js';
 import { handleOutside, nameOfWay, noMail, openWays, shownMail } from './outside.js';
 import { badge, markAs } from './badge.js';
 import { HANDLE_STYLE, handleLine, handleSpecialAccess, isOfficial, labelsOf, OFFICIAL_MARK } from './labels.js';
@@ -1000,11 +1000,11 @@ async function appApi(request, env, url, ctx) {
     const twoStepOn = async (id) => ((await db.select('app_wave_settings', 'select=two_step&account_id=eq.' + Number(id) + '&limit=1').catch(() => [])) || [])[0]?.two_step === true;
     /** 2-step verification: the second step's code. It goes to the account's number on WhatsApp when it has one, and to its email when it
      *  hasn't, when WhatsApp can't, or when that's asked for (`by`). Someone who came in with the number itself (`way`) gets it by email.
-     *  `was`: another one instead of the ticket before. */
-    const secondStep = async (listener, { way = '', by = '', was = '', lang = '' } = {}) => {
+     *  `was`: another one instead of the ticket before. `choose`: with both to pick from nothing is sent yet, they say which first. */
+    const secondStep = async (listener, { way = '', by = '', was = '', lang = '', choose = false } = {}) => {
       const ticket = toBase64(crypto.getRandomValues(new Uint8Array(24))).replace(/[^a-zA-Z0-9]/g, '');
-      const phone = way === 'phone' ? '' : await stepPhone({ db, env, account: listener.id }); let sent = null;
-      if (phone && by !== 'email') { sent = await sendStepCode({ db, env, request, phone, ticket, account: listener.id, was, lang }); if (sent.no && by === 'phone') return fail(...sent.no); if (sent.no) sent = null; else sent.by = 'phone'; }
+      const phone = way === 'phone' ? '' : await stepPhone({ db, env, account: listener.id }); let sent = phone && choose ? { choose: true, to: { phone: shownPhone(phone), email: maskEmail(listener.email) } } : null;
+      if (!sent && phone && by !== 'email') { sent = await sendStepCode({ db, env, request, phone, ticket, account: listener.id, was, lang }); if (sent.no && by === 'phone') return fail(...sent.no); if (sent.no) sent = null; else sent.by = 'phone'; }
       if (!sent) {
         if (by === 'phone') return fail('That isn’t available right now.', 503);
         if ((way || by) && !(await maySendCode(db, listener.email, (await whoIsAsking(request)).ip))) return fail('Too many codes. Wait 15 minutes and try again.', 429);
@@ -1016,8 +1016,9 @@ async function appApi(request, env, url, ctx) {
       return reply({ needCode: true, ticket, ...(way ? { login: listener.email } : {}), ...sent, can: phone ? ['phone', 'email'] : ['email'] });
     };
     /** In by somebody else's word (Google, Apple…): they stand for the password, never for the 2-step code. */
+    let choosing = false;
     const enter = async (listener, way) => {
-      if (await twoStepOn(listener.id)) return secondStep(listener, { way });
+      if (await twoStepOn(listener.id)) return secondStep(listener, { way, choose: choosing });
       const runs = (await db.select('app_artists', 'select=id&account_id=eq.' + Number(listener.id) + '&limit=1').catch(() => []))?.[0];
       return reply({ token: await startSession(db, listener.id, request, way), listener: publicListener(listener), asArtist: Boolean(runs) });
     };
@@ -1039,7 +1040,7 @@ async function appApi(request, env, url, ctx) {
       }
       await guard.right();
       // 2-step verification: after the password, a code sent to their number or their email.
-      if (await twoStepOn(listener.id)) return secondStep(listener, { lang: data.lang });
+      if (await twoStepOn(listener.id)) return secondStep(listener, { lang: data.lang, choose: data.choose === true });
       // An account that runs an artist page opens as the artist (unless the listener @username was typed).
       const typed = String(data.email || '').trim().replace(/^@/, '').toLowerCase();
       const runs = (await db.select('app_artists', 'select=id&account_id=eq.' + Number(listener.id) + '&limit=1').catch(() => []))?.[0];
@@ -1163,7 +1164,7 @@ async function appApi(request, env, url, ctx) {
 
     // Google, Telegram and Discord (see outside.js), and a phone number (phone.js).
     if (/^\/api\/app\/(ways\/|phone\/|(google|telegram|discord)\/back$)/.test(path)) {
-      const outside = (from) => handleOutside({ from, path, method, url, db, env, body: () => body(request), reply, fail, help: {
+      const outside = (from) => handleOutside({ from, path, method, url, db, env, body: async () => { const d = await body(request); choosing = d.choose === true; return d; }, reply, fail, help: {
         tooMany: (n) => consumeRateLimit(request, 'app-way' + path.slice(path.lastIndexOf('/')), n, 15 * 60), freeUsername: (name) => freeUsername(db, name), country: countryOf(request), text, validEmail, cleanHandle, goodHandle: (h) => USERNAME.test(h), nameLook, bornOf, usernameTaken: (h) => usernameTaken(db, h),
         closed: async () => (!(await switchOn(db, 'signups')) ? fail('New accounts are paused for a little while. Try again later.', 503) : overVpn(request) ? fail(NO_VPN, 403) : null),
         signedIn: () => listenerFrom(request, db), twoStep: twoStepOn,

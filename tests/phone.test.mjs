@@ -239,3 +239,10 @@ run('2-step: coming in with the number itself, the second step is the email and 
 run('2-step: the second step’s ticket opens nothing by itself', async (s) => {
   const n = await stepped(s); const a = (await n.login()).data; s.use(ONE); const r = await s.check(a.ticket, n.last()); assert.equal(r.status, 403); assert.equal(r.data.token, undefined);
 });
+run('2-step: with both to pick from nothing is sent until they say which', async (s, wa) => {
+  const n = await stepped(s); const mails = wa.mails.length; const a = (await n.login({ choose: true })).data; assert.deepEqual([a.needCode, a.choose, a.can, a.to.phone, a.by], [true, true, ['phone', 'email'], '+966 •••• 0001', undefined]); assert.match(a.to.email, /@x\.com$/);
+  assert.equal(n.told.length, 0); assert.equal(wa.mails.length, mails); assert.equal((await n.enter(a.ticket, '123456')).status, 401);
+  const b = (await n.again(a.ticket, 'phone')).data; assert.equal(b.by, 'phone'); assert.equal(wa.mails.length, mails); assert.ok((await n.enter(b.ticket, n.last())).data.token);
+  const c = (await n.again((await n.login({ choose: true })).data.ticket, 'email')).data; assert.equal(c.by, 'email'); assert.equal(n.told.length, 1); assert.ok((await n.enter(c.ticket, EMAIL)).data.token);
+  s.db.rows('app_sign_ins').length = 0; const d = (await n.login({ choose: true })).data; assert.deepEqual([d.by, d.choose], ['email', undefined], 'only the email: it goes at once');
+});

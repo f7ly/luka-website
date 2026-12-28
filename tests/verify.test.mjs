@@ -250,3 +250,11 @@ test('the date of birth is read only when it is sure', async () => {
   assert.equal(born('Date of birth 21/08/1999\nDate of birth 21/08/1989'), null); assert.equal(born('Date of birth 02/12/2008'), '2008-12-02'); assert.equal(born('Date of birth 01/12/2009'), '2009-12-01'); assert.equal(birthFrom('Date of birth 05/08/2008', Date.parse('2026-06-15')), null, 'either 17 or 18'); assert.equal(born('Date of birth 1999/13/45'), null); assert.equal(born(''), null);
   assert.equal(ageAt(Date.parse('2008-12-28'), now), 18); assert.equal(ageAt(Date.parse('2008-12-29'), now), 17);
 });
+
+run('someone verified: their own page says so and since when, open to them though asking isn’t', async (s) => {
+  const a = await s.person(5, { verified: 1, verified_at: '2026-12-28T11:43:21Z' }); const old = await s.person(8, { verified: 1 }); const older = await s.person(9, { verified: 1 }); const none = await s.person(7);
+  s.db.seed('studio_activity', [{ id: 1, action: 'gave', entity: 'app account', entity_id: '8', detail: '@Luka → x (@x) · Blue badge', created_at: '2026-12-24 20:19:02' }]);
+  const mine = async (token) => (await s.call('GET', '/api/app/verify', { token })).data;
+  assert.deepEqual(await mine(a), { can: false, marked: true, mark: { kind: 'person', at: '2026-12-28T11:43:21Z', accounts: [] } }); assert.equal((await mine(old)).mark.at, '2026-12-24T20:19:02.000Z', 'from Studio’s log');
+  const m = (await mine(older)).mark; assert.equal(m.at, null); assert.match(m.month, /^2026-12/); assert.deepEqual(await mine(none), { can: false }); s.open(); assert.equal((await mine(a)).mark.kind, 'person'); assert.equal((await mine(none)).mark, undefined);
+});

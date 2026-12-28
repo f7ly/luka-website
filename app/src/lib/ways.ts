@@ -43,7 +43,7 @@ export async function takeTry(): Promise<Try | null> {
 }
 
 /** What's still asked before they're in: a code for the email, the 2-step code, or the rest of a new account. */
-export type Asks = { way?: Way; needCode?: boolean; needEmail?: boolean; needMore?: boolean; connected?: Way; proved?: Way; locked?: boolean; ticket?: string; login?: string; sentTo?: string; digits?: number; /** The 2-step code: where it went, and where else it can go. */ by?: string; can?: string[]; name?: string; picture?: string; username?: string };
+export type Asks = { way?: Way; needCode?: boolean; needEmail?: boolean; needMore?: boolean; connected?: Way; proved?: Way; locked?: boolean; ticket?: string; login?: string; sentTo?: string; digits?: number; /** The 2-step code: where it went, and where else it can go. */ by?: string; can?: string[]; /** Nothing sent yet: they pick where. */ choose?: boolean; to?: { phone: string; email: string }; name?: string; picture?: string; username?: string };
 /** The number's option before it's shown to everyone: kept on this phone once luka://welcome?phone=1 was opened. */
 const EARLY = 'luka.phoneWay';
 export async function phoneEarly(set?: string): Promise<boolean> {

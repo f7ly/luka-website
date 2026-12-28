@@ -10,15 +10,15 @@ import { IdCheck } from '../components/IdCheck';
 import { Panel } from '../components/Panel';
 import type { IconName } from '../components/icons';
 import { Icon, Press, T } from '../components/ui';
-import { MarkCard, type Mark } from '../components/VerifiedSheet';
-import { Big, BigSeal, Cards, Cross, Foot, Head, Line, SealedFace, SITE_LOOK, Tick, useLook, VERIFY, WRONG, type Asked, type Verify } from '../components/VerifyParts';
+import { Big, Cards, Cross, Foot, Head, Line, SealedFace, SITE_LOOK, Tick, useLook, VERIFY, WRONG, type Asked, type Verify } from '../components/VerifyParts';
 import { toast } from '../components/WaveSheets';
 import { inWaves, useAccount } from '../lib/account';
 import { absolute as absoluteUrl, api, peek } from '../lib/api';
 import { goBack } from '../lib/goBack';
 import type { WordKey } from '../lib/i18n';
 import { forget, sendVerify, type IdKind, type IdPhoto } from '../lib/idPhoto';
-import { dayAndTime, shortDate } from '../lib/saudiDate';
+import { myArtist } from '../lib/myProfile';
+import { dayAndTime, dayMonthYear, monthYear, shortDate } from '../lib/saudiDate';
 import { useSettings } from '../lib/settings';
 import { cleanLinks, linkOn, SITES, type Site } from '../lib/verifyLinks';
 
@@ -29,11 +29,13 @@ const WHY: Record<string, [IconName, WordKey, WordKey | '']> = { id: ['w-id-card
 export default function VerifyPage() {
   const { t, colors, lang, rtl } = useSettings(); const look = useLook(); const nav = useNavigation(); const account = useAccount(); const { token } = account;
   const person = account.listener?.artist ? inWaves(account.listener.artist) : account.listener; const me = Number(account.listener?.id) || 0; const face = person?.avatar ? absoluteUrl(person.avatar) : ''; const draft = 'luka.verify.' + me;
-  const [data, setData] = useState<Verify | null>(() => peek<Verify>(VERIFY, token) || null); const [mark, setMark] = useState<Mark | null>(null);
+  const [data, setData] = useState<Verify | null>(() => peek<Verify>(VERIFY, token) || null); const [trying, setTrying] = useState(false);
   const [step, setStep] = useState<Step>('start'); const [way, setWay] = useState(1); const began = useRef(false);
   const [links, setLinks] = useState<Partial<Record<Site, string>>>({}); const [left, setLeft] = useState<Partial<Record<Site, boolean>>>({}); const [id, setId] = useState<IdKind>('national'); const [photo, setPhoto] = useState<IdPhoto | null>(null);
   const [covering, setCovering] = useState(false); const [busy, setBusy] = useState(false); const [details, setDetails] = useState(false); const photoNow = useRef<IdPhoto | null>(null); photoNow.current = photo;
-  const asked = data?.asked || null; const marked = Boolean(data?.marked && (!data.again || asked?.status === 'yes'));
+  const asked = data?.asked || null; 
+  // Verified: the page says so and since when. (The owner's accounts can still try asking: a long press on the picture.)
+  const marked = Boolean(data?.marked && data.mark && !trying && (!data.again || !asked || asked.status === 'yes'));
 
   const place = (d: Verify | null) => { if (!d || began.current) return; began.current = true; if (d.asked) { setStep('state'); setId((d.asked.idKind as IdKind) || 'national'); } };
   const load = useCallback(() => api<Verify>(VERIFY, { token }).then((d) => { setData(d); place(d); }).catch(() => {}), [token]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -41,7 +43,6 @@ export default function VerifyPage() {
   // What was typed before, or what was sent the last time.
   const filled = useRef(false);
   useEffect(() => { if (!data || filled.current) return; filled.current = true; AsyncStorage.getItem(draft).then((v) => { const kept = v ? JSON.parse(v) : null; setLinks(kept || data.asked?.links || {}); }).catch(() => {}); }, [Boolean(data)]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (marked && me) api<Mark>(`${VERIFY}/of/${me}`, { token }).then(setMark).catch(() => {}); }, [marked, me]); // eslint-disable-line react-hooks/exhaustive-deps
   const drop = () => { forget(photoNow.current?.uri); setPhoto(null); };
   useEffect(() => () => forget(photoNow.current?.uri), []);
 
@@ -84,7 +85,7 @@ export default function VerifyPage() {
     {scroll(<>
       <View style={{ marginTop: 18 }}><SealedFace uri={face} name={person?.name || ''} size={128} seal={44} /></View>
       <Big title={t('getVerified')} more={t('getVerifiedMore')} style={{ marginTop: 30 }} />
-      <View style={{ marginTop: 44, marginHorizontal: 32 }}>{benefit('w-sure', t('benefitMark'), t('benefitMarkMore'))}{benefit('w-search', t('benefitFind'), t('benefitFindMore'))}{benefit('w-lock', t('benefitSafe'), t('benefitSafeMore'))}</View>
+      <View style={{ marginTop: 44, marginHorizontal: 32 }}>{benefits()}</View>
     </>)}
     <Foot label={t('continue')} onPress={() => go('list')} second={t('notRightNow')} onSecond={goBack} />
   </>;
@@ -164,11 +165,20 @@ export default function VerifyPage() {
           : <Foot busy={busy} off={a.remind} label={t(a.remind ? 'reminderSet' : 'remindMe')} onPress={remind} second={t('contactSupport')} onSecond={() => router.push('/support' as any)} />}
     </>;
   };
-  const done = () => <>
+  const benefits = () => <>{benefit('w-sure', t('benefitMark'), t('benefitMarkMore'))}{benefit('w-search', t('benefitFind'), t('benefitFindMore'))}{benefit('w-lock', t('benefitSafe'), t('benefitSafeMore'))}</>;
+  const done = () => { const { kind, at, month, accounts } = data!.mark!; const page = myArtist(account.listener); return <>
     <Head title={t('verification')} onBack={goBack} />
-    {scroll(<><View style={{ alignItems: 'center', marginTop: 40 }}><BigSeal size={64} /></View><Big title={t('yourAccountVerified')} style={{ marginTop: 16, marginBottom: 22 }} />{mark ? <MarkCard mark={mark} /> : null}</>)}
+    {scroll(<>
+      <Press onPress={() => {}} onLongPress={data?.again ? () => { setTrying(true); go(asked && asked.status !== 'yes' ? 'state' : 'start'); } : undefined} scaleTo={1} accessibilityRole="image" accessibilityLabel={person?.name || ''} style={{ marginTop: 28, alignSelf: 'center' }}><SealedFace uri={face} name={person?.name || ''} size={128} seal={44} tone={page?.verified || account.listener?.verified || true} owner={Boolean(page?.owner)} /></Press>
+      <Big title={t('youAreVerified')} more={at ? t('verifiedOn', { date: dayMonthYear(at, lang) }) : month ? t('verifiedSince', { date: monthYear(month, lang) }) : undefined} style={{ marginTop: 30 }} />
+      <Cards style={{ marginTop: 34 }}>{[
+        <Line key="who" icon="w-at" title={t('usernameLabel')} end={<T size={15} numberOfLines={1} style={{ color: look.soft, flexShrink: 1 }}>{'\u2066@' + (person?.username || '') + '\u2069'}</T>} />,
+        <Line key="kind" icon="w-person" title={t('account')} end={<T size={15} style={{ color: look.soft }}>{t(kind === 'official' ? 'labelOfficial' : kind === 'artist' ? 'labelArtist' : 'personWord')}</T>} />,
+        accounts.length ? <Line key="links" icon="w-link" title={t('accountsWord')} end={<T size={15} numberOfLines={2} style={{ color: look.soft, flexShrink: 1, maxWidth: 190 }}>{accounts.map((s) => t(SITE_LOOK[s].name)).join(lang === 'ar' ? '، ' : ', ')}</T>} /> : null]}</Cards>
+      <View style={{ marginTop: 34, marginHorizontal: 32 }}>{benefits()}</View>
+    </>)}
     <Foot label={t('done')} onPress={goBack} />
-  </>;
+  </>; };
 
   const body = !data ? <><Head onBack={goBack} /><ActivityIndicator color={colors.muted} style={{ marginTop: 120 }} /></> : marked ? done()
     : !data.can ? <><Head title={t('verification')} onBack={goBack} /><Big title={t('notVerified')} more={t('yourAccountIsNotVerified')} style={{ marginTop: 120 }} /></>

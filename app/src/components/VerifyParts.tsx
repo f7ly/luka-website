@@ -7,11 +7,12 @@ import type { WordKey } from '../lib/i18n';
 import { useSettings } from '../lib/settings';
 import type { Site } from '../lib/verifyLinks';
 import type { IconName } from './icons';
-import { Icon, Press, T } from './ui';
+import { Icon, Press, T, VerifiedBadge } from './ui';
 
 export const VERIFY = '/api/app/verify';
 export type Asked = { status: 'open' | 'yes' | 'no'; sentAt: string; decidedAt: string | null; links: Partial<Record<Site, string>>; idKind: string; ageOk: boolean; reason?: string; words?: string; fix?: ('id' | 'links')[]; againAt?: string | null; remind?: boolean };
-export type Verify = { can: boolean; marked?: boolean; /** They may ask though they're verified (the owner, trying it). */ again?: boolean; email?: string; phoneOn?: boolean; phone?: string; asked?: Asked | null };
+export type Mark = { kind: 'person' | 'artist' | 'official'; at: string | null; /** Any moment of its month, when the day isn't known. */ month?: string; accounts: Site[] };
+export type Verify = { can: boolean; marked?: boolean; /** What stands behind their mark. */ mark?: Mark; /** They may ask though they're verified (the owner, trying it). */ again?: boolean; email?: string; phoneOn?: boolean; phone?: string; asked?: Asked | null };
 
 export const SITE_LOOK: Record<Site, { icon: IconName; name: WordKey; hint: WordKey }> = {
   youtube: { icon: 'w-youtube', name: 'siteYoutube', hint: 'youtubeLink' }, tiktok: { icon: 'w-note', name: 'siteTiktok', hint: 'tiktokLink' },
@@ -82,12 +83,12 @@ export function BigSeal({ size, grey }: { size: number; grey?: boolean }) {
   );
 }
 /** Their picture, with a seal on its corner. */
-export function SealedFace({ uri, name, size, seal, grey }: { uri?: string; name: string; size: number; seal?: number; grey?: boolean }) {
+export function SealedFace({ uri, name, size, seal, grey, tone, owner }: { uri?: string; name: string; size: number; seal?: number; grey?: boolean; /** Their own mark's colour, instead of the blue. */ tone?: unknown; owner?: boolean }) {
   const { colors } = useSettings();
   return (
     <View style={{ alignSelf: 'center', width: size, height: size }}>
       <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>{uri ? <Image source={{ uri }} style={{ width: size, height: size }} contentFit="cover" cachePolicy="memory-disk" /> : <T weight="bold" size={size * 0.42} style={{ color: colors.accentText }}>{(name || '?').slice(0, 1).toUpperCase()}</T>}</View>
-      {seal ? <View style={{ position: 'absolute', right: -5, bottom: -3, padding: 4, borderRadius: seal, backgroundColor: colors.bg }}><BigSeal size={seal} grey={grey} /></View> : null}
+      {seal ? <View style={{ position: 'absolute', right: -5, bottom: -3, padding: 4, borderRadius: seal, backgroundColor: colors.bg }}>{tone ? <VerifiedBadge size={Math.round(seal / 0.92)} tone={tone} owner={owner} /> : <BigSeal size={seal} grey={grey} />}</View> : null}
     </View>
   );
 }

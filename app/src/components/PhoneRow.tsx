@@ -1,4 +1,4 @@
-// The number on the account: added, changed or removed from here (Settings › Account, and beside 2-step verification).
+// The number on the account: added, changed or removed from here (Settings › Account).
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { useAccount } from '../lib/account';
