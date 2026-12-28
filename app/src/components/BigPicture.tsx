@@ -1,5 +1,6 @@
 // A profile's picture opened big, like TikTok's: the round one grows out of where it was, the background comes up whole.
 // Yours: change it or share the page. Someone else's: send the page on. Pull it down, or X, to go back.
+import { ClockOver } from '../lib/clock';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, Modal, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
@@ -57,7 +58,7 @@ export function BigPicture({ open, mine, link, onClose, onChange }: { open: Big 
   );
   const save = () => { keepPicture(absolute(open.uri)).then((ok) => { if (ok) toast(t('savedToPhotos')); }).catch(() => toast(t('somethingWrong'))); };
   return (
-    <Modal visible transparent animationType="none" onRequestClose={shut}>
+    <Modal visible transparent animationType="none" onRequestClose={shut}><ClockOver dark />
       <GestureHandlerRootView style={{ flex: 1 }}>
         <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000' }, shade]}><Pressable onPress={shut} accessibilityLabel={t('closeWord')} style={{ flex: 1 }} /></Animated.View>
         <GestureDetector gesture={pan}>

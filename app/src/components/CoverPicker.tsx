@@ -1,5 +1,6 @@
 // Choosing a wave's cover from its own video, like TikTok's: the video's frames along the bottom with a
 // window you slide over them, the frame shown big above; or a picture from your photos instead.
+import { ClockOver } from '../lib/clock';
 import { Image } from 'expo-image';
 import { VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
@@ -87,7 +88,7 @@ export function CoverPicker({ open, uri, player, from, to, start, ratio, onDone,
   useEffect(() => { if (!picked) return; const id = setTimeout(drawn, 220); return () => clearTimeout(id); }, [picked]); // eslint-disable-line react-hooks/exhaustive-deps
   const dir = rtl ? 'row-reverse' as const : 'row' as const; const foot = Math.max(insets.bottom + 8, 20);
   return (
-    <Modal visible={open} animationType="fade" onRequestClose={onClose}>
+    <Modal visible={open} animationType="fade" onRequestClose={onClose}><ClockOver dark />
       <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#000' }}><Night>
         <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
           {open ? <VideoView allowsVideoFrameAnalysis={false} player={player} style={{ width: '100%', height: '100%' }} contentFit={ratio >= 1.5 ? 'cover' : 'contain'} nativeControls={false} /> : null}

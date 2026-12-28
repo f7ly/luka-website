@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { TextStyle } from 'react-native';
 import { T } from './ui';
 
-export function Count({ value, format = (n) => n.toLocaleString('en-US'), ms = 700, ...rest }: { value: number; format?: (n: number) => string; ms?: number; size?: number; weight?: 'regular' | 'medium' | 'bold'; muted?: boolean; style?: TextStyle }) {
-  const [shown, setShown] = useState(0);
-  const from = useRef(0);
+export function Count({ value, format = (n) => n.toLocaleString('en-US'), ms = 700, known, ...rest }: { value: number; /** It stands there from the start; only a change rolls. */ known?: boolean; format?: (n: number) => string; ms?: number; size?: number; weight?: 'regular' | 'medium' | 'bold'; muted?: boolean; style?: TextStyle }) {
+  const [shown, setShown] = useState(known ? value : 0);
+  const from = useRef(known ? value : 0);
   useEffect(() => {
     const start = from.current; const began = Date.now();
     if (start === value) { setShown(value); return; }

@@ -127,13 +127,16 @@ const making = (animation: 'slide_from_right' | 'slide_from_bottom') => ({ route
   }
   return { presentation: over ? 'fullScreenModal' : 'card', animation, animationDuration: 300, gestureEnabled: false, contentStyle: { backgroundColor: '#000' } } as const;
 };
-const BLACK = /^\/(wave|story|story-create|wave-post|wave-create|wave-stitch|wave-text|wave-layout|wave-more|wrapped)$/;
-function Bar({ clear }: { clear: boolean }) {
+const BLACK = /^\/(wave|story|story-create|wave-post|wave-create|wave-stitch|wave-text|wave-layout|wave-qr|wrapped)$/;
+/** Whether the clock stands on a dark ground: its words are white there, black on a light one. */
+function useClockDark() {
   const { colors } = useSettings(); const at = usePathname(); const place = useWavesPlace(); const over = useClockGround();
+  return over ?? (colors.dark || BLACK.test(at) || (at === '/waves' && place === 'feed'));
+}
+function Bar({ clear }: { clear: boolean }) {
+  const dark = useClockDark();
   // (Under the opening it's the opening's own.)
-  if (!clear) return null;
-  if (over !== undefined) return <StatusBar style={over ? 'light' : 'dark'} />;
-  return <StatusBar style={colors.dark || BLACK.test(at) || (at === '/waves' && place === 'feed') ? 'light' : 'dark'} />;
+  return clear ? <StatusBar style={dark ? 'light' : 'dark'} /> : null;
 }
 
 /** `clear`: the opening is over. Questions and messages of the phone wait for it. */
@@ -204,13 +207,15 @@ if (back?.waves) {
       if (back) setTimeout(() => cover(false), 300);
     }, 50);
   }, [ready, accountReady]);
+  // The iPhone asks the page in front for the clock's colour, so every page says it.
+  const over = useClockDark(); const clock = (clear ? over : colors.dark) ? 'light' as const : 'dark' as const;
   if (!ready || !accountReady || !placed) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   return (
     <>
       <Bar clear={clear} />
       {/* The navigation's own colors match the app, so no light edge shows while swiping back. */}
       <ThemeProvider value={{ ...(colors.dark ? DarkTheme : DefaultTheme), colors: { ...(colors.dark ? DarkTheme : DefaultTheme).colors, background: colors.bg, card: colors.bg } }}>
-      <Stack id={undefined} screenLayout={ground} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'slide_from_right', animationDuration: 260 }}>
+      <Stack id={undefined} screenLayout={ground} screenOptions={{ headerShown: false, statusBarStyle: clock, contentStyle: { backgroundColor: colors.bg }, animation: 'slide_from_right', animationDuration: 260 }}>
         <Stack.Screen name="(tabs)" />
         {/* Covers the whole screen like Spotify; pulled down from the top to close (see player.tsx). */}
         <Stack.Screen name="player" options={{ presentation: 'transparentModal', animation: 'slide_from_bottom', gestureEnabled: false, contentStyle: { backgroundColor: 'transparent' } }} />

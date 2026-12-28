@@ -1,5 +1,6 @@
 // A wave of words only: they're written on a plain card first, then get their colours and letters, and go on to the
 // editor as a picture.
+import { ClockOver } from '../lib/clock';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -33,7 +34,7 @@ export default function WaveText() {
     } catch (e: any) { toast(e?.message || t('somethingWrong')); setBusy(false); }
   };
   if (writing) return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: '#efeff1', paddingTop: insets.top + 13 }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: '#efeff1', paddingTop: insets.top + 13 }}><ClockOver dark={false} />
       <Press onPress={() => goBack()} hitSlop={12} accessibilityLabel={t('back')} style={{ width: 44, height: 44, marginLeft: 7, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={26} color="#111" /></Press>
       <T weight="bold" size={18} style={{ color: '#111', marginTop: 16, marginHorizontal: 24, textAlign: rtl ? 'right' : 'left', textTransform: 'uppercase' }}>{t('textImageTitle')}</T>
       <View style={{ flex: 1, maxHeight: 462, marginTop: 18, marginHorizontal: 24, marginBottom: Math.max(insets.bottom, 12), borderRadius: 16, backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } }}>

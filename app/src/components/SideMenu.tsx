@@ -1,4 +1,5 @@
 // Spotify's side menu from the avatar on Home: your account card, other accounts, then shortcuts.
+import { ClockOver } from '../lib/clock';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Modal, Pressable, useWindowDimensions, View } from 'react-native';
@@ -46,7 +47,7 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
   );
 
   return (
-    <Modal visible={shown} transparent animationType="none" onRequestClose={onClose}>
+    <Modal visible={shown} transparent animationType="none" onRequestClose={onClose}><ClockOver dark={colors.dark} />
       <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.4)' }, dim]}>
         <Pressable style={{ flex: 1 }} onPress={onClose} />
       </Animated.View>

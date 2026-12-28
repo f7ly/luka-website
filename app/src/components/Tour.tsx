@@ -1,4 +1,5 @@
 // The first time in: four short pages on what's here, then never again. Only for an account just made on this phone.
+import { ClockOver } from '../lib/clock';
 import { useEffect, useState } from 'react';
 import { Modal, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, SlideInRight } from 'react-native-reanimated';
@@ -18,7 +19,7 @@ export function Tour() {
   if (at < 0) return null;
   const [icon, title, said] = PAGES[at]; const last = at === PAGES.length - 1;
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={() => setAt(-1)}>
+    <Modal visible transparent animationType="fade" onRequestClose={() => setAt(-1)}><ClockOver dark={colors.dark} />
       <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 22, paddingHorizontal: 28 }}>
         <Press onPress={() => setAt(-1)} hitSlop={10} style={{ alignSelf: 'flex-end', height: 40, justifyContent: 'center' }}><T muted weight="bold" size={15}>{t('skipWord')}</T></Press>
         <Animated.View key={at} entering={at ? SlideInRight.duration(240) : FadeIn} exiting={FadeOut.duration(120)} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18 }}>

@@ -1,6 +1,7 @@
 // Asked once per account, like TikTok: the month and year of birth. It never shows on the profile.
 // Under 13 the account can't be used (it is kept, and signed out); 13 to 17 start with safer
 // settings (private account, messages only from people they follow, no downloads of their waves).
+import { ClockOver } from '../lib/clock';
 import { useState } from 'react';
 import { Alert, Modal, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -41,7 +42,7 @@ export function BirthdayGate() {
   };
 
   return (
-    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={() => {}}>
+    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={() => {}}><ClockOver dark={colors.dark} />
       <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 28, paddingBottom: insets.bottom + 16, paddingHorizontal: 22, gap: 18 }}>
         <T weight="bold" size={26}>{t('birthdayTitle')}</T>
         <T muted size={14}>{t('birthdayHint')}</T>

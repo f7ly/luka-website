@@ -1,5 +1,6 @@
 // Playlists on a Waves profile (a series of your waves in order): the row on the profile, and the sheet that
 // makes or changes one: its name, then your waves in the order you tap them.
+import { ClockOver } from '../lib/clock';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -54,7 +55,7 @@ export function PlaylistMaker({ open, waves, start, onClose, onSave }: { open: b
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const w = (width - 4) / 3;
   return (
-    <Modal visible={open} animationType="slide" onRequestClose={onClose}>
+    <Modal visible={open} animationType="slide" onRequestClose={onClose}><ClockOver dark={colors.dark} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10, flexDirection: dir, alignItems: 'center' }}>
           <Press onPress={onClose} hitSlop={10} style={{ width: 70 }}><T size={15} style={{ textAlign: rtl ? 'right' : 'left' }}>{t('cancel')}</T></Press>

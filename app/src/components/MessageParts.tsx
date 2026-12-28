@@ -1,5 +1,6 @@
 // The parts of a chat that go with a message: the sheet a long press opens (emoji on top, then what you can do),
 // a photo and its full view, a voice note with its bars, the line it answers, and the swipe that answers it.
+import { ClockOver } from '../lib/clock';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -129,7 +130,7 @@ export function VideoBubble({ m, onOpen, onLong, going }: { /** On its way: noth
 export function FilmView({ url, onClose }: { url: string | null; onClose: () => void }) {
   const insets = useSafeAreaInsets();
   if (!url) return null;
-  return <Modal visible transparent={false} animationType="fade" onRequestClose={onClose}><View style={{ flex: 1, backgroundColor: '#000' }}><ChatFilm url={url} /><Press onPress={onClose} hitSlop={12} style={{ position: 'absolute', top: insets.top + 10, right: 16 }}><Icon name="close" size={30} color="#fff" /></Press></View></Modal>;
+  return <Modal visible transparent={false} animationType="fade" onRequestClose={onClose}><ClockOver dark /><View style={{ flex: 1, backgroundColor: '#000' }}><ChatFilm url={url} /><Press onPress={onClose} hitSlop={12} style={{ position: 'absolute', top: insets.top + 10, right: 16 }}><Icon name="close" size={30} color="#fff" /></Press></View></Modal>;
 }
 function ChatFilm({ url }: { url: string }) { const player = useVideoPlayer(url, (p) => { p.play(); }); return <VideoView allowsVideoFrameAnalysis={false} player={player} style={{ flex: 1 }} contentFit="contain" nativeControls />; }
 
@@ -148,7 +149,7 @@ export function PhotoView({ url, onClose }: { url: string | null; onClose: () =>
   const back = useAnimatedStyle(() => ({ opacity: k.value > 1.05 ? 1 : interpolate(Math.abs(y.value), [0, 320], [1, 0.2], 'clamp') }));
   if (!url) return null;
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}><ClockOver dark />
       <GestureHandlerRootView style={{ flex: 1 }}>
         <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000' }, back]} />
         <GestureDetector gesture={Gesture.Simultaneous(pinch, pan, twice)}><Animated.View collapsable={false} style={[{ flex: 1, justifyContent: 'center' }, photo]}><Image source={{ uri: url }} style={{ width, height: height * 0.86 }} contentFit="contain" cachePolicy="memory-disk" /></Animated.View></GestureDetector>

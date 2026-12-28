@@ -1,6 +1,7 @@
 // Crop, like TikTok's: the photo inside a frame of the shape you pick (Original, 9:16, 3:4, 1:1, 4:3,
 // 16:9); drag and pinch to choose the part, turn it and flip it, then Save. The photos of the wave
 // are along the top, so each can be cropped in turn.
+import { ClockOver } from '../lib/clock';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
@@ -68,7 +69,7 @@ export function WaveCrop({ photos, start, onSave, onCancel }: { photos: Photo[] 
   };
 
   return (
-    <Modal visible={Boolean(photos)} animationType="fade" onRequestClose={onCancel}>
+    <Modal visible={Boolean(photos)} animationType="fade" onRequestClose={onCancel}><ClockOver dark />
       <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#000' }}>
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: insets.top + 52 }}>
           <Press onPress={() => change({ rotate: -90 })} hitSlop={8}><Icon name="reload-outline" size={24} color="#fff" /></Press>
