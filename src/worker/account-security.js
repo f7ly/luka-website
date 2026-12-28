@@ -5,7 +5,8 @@ import { shutLive } from './live-notes.js';
 import { systemNote } from './system-notes.js';
 import { askCode, phoneOpen, phoneReady, shownPhone } from './phone.js';
 import { ownersOf } from './labels.js';
-import { byWay, changeWay, nameOfWay, noMail, shownMail, waysOf } from './outside.js';
+import { consumeRateLimit } from './rate-limit.js';
+import { beginTry, byWay, changeWay, nameOfWay, noMail, openWays, shownMail, waysOf } from './outside.js';
 
 const HOW_MANY = 8;
 const list = (p) => p.then((r) => r || []);
@@ -32,7 +33,7 @@ export async function useBackupCode(db, account, code, sha256) {
 /** Answers null when it isn't one of these. `help`: what app-api.js keeps for itself. */
 export async function handleSecurity({ path, method, request, db, env, later, listener, body, reply, fail, help, /** Only asked whether it's really them, with this in hand. */ prove }) {
   const deleting = path === '/api/app/account' && method === 'DELETE';
-  if (!deleting && !prove && !/^\/api\/app\/me\/(security|prove-code|two-step|backup-codes|email|email\/confirm|ways\/(google|telegram|discord|phone)(\/off)?)$/.test(path)) return null;
+  if (!deleting && !prove && !/^\/api\/app\/me\/(security|prove-code|two-step|backup-codes|email|email\/confirm|ways\/(google|telegram|discord|phone)(\/off)?|ways\/(google|telegram|discord)\/prove)$/.test(path)) return null;
   const { sha256, passwordMatches, sendEmailCode, supabaseAuth, maskEmail, validEmail } = help;
   const me = Number(listener.id);
   const who = await whoIsAsking(request);
@@ -45,6 +46,13 @@ export async function handleSecurity({ path, method, request, db, env, later, li
     await db.remove('app_sessions', 'listener_id=eq.' + me + '&token_hash=neq.' + encodeURIComponent(mine), { returning: false });
     later(shutLive(env, me));
   };
+  /** With no email: they came in, or came back from there (…/prove), in the last half hour. */
+  const justNow = async () => {
+    const mine = await sha256((request.headers.get('authorization') || '').slice(7).trim());
+    const session = ((await db.select('app_sessions', 'select=made_by,created_at,proved_at&token_hash=eq.' + encodeURIComponent(mine) + '&limit=1')) || [])[0];
+    const lately = (at) => Date.now() - Date.parse(at) < 30 * 60e3;
+    return Boolean(session) && ((byWay(session.made_by) && lately(session.created_at)) || lately(session.proved_at));
+  };
   /** What stops this change, or null when it's really them. `codeOnly`: the email itself has to be proven to work. */
   const notYou = async (data, codeOnly = false) => {
     const password = codeOnly ? '' : String(data.password || '').slice(0, 200);
@@ -52,9 +60,7 @@ export async function handleSecurity({ path, method, request, db, env, later, li
     // No email yet (opened with Google, Telegram or Discord): coming in that way just now is the proof.
     if (!password && noMail(listener.email)) {
       if (codeOnly) return fail('Add an email first.', 409);
-      const mine = await sha256((request.headers.get('authorization') || '').slice(7).trim());
-      const session = ((await db.select('app_sessions', 'select=made_by,created_at&token_hash=eq.' + encodeURIComponent(mine) + '&limit=1')) || [])[0];
-      return byWay(session?.made_by) && Date.now() - Date.parse(session.created_at) < 30 * 60e3 ? null : fail('Log out, sign in the same way again, then try.', 403);
+      return (await justNow()) ? null : fail('Log out, sign in the same way again, then try.', 403);
     }
     if (!password && code.length < 6) return fail('Confirm it’s you first.', 403);
     if (await guard.spent()) return fail('Too many tries. Wait 15 minutes and try again.', 429);
@@ -85,7 +91,9 @@ export async function handleSecurity({ path, method, request, db, env, later, li
     // The number is told to its own person only, and never whole.
     const phone = ways.includes('phone') ? shownPhone(((await db.select('app_sign_ins', 'select=sub&listener_id=eq.' + me + '&way=eq.phone&limit=1').catch(() => [])) || [])[0]?.sub) : '';
     const phoneOn = phoneOpen(env) || (phoneReady(env) && (await ownersOf(db)).includes(me));
-    return reply({ email: shownMail(listener.email), hasPassword: hasPassword(h), twoStep: on, ways, phone, phoneOn, backupLeft: codes.length, devices: phones.length, log: log.map((r) => ({ id: Number(r.id), kind: r.kind, place: r.place || '', at: r.created_at })) });
+    // With neither an email nor a password: which of them can say it's really them, when it has to be said again.
+    const bare = noMail(listener.email) && !hasPassword(h); const again = bare && !(await justNow()) ? openWays(env).filter((w) => ways.includes(w)) : [];
+    return reply({ again, email: shownMail(listener.email), hasPassword: hasPassword(h), twoStep: on, ways, phone, phoneOn, backupLeft: codes.length, devices: phones.length, log: log.map((r) => ({ id: Number(r.id), kind: r.kind, place: r.place || '', at: r.created_at })) });
   }
   if (method !== 'POST') return null;
   if (path === '/api/app/me/prove-code') {
@@ -93,6 +101,13 @@ export async function handleSecurity({ path, method, request, db, env, later, li
     return (await send(listener.email)) || reply({ sentTo: maskEmail(listener.email), digits: await codeDigits(db) });
   }
   const data = await body(request);
+  const proveAt = path.match(/^\/api\/app\/me\/ways\/(\w+)\/prove$/);
+  if (proveAt) {
+    if (await consumeRateLimit(request, 'app-way-prove', 20, 15 * 60)) return fail('Too many tries. Wait 15 minutes and try again.', 429);
+    if (!noMail(listener.email) || !(await waysOf(db, me)).includes(proveAt[1])) return fail('Not found.', 404);
+    if (!openWays(env).includes(proveAt[1])) return fail('That isn’t available right now.', 503);
+    return reply(await beginTry({ db, env, way: proveAt[1], web: data.web, lang: data.lang, listener: me, proving: true }));
+  }
   const wayAt = path.match(/^\/api\/app\/me\/ways\/(\w+)(\/off)?$/);
   if (wayAt) {
     const no = await notYou(data); if (no) return no;

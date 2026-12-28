@@ -104,11 +104,12 @@ function wayBack(to, lang) {
     { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex', 'content-security-policy': `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; base-uri 'none'; frame-ancestors 'none'` } });
 }
 
-/** A try on its way: the address to open and the ticket the app keeps. `listener`: connecting it to that account. */
-export async function beginTry({ db, env, way, web, lang, listener = null }) {
+/** A try on its way: the address to open and the ticket the app keeps. `listener`: connecting it to that account, or
+ * (`proving`) only saying it's really them. */
+export async function beginTry({ db, env, way, web, lang, listener = null, proving = false }) {
   const [state, ticket, nonce, verifier] = [random(), random(), random(), random()]; const w = WAYS[way];
   await db.remove('app_sign_in_tries', 'expires_at=lt.' + q(soon(0)), { returning: false }).catch(() => {});
-  await db.insert('app_sign_in_tries', { way, state_hash: await hash(state), ticket_hash: await hash(ticket), nonce, verifier, used: false, passed: false, email_ok: false, listener_id: listener, web: web === true, lang: lang === 'ar' ? 'ar' : 'en', expires_at: soon(MINUTES) }, { returning: false });
+  await db.insert('app_sign_in_tries', { way, proving, state_hash: await hash(state), ticket_hash: await hash(ticket), nonce, verifier, used: false, passed: false, email_ok: false, listener_id: listener, web: web === true, lang: lang === 'ar' ? 'ar' : 'en', expires_at: soon(MINUTES) }, { returning: false });
   const to = new URL(w.auth);
   for (const [k, v] of Object.entries({ client_id: keysOf(env, way)[0], redirect_uri: backOf(way), response_type: 'code', scope: w.scope, state, ...(w.certs ? { nonce } : {}), code_challenge: b64u(await digest(verifier)), code_challenge_method: 'S256', ...w.more })) to.searchParams.set(k, v);
   return { url: to.toString(), ticket };
@@ -197,6 +198,11 @@ export async function handleOutside({ path, method, url, db, env, body, reply, f
     const me = await help.signedIn();
     if (!me || Number(me.id) !== Number(row.listener_id)) return fail('Open the account you were connecting, then try again.', 403);
     const had = await kept();
+    // Only the one that's connected here will do, and nothing gets connected by it.
+    if (row.proving) {
+      if (Number(had?.listener_id) !== Number(me.id)) return fail(`That isn’t the ${said} account connected here.`, 403);
+      await help.proved(); return reply({ proved: way });
+    }
     if (had && !(byPhone && Number(had.listener_id) === Number(me.id))) return fail(owned, 409);
     // A new number takes the old one's place.
     const swapped = byPhone && !had ? await db.update('app_sign_ins', 'listener_id=eq.' + Number(me.id) + '&way=eq.' + PHONE, { sub: row.sub }).catch(() => null) : [];

@@ -1148,6 +1148,7 @@ async function appApi(request, env, url, ctx) {
           if (code.length >= 6 && (await supabaseAuth(env, '/verify', { type: 'email', email, token: code })).ok) { await guard.right(); return null; }
           await noteSecurity(db, 'wrong-code', { who }); return fail('That code is wrong or has expired.', 401);
         },
+        proved: async () => db.update('app_sessions', 'token_hash=eq.' + encodeURIComponent(await sha256((request.headers.get('authorization') || '').slice(7).trim())), { proved_at: new Date().toISOString() }, { returning: false }),
         connected: async (id, way, email, mail) => {
           await noteSecurity(db, 'way-on', { account: id, who: await whoIsAsking(request) }); later(ctx, systemNote(db, id, 'wayOn', { way: nameOfWay(way) }, { link: '/wave-settings?page=security' }));
           if (mail) later(ctx, sendLinkedMail(env, db, email, nameOfWay(way)));

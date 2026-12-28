@@ -16,7 +16,7 @@ export const WAY: Record<Outside, { name: string; logo: number }> = {
   telegram: { name: 'Telegram', logo: require('../../assets/way-telegram.png') },
   discord: { name: 'Discord', logo: require('../../assets/way-discord.png') },
 };
-export type Try = { way: Outside; ticket: string; /** Connecting it from Settings, not coming in with it. */ link?: boolean };
+export type Try = { way: Outside; ticket: string; /** Connecting it from Settings, not coming in with it. */ link?: boolean; /** Saying it's really them, for a change that asks. */ prove?: boolean };
 
 const KEY = 'luka.way';
 /** Coming in with it, or (`link`) connecting it to the open account. */
@@ -25,6 +25,16 @@ export async function askWay(way: Outside, lang: string, link?: { token: string;
   await SecureStore.setItemAsync(KEY, JSON.stringify({ way, ticket, ...(link ? { link: true } : {}) }));
   if (Platform.OS === 'web') window.location.assign(url); else await Linking.openURL(url);
 }
+/** Going there and back only to say it's really them: nothing is connected and nobody is signed out. */
+export async function proveWay(way: Outside, lang: string, token: string) {
+  const { url, ticket } = await api<{ url: string; ticket: string }>('/api/app/me/ways/' + way + '/prove', { method: 'POST', token, body: { web: Platform.OS === 'web', lang } });
+  await SecureStore.setItemAsync(KEY, JSON.stringify({ way, ticket, link: true, prove: true }));
+  if (Platform.OS === 'web') window.location.assign(url); else await Linking.openURL(url);
+}
+/** The sheet that asked hears how it went ('' = it's them); false when none is waiting any more. */
+let waiting: ((said: string) => void) | null = null;
+export const awaitProof = (fn: (said: string) => void) => { waiting = fn; return () => { if (waiting === fn) waiting = null; }; };
+export const tellProof = (said: string) => { waiting?.(said); return Boolean(waiting); };
 /** The try on its way, once: whatever comes of it, it isn't used again. */
 export async function takeTry(): Promise<Try | null> {
   const kept = await SecureStore.getItemAsync(KEY).catch(() => null);
@@ -33,7 +43,7 @@ export async function takeTry(): Promise<Try | null> {
 }
 
 /** What's still asked before they're in: a code for the email, the 2-step code, or the rest of a new account. */
-export type Asks = { way?: Way; needCode?: boolean; needEmail?: boolean; needMore?: boolean; connected?: Way; locked?: boolean; ticket?: string; login?: string; sentTo?: string; digits?: number; name?: string; picture?: string; username?: string };
+export type Asks = { way?: Way; needCode?: boolean; needEmail?: boolean; needMore?: boolean; connected?: Way; proved?: Way; locked?: boolean; ticket?: string; login?: string; sentTo?: string; digits?: number; name?: string; picture?: string; username?: string };
 /** The number's option before it's shown to everyone: kept on this phone once luka://welcome?phone=1 was opened. */
 const EARLY = 'luka.phoneWay';
 export async function phoneEarly(set?: string): Promise<boolean> {
