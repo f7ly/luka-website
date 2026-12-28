@@ -1,7 +1,8 @@
 // The ring round a picture that has a story, and the green dot of someone who's here: the ring opens at the bottom left and the
 // dot sits in the opening. When they leave, the dot goes and the ring closes again.
 import { useEffect, useRef, useState } from 'react';
-import { PixelRatio, Platform, View } from 'react-native';
+import { Image } from 'expo-image';
+import { PixelRatio, Platform, StyleSheet, View } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSettings } from '../lib/settings';
 
@@ -26,10 +27,19 @@ function Half({ box, line, color, side, open, p }: { box: number; line: number; 
   );
 }
 
+// The ring at rest is a picture of itself: borders cut in halves and turned come out stepped, more so on a face that leans.
+// One for each thickness against the size (in thousandths).
+const DRAWN: Record<'open' | 'shut', Record<number, number>> = {
+  open: { 22: require('../../assets/rings/open-22.webp'), 25: require('../../assets/rings/open-25.webp'), 28: require('../../assets/rings/open-28.webp'), 32: require('../../assets/rings/open-32.webp'), 37: require('../../assets/rings/open-37.webp'), 43: require('../../assets/rings/open-43.webp'), 50: require('../../assets/rings/open-50.webp') },
+  shut: { 22: require('../../assets/rings/shut-22.webp'), 25: require('../../assets/rings/shut-25.webp'), 28: require('../../assets/rings/shut-28.webp'), 32: require('../../assets/rings/shut-32.webp'), 37: require('../../assets/rings/shut-37.webp'), 43: require('../../assets/rings/shut-43.webp'), 50: require('../../assets/rings/shut-50.webp') },
+};
+export const nearest = (line: number, box: number) => Object.keys(DRAWN.open).map(Number).reduce((a, b) => (Math.abs(b - (line / box) * 1000) < Math.abs(a - (line / box) * 1000) ? b : a));
 /** The ring itself, `box` wide. `late`: it was just drawn, so it opens from closed. */
 export function Ring({ box, line: thick, color, here, late }: { box: number; line: number; color: string; here?: boolean; late?: boolean }) {
   // (A border is drawn in whole pixels: its round ends are the same size as what's really drawn.)
   const line = Platform.OS === 'web' ? Math.round(thick) : Math.floor(thick * PixelRatio.get() + 0.01) / PixelRatio.get();
+  const which = here ? 'open' as const : 'shut' as const; const [drawn, setDrawn] = useState(''); const [still, setStill] = useState(!late); const size = nearest(line, box);
+  useEffect(() => { const id = setTimeout(() => setStill(true), late || drawn ? 360 : 0); return () => { clearTimeout(id); setStill(false); }; }, [here]); // eslint-disable-line react-hooks/exhaustive-deps
   const [split, setSplit] = useState(Boolean(here)); const p = useSharedValue(here && !late ? 1 : 0); const on = useRef(here); on.current = here;
   const closed = () => { if (!on.current) setSplit(false); };
   useEffect(() => {
@@ -38,13 +48,17 @@ export function Ring({ box, line: thick, color, here, late }: { box: number; lin
   }, [here]); // eslint-disable-line react-hooks/exhaustive-deps
   const r = (box - line) / 2; const dot = line * 1.75; const at = r * Math.SQRT1_2; const open = ((line * 3.19) / r) * (180 / Math.PI);
   const look = useAnimatedStyle(() => ({ opacity: Math.min(1, p.value * 2), transform: [{ scale: p.value }] }));
-  if (!split) return <View pointerEvents="none" style={{ position: 'absolute', width: box, height: box, borderRadius: box / 2, borderWidth: line, borderColor: color }} />;
+  // Until it's there, and while it opens or closes, the ring is drawn as before.
+  const rests = still && drawn === which + size;
+  const picture = still ? <Image source={DRAWN[which][size]} tintColor={color} contentFit="fill" style={StyleSheet.absoluteFill} onLoad={() => setDrawn(which + size)} /> : null;
+  if (!split) return <View pointerEvents="none" style={{ position: 'absolute', width: box, height: box }}>{rests ? null : <View style={[StyleSheet.absoluteFill, { borderRadius: box / 2, borderWidth: line, borderColor: color }]} />}{picture}</View>;
   return (
     <View pointerEvents="none" style={{ position: 'absolute', width: box, height: box }}>
-      <View style={{ position: 'absolute', width: box, height: box, transform: [{ rotate: '45deg' }] }}>
+      {picture}
+      {rests ? null : <View style={{ position: 'absolute', width: box, height: box, transform: [{ rotate: '45deg' }] }}>
         <Half box={box} line={line} color={color} side={1} open={open} p={p} /><Half box={box} line={line} color={color} side={-1} open={open} p={p} />
         <View style={{ position: 'absolute', top: 0, left: (box - line) / 2, width: line, height: line, borderRadius: line / 2, backgroundColor: color }} />
-      </View>
+      </View>}
       <Animated.View style={[{ position: 'absolute', left: box / 2 - at - dot, top: box / 2 + at - dot, width: dot * 2, height: dot * 2, borderRadius: dot, backgroundColor: HERE }, look]} />
     </View>
   );
