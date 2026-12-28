@@ -10,6 +10,7 @@ import { Avatar, Press, T, VerifiedBadge } from '../components/ui';
 import { MenuSheet, reportReasons, toast } from '../components/WaveSheets';
 import { absolute } from '../lib/api';
 import { useAccount } from '../lib/account';
+import { PersonInfo, type Info } from '../components/panel/PersonInfo';
 import { goBack } from '../lib/goBack';
 import { PANEL, sure, useDo, usePanel } from '../lib/panel';
 import { useSettings } from '../lib/settings';
@@ -17,7 +18,7 @@ import { useSettings } from '../lib/settings';
 type Can = { verify?: 'verify' | 'unverify'; label?: 'label' | 'unlabel'; ban?: 'ban' | 'unban'; delete?: 'delete' };
 export default function PanelPerson() {
   const { id } = useLocalSearchParams<{ id: string }>(); const { t, colors } = useSettings(); const dir = useDir(); const insets = useSafeAreaInsets(); const me = useAccount().listener; const { run, busy } = useDo(); const [why, setWhy] = useState(false);
-  const all = usePanel<{ people: Someone[] }>(PANEL + '/people', 60); const more = usePanel<{ artistId: number | null; followers: number; waves: number; songs: number; can: Can }>(PANEL + '/people/' + id, 30); const p = all.data?.people.find((x) => x.id === Number(id)); const can = more.data?.can || {};
+  const all = usePanel<{ people: Someone[] }>(PANEL + '/people', 60); const more = usePanel<{ artistId: number | null; followers: number; waves: number; songs: number; can: Can; info?: Info }>(PANEL + '/people/' + id, 30); const p = all.data?.people.find((x) => x.id === Number(id)); const can = more.data?.can || {};
   const act = async (what: string, body: object = {}) => { const r = await run<{ can?: Can; gone?: boolean }>(PANEL + '/people/' + id, 'POST', { act: what, ...body }); if (!r) return; toast(t(r.gone ? 'pnDeleted' : 'pnDone')); all.load(); if (r.gone) { goBack(); return; } if (more.data && r.can) more.set({ ...more.data, can: r.can }); };
   const page = () => (p?.artistId ? router.push({ pathname: '/artist', params: { id: String(p.artistId) } }) : router.push({ pathname: '/person', params: { id: String(id) } }));
   return (
@@ -42,6 +43,7 @@ export default function PanelPerson() {
           {more.data?.waves ? <MenuRow icon="w-clip" label={t('pnWaves')} onPress={() => router.push({ pathname: '/panel-page', params: { page: 'waves', id: String(p.id), name: p.name } })} /> : null}
           {can.ban ? <MenuRow icon="w-block" label={t(can.ban === 'ban' ? 'pnBan' : 'pnUnban')} danger={can.ban === 'ban'} onPress={() => (can.ban === 'ban' ? setWhy(true) : act('unban'))} /> : null}
           {can.delete ? <MenuRow icon="w-bin" label={t('pnGone')} danger onPress={() => sure(t('pnGoneSure', { name: p.name }), t('pnDelete'), t('cancel'), () => act('delete', { sure: true }))} /> : null}
+          {more.data?.info ? <PersonInfo x={more.data.info} /> : null}
         </ScrollView>)}
       <MenuSheet open={why} onClose={() => setWhy(false)} title={t('pnBanWhy')} items={reportReasons(t, (reason) => act('ban', { reason }))} />
     </View>

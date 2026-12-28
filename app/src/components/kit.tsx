@@ -117,11 +117,11 @@ export function Segments<K extends string>({ items, value, onPick, style }: { it
 
 /** A group of rows on one card. */
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) { const { colors } = useSettings(); return <View style={[{ borderRadius: 24, overflow: 'hidden', backgroundColor: colors.raised }, style]}>{children}</View>; }
-export function CardRow({ icon, label, value, on, onSwitch, onPress, danger, last, chevron = true }: { /** False: nothing opens, it's done at once. */ chevron?: boolean; icon: IconName; label: string; value?: string; on?: boolean; onSwitch?: (on: boolean) => void; onPress?: () => void; danger?: boolean; last?: boolean }) {
+export function CardRow({ icon, image, label, value, on, onSwitch, onPress, danger, last, chevron = true }: { /** False: nothing opens, it's done at once. */ chevron?: boolean; icon?: IconName; /** A mark of its own in place of the icon. */ image?: number; label: string; value?: string; on?: boolean; onSwitch?: (on: boolean) => void; onPress?: () => void; danger?: boolean; last?: boolean }) {
   const { colors, rtl } = useSettings(); const ink = danger ? colors.red : colors.text;
   return (
     <Press onPress={onSwitch ? () => onSwitch(!on) : onPress} scaleTo={0.985} accessibilityRole={onSwitch ? 'switch' : 'button'} accessibilityState={onSwitch ? { checked: Boolean(on) } : undefined} accessibilityLabel={value ? `${label}, ${value}` : label} style={{ minHeight: 54, paddingHorizontal: 15, paddingVertical: 6, gap: 14, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center' }}>
-      <Icon name={icon} size={24} color={ink} /><T weight="medium" size={16.5} numberOfLines={2} style={{ flex: 1, color: ink, textAlign: rtl ? 'right' : 'left' }}>{label}</T>
+      {image ? <Image source={image} style={{ width: 24, height: 24 }} contentFit="contain" /> : icon ? <Icon name={icon} size={24} color={ink} /> : null}<T weight="medium" size={16.5} numberOfLines={2} style={{ flex: 1, color: ink, textAlign: rtl ? 'right' : 'left' }}>{label}</T>
       {value ? <T muted size={16}>{value}</T> : null}
       {onSwitch ? <View pointerEvents="none"><Switch value={Boolean(on)} /></View> : danger || !onPress || !chevron ? null : <Icon name="w-next-b" flip size={17} color={colors.muted} />}
       {last ? null : <View style={{ position: 'absolute', bottom: 0, height: 0.5, backgroundColor: colors.line, ...(rtl ? { left: 0, right: 53 } : { left: 53, right: 0 }) }} />}
