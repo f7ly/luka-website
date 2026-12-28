@@ -100,10 +100,9 @@ async function startSession(db, listenerId, request = null, by = null) {
   const token = toBase64(crypto.getRandomValues(new Uint8Array(32))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const expires = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
   const who = request ? await whoIsAsking(request) : null;
-  const agent = request?.headers.get('user-agent') || '';
   // A paused account is back the moment it's signed in to.
   await db.remove('app_paused', 'account_id=eq.' + Number(listenerId), { returning: false }).catch(() => {});
-  await db.insert('app_sessions', { token_hash: await sha256(token), listener_id: listenerId, expires_at: expires, made_by: by, place: who?.place || null, phone: request ? (/ipad/i.test(agent) ? 'iPad' : /iphone|cfnetwork|darwin/i.test(agent) ? 'iPhone' : /android/i.test(agent) ? 'Android' : 'Browser') : null });
+  await db.insert('app_sessions', { token_hash: await sha256(token), listener_id: listenerId, expires_at: expires, made_by: by, place: who?.place || null, ...(deviceOf(request) || {}) });
   if (who) await noteSecurity(db, 'signin', { account: listenerId, who });
   // Twenty phones at most: the ones opened longest ago are signed out.
   const old = (await db.select('app_sessions', 'select=token_hash&listener_id=eq.' + Number(listenerId) + '&order=created_at.desc&offset=20&limit=50').catch(() => [])) || [];
@@ -125,16 +124,24 @@ async function wipeFiles(env, id, avatar) {
   // A picture of their ID, if one was waiting: it goes now, not with the next round.
   await dropIdPhotos(createSupabase(env), storage).catch(() => {});
 }
+/** What someone signed in from: the kind of phone, and whether it was a browser (every browser says "Mozilla"; the app doesn't). */
+export function deviceOf(request) {
+  const agent = request?.headers.get('user-agent') || ''; if (!agent) return null; const web = /mozilla/i.test(agent);
+  return { phone: /ipad/i.test(agent) ? 'iPad' : /iphone/i.test(agent) || (!web && /cfnetwork|darwin/i.test(agent)) ? 'iPhone' : /android|okhttp/i.test(agent) ? 'Android' : 'Browser', web };
+}
 export async function listenerFrom(request, db) {
   const header = request.headers.get('authorization') || '';
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
   if (!token || token.length > 200) return null;
   const hash = encodeURIComponent(await sha256(token));
   // One trip: the session with its listener joined in (every signed-in request starts here).
-  const joined = await db.select('app_sessions', 'select=listener_id,expires_at,app_listeners(id,email,name,username,avatar_url,verified,born,locked,theme)&token_hash=eq.' + hash + '&limit=1').catch(() => null);
+  const joined = await db.select('app_sessions', 'select=listener_id,expires_at,web,app_listeners(id,email,name,username,avatar_url,verified,born,locked,theme)&token_hash=eq.' + hash + '&limit=1').catch(() => null);
   // Someone who keeps using the app stays signed in (like big apps): a session used in its last
   // month gets another 90 days.
   const renew = async (session) => {
+    // One from before devices were written down says what it is the next time it's used.
+    const from = session.web === null ? deviceOf(request) : null;
+    if (from) await db.update('app_sessions', 'token_hash=eq.' + hash + '&web=is.null', from, { returning: false }).catch(() => {});
     if (new Date(session.expires_at).getTime() - Date.now() > 30 * 86400000) return;
     await db.update('app_sessions', 'token_hash=eq.' + hash, { expires_at: new Date(Date.now() + SESSION_DAYS * 86400000).toISOString() }, { returning: false }).catch(() => {});
   };

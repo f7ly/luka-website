@@ -1,5 +1,6 @@
 // The control panel inside the app: open to @LuKaWaves, the owner's accounts and the partners tied to it, asked again on every
 // request; only the routes on its list are reachable; every change is written down with who made it.
+import { deviceOf } from '../src/worker/app-api.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './helpers.mjs';
@@ -147,4 +148,17 @@ run('one account\'s details: the owner and LuKaWaves have them, a partner does n
   for (const who of [1, 19]) { const got = (await ask(s, 'GET', '/people/9', t[who])).data; assert.deepEqual([got.info.email, got.info.phone, got.info.password, got.info.ways.map((w) => w.way)], ['nine@example.test', '+96555550000', true, ['phone', 'google']]); assert.doesNotMatch(JSON.stringify(got), /secret-hash|"123"/); }
   const less = await ask(s, 'GET', '/people/9', t[5]); assert.equal(less.status, 200); assert.equal(less.data.info, undefined); assert.doesNotMatch(JSON.stringify(less.data), /example\.test|5555/); assert.equal((await ask(s, 'GET', '/people/1', t[9])).status, 403);
   l.email = 'abc@telegram.lukahere'; assert.equal((await ask(s, 'GET', '/people/9', t[1])).data.info.email, '', 'one made up for a sign-in without an email');
+});
+
+run('what is behind an account\'s numbers: the owner and LuKaWaves alone', async (s) => {
+  const t = await everyone(s); s.db.seed('app_people_follows', [{ follower_id: 9, followee_id: 5, created_at: '2026-12-01T00:00:00Z' }]); s.db.seed('tickets', [{ id: 70, listener_id: 9, status: 'open', message: 'help', user_replies: '[]', created_at: '2026-12-01T00:00:00Z' }]);
+  for (const who of [1, 19]) { const got = (await ask(s, 'GET', '/people/9/following', t[who])).data; assert.deepEqual(got.rows.map((r) => [r.kind, r.ref, r.who.id]), [['person', 5, 5]]); assert.equal(got.more, false); }
+  assert.deepEqual((await ask(s, 'GET', '/people/9/tickets', t[1])).data.rows.map((r) => [r.ref, r.text, r.status]), [[70, 'help', 'open']]);
+  for (const who of [5, 9]) assert.equal((await ask(s, 'GET', '/people/9/following', t[who])).status, 403); assert.equal((await ask(s, 'GET', '/people/9/messages', t[1])).status, 403);
+});
+
+test('a sign-in from a browser is told from one in the app', () => {
+  const at = (agent) => { const d = deviceOf(new Request('https://x.test/', { headers: { 'user-agent': agent } })); return d && [d.phone, d.web]; };
+  assert.deepEqual(at('LuKaWaves/6 CFNetwork/3826.400.120 Darwin/24.3.0'), ['iPhone', false]); assert.deepEqual(at('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605 Safari/604.1'), ['iPhone', true]);
+  assert.deepEqual(at('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130'), ['Browser', true]); assert.deepEqual(at('Mozilla/5.0 (Linux; Android 15) Chrome/130'), ['Android', true]); assert.deepEqual(at('okhttp/4.12.0'), ['Android', false]); assert.equal(at(''), null);
 });
