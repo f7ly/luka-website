@@ -496,6 +496,8 @@ function WavePost({ phone }: { phone: Palette }) {
 
   const put = (o: Overlay) => { if (overlays.length >= 10) { toast(t('mostOnWave')); return; } if (timeline) record(t(o.style === 'emoji' ? 'stickers' : 'text')); setOverlays((l) => [...l, named(o)].slice(0, 10)); setPanel(''); };
   const write = (text = '') => { setWordsMenu(null); setPanel(''); setEditing({ index: -1, o: { ...NEW_WORDS, text } }); };
+  /** A tap on the picture writes on it; what's playing plays on. */
+  const tapped = () => { setHeld(false); if (overlays.length >= 10) { toast(t('mostOnWave')); return; } write(); };
   /** Written again: they go up from where they are. */
   const rewrite = (i: number) => { const o = overlays[i]; setWordsMenu(null); setEditing({ index: i, o: toWrite(o), from: timeline ? null : { x: o.x * screen.width, y: cardTop + o.y * cardH, scale: o.size / (o.base || o.size), rotate: o.rotate || 0 } }); };
   const shareOut = () => { const uri = isPhoto ? photos[Math.min(slide, photos.length - 1)].uri : video?.uri; if (uri) Share.share(Platform.OS === 'ios' ? { url: uri } : { message: uri }).catch(() => {}); };
@@ -517,11 +519,11 @@ function WavePost({ phone }: { phone: Palette }) {
           // Several photos: swipe through them, like TikTok's editor.
           <ScrollView ref={photoPager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ position: 'absolute', top: 0, left: 0, width: screen.width, height: cardH }}
             onMomentumScrollEnd={(e) => setSlide(Math.round(e.nativeEvent.contentOffset.x / screen.width))}>
-            {photos.map((p, i) => <Pressable key={p.uri + i} onPress={() => (panel ? setPanel('') : setHeld((h) => !h))}><View style={{ width: screen.width, height: cardH, overflow: 'hidden' }}><MovingPhoto motion={edits.motion} on={playingNow && i === slide} show={i === slide} seconds={edits.pace || 6}><WholePhoto uri={p.uri} width={screen.width} height={cardH} ratio={p.width && p.height ? p.height / p.width : undefined} /></MovingPhoto></View></Pressable>)}
+            {photos.map((p, i) => <Pressable key={p.uri + i} onPress={() => (panel ? setPanel('') : last ? setHeld((h) => !h) : tapped())}><View style={{ width: screen.width, height: cardH, overflow: 'hidden' }}><MovingPhoto motion={edits.motion} on={playingNow && i === slide} show={i === slide} seconds={edits.pace || 6}><WholePhoto uri={p.uri} width={screen.width} height={cardH} ratio={p.width && p.height ? p.height / p.width : undefined} /></MovingPhoto></View></Pressable>)}
           </ScrollView>
         ) : <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' }}><MovingPhoto key={edits.motion || ''} motion={edits.motion} on={playingNow} seconds={6}><WholePhoto uri={photos[0].uri} width={screen.width} height={cardH} ratio={photos[0].width && photos[0].height ? photos[0].height / photos[0].width : undefined} /></MovingPhoto></View>}
       {video ? <TuneLayers tune={edits.tune} area={pictureArea(screen.width, cardH, shape, fit === 'cover')} /> : null}
-      {filtering ? <FilterCompare filter={edits.filter} width={screen.width} height={cardH} onPick={(k) => setEdits((e) => ({ ...e, filter: k || undefined }))} /> : <FilterSwipe filter={edits.filter} width={screen.width} off={photos.length > 1 || Boolean(panel) || last || timeline} onTap={() => setHeld((h) => !h)} onPick={(k) => setEdits((e) => ({ ...e, filter: k || undefined }))} />}
+      {filtering ? <FilterCompare filter={edits.filter} width={screen.width} height={cardH} onPick={(k) => setEdits((e) => ({ ...e, filter: k || undefined }))} /> : <FilterSwipe filter={edits.filter} width={screen.width} off={photos.length > 1 || Boolean(panel) || last || timeline} onTap={tapped} onPick={(k) => setEdits((e) => ({ ...e, filter: k || undefined }))} />}
       {edits.voice ? <WaveVoice key={edits.voice.uri} voice={edits.voice} on={playingNow} at={video ? at : undefined} /> : null}
       {panel && !filtering ? <Pressable onPress={() => setPanel('')} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
         : last && photos.length < 2 ? <Pressable onPress={() => setHeld((h) => !h)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} /> : null}
