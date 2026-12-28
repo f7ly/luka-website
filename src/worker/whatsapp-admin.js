@@ -1,7 +1,7 @@
 // LuKa Studio › WhatsApp, for the owner: which numbers the key can send from, how each one is doing at Meta, and the steps Meta
 // has no button for (registering a number, asking for its delivery reports, trying a code). The key never leaves here, and a
 // PIN is passed on and forgotten.
-import { CODE, GRAPH, TICKET, gulf, keepLast, phoneOpen, sendFrom, sixDigits, val } from './phone.js';
+import { CODE, GRAPH, TICKET, byCompany, gulf, keepLast, phoneOpen, sendByCompany, sendFrom, sixDigits, val } from './phone.js';
 
 const isId = (v) => /^\d{5,25}$/.test(String(v || ''));
 const NUMBER = 'display_phone_number,verified_name,code_verification_status,quality_rating,status,name_status,platform_type';
@@ -74,10 +74,17 @@ export async function handleWhatsApp({ request, env, json, db }) {
     const { accounts: _, ...shown } = key;
     const accounts = key.ok ? await Promise.all(ids.map((id) => accountOf(env, id))) : [];
     if (db) await keepLast(db, 'state', { key: shown, accounts: accounts.map((a) => ({ ...a, numbers: a.numbers.map(({ phone: _p, ...n }) => n) })) });
-    return json({ key: shown, open: phoneOpen(env), accounts });
+    return json({ key: shown, company: byCompany(env), open: phoneOpen(env), accounts });
   }
   if (request.method !== 'POST') return json({ error: 'Not found' }, 404);
   const data = await request.json().catch(() => ({})); const id = String(data.id || '');
+  if (data.do === 'tryCompany') {
+    const phone = gulf(data.phone); if (!phone) return json({ ok: false, no: 0, why: 'phone' });
+    if (!byCompany(env)) return json({ ok: false, no: 0, why: 'noCompany' });
+    const r = await sendByCompany(env, phone, sixDigits());
+    if (db) await keepLast(db, 'tried', { from: 'company', ok: Boolean(r.ok), no: r.no, said: r.said });
+    return json(r.ok ? { ok: true } : { ok: false, no: r.no, why: r.no === 401 || r.no === 403 ? 'companyKey' : 'company', ...(r.said ? { said: r.said } : {}) });
+  }
   if (!isId(id)) return json({ ok: false, no: 100, why: 'id' });
   const done = (r) => json(r.why ? { ok: false, no: r.no, why: r.why, ...(r.said ? { said: r.said } : {}) } : { ok: true });
   if (data.do === 'register') {
