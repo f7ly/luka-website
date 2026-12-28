@@ -43,11 +43,13 @@ export const WAVE_FONTS = ['sans', 'slant', 'elegance', 'neon', 'retro', 'comic'
 /** The same words as a wave shows them: the first style there is its own. */
 export const waveWords = (o: Overlay): Overlay => (!o.font || o.font === 'modern' ? { ...o, font: 'sans' } : o);
 const ARABIC = /[\u0600-\u06ff]/; const LATIN = /[A-Za-z]/;
-/** The letters of the editor and of words on waves. Arabic is the phone's own. */
+/** The letters of the editor. Arabic is the phone's own. */
 export const SANS = Platform.OS === 'web' ? 'TikTokSans_600SemiBold, Cairo_700Bold, system-ui, sans-serif' : 'TikTokSans_600SemiBold';
 export const sansFor = (words: string) => (Platform.OS === 'ios' && ARABIC.test(words) && !LATIN.test(words) ? { fontFamily: 'System', fontWeight: '600' as const } : { fontFamily: SANS });
+/** Classic, on a wave or a story: those letters have no Arabic, so Arabic is in Geeza Pro, light and with slanted tops. */
+const classicFor = (words: string) => (Platform.OS === 'ios' && ARABIC.test(words) && !LATIN.test(words) ? { fontFamily: 'GeezaPro' } : { fontFamily: SANS });
 const fontOf = (key: string | undefined, fallback: string, words = '') => {
-  if (key === 'sans' || key === 'classic') return sansFor(words);
+  if (key === 'sans' || key === 'classic') return classicFor(words);
   const f = FONT_STYLES.find((x) => x.key === key);
   // Those letters have no Arabic: the phone's own, as heavy.
   if (Platform.OS === 'ios' && f?.deep && ARABIC.test(words) && !LATIN.test(words)) return { fontFamily: 'System', fontWeight: '900' as const };
