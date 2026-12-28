@@ -13,11 +13,12 @@ import { addAccount, readyOthers } from '../lib/accountsReady';
 import { slideTo } from '../lib/accountSlide';
 import { Band, MainButton, MenuRow, PageHead } from './kit';
 import { Avatar, Icon, Press } from './ui';
+import { usePartner } from '../lib/panel';
 
 export function WaveMenu({ open, onClose, songs }: { open: boolean; onClose: () => void; /** An artist with trdds of their own. */ songs?: boolean }) {
   const { t, colors, rtl, lang } = useSettings();
   const account = useAccount(); const me = account.listener; const SOON = '/api/app/w/scheduled'; const [soon, setSoon] = useState(0);
-  const insets = useSafeAreaInsets();
+  const insets = useSafeAreaInsets(); const partner = usePartner();
   const { width } = useWindowDimensions();
   const wide = width; const away = rtl ? -1 : 1;
   const [shown, setShown] = useState(false);
@@ -53,6 +54,7 @@ export function WaveMenu({ open, onClose, songs }: { open: boolean; onClose: () 
                 <Press onPress={() => { onClose(); setTimeout(() => addAccount(account.saved, lang, () => router.push('/welcome')), 230); }} scaleTo={0.93} accessibilityLabel={t('addAccount')} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' }}><Icon name="w-plus-b" size={20} /></Press>
               </ScrollView>
               <Band />
+              {partner ? <>{row('w-frame', t('studioTab'), '/panel')}<Band /></> : null}
               {row('w-history', t('activityCenter'), { pathname: '/wave-settings', params: { page: 'activity' } })}
               {row('w-save', t('savedWaves'), { pathname: '/wave', params: { list: 'saved' } })}
               {row('w-archive', t('storyArchive'), '/story-archive')}
@@ -65,7 +67,7 @@ export function WaveMenu({ open, onClose, songs }: { open: boolean; onClose: () 
               {songs && me.artist ? <>
                 <Band />
                 {row('w-song', t('uploadTrdd'), { pathname: '/studio-track', params: { id: 'new' } })}
-                {row('w-sliders', t('studioTab'), '/studio')}
+                {row('w-sliders', t(partner ? 'pnMyPage' : 'studioTab'), '/studio')}
                 {row('w-person', t('artistPageWord'), { pathname: '/artist', params: { id: String(me.artist.id) } })}
               </> : null}
               <MainButton icon="w-settings" label={t('privacyTitle')} onPress={go('/wave-settings')} style={{ marginHorizontal: 12, marginTop: 11 }} />
