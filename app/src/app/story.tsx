@@ -14,7 +14,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { createVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Keyboard, Linking, Platform, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Keyboard, Linking, Platform, TextInput, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { KeyboardSpace } from '../components/KeyboardSpace';
 import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, runOnJS, SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withSequence, withRepeat, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
@@ -43,9 +43,9 @@ import { SendToPeople } from '../components/SendToPeople';
 import { FloatingHearts } from '../components/FloatingHearts';
 import { CARD, StoryActivity } from '../components/StoryActivity';
 import { fullState, useFullMenu, useFullOf } from '../components/FullMenu';
-import { MenuSheet, RowScroll } from '../components/WaveSheets';
+import { RowScroll } from '../components/WaveSheets';
 import { noteSeconds, noteStep, sendSteps, stepsFor } from '../lib/storySteps';
-import { changeHighlight, changeStory, deleteHighlight, archiveStory, deleteStory, retryStories, sendStory, fetchAhead, highlightsOf, makeHighlight, type Highlight, handedStories, handStories, highlightSeen, keepUntil, oneStory, viewersKept, viewersOfStory, markSeen, storiesNow, type Story, type StoryGroup, useStories, goingUp } from '../lib/stories';
+import { changeHighlight, changeStory, deleteHighlight, archiveStory, deleteStory, retryStories, sendStory, fetchAhead, highlightsOf, type Highlight, handedStories, handStories, highlightSeen, keepUntil, oneStory, viewersKept, viewersOfStory, markSeen, storiesNow, type Story, type StoryGroup, useStories, goingUp } from '../lib/stories';
 
 const QUICK = ['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯'];
 

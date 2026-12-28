@@ -20,6 +20,7 @@ import { useTrackMenu } from './TrackMenu';
 import { Avatar, Icon, Press, RowPlace, T, tight, WholeCover } from './ui';
 import { placeOf, useCoverSize } from '../lib/coverSize';
 import { toast } from './WaveSheets';
+import { WavePicture } from './VideoStill';
 
 export type ArtistMusicData = { mine: boolean; pinned: number[]; fans: Wave[]; uses: Record<string, number>; made: number[]; /** Yours only: the trdds with a featured wave. */ featured?: number[]; seconds: Record<string, number> };
 export const musicPath = (id: number) => '/api/app/w/music/' + id;
@@ -173,7 +174,7 @@ export function ArtistMusic({ id, rows }: { id: number; /** How many trdds are d
           {open ? <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 8, paddingHorizontal: 14, paddingBottom: 14 }}>
             {d.fans.map((w) => (
               <Press key={w.id} onPress={() => router.push({ pathname: '/wave', params: { id: String(w.id), list: 'hand:' + handWaves(d.fans) } })} style={{ width: 72, height: 96, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.bg }}>
-                <Image source={{ uri: w.poster || (w.kind === 'photo' ? w.video : '') }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} />
+                <WavePicture wave={w} fade={150} />
                 <View style={{ position: 'absolute', left: 6, bottom: 5, flexDirection: 'row', alignItems: 'center', gap: 2 }}><Icon name="w-play-line" size={11} color="#fff" /><T weight="bold" size={11} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{short(w.views)}</T></View>
               </Press>
             ))}

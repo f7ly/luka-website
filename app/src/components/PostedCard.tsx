@@ -4,7 +4,7 @@ import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Linking, Share, View } from 'react-native';
+import { Share, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, FadeOutUp, runOnJS, SlideInUp, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useAccount } from '../lib/account';
@@ -18,6 +18,7 @@ import { whenLabel } from './WhenPicker';
 import { Ring } from './Ring';
 import { Avatar, Icon, Press, T } from './ui';
 import { RowScroll, toast } from './WaveSheets';
+import { toTelegram, toWhatsApp } from '../lib/sendOut';
 
 const SIZE = 34, LINE = 3;
 /** From where it was on the post page, big, to its corner. */
@@ -77,14 +78,14 @@ function Banner({ wave, top }: { wave: Wave; top: number }) {
   const look = useAnimatedStyle(() => ({ transform: [{ translateY: Math.min(0, y.value) }] }));
   const up = Gesture.Pan().activeOffsetY([-8, 8]).failOffsetX([-14, 14]).onUpdate((e) => { y.value = e.translationY; }).onEnd((e) => { if (e.translationY < -24) runOnJS(dismissUpload)(); else y.value = withTiming(0); });
   const link = `${API_BASE}/wave?id=${wave.id}`;
-  const text = encodeURIComponent((wave.title || wave.caption || '').slice(0, 120) + '\n' + link);
+  const text = (wave.title || wave.caption || '').slice(0, 120) + '\n' + link;
   const counted = () => reportShare(wave.id, token);
   const send = (id: number) => { if (sent.includes(id)) return; setSent((l) => [...l, id]); api(`/api/app/s/messages/${id}`, { method: 'POST', body: { body: link }, token }).then(() => { counted(); loadInbox(); }).catch((e: any) => { setSent((l) => l.filter((x) => x !== id)); toast(e?.message || t('somethingWrong')); }); };
   const who = wave.visibility === 'followers' ? 'postedFollowers' : wave.visibility === 'friends' ? 'postedFriends' : wave.visibility === 'me' ? 'postedMe' : 'postedEveryone';
   const apps: [any, string, string, () => void][] = [
     ['link', t('copyLink'), '#5b6cf0', () => { Clipboard.setStringAsync(link).catch(() => {}); counted(); toast(t('copied')); }],
-    ['logo-whatsapp', 'WhatsApp', '#25d366', () => { Linking.openURL(`whatsapp://send?text=${text}`).then(counted).catch(() => {}); }],
-    ['paper-plane', 'Telegram', '#2aa3df', () => { Linking.openURL(`tg://msg?text=${text}`).then(counted).catch(() => {}); }],
+    ['logo-whatsapp', 'WhatsApp', '#25d366', () => { toWhatsApp(text).then((ok) => { if (ok) counted(); }); }],
+    ['paper-plane', 'Telegram', '#2aa3df', () => { toTelegram(text).then((ok) => { if (ok) counted(); }); }],
     ['share-outline', t('moreOptions'), '#4a4a4e', () => { Share.share({ message: link, url: link }).then((r) => { if ((r as any)?.action !== 'dismissedAction') counted(); }).catch(() => {}); }],
   ];
   const item = (key: string, face: any, label: string, go: () => void) => (

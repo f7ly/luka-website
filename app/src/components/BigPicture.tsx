@@ -2,7 +2,7 @@
 // Yours: change it or share the page. Someone else's: send the page on. Pull it down, or X, to go back.
 import { ClockOver } from '../lib/clock';
 import { useEffect, useRef, useState } from 'react';
-import { Linking, Modal, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -15,6 +15,7 @@ import { keepPicture } from '../lib/profilePhotos';
 import { SendRow } from './SendRow';
 import { toast, ToastHost } from './WaveSheets';
 import { Avatar, Icon, Press, T } from './ui';
+import { toMessages, toTelegram, toWhatsApp } from '../lib/sendOut';
 
 export type Big = { kind: 'face' | 'back'; uri: string; name: string; /** Where the round one is on the page. */ from?: { x: number; y: number; size: number } };
 export function BigPicture({ open, mine, link, onClose, onChange }: { open: Big | null; mine: boolean; link: string; onClose: () => void; onChange: () => void }) {
@@ -25,7 +26,7 @@ export function BigPicture({ open, mine, link, onClose, onChange }: { open: Big 
   const next = useRef(afterGone(400)).current;
   const [people, setPeople] = useState(false);
   useEffect(() => { if (open) { setPeople(false); y.value = 0; go.value = 0; go.value = withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) }); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const close = (then?: () => void) => { const end = () => { onClose(); next.then(then || null); next.closing(Platform.OS !== 'ios'); }; go.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }, (d) => { if (d) runOnJS(end)(); }); };
+  const close = (then?: () => void) => { const end = () => { onClose(); next.then(then || null); next.closing(Platform.OS !== 'ios'); }; go.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }); setTimeout(end, 230); };
   const shut = () => close();
   const BIG = Math.min(width * 0.84, 420);
   const top = height * 0.4 - BIG / 2;
@@ -44,13 +45,13 @@ export function BigPicture({ open, mine, link, onClose, onChange }: { open: Big 
   const back = useAnimatedStyle(() => ({ opacity: interpolate(go.value, [0, 0.12], [0, 1], 'clamp'), transform: [{ translateY: interpolate(go.value, [0, 1], [-rest, 0]) + y.value }] as any }));
   if (!open) return null;
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
-  const text = encodeURIComponent(open.name + '\n' + link);
+  const text = open.name + '\n' + link;
   const apps: [any, string, string, () => void][] = [
     ['link', t('copyLink'), '#5b6cf0', () => { Clipboard.setStringAsync(link).catch(() => {}); toast(t('copied')); }],
     ['paper-plane', t('friends'), '#4b4d58', () => setPeople(true)],
-    ['logo-whatsapp', 'WhatsApp', '#25d366', () => { Linking.openURL(`whatsapp://send?text=${text}`).catch(() => {}); }],
-    ['paper-plane-outline', 'Telegram', '#2aa3df', () => { Linking.openURL(`tg://msg?text=${text}`).catch(() => {}); }],
-    ['chatbubble', 'SMS', '#34c759', () => { Linking.openURL(`sms:&body=${text}`).catch(() => {}); }],
+    ['logo-whatsapp', 'WhatsApp', '#25d366', () => { toWhatsApp(text); }],
+    ['paper-plane-outline', 'Telegram', '#2aa3df', () => { toTelegram(text); }],
+    ['chatbubble', 'SMS', '#34c759', () => { toMessages(text); }],
     ['ellipsis-horizontal', t('moreOptions'), '#5f7f9f', () => { Share.share({ message: open.name + '\n' + link, url: link }).catch(() => {}); }],
   ];
   const line = (icon: any, label: string, press: () => void) => (

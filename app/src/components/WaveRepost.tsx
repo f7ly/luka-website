@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import * as Haptics from '../lib/haptics';
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import Animated, { Easing, FadeIn, FadeOut, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,7 +10,7 @@ import { inWaves, useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
-import { patchWave, setRepost, type Wave } from '../lib/waves';
+import { setRepost, type Wave } from '../lib/waves';
 import { useFresh } from '../lib/fresh';
 import { MenuSheet } from './WaveSheets';
 import { apart } from '../lib/words';

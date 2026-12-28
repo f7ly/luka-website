@@ -1,7 +1,7 @@
 // One wave, or a list of them opened from a grid (someone's profile, an artist page, a sound page,
 // your saved waves), starting at the one tapped. Same feed as the Waves tab, with a back button.
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

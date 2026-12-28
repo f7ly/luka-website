@@ -1,9 +1,7 @@
 // Sheets shared by the wave post and edit screens: a bottom sheet, and the place picker.
-import { useAccount } from '../lib/account';
 import { afterGone } from '../lib/afterGone';
-import { api } from '../lib/api';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
-import { Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -56,10 +54,13 @@ export function MenuSheet({ open, onClose, title, items, inside, header, radio }
   const height = useSharedValue(400);
   // What's picked happens once the sheet is really gone (see afterGone.ts).
   const next = useRef(afterGone()).current;
+  // (By the clock: its own movement stops in another app, or under a finger.)
+  const leaving = useRef<any>(null);
   const gone = () => { setShown(false); next.closing(Boolean(inside) || Platform.OS !== 'ios'); };
   useEffect(() => {
+    clearTimeout(leaving.current);
     if (open) { setShown(true); y.value = 600; y.value = withTiming(0, { duration: 260, easing: Easing.out(Easing.cubic) }); }
-    else if (shown) y.value = withTiming(600, { duration: 200, easing: Easing.in(Easing.cubic) }, (done) => { if (done) runOnJS(gone)(); });
+    else if (shown) { y.value = withTiming(600, { duration: 200, easing: Easing.in(Easing.cubic) }); leaving.current = setTimeout(gone, 210); }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const close = () => onClose();
   const drag = Gesture.Pan().activeOffsetY(8)

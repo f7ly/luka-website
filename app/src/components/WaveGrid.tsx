@@ -1,7 +1,5 @@
 // Waves as a grid of tall tiles (three across) with the views on each, like a TikTok profile.
 // Tapping one opens the list from that wave.
-import { VideoStill } from './VideoStill';
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
@@ -11,6 +9,7 @@ import { peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { handWaves, listOf, short, type Wave } from '../lib/waves';
 import { Icon, Press, T } from './ui';
+import { WavePicture } from './VideoStill';
 
 // A long grid holds only the rows on screen and two screens either side: hundreds of pictures at once made the
 // phone heavy. Where it is on the screen is looked at a few times a second, so it works inside any page.
@@ -45,7 +44,7 @@ export function WaveTiles({ waves, list, width, columns = 3, open, gap = 3, firs
     <View ref={box} collapsable={false} style={{ flexDirection: 'row', flexWrap: 'wrap', gap, ...(long ? { alignContent: 'flex-start', height: rows * row - gap, paddingTop: from * row } : {}) }}>
       {(long ? cells.slice(from * columns, to * columns) : cells).map((x) => (!x ? <Fragment key="first">{first}</Fragment> :
         <Press key={x.id} onPress={() => (open ? open(x) : router.push({ pathname: '/wave', params: { id: String(x.id), list: list || 'hand:' + handWaves(waves) } }))} scaleTo={0.97} style={{ width: w, height: w * SHAPE, backgroundColor: colors.raised }}>
-          {(x.poster || (x.kind === 'photo' ? x.video : '')) ? <Image source={{ uri: x.poster || x.video }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={180} /> : <VideoStill uri={x.video} />}
+          <WavePicture wave={x} fade={180} />
           {x.kind === 'photo' ? <View style={{ position: 'absolute', right: 7, top: 7 }}><Icon name="w-photos-on" size={19} color="#fff" /></View> : null}
           {/* Pinned to the top of the profile, like TikTok. */}
           {tag?.id === x.id ? <View style={{ position: 'absolute', left: 6, top: 6, paddingHorizontal: 6, height: 20, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center' }}><T weight="bold" size={11} style={{ color: '#fff' }}>{tag.label}</T></View> : null}

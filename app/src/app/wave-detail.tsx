@@ -7,10 +7,9 @@ import { TuneLayers } from '../components/TuneTool';
 import { pictureArea } from '../lib/tune';
 import { takenOut } from '../lib/waveClips';
 import { Translated } from '../components/Translated';
-import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RichText } from '../components/RichText';
 import { WaveComments } from '../components/WaveComments';
@@ -21,14 +20,13 @@ import { postedAt, WavePhoto, WaveVideo } from '../components/WaveFeed';
 import { FilterTint } from '../components/WaveLook';
 import { WaveOverlays } from '../components/WaveOverlays';
 import { Avatar, Icon, Press, T, VerifiedBadge } from '../components/ui';
-import { toast, ToastHost } from '../components/WaveSheets';
+import { toast } from '../components/WaveSheets';
 import { useAccount } from '../lib/account';
-import { API_BASE } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
 import { originalTrack } from '../lib/originals';
 import { LIKED } from '../lib/theme';
-import { downloadWave, oneWave, patchWave, reportShare, short, stashedWave, subscribeWaves, setMark, wavesVersion, withChanges, type Wave } from '../lib/waves';
+import { downloadWave, oneWave, short, stashedWave, subscribeWaves, setMark, wavesVersion, withChanges, type Wave } from '../lib/waves';
 
 export default function WaveDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();

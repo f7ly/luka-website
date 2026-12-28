@@ -19,7 +19,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, FadeIn, FadeInUp, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { ActivityIndicator, Alert, AppState, FlatList, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, FlatList, Linking, Modal, Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { Switch } from '../components/Switch';
 import { KeyboardSpace } from '../components/KeyboardSpace';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -51,7 +51,7 @@ import { openTrim, pageTurns, stillAt } from '../lib/waveEdit';
 import { deleteStoryDraft, saveStoryDraft, storyDrafts, type StoryDraftFile } from '../lib/localData';
 import { cameraReady, type Overlay } from '../lib/waveDraft';
 import { clock } from '../lib/waves';
-import { HEAVY_LABEL, heavyBuzz, needsShrink, photoFor, shrinkVideo, sizeOf, UPLOAD_LIMIT } from '../lib/videoShrink';
+import { HEAVY_LABEL, heavyBuzz, photoFor, shrinkVideo, sizeOf, UPLOAD_LIMIT } from '../lib/videoShrink';
 
 type Picked = { uri: string; kind: 'photo' | 'video' | 'text'; width: number; height: number; duration: number; music?: boolean; /** The look it was taken with. */ filter?: string; /** Just taken: nothing to trim. */ fresh?: boolean };
 type Album = { id: string; title: string; assetCount: number };

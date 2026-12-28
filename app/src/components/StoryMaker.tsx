@@ -3,7 +3,7 @@
 // hashtag or a place (typed straight into the sticker itself).
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, ScrollView, Text, TextInput, View, Pressable } from 'react-native';
+import { ScrollView, Text, TextInput, View, Pressable } from 'react-native';
 import { KeyboardSpace } from './KeyboardSpace';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
@@ -14,7 +14,7 @@ import { useSettings } from '../lib/settings';
 import type { Overlay } from '../lib/waveDraft';
 import { DragSheet } from './DragSheet';
 import { WhenPicker } from './WhenPicker';
-import { StickerLook, STORY_GRADIENT, type StorySticker } from './StoryLayers';
+import { STORY_GRADIENT, type StorySticker } from './StoryLayers';
 import { findPeopleLocal, rememberPeople } from '../lib/localData';
 import { FONT_STYLES, MOVES, MovingWords, OVERLAY_COLORS, OverlayText } from './WaveOverlays';
 import { Avatar, Icon, Press, T } from './ui';

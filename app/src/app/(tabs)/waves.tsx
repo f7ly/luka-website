@@ -18,7 +18,6 @@ import { PostedCard } from '../../components/PostedCard';
 import { onWaveUp, wakeUpload } from '../../lib/waveUpload';
 import { useAccount } from '../../lib/account';
 import { ApiError, warm, warmNow } from '../../lib/api';
-import { settle } from '../../lib/motion';
 import { usePlayer } from '../../lib/player';
 import { OverPicture } from '../../lib/onPicture';
 import { SIDE_FROM, SIDE_LOST, setSideways, useBare, useLastPhoto, useSeeking } from '../../lib/seeking';
