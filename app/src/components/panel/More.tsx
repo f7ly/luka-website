@@ -21,6 +21,7 @@ export function PanelMore({ foot, counts }: { foot: number; counts?: { verify: n
       <MenuRow icon="w-mic" label={t('pnArtists')} onPress={() => pageTo('artists')} />
       <MenuRow icon="w-shield" label={t('pnVerification')} value={counts?.verify ? n2(counts.verify) : undefined} onPress={() => pageTo('verify')} />
       <MenuRow icon="w-report" label={t('pnReports')} value={counts?.waves ? n2(counts.waves) : undefined} onPress={() => pageTo('reports')} />
+      <MenuRow icon="w-licence" label={t('rights')} onPress={() => pageTo('rights')} />
       <MenuRow icon="w-bell" label={t('pnAlert')} onPress={() => pageTo('alert')} />
       <Band />
       <MenuRow icon="w-history" label={t('pnActivity')} onPress={() => pageTo('activity')} />

@@ -38,6 +38,8 @@ run('its maker says it’s wrong, once; nobody else can; LuKa Studio decides', a
   await s.hear('on'); const at = '/api/app/w/sound-matches/' + s.db.rows('app_sound_matches')[0].id;
   assert.equal((await s.call('GET', at, { token: s.other })).status, 404); const seen = (await s.call('GET', at, { token: s.me })).data; assert.deepEqual([seen.did, seen.song.title, seen.can], ['linked', 'Song', true]);
   assert.equal((await s.call('POST', at, { token: s.me, body: { words: 'mine' } })).data.dispute, 'waiting'); assert.equal((await s.call('POST', at, { token: s.me, body: { words: 'again' } })).status, 409);
+  // From the wave's own menu: only its maker finds it.
+  assert.equal((await s.call('GET', '/api/app/w/waves/1/sound-match', { token: s.me })).data.id, Number(at.split('/').pop())); assert.equal((await s.call('GET', '/api/app/w/waves/1/sound-match', { token: s.other })).data.id, 0);
   const panel = (method, rest, body, chief = true) => handlePanelRights({ rest, method, request: { json: async () => body }, url: new URL('https://x/y?tab=disputes'), db: s.sb, who: { id: 1, chief }, json: (d, c = 200) => ({ status: c, data: d }), faces: async () => new Map(), file: (x) => x, picture: (x) => x, log: async () => {} });
   assert.equal((await panel('GET', 'rights', null, false)).status, 403, 'partners don’t'); const row = (await panel('GET', 'rights')).data.rows[0]; assert.equal(row.words, 'mine');
   await panel('POST', 'rights/dispute/' + row.id, { accept: true }); assert.deepEqual(s.acts, ['policy', 'dismiss']); assert.equal(s.db.rows('app_sound_disputes')[0].state, 'accepted'); assert.equal(s.db.rows('app_system_notes').at(-1).kind, 'soundYes');
@@ -46,6 +48,7 @@ run('its maker says it’s wrong, once; nobody else can; LuKa Studio decides', a
 });
 run('an artist reaches their own songs’ rights only, and never as staff', async (s) => {
   const asked = []; s.db.rpcs.set('app_rights_mine', (p) => p.p_account === 11 && p.p_track === 70); s.db.rpcs.set('app_rights_save', (p) => { asked.push(p); return { error: 'staff-only' }; });
+  for (const m of ['off', 'watch']) { s.mode(m); assert.equal((await s.call('GET', '/api/app/artist/studio/tracks/70/rights', { token: s.artist })).status, 404, 'nothing of it before it’s on'); } s.mode('on');
   assert.equal((await s.call('GET', '/api/app/artist/studio/tracks/70/rights', { token: s.artist })).data.status, 'unconfirmed'); assert.equal((await s.call('GET', '/api/app/artist/studio/tracks/71/rights', { token: s.artist })).status, 404);
   assert.equal((await s.call('PUT', '/api/app/artist/studio/tracks/70/rights', { token: s.artist, body: { status: 'confirmed', staff: true } })).status, 403); assert.deepEqual([asked[0].p_staff, asked[0].p_actor], [false, 11]);
   assert.equal((await songRights({ method: 'GET', db: s.sb, id: 70, actor: 12, staff: false, reply: (d, c = 200) => ({ c }) })).c, 403);
@@ -55,6 +58,12 @@ run('turned on, the older listening doesn’t link; points go to the listening a
   s.mode('on'); await ask('POST', 'results', { items: [{ kind: 'wave', id: 1, trackId: 70 }] }); assert.equal(s.db.rows('app_waves')[0].matched_track_id ?? null, null);
   assert.equal((await s.call('GET', '/api/app/contentid/peaks?ids=70', { token: s.me })).status, 403);
   const wf = readFileSync(new URL('../.github/workflows/content-id.yml', import.meta.url), 'utf8'); assert.doesNotMatch(wf, /path: prints/, 'kept locked between runs');
+});
+
+test('every word the rights pages and notes say is there, in both languages', () => {
+  const words = readFileSync(new URL('../app/src/lib/i18n.ts', import.meta.url), 'utf8');
+  for (const k of ['soundLinked', 'soundMuted', 'soundBlocked', 'soundYes', 'soundNo']) for (const p of ['sys_', 'sysSaid_']) assert.match(words, new RegExp('  ' + p + k + ": \\['.+', '.+'\\]"), p + k);
+  const notes = readFileSync(new URL('../app/src/lib/systemNotes.ts', import.meta.url), 'utf8'); for (const k of ['soundMuted', 'soundBlocked', 'soundYes', 'soundNo']) assert.match(notes, new RegExp(k + ':'));
 });
 
 let py = true; try { execFileSync('python3', ['-c', 'import numpy, scipy']); } catch { py = false; }

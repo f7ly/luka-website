@@ -7,6 +7,7 @@ import { systemNote } from './system-notes.js';
 const n = (v) => Number(v) || 0;
 const list = (p) => p.then((r) => r || []).catch(() => []);
 const first = (p) => list(p).then((r) => r[0] || null);
+const CLIP = { wave: 'kind,video_path', story: 'kind,media_path' };
 const TABLE = { wave: 'app_waves', story: 'app_stories' };
 const LOOK = { wave: 'id,account_id,poster_path,caption,visibility,status,track_id,sound_wave_id,created_at', story: 'id,account_id,poster_path,caption,status,track_id,created_at' };
 
@@ -62,6 +63,9 @@ const names = async (db, matches, picture) => {
 
 /** A post's maker: what was heard in it, and saying that's wrong (once; a person looks at it in LuKa Studio). */
 export async function handleSoundDispute({ path, method, request, db, me, reply, fail, text, body, allowed, publicFile, picture }) {
+  // What was done about the song in one of their own waves, if anything was.
+  const of = path.match(/^\/api\/app\/w\/waves\/(\d+)\/sound-match$/);
+  if (of && method === 'GET') return reply({ id: n((await first(db.select('app_sound_matches', 'select=id&kind=eq.wave&item_id=eq.' + n(of[1]) + '&account_id=eq.' + n(me) + '&state=in.(linked,muted,blocked)&order=id.desc&limit=1')))?.id) });
   const x = path.match(/^\/api\/app\/w\/sound-matches\/(\d+)$/); if (!x) return null;
   const m = await first(db.select('app_sound_matches', 'select=id,kind,item_id,account_id,track_id,state&id=eq.' + n(x[1]) + '&limit=1'));
   if (!m || n(m.account_id) !== n(me) || ['seen', 'review'].includes(m.state)) return fail('Not found.', 404);
@@ -87,6 +91,7 @@ const RIGHTS = 'select=track_id,owner_name,distributor,isrc,upc,countries,status
 
 /** A song's rights, read or changed, by its artist or by staff: who may is decided in the database. */
 export async function songRights({ method, request, db, id, actor, staff, body, reply }) {
+  if (!staff && (await rightsMode(db)) !== 'on') return reply({ error: 'Not found.' }, 404); // artists see none of it before it's turned on
   if (method === 'GET') {
     if (!staff && !(await db.rpc('app_rights_mine', { p_track: id, p_account: actor }))) return reply({ error: SAYS['not-yours'] }, 403);
     return reply(shown(await first(db.select('app_track_rights', RIGHTS + '&track_id=eq.' + id + '&limit=1')), staff));
@@ -121,10 +126,10 @@ export async function handlePanelRights({ rest, method, request, url, db, who, j
     let where = tab === 'review' ? '&state=eq.review' : '&state=in.(seen,linked,muted,blocked,dismissed)'; let said = [];
     if (tab === 'disputes') { said = await list(db.select('app_sound_disputes', 'select=match_id,words,created_at&state=eq.waiting&order=created_at.asc&limit=200')); if (!said.length) return json({ more: false, rows: [] }); where = '&id=in.(' + said.map((d) => n(d.match_id)).join(',') + ')'; }
     const rows = await list(db.select('app_sound_matches', 'select=id,kind,item_id,account_id,track_id,score,share,parts,of_parts,how,heard_from,song_at,strength,state,created_at' + where + '&order=id.desc&offset=' + from + '&limit=' + (MOST + 1))); const page = rows.slice(0, MOST);
-    const posts = {}; await Promise.all(Object.keys(TABLE).map(async (k) => { const ids = page.filter((m) => m.kind === k).map((m) => n(m.item_id)); posts[k] = ids.length ? await list(db.select(TABLE[k], 'select=id,poster_path,caption&id=in.(' + ids.join(',') + ')')) : []; }));
+    const posts = {}; await Promise.all(Object.keys(TABLE).map(async (k) => { const ids = page.filter((m) => m.kind === k).map((m) => n(m.item_id)); posts[k] = ids.length ? await list(db.select(TABLE[k], 'select=id,poster_path,caption,' + CLIP[k] + '&id=in.(' + ids.join(',') + ')')) : []; }));
     const [songs, them] = await Promise.all([names(db, page, picture), page.length ? faces([...new Set(page.map((m) => n(m.account_id)))]) : new Map()]);
     return json({ more: rows.length > MOST, rows: page.map((m) => { const p = posts[m.kind].find((v) => n(v.id) === n(m.item_id)); const f = them.get(n(m.account_id));
-      return { id: n(m.id), kind: m.kind, item: n(m.item_id), who: { id: n(m.account_id), name: f?.name || '', avatar: f?.avatar || '' }, art: p?.poster_path ? file(p.poster_path) : '', caption: p?.caption || '', song: songs.get(n(m.track_id)) || null, score: n(m.score), parts: n(m.parts), of: n(m.of_parts), how: m.how, from: n(m.heard_from), songAt: n(m.song_at), strength: m.strength, state: m.state, at: m.created_at, ...(tab === 'disputes' ? { words: said.find((d) => n(d.match_id) === n(m.id))?.words || '' } : {}) }; }) });
+      return { id: n(m.id), kind: m.kind, item: n(m.item_id), who: { id: n(m.account_id), name: f?.name || '', avatar: f?.avatar || '' }, art: p?.poster_path ? file(p.poster_path) : '', clip: p && p.kind !== 'photo' && (p.video_path || p.media_path) ? file(p.video_path || p.media_path) : '', caption: p?.caption || '', song: songs.get(n(m.track_id)) || null, score: n(m.score), parts: n(m.parts), of: n(m.of_parts), how: m.how, from: n(m.heard_from), songAt: n(m.song_at), strength: m.strength, state: m.state, at: m.created_at, ...(tab === 'disputes' ? { words: said.find((d) => n(d.match_id) === n(m.id))?.words || '' } : {}) }; }) });
   }
   const one = rest.match(/^rights\/(match|dispute)\/(\d+)$/);
   if (one && method === 'GET' && one[1] === 'match') return json({ steps: await list(db.select('app_rights_log', 'select=at,actor_kind,action,was,now&match_id=eq.' + n(one[2]) + '&order=id.asc&limit=100')) });
