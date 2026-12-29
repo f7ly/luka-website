@@ -291,7 +291,8 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const out = [];
     for (let turn = 0; turn < 6; turn++) {
       const met = [...new Set(out.map((m) => Number(m[other])))].slice(0, 300);
-      const rows = (await db.select('app_messages', 'select=id,from_id,to_id,body,track_id,read_at,created_at,story_note,media&' + mine + '=eq.' + me + (met.length ? '&' + other + '=not.in.(' + met.join(',') + ')' : '') + '&gone_at=is.null&order=created_at.desc&limit=300').catch(() => [])) || [];
+      // (Not read isn't the same as empty: the phone keeps the chats it has.)
+      const rows = (await sure(() => db.select('app_messages', 'select=id,from_id,to_id,body,track_id,read_at,created_at,story_note,media&' + mine + '=eq.' + me + (met.length ? '&' + other + '=not.in.(' + met.join(',') + ')' : '') + '&gone_at=is.null&order=created_at.desc&limit=300'))) || [];
       out.push(...rows); if (rows.length < 300) break;
     }
     return out;
@@ -300,7 +301,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const [inbox, sent, archived, marks] = await Promise.all([
       linesOf('to_id', 'from_id'),
       linesOf('from_id', 'to_id'),
-      db.select('app_message_archive', 'select=other_id,archived_at&listener_id=eq.' + me).catch(() => []),
+      sure(() => db.select('app_message_archive', 'select=other_id,archived_at&listener_id=eq.' + me)),
       db.select('app_message_marks', 'select=other_id,pinned_at,muted,unread&listener_id=eq.' + me).catch(() => []),
     ]);
     // Deleted for yourself only: the line before it shows.
@@ -412,7 +413,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   if (chatX && method === 'GET') {
     const other = Number(chatX[1]);
     const [every, who, blocks, confs, iFollow, marked, runs, here, asking] = await Promise.all([
-      db.select('app_messages', 'select=id,from_id,body,track_id,read_at,created_at,story_id,story_note,reply_to,media,gone_at,edited_at,expires_at&or=(and(from_id.eq.' + me + ',to_id.eq.' + other + '),and(from_id.eq.' + other + ',to_id.eq.' + me + '))&order=created_at.desc&limit=' + Math.max(200, Math.min(1000, Number(url.searchParams.get('n')) || 200))).then((r) => r || []).catch(() => []),
+      sure(() => db.select('app_messages', 'select=id,from_id,body,track_id,read_at,created_at,story_id,story_note,reply_to,media,gone_at,edited_at,expires_at&or=(and(from_id.eq.' + me + ',to_id.eq.' + other + '),and(from_id.eq.' + other + ',to_id.eq.' + me + '))&order=created_at.desc&limit=' + Math.max(200, Math.min(1000, Number(url.searchParams.get('n')) || 200)))).then((r) => r || []),
       people([other]),
       sure(() => db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))')).then((r) => r || []),
       sure(() => db.select('app_wave_settings', 'select=account_id,read_status,safe_mode&account_id=in.(' + me + ',' + other + ')')).then((r) => r || []),

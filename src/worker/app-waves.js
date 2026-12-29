@@ -185,7 +185,7 @@ export async function cleanWaves(db, storage) {
   ]);
   const used = new Set([...nums(a, 'sound_wave_id'), ...nums(a, 'matched_wave_id'), ...nums(b, 'matched_wave_id')]);
   // One being appealed stays until somebody has looked.
-  for (const a of (await db.select('app_wave_appeals', 'select=wave_id&state=eq.waiting&wave_id=in.(' + ids + ')').catch(() => [])) || []) used.add(Number(a.wave_id));
+  for (const a of (await db.select('app_wave_appeals', 'select=wave_id&state=eq.waiting&wave_id=in.(' + ids + ')')) || []) used.add(Number(a.wave_id));
   // (Ones that must stay don't use up the turn of the ones after them.)
   const go = rows.filter((r) => !used.has(Number(r.id))).slice(0, 60);
   if (!go.length) return 0;
@@ -201,10 +201,14 @@ export async function cleanStories(db, storage) {
   const removed = new Date(Date.now() - 864e5).toISOString();
   const archived = new Date(Date.now() - 31 * 864e5).toISOString();
   const off = await bannedOnes(db).catch(() => null); if (!off) return 0; // Nothing of theirs is deleted meanwhile.
-  let rows = (await db.select('app_stories', 'select=id,account_id,media_path,poster_path,drawing_path&or=(expires_at.lt.' + encodeURIComponent(archived) + ',and(status.eq.removed,expires_at.lt.' + encodeURIComponent(removed) + '))' + (off.size ? '&account_id=not.in.(' + [...off].join(',') + ')' : '') + '&limit=300').catch(() => [])) || [];
-  if (!rows.length) return 0;
-  const kept = new Set(((await db.select('app_story_highlight_items', 'select=story_id&story_id=in.(' + rows.map((r) => Number(r.id)).join(',') + ')').catch(() => [])) || []).map((r) => Number(r.story_id)));
-  rows = rows.filter((r) => !kept.has(Number(r.id)));
+  const page = async (from) => (await db.select('app_stories', 'select=id,account_id,media_path,poster_path,drawing_path&or=(expires_at.lt.' + encodeURIComponent(archived) + ',and(status.eq.removed,expires_at.lt.' + encodeURIComponent(removed) + '))' + (off.size ? '&account_id=not.in.(' + [...off].join(',') + ')' : '') + '&order=id.asc&limit=300&offset=' + from).catch(() => [])) || [];
+  // Those in a highlight stay, and don't use up the turn of the ones after them. If it can't be told which are, nothing goes.
+  let rows = [];
+  for (let from = 0; !rows.length && from < 6000; from += 300) {
+    const old = await page(from); if (!old.length) return 0;
+    const kept = new Set(((await db.select('app_story_highlight_items', 'select=story_id&story_id=in.(' + old.map((r) => Number(r.id)).join(',') + ')')) || []).map((r) => Number(r.story_id)));
+    rows = old.filter((r) => !kept.has(Number(r.id))); if (old.length < 300) break;
+  }
   if (!rows.length) return 0;
   const files = [...new Set(rows.flatMap((r) => [r.media_path, r.poster_path, r.drawing_path]).filter(Boolean))];
   if (files.length) await storage.removeMany(files).catch(() => {});

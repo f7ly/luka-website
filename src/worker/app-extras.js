@@ -481,7 +481,7 @@ export async function extrasRound(env, db) {
     }
     // Not out in the app yet: try again next hour (for up to three days).
     if (!tid && now - new Date(p.release_at) < 3 * 864e5) continue;
-    const savers = (await db.select('app_presave_users', 'select=listener_id&presave_id=eq.' + Number(p.id) + '&order=listener_id.asc&limit=30000').catch(() => [])) || [];
+    const savers = (await db.select('app_presave_users', 'select=listener_id&presave_id=eq.' + Number(p.id) + '&order=listener_id.asc&limit=30000').catch(() => null)); if (!savers) continue; // not read: next hour, so nobody is left untold
     if (tid && savers.length) await db.upsert('app_likes', savers.map((s) => ({ listener_id: Number(s.listener_id), item_id: tid })), { onConflict: 'listener_id,item_id', returning: false }).catch(() => {});
     for (let i = 0; i < savers.length; i += 500) {
       await db.insert('app_alerts', savers.slice(i, i + 500).map((s) => ({ title: 'LuKaWaves', body: (tid ? '🎉 Out now: ' : '⏳ ') + p.title, listener_id: Number(s.listener_id), ...(tid ? { note: { kind: 'songOut', data: { song: String(p.title || '').slice(0, 80) } } } : {}) })), { returning: false }).catch(() => {});
