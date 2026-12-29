@@ -29,7 +29,7 @@ export function useDaySong() {
   useEffect(() => {
     // Today's pick is kept on the phone: it shows the moment Home opens. One that isn't there any more is let go of, and another asked for.
     if (!missing) return undefined;
-    const saved = 'luka.day.' + (account.token || '').slice(-24); let live = true;
+    const saved = 'luka.day2.' + (account.token || '').slice(-24); let live = true;
     (async () => {
       const [on, id] = ((await AsyncStorage.getItem(saved).catch(() => null)) || '').split(' ');
       const kept = on === date ? Number(id) || 0 : 0;

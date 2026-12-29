@@ -12,6 +12,7 @@ import { profileLook } from './judge.js';
 import { bannedOnes } from './powers.js';
 import { blockBetween } from './blocks.js';
 import { awayFor } from './out-of-sight.js';
+import { ownersOf } from './labels.js';
 import { consumeRateLimit } from './rate-limit.js';
 import { openArtists, songFor } from './song-gate.js';
 import { createSupabaseStorage } from './supabase-db.js';
@@ -108,7 +109,7 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
   // (an account gets its own pick from the artists it plays).
   if (path === '/api/app/x/day' && method === 'GET') {
     // Worked out once per account per day (it reads a week of plays), then answered from Cloudflare's cache.
-    const cacheKey = new Request('https://cache.lukahere.com/day/' + dayOf(0) + '/' + me);
+    const cacheKey = new Request('https://cache.lukahere.com/day/' + dayOf(0) + '/' + me + ((await sungFor(db, me)) ? '/sung' : ''));
     const cache = typeof caches !== 'undefined' ? caches.default : null;
     // One the phone doesn't have (taken out, or hidden, since): never that one again.
     const not = Number(url.searchParams.get('not')) || 0;
@@ -428,6 +429,12 @@ async function heardByAll(db, which) {
   } catch { return []; }
 }
 
+/** Whether an account's song of the day is one that sings: everyone's, or only the owner's while it's being tried (settings, day_words = 'try'). */
+async function sungFor(db, me) {
+  const said = ((await db.select('settings', 'select=value&key=eq.day_words&limit=1').catch(() => [])) || [])[0]?.value;
+  return said !== 'try' || Boolean(me && (await ownersOf(db)).includes(Number(me)));
+}
+
 /** One song for the day: one whose words move with it, when there are any; from what's played most this week, and for an account
  *  from artists it plays, one it hasn't heard. */
 async function songOfDay(db, me, not = 0) {
@@ -446,7 +453,7 @@ async function songOfDay(db, me, not = 0) {
   }
   // Words that move with the song first: of those above when any has them, or any song's.
   const timed = but(await heardByAll(db, 'words_timed=is.true&order=id.desc&limit=500'));
-  if (timed.length) { const both = pool.filter((id) => timed.includes(id)); pool = both.length ? both : timed; }
+  if (timed.length && await sungFor(db, me)) { const both = pool.filter((id) => timed.includes(id)); pool = both.length ? both : timed; }
   if (!pool.length) pool = but(await heardByAll(db, 'order=released_at.desc.nullslast,id.desc&limit=40'));
   const seed = [...(dayOf(0) + ':' + me)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
   return { trackId: pool.length ? pool[seed % pool.length] : null, day: dayOf(0) };
