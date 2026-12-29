@@ -839,6 +839,8 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
             <Press onPress={() => setBackMode(null)} hitSlop={10}><T weight="bold" size={16} style={{ color: '#fff' }}>{t('done')}</T></Press>
           </View>
         ) : null}
+        {/* A light shade under the caption, so it reads on a bright picture. */}
+        {chrome && !strip && !chat ? <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.4)']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 96 }} /> : null}
         {/* Filters, along the bottom of the picture. */}
         {strip && chrome ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ position: 'absolute', left: 0, right: 0, bottom: 64 }} contentContainerStyle={{ gap: 10, paddingHorizontal: 14 }}>
@@ -882,13 +884,13 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
           {captionOn ? <Pressable onPress={() => require('react-native').Keyboard.dismiss()} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.35)' }} /> : null}
           <View pointerEvents="box-none" style={captionOn
             ? { flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: '#17181C', borderTopLeftRadius: 16, borderTopRightRadius: 16 }
-            : { marginBottom: win.height - (frame.top + frame.h) + (items.length > 1 ? 70 : 12), paddingHorizontal: 16, alignItems: 'center' }}>
+            : { marginBottom: win.height - (frame.top + frame.h) + (items.length > 1 ? 70 : 8), paddingHorizontal: 20, alignItems: rtl ? 'flex-end' : 'flex-start' }}>
             {captionOn ? <Avatar name={me.name} uri={me.avatar || undefined} size={32} /> : null}
-            <TextInput value={caption} onChangeText={setCaption} onFocus={() => setCaptionOn(true)} onBlur={() => setCaptionOn(false)} placeholder={t('addCaption')} placeholderTextColor={captionOn ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.85)'}
+            <TextInput value={caption} onChangeText={setCaption} onFocus={() => setCaptionOn(true)} onBlur={() => setCaptionOn(false)} placeholder={t('addCaption')} placeholderTextColor={captionOn ? 'rgba(255,255,255,0.5)' : '#fff'}
               maxLength={300} returnKeyType="done" blurOnSubmit
               style={captionOn
                 ? { flex: 1, minHeight: 40, paddingHorizontal: 4, color: '#fff', fontSize: 16, textAlign: rtl ? 'right' : 'left' }
-                : { minWidth: 160, maxWidth: frame.w - 32, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.4)', color: '#fff', fontSize: 15, textAlign: 'center' }} />
+                : { minWidth: 160, maxWidth: frame.w - 40, paddingHorizontal: 0, paddingVertical: 10, color: '#fff', fontSize: 13, fontWeight: '600', textAlign: rtl ? 'right' : 'left' }} />
             {captionOn ? <Press onPress={() => require('react-native').Keyboard.dismiss()} hitSlop={8}><T weight="bold" size={15} style={{ color: '#fff' }}>{t('done')}</T></Press> : null}
           </View>
         </KeyboardSpace>
