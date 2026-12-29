@@ -9,7 +9,7 @@ const SHORT = new Set(['app_tracks', 'app_alerts', 'app_metrics', 'settings', 't
 const ALSO = {
   app_wave_views: ['app_waves'], app_wave_likes: ['app_waves'], app_wave_saves: ['app_waves'], app_wave_shares: ['app_waves'], app_wave_comments: ['app_waves', 'app_wave_comment_likes'],
   app_wave_reposts: ['app_waves', 'app_repost_likes', 'app_repost_replies'], app_repost_reply_likes: ['app_repost_replies'], app_repost_likes: ['app_wave_reposts'],
-  app_wave_comment_likes: ['app_wave_comments'], app_wave_comment_dislikes: ['app_wave_comments'],
+  app_story_comments: ['app_story_comment_reports'], app_wave_comment_likes: ['app_wave_comments'], app_wave_comment_dislikes: ['app_wave_comments'],
 };
 // Deleting one of these takes rows of others with it.
 const DEEP = new Set(['app_listeners', 'app_artists', 'app_waves', 'app_stories', 'app_tracks', 'app_playlists', 'app_groups', 'app_wave_comments']);

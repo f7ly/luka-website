@@ -14,7 +14,7 @@ import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { createVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Keyboard, Linking, Platform, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Keyboard, Linking, Platform, Pressable, TextInput, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { KeyboardSpace } from '../components/KeyboardSpace';
 import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, runOnJS, SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withSequence, withRepeat, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
@@ -41,6 +41,7 @@ import { storyWatch } from '../lib/storyWatch';
 import { cachedFile, forgetFile, keepAhead } from '../lib/mediaCache';
 import { SendToPeople } from '../components/SendToPeople';
 import { FloatingHearts } from '../components/FloatingHearts';
+import { StoryComments, StorySaid } from '../components/StoryComments';
 import { CARD, StoryActivity } from '../components/StoryActivity';
 import { storyBar } from '../lib/storyBar';
 import { fullState, useFullMenu, useFullOf } from '../components/FullMenu';
@@ -53,8 +54,17 @@ const QUICK = ['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯'];
 // From the phone when it's there; else it plays as it arrives, and stays on the phone after.
 const videoSource = (url: string) => { const own = cachedFile(url) || (/^file:/.test(url) ? url : null); return { own: Boolean(own), from: own || (Platform.OS !== 'web' && /^https?:/.test(url) ? { uri: url, useCaching: true } : url) }; };
 
+type Asked = { key?: string; from?: string; start?: string; /** Its comments open with it. */ comments?: string };
+/** `id`: one story by its number (from an alert), read first. */
 export default function StoryScreen() {
-  const { key, from, start } = useLocalSearchParams<{ key?: string; from?: string; start?: string }>();
+  const { id, ...asked } = useLocalSearchParams<Asked & { id?: string }>(); const account = useAccount(); const { t } = useSettings();
+  const [one, setOne] = useState<StoryGroup | null | undefined>();
+  useEffect(() => { if (!id) return; let on = true; oneStory(Number(id), account.token).then((g) => { if (!on) return; if (g) handStories([g]); setOne(g || null); }); return () => { on = false; }; }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!id) return <Watching at={asked.key} from={asked.from} start={asked.start} />;
+  if (one) return <Watching key={id} comments={asked.comments} from="profile" start={id} at={one.key} />;
+  return <Pressable onPress={() => goBack()} accessibilityLabel={t('closeWord')} style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }}>{one === null ? <T weight="semi" size={15} style={{ color: '#fff' }}>{t('storyGone')}</T> : null}</Pressable>;
+}
+function Watching({ at: key, from, start, comments }: { at?: string } & Omit<Asked, 'key'>) {
   const account = useAccount();
   const catalog = useCatalog();
   const player = usePlayer();
@@ -112,6 +122,8 @@ export default function StoryScreen() {
   const [viewersOpen, setViewersOpen] = useState(false);
   const [highlightsOpen, setHighlightsOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
+  const [saidOpen, setSaidOpen] = useState(Boolean(comments));
+  const openSaid = () => { if (story && story.id > 0) setSaidOpen(true); };
   const [ownMenu, setOwnMenu] = useState(false);
   const menuP = useSharedValue(0);
   useEffect(() => { menuP.value = ownMenu ? withSpring(1, { damping: 18, stiffness: 260, mass: 0.8 }) : 0; }, [ownMenu]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -254,7 +266,7 @@ export default function StoryScreen() {
   const buffering = story?.kind === 'video' && ready && status.status === 'loading';
   // Stopped by you, or by something open over it.
   const inFront = useIsFocused();
-  const paused = !inFront || held || writing || viewersOpen || highlightsOpen || sendOpen || ownMenu || mentionOpen || Boolean(asking) || menu || fullMenu.open;
+  const paused = !inFront || held || writing || viewersOpen || highlightsOpen || sendOpen || saidOpen || ownMenu || mentionOpen || Boolean(asking) || menu || fullMenu.open;
   const stopped = paused || buffering || !ready;
   // The video plays from the start, without waiting to be ready: some only say they are once they're asked to play.
   useEffect(() => { if (story?.kind !== 'video') return; try { if (paused) video.pause(); else video.play(); } catch { /* being swapped */ } }, [paused, video]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -327,7 +339,7 @@ export default function StoryScreen() {
   const swipeUp = () => { if (story?.mine) openViewers(); else if (story && story.replies !== false) input.current?.focus(); };
   const W = width;
   // With the keyboard up, or anything open over the story, a finger that lands on it does nothing to the story itself.
-  const free = !(writing || viewersOpen || highlightsOpen || sendOpen || ownMenu || mentionOpen || asking || menu || fullMenu.open);
+  const free = !(writing || viewersOpen || highlightsOpen || sendOpen || saidOpen || ownMenu || mentionOpen || asking || menu || fullMenu.open);
   // A keyboard that went without saying so (the app was left) doesn't keep the story still.
   useEffect(() => { if (!keys || typing || asking || sendOpen || mentionOpen) return; const id = setTimeout(() => setKeys(false), 900); return () => clearTimeout(id); }, [keys, typing, asking, sendOpen, mentionOpen]);
   const putAway = () => Keyboard.dismiss();
@@ -678,7 +690,7 @@ export default function StoryScreen() {
           {/* Soft shades under the words, so they read on a white one too. */}
           <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, chrome]}>
             <LinearGradient colors={SHADE} locations={[0, 0.45, 1]} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 118 }} />
-            {story.caption ? <LinearGradient colors={SHADE} locations={[0, 0.45, 1]} start={{ x: 0, y: 1 }} end={{ x: 0, y: 0 }} style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: Math.round(frame.h * 0.25) }} /> : null}
+            {story.caption || story.comment ? <LinearGradient colors={SHADE} locations={[0, 0.45, 1]} start={{ x: 0, y: 1 }} end={{ x: 0, y: 0 }} style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: Math.round(frame.h * 0.25) }} /> : null}
           </Animated.View>
           {story.drawing ? <SharpImage zoom={1} pointerEvents="none" source={{ uri: story.drawing }} style={whole} contentFit="fill" cachePolicy="memory-disk" /> : null}
           <View pointerEvents="box-none" onTouchStart={() => { stickerAt.current = Date.now(); }} style={whole}>
@@ -686,14 +698,11 @@ export default function StoryScreen() {
             onVote={story.mine ? undefined : vote} onAsk={story.mine ? undefined : (i) => { const k = story.stickers?.[i]; if (k?.type === 'question') setAsking({ sticker: i, prompt: k.prompt }); }}
             onOpen={openSticker} />
           </View>
-          {story.caption ? (
-            <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 20, right: 20, bottom: 18, alignItems: 'center' }, chrome]}>
-              <T weight="bold" size={16} style={{ color: '#fff', textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 6, writingDirection: 'auto' as any }}>{story.caption}</T>
-            </Animated.View>
-          ) : null}
+          {/* The last thing said under it, or the words it went up with. */}
+          <Animated.View pointerEvents="box-none" style={[whole, chrome]}><StorySaid story={story} owner={group.owner} onPress={openSaid} onTouchStart={() => { stickerAt.current = Date.now(); }} /></Animated.View>
           {/* You're in it: share it to your own story, like Instagram. */}
           {!story.mine && !typing && !story.closeFriends && !story.noReshare && (story.stickers || []).some((k) => k.type === 'mention' && k.id === account.listener?.id) && Date.now() - Date.parse(story.at) < 864e5 ? (
-            <Animated.View pointerEvents="box-none" onTouchStart={() => { stickerAt.current = Date.now(); }} style={[{ position: 'absolute', left: 0, right: 0, bottom: story.caption ? 62 : 18, alignItems: 'center' }, chrome]}>
+            <Animated.View pointerEvents="box-none" onTouchStart={() => { stickerAt.current = Date.now(); }} style={[{ position: 'absolute', left: 0, right: 0, bottom: story.caption || story.comment ? 62 : 18, alignItems: 'center' }, chrome]}>
               <Press onPress={() => { const s = story; leave(() => router.push({ pathname: '/story-create', params: { story: String(s.id), cover: s.poster || (s.kind === 'photo' ? s.media : ''), by: group.owner.username || group.owner.name } })); }} scaleTo={0.96}
                 style={{ flexDirection: dir, alignItems: 'center', gap: 8, height: 42, paddingHorizontal: 18, borderRadius: 21, backgroundColor: '#fff' }}>
                 <Icon name="add-circle-outline" size={19} color="#000" /><T weight="bold" size={14} style={{ color: '#000' }}>{t('addToYourStory')}</T>
@@ -776,7 +785,7 @@ export default function StoryScreen() {
         <OverPicture value>
         <KeyboardSpace pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
           <Animated.View style={[{ paddingBottom: typing ? 8 : foot }, chromeLow]}>
-            <View style={{ flexDirection: dir, alignItems: 'center', gap: typing ? 9 : 20, paddingHorizontal: typing ? 14 : 18, height: 54 }}>
+            <View style={{ flexDirection: dir, alignItems: 'center', gap: typing ? 9 : 17, paddingHorizontal: typing ? 14 : 18, height: 54 }}>
               {story.mine && story.uploading && goingUp(story.id) ? (
                 // Still going up (playing from the phone meanwhile), like Instagram's "Uploading…".
                 <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 10 }}>
@@ -820,6 +829,9 @@ export default function StoryScreen() {
                   <Animated.View style={heartPop}><Icon name={story.liked ? 'w-heart-on' : 'w-heart'} size={32} color={story.liked ? colors.brandOver : '#fff'} /></Animated.View>
                 </Press>
               ) : null}
+              {!story.mine && !typing && !reply.trim() && story.id > 0 && story.replies !== false ? (
+                <Press onPress={openSaid} hitSlop={8} scaleTo={0.85} accessibilityLabel={t('commentsWord')}><Icon name="w-comment" size={30} color="#fff" /></Press>
+              ) : null}
               {canReply && (typing || reply.trim()) ? <Press onPress={send} hitSlop={4} scaleTo={0.92} accessibilityLabel={t('send')} style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}><Icon name="w-plane" size={25} color="#000" /></Press> : null}
               {!typing && !reply.trim() && canSend && !story.mine ? (
                 <Press onPress={() => setSendOpen(true)} hitSlop={8} scaleTo={0.85} accessibilityLabel={t('sendStoryTo')}>
@@ -855,6 +867,8 @@ export default function StoryScreen() {
 
       {/* Your story's likes float up from Activity, like Instagram's. */}
       {story.mine && (story.likes || 0) > 0 && !viewersOpen ? <FloatingHearts key={'h' + story.id} count={Math.max(story.likes || 0, Math.min(8, (story.likes || 0) * 2))} faces={story.likers || []} left={rtl ? width - 52 : 22} bottom={foot + 30} /> : null}
+      {saidOpen ? <StoryComments key={'c' + story.id} story={story} owner={group.owner} onClose={() => setSaidOpen(false)} onSaid={(id, n, last) => patch(id, (x) => ({ ...x, comments: n, comment: last }))}
+        onProfile={(id, artistId) => leave(() => router.push({ pathname: '/wave-profile', params: artistId ? { kind: 'artist', id: String(artistId) } : { kind: 'person', id: String(id) } }))} /> : null}
       {fullMenu.sheet}
       {ownMenu ? (
         <>
