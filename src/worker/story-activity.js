@@ -20,6 +20,24 @@ export function cleanSteps(list) {
   return [...out.values()].filter((r) => r.seconds || STEPS.some((k) => r[k]));
 }
 
+/** Of these people, the ones who can open this story now (`to`: who it's being sent to). Only they ever hear of it; if it
+ *  can't be told, nobody does. Blocks are the caller's to leave out. */
+export async function storyFor(db, story, ids, to = []) {
+  const owner = Number(story.account_id); const list = [...new Set((ids || []).map(Number))].filter((x) => x && x !== owner); if (!list.length) return [];
+  const who = '=in.(' + list.join(',') + ')'; const seen = story.audience || 'everyone';
+  try {
+    const [hidden, sent, conf, close] = await Promise.all([
+      db.select('app_story_hidden', 'select=viewer_id&owner_id=eq.' + owner + '&viewer_id' + who).then((r) => new Set(nums(r, 'viewer_id'))),
+      story.id ? db.select('app_story_recipients', 'select=account_id&story_id=eq.' + Number(story.id) + '&account_id' + who).then((r) => new Set(nums(r, 'account_id'))) : new Set(),
+      db.select('app_wave_settings', 'select=private&account_id=eq.' + owner + '&limit=1').then((r) => (r || [])[0]),
+      seen === 'friends' ? db.select('app_close_friends', 'select=friend_id&owner_id=eq.' + owner + '&friend_id' + who).then((r) => new Set(nums(r, 'friend_id'))) : null,
+    ]);
+    for (const x of Array.isArray(to) ? to : []) sent.add(Number(x));
+    const fans = seen === 'followers' || conf?.private ? await followersAmong(db, owner, list) : null;
+    return list.filter((x) => !hidden.has(x) && (sent.has(x) || (seen !== 'direct' && (!close || close.has(x)) && (!fans || fans.has(x)))));
+  } catch { return []; }
+}
+
 export async function storyViewers({ db, story, me, faces, blockedWith }) {
   const id = Number(story.id);
   const [rows, said, votes, blocked] = await Promise.all([
@@ -69,7 +87,7 @@ export async function noteReshares(db, story, stickers, me, name) {
   if (!from) return;
   await db.insert('app_story_reshares', { story_id: Number(story.id), from_story: from, account_id: me }, { returning: false }).catch(() => {});
   const s = ((await db.select('app_stories', 'select=account_id&id=eq.' + from + '&limit=1').catch(() => [])) || [])[0];
-  if (s && Number(s.account_id) !== me) await db.insert('app_alerts', { title: name || 'LuKaWaves', body: 'Shared your story to their story', listener_id: Number(s.account_id), link: '/wave-profile?kind=person&id=' + me }, { returning: false }).catch(() => {});
+  if (s && (await storyFor(db, story, [s.account_id])).length) await db.insert('app_alerts', { title: name || 'LuKaWaves', body: 'Shared your story to their story', listener_id: Number(s.account_id), link: '/wave-profile?kind=person&id=' + me }, { returning: false }).catch(() => {});
 }
 
 /** One profile's highlights, each with the stories this viewer may see, in their order. */

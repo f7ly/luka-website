@@ -1,4 +1,5 @@
 // "Add yours": a sticker that starts a chain of stories, or joins one.
+import { storyFor } from './story-activity.js';
 /** The sticker as it's kept: a chain that exists (its own words), or a new one with yours. */
 export async function chainSticker(db, base, k, { text, blockedWith }) {
   const id = Number(k.chain) || 0;
@@ -27,7 +28,7 @@ export async function joinChain(db, story, stickers, me, name) {
       db.select('app_story_chains', 'select=account_id,prompt&id=eq.' + chain + '&limit=1').then((r) => (r || [])[0]).catch(() => null),
       db.select('app_story_chain_items', 'select=story_id&chain_id=eq.' + chain + '&account_id=eq.' + me + '&limit=1').then((r) => (r || []).length).catch(() => 1),
     ]);
-    if (c && Number(c.account_id) !== me && !before) await db.insert('app_alerts', { title: name || 'LuKaWaves', body: ('Added theirs to “' + c.prompt + '”').slice(0, 140), listener_id: Number(c.account_id), link: '/story-chain?id=' + chain }, { returning: false }).catch(() => {});
+    if (c && !before && (await storyFor(db, story, [c.account_id])).length) await db.insert('app_alerts', { title: name || 'LuKaWaves', body: ('Added theirs to “' + c.prompt + '”').slice(0, 140), listener_id: Number(c.account_id), link: '/story-chain?id=' + chain }, { returning: false }).catch(() => {});
   }
   await db.insert('app_story_chain_items', { story_id: Number(story.id), chain_id: chain, account_id: me }, { returning: false });
   return list;

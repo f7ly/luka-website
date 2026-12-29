@@ -33,7 +33,7 @@ import { filteredBy } from './comment-filter.js';
 import { whoSees } from './wave-seen-by.js';
 import { findWaves } from './vectors.js';
 import { cityOf, cityPicked, fromCity, handleReposts, withNudge } from './wave-reposts.js';
-import { cleanSteps, highlightSet, noteReshares, storySticker, storyViewers } from './story-activity.js';
+import { cleanSteps, highlightSet, noteReshares, storyFor, storySticker, storyViewers } from './story-activity.js';
 import { chainSticker, joinChain, openChain } from './story-chains.js';
 import { bestTimes } from './best-times.js';
 import { handlePartners, invitePartners, partnersOf, sharedWaves } from './wave-partners.js';
@@ -1668,14 +1668,10 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const seen = await lookAt([poster || media], [row.caption, ...row.overlays.map((o) => o.text), ...stickers.flatMap((k) => [k.question, k.prompt, k.title, k.place, k.label, k.tag, ...(k.options || [])])].filter(Boolean).join(' '));
       await storyLooked(db, { id: Number(s.id), account: me, poster: poster || null, seen });
     })());
-    // People mentioned on it are told (unless blocked, and for Close friends only if they're on the list).
+    // People mentioned on it are told: the ones who can open it.
     const named = stickers.filter((k) => k.type === 'mention' && k.id !== me).map((k) => k.id);
     if (named.length) ctx.waitUntil((async () => {
-      const mentioned = await mayMention(named);
-      const friends = row.audience === 'friends' ? new Set(nums(await db.select('app_close_friends', 'select=friend_id&owner_id=eq.' + me).catch(() => []), 'friend_id'))
-        : row.audience === 'followers' ? await followersAmong(db, me, mentioned).catch(() => new Set()) : null;
-      for (const to of mentioned) {
-        if (friends && !friends.has(to)) continue;
+      for (const to of await storyFor(db, s || row, await mayMention(named), data.to)) {
         await db.insert('app_alerts', { title: 'You were mentioned', body: ((viewer?.name || 'Someone') + ' mentioned you in their story').slice(0, 140), listener_id: to, link: '/wave-profile?kind=person&id=' + me }, { returning: false }).catch(() => {});
       }
     })());
@@ -1825,7 +1821,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
           const username = (await faces([who]))(who)?.username;
           if (!username || (await blockedWith()).has(who)) return fail('Not found.', 404);
           change.stickers = [...list, { type: 'mention', username, id: who, x: 0.5, y: Math.min(0.9, 0.78 + list.filter((k) => k.type === 'mention').length * 0.06), scale: 0.9 }];
-          if ((await mayMention([who])).length) await db.insert('app_alerts', { title: 'You were mentioned', body: ((viewer?.name || 'Someone') + ' mentioned you in their story').slice(0, 140), listener_id: who, link: '/wave-profile?kind=person&id=' + me }, { returning: false }).catch(() => {});
+          if ((await storyFor(db, s, await mayMention([who]))).length) await db.insert('app_alerts', { title: 'You were mentioned', body: ((viewer?.name || 'Someone') + ' mentioned you in their story').slice(0, 140), listener_id: who, link: '/wave-profile?kind=person&id=' + me }, { returning: false }).catch(() => {});
         }
       }
       if (Object.keys(change).length) await db.update('app_stories', 'id=eq.' + id, change, { returning: false });
