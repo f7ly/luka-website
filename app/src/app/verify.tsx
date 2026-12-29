@@ -173,7 +173,7 @@ export default function VerifyPage() {
       <Big title={t('youAreVerified')} more={at ? t('verifiedOn', { date: dayMonthYear(at, lang) }) : month ? t('verifiedSince', { date: monthYear(month, lang) }) : undefined} style={{ marginTop: 30 }} />
       <Cards style={{ marginTop: 34 }}>{[
         <Line key="who" icon="w-at" title={t('usernameLabel')} end={<T size={15} numberOfLines={1} style={{ color: look.soft, flexShrink: 1 }}>{'\u2066@' + (person?.username || '') + '\u2069'}</T>} />,
-        <Line key="kind" icon="w-person" title={t('account')} end={<T size={15} style={{ color: look.soft }}>{t(kind === 'official' ? 'labelOfficial' : kind === 'artist' ? 'labelArtist' : 'personWord')}</T>} />,
+        <Line key="kind" icon="w-person" title={t('account')} end={<T size={15} style={{ color: look.soft }}>{t(kind === 'official' ? 'labelOfficial' : kind === 'company' ? 'labelCompany' : kind === 'artist' ? 'labelArtist' : 'personWord')}</T>} />,
         accounts.length ? <Line key="links" icon="w-link" title={t('accountsWord')} end={<T size={15} numberOfLines={2} style={{ color: look.soft, flexShrink: 1, maxWidth: 190 }}>{accounts.map((s) => t(SITE_LOOK[s].name)).join(lang === 'ar' ? '، ' : ', ')}</T>} /> : null]}</Cards>
       <View style={{ marginTop: 34, marginHorizontal: 32 }}>{benefits()}</View>
     </>)}

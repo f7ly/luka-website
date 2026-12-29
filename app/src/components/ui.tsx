@@ -1,4 +1,5 @@
 // Shared building blocks with the website's look: glass panels, springy buttons, covers, text.
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { isSquare, placeOf, sawPicture, useCoverSize } from '../lib/coverSize';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
@@ -276,6 +277,8 @@ function Seal({ size = 18, onImage, owner: owns = false, tone }: Mark) {
   const owner = owns || tone === 'black';
   const fill = owner ? (dark ? '#fff' : '#111') : tone === 'pink' ? '#ff5fa8' : '#3d97f5';
   const corner = leaf * 0.14;
+  // A company's: a note, with no seal around it.
+  if (tone === 'music') return <View style={[{ width: box, height: box, marginHorizontal: -2, alignItems: 'center', justifyContent: 'center' }, Platform.OS === 'web' ? null : up]} accessibilityLabel="Verified"><Ionicons name="musical-note" size={Math.round(box * 1.04)} color={over || onImage ? '#fff' : colors.muted} /></View>;
   if (tone === 'official') {
     const wide = box * 1.06; // (the drawing has a little air around it)
     return (
@@ -297,7 +300,7 @@ function Seal({ size = 18, onImage, owner: owns = false, tone }: Mark) {
 /** The line under a profile's name: @username · Artist (or Special Access, or Official). A long username is the one that's cut. */
 export function HandleLine({ username, labels, size = 15, of, onMain, strong }: { /** What they are stands out from the @username. */ strong?: boolean; username?: string; labels?: string[]; size?: number; /** Whose it is: their main account's picture ends the line. */ of?: Whose; /** A tap on it. */ onMain?: (main: Tied) => void }) {
   const { t, colors, rtl, bigger } = useSettings(); const main = useMain(of);
-  const shown = (['artist', 'special', 'official'] as const).filter((l) => labels?.includes(l));
+  const shown = (['artist', 'special', 'official', 'company'] as const).filter((l) => labels?.includes(l));
   if (!username && !shown.length && !main) return null;
   const line = { lineHeight: Math.round(size * 1.32), writingDirection: 'ltr' as const }; const most = shown.length ? 1.2 : 1.5;
   return (
@@ -306,7 +309,7 @@ export function HandleLine({ username, labels, size = 15, of, onMain, strong }: 
       {shown.map((l, i) => (
         <View key={l} pointerEvents="none" style={{ flexShrink: 0, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center' }}>
           {username || i ? <View style={{ width: 2.2 * bigger, height: 2.2 * bigger, borderRadius: 2, marginHorizontal: 5.2, top: 0.5, backgroundColor: colors.muted }} /> : null}
-          <T muted={!strong} weight={strong ? 'semi' : 'medium'} size={size} numberOfLines={1} maxFontSizeMultiplier={most} style={line}>{t(l === 'artist' ? 'labelArtist' : l === 'official' ? 'labelOfficial' : 'labelSpecial')}</T>
+          <T muted={!strong} weight={strong ? 'semi' : 'medium'} size={size} numberOfLines={1} maxFontSizeMultiplier={most} style={line}>{t(l === 'artist' ? 'labelArtist' : l === 'official' ? 'labelOfficial' : l === 'company' ? 'labelCompany' : 'labelSpecial')}</T>
         </View>
       ))}
       {main ? <Press onPress={() => onMain?.(main)} disabled={!onMain} hitSlop={12} scaleTo={0.9} style={{ flexShrink: 0, marginHorizontal: 8 }}><MainFace main={main} side={Math.round(size * 1.14 * Math.min(bigger, most))} /></Press> : null}

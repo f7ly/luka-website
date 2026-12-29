@@ -17,7 +17,7 @@ import { PHONE_FULL, phoneFull } from './phone-accounts.js';
 import { handlePhone, phoneOpen, rightStepCode, sendStepCode, shownPhone, stepPhone, tellTicket, whatsappHook } from './phone.js';
 import { handleOutside, nameOfWay, noMail, openWays, shownMail } from './outside.js';
 import { badge, markAs } from './badge.js';
-import { HANDLE_STYLE, handleLine, handleSpecialAccess, isOfficial, labelsOf, OFFICIAL_MARK } from './labels.js';
+import { HANDLE_STYLE, handleCompany, handleLine, handleSpecialAccess, MUSIC_MARK, isOfficial, labelsOf, OFFICIAL_MARK } from './labels.js';
 import { catalogChanges } from './catalog-delta.js';
 import { codeDigits, learnDigits, maySendCode, noteSecurity, tries, warnOfTries, leaked, weakPassword, whoIsAsking } from './account-guard.js';
 import { profileLook } from './judge.js';
@@ -197,6 +197,7 @@ function usernameBase(name) {
 }
 async function usernameTaken(db, name, exceptListener = 0, exceptArtist = 0) {
   const n = likeHandle(name);
+  if (await heldName(db, name, exceptListener)) return true;
   const [a, b] = await Promise.all([
     db.select('app_listeners', 'select=id&username=ilike.' + n + '&limit=2').catch(() => []),
     db.select('app_artists', 'select=id&or=(username.ilike.' + n + ',wave_username.ilike.' + n + ')&limit=3').catch(() => []),
@@ -204,6 +205,12 @@ async function usernameTaken(db, name, exceptListener = 0, exceptArtist = 0) {
   if ((a || []).some((r) => Number(r.id) !== Number(exceptListener)) || (b || []).some((r) => Number(r.id) !== Number(exceptArtist))) return true;
   // An artist's @username with numbers after it (abusaud1) is never given to anyone else.
   return artistLookalike(db, name, exceptArtist);
+}
+/** A name kept for who it belongs to (app_held_names), however it's written: rotana, Rotana, r.o.tana, rotana_1. */
+async function heldName(db, name, account = 0) {
+  const plain = String(name || '').toLowerCase().replace(/[^a-z0-9]/g, ''); const base = plain.replace(/\d+$/, ''); if (!base) return false;
+  const rows = await db.select('app_held_names', 'select=name,account_id&name=in.(' + [...new Set([plain, base])].join(',') + ')').catch(() => []);
+  return (rows || []).some((r) => !Number(account) || Number(r.account_id) !== Number(account));
 }
 async function artistLookalike(db, name, exceptArtist = 0) {
   const base = String(name || '').replace(/[._]*\d+$/, '');
@@ -2544,7 +2551,7 @@ export async function personSharePage(env, url, id) {
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const image = mediaUrl(env, url, person?.avatar_url);
   const deep = person ? 'luka://person?id=' + Number(person.id) : '';
-  const badge = Number(person?.verified) === 4 ? ' ' + OFFICIAL_MARK : person && Number(person.verified) ? ' <span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:' + ({ 2: '#ff5fa8;color:#fff', 3: '#fff;color:#000' }[Number(person.verified)] || '#3d9df2;color:#fff') + ';font-size:13px;line-height:20px;vertical-align:middle">✓</span>' : '';
+  const badge = Number(person?.verified) === 4 ? ' ' + OFFICIAL_MARK : Number(person?.verified) === 5 ? ' ' + MUSIC_MARK : person && Number(person.verified) ? ' <span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:' + ({ 2: '#ff5fa8;color:#fff', 3: '#fff;color:#000' }[Number(person.verified)] || '#3d9df2;color:#fff') + ';font-size:13px;line-height:20px;vertical-align:middle">✓</span>' : '';
   const html = pageShell({
     title: person ? person.name + ' · LuKaWaves' : 'LuKaWaves',
     description: person ? `${person.name} على LuKaWaves${lists.length ? ' · قوائمه: ' + lists.slice(0, 5).map((l) => l.name).join('، ') : ''}`.slice(0, 300) : 'LuKaWaves',
@@ -3017,18 +3024,22 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
     if (powers) return powers;
     const access = await handleSpecialAccess({ path, method: request.method, db, role, json });
     if (access) return access;
+    const company = await handleCompany({ path, method: request.method, db, role, json, bump: () => bumpCatalog(env) });
+    if (company) return company;
     if (path === '/api/admin/app/listeners' && request.method === 'GET') {
-      const [listeners, tokens, likes, lists, special] = await Promise.all([
+      const [listeners, tokens, likes, lists, special, companies] = await Promise.all([
         db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified,created_at&order=created_at.desc&limit=500'),
         db.select('app_push_tokens', 'select=token'),
         db.select('app_likes', 'select=item_id'),
         db.select('app_playlists', 'select=id'),
         db.select('app_special_access', 'select=account_id,can_ban,can_verify,can_label&limit=1000').catch(() => []),
+        db.select('app_companies', 'select=account_id&limit=1000').catch(() => []),
       ]);
+      const labels = new Set((companies || []).map((x) => Number(x.account_id)));
       const given = new Map((special || []).map((x) => [Number(x.account_id), { can_ban: Boolean(x.can_ban), can_verify: Boolean(x.can_verify), can_label: Boolean(x.can_label) }]));
       const counts = {};
       for (const row of likes || []) counts[row.item_id] = (counts[row.item_id] || 0) + 1;
-      return json({ listeners: (listeners || []).map((l) => ({ ...l, email: manager ? l.email : '', special: given.get(Number(l.id)) || false })), devices: (tokens || []).length, likes: counts, playlists: (lists || []).length });
+      return json({ listeners: (listeners || []).map((l) => ({ ...l, email: manager ? l.email : '', special: given.get(Number(l.id)) || false, company: labels.has(Number(l.id)) })), devices: (tokens || []).length, likes: counts, playlists: (lists || []).length });
     }
     const listenerMatch = path.match(/^\/api\/admin\/app\/listeners\/(\d+)$/);
     // Edit a listener from the dashboard: name, picture, and the blue badge shown in the app.

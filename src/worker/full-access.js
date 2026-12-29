@@ -2,7 +2,7 @@
 // checked here by the number of who is signed in, and again in the database, which writes what was done in the same step.
 import { leaveFiles, openCopy } from './closed-files.js';
 import { createSupabaseStorage } from './supabase-db.js';
-import { isOfficial, labelsOf, specialOnes } from './labels.js';
+import { isCompany, isOfficial, labelsOf, specialOnes } from './labels.js';
 import { waveFace, wavesStart } from './faces.js';
 import { dropPictures, gifStop } from './old-pictures.js';
 import { REASONS } from './powers.js';
@@ -17,20 +17,22 @@ const first = (rows) => (rows || [])[0] || null;
 /** What each option on this account would do now (the three dots show exactly these). */
 export async function fullFor(db, me, account) {
   const id = Number(account); if (!isOfficial(me) || !id || isOfficial(id)) return null;
-  const [them, pages, special, labels, held, tied] = await Promise.all([
+  const [them, pages, special, labels, held, tied, company] = await Promise.all([
     db.select('app_listeners', 'select=id,verified,locked,owner_account&id=eq.' + id + '&limit=1').then(first),
     db.select('app_artists', 'select=id,verified,owner&listener_page=eq.0&account_id=eq.' + id).then((r) => r || []),
     specialOnes(db, [id]), labelsOf(db, id),
     db.select('app_full_holds', 'select=ref&kind=eq.person&ref=eq.' + id + '&limit=1').then(first),
     db.select('app_affiliates', 'select=main_id&account_id=eq.' + id + '&limit=1').then(first).catch(() => null),
+    isCompany(db, id),
   ]);
   if (!them) return null;
   const safe = Boolean(them.owner_account) || id === 6; const fixed = [them, ...pages].some((x) => Number(x.verified) > 1 || Number(x.owner));
   return {
     edit: true,
     ...(fixed ? {} : { verify: (pages.length ? pages : [them]).some((x) => Number(x.verified)) ? 'unverify' : 'verify' }),
-    ...(special.has(id) ? {} : { label: labels.includes('artist') ? 'unlabel' : 'label' }),
-    special: special.has(id) ? 'unspecial' : 'special',
+    ...(special.has(id) || company ? {} : { label: labels.includes('artist') ? 'unlabel' : 'label' }),
+    ...(company ? {} : { special: special.has(id) ? 'unspecial' : 'special' }),
+    ...(company ? { company: 'uncompany' } : special.has(id) || them.owner_account ? {} : { company: 'company' }),
     main: tied ? 'untie' : 'tie',
     ...(held ? { hide: 'show' } : safe ? {} : { hide: 'hide' }),
     ...(them.locked === 'ban' ? { ban: 'unban' } : safe ? {} : { ban: 'ban' }),
@@ -97,6 +99,12 @@ export async function handleFull(all) {
       const main = act === 'tie' ? Number(data.main) || 0 : null; if (main === 0) return fail('Not found.', 404);
       const said = await db.rpc('app_full_affiliate', { p_actor: me, p_account: id, p_main: main });
       if (said !== 'ok' && said !== 'same') return fail(...(NO[said] || NO.no));
+      return reply({ ok: true, full: await fullFor(db, me, id) });
+    }
+    if (act === 'company' || act === 'uncompany') {
+      const said = await db.rpc('app_set_company', { p_account: id, p_on: act === 'company', p_by: '@LuKaWaves' });
+      if (said !== 'ok' && said !== 'same') return fail(...(NO[said] || NO.no));
+      ctx.waitUntil(bump());
       return reply({ ok: true, full: await fullFor(db, me, id) });
     }
     if (!PERSON_ACTS.includes(act)) return fail('Not allowed.', 403);

@@ -11,7 +11,7 @@ import { Icon, Press, T, VerifiedBadge } from './ui';
 
 export const VERIFY = '/api/app/verify';
 export type Asked = { status: 'open' | 'yes' | 'no'; sentAt: string; decidedAt: string | null; links: Partial<Record<Site, string>>; idKind: string; ageOk: boolean; reason?: string; words?: string; fix?: ('id' | 'links')[]; againAt?: string | null; remind?: boolean };
-export type Mark = { kind: 'person' | 'artist' | 'official'; at: string | null; /** Any moment of its month, when the day isn't known. */ month?: string; accounts: Site[] };
+export type Mark = { kind: 'person' | 'artist' | 'official' | 'company'; at: string | null; /** Any moment of its month, when the day isn't known. */ month?: string; accounts: Site[] };
 export type Verify = { can: boolean; marked?: boolean; /** What stands behind their mark. */ mark?: Mark; /** They may ask though they're verified (the owner, trying it). */ again?: boolean; email?: string; phoneOn?: boolean; phone?: string; asked?: Asked | null };
 
 export const SITE_LOOK: Record<Site, { icon: IconName; name: WordKey; hint: WordKey }> = {
