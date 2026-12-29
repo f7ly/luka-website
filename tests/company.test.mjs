@@ -79,4 +79,5 @@ test('a company’s page in Music wears its note too, not an artist’s check', 
   const src = readFileSync(new URL('../app/src/lib/catalog.tsx', import.meta.url), 'utf8'); const line = src.match(/^ {4}verified: (.+),$/m)?.[1]; assert.ok(line);
   const said = (verified) => new Function('row', 'return ' + line)({ verified });
   assert.equal(said(5), 'music'); assert.equal(said(1), true); assert.equal(said(0), false);
+  assert.match(readFileSync(new URL('../app/src/app/artist.tsx', import.meta.url), 'utf8'), /artist\.verified === 'music' \? <HandleLine [^>]*labels=\{\['company'\]\}/);
 });
