@@ -61,4 +61,5 @@ test('the caption box stands at the side with no pill behind it, over a light sh
   const src = readFileSync(new URL('../app/src/app/story-create.tsx', import.meta.url), 'utf8'); const box = src.slice(src.indexOf("placeholder={t('addCaption')}")).split('/>')[0];
   assert.match(box, /textAlign: rtl \? 'right' : 'left', *\}|fontSize: 13, fontWeight: '600', textAlign: rtl \? 'right' : 'left'/); assert.doesNotMatch(box, /borderRadius|backgroundColor/);
   assert.match(src, /alignItems: rtl \? 'flex-end' : 'flex-start'/);
+  assert.match(src, /picked\.kind === 'video' \? \[\] : \[media \? \{ key: 'background'/, 'a video has no background choice');
 });

@@ -674,7 +674,8 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
     { key: 'music', label: t('musicWord'), icon: 'musical-notes-outline', on: () => setChoosing(true) },
     { key: 'effects', label: t('effectsWord'), icon: 'sparkles-outline', on: () => setStrip(!strip) },
     picked.kind === 'video' ? { key: 'sound', label: muted ? t('soundOffWord') : t('soundOnWord'), icon: muted ? 'volume-mute-outline' : 'volume-high-outline', on: () => setMuted(!muted) } : null,
-    media ? { key: 'background', label: t('backgroundWord'), icon: 'image-outline', on: () => { setStrip(false); setBackMode(layout); } } : { key: 'back', label: t('backgroundWord'), icon: 'color-palette-outline', on: () => setBack((back + 1) % TEXT_BACKS.length) },
+    // What's behind a picture is a photo's choice (a video fills its frame); a written story has its own colours.
+    ...(picked.kind === 'video' ? [] : [media ? { key: 'background', label: t('backgroundWord'), icon: 'image-outline', on: () => { setStrip(false); setBackMode(layout); } } : { key: 'back', label: t('backgroundWord'), icon: 'color-palette-outline', on: () => setBack((back + 1) % TEXT_BACKS.length) }]),
     { key: 'draw', label: t('drawWord'), icon: 'brush-outline', on: () => setDrawing(true) },
     { key: 'mention', label: t('mentionWord'), icon: 'at', on: () => setForm({ kind: 'mention', index: null }) },
     { key: 'save', label: t('saveWord'), icon: 'download-outline', on: save },
