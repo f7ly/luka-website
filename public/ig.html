@@ -720,7 +720,7 @@
       // ---- Story parts: a long video that Snapchat cut into pieces, joined back into one MP4 ----
       function loadScript(src) { return new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = no; document.head.appendChild(t); }); }
       let mergeReady = null;
-      const ensureMerge = () => mergeReady || (mergeReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/snap-merge.js?v=20261221-1')).catch((e) => { mergeReady = null; throw e; }));
+      const ensureMerge = () => mergeReady || (mergeReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/snap-merge.js?v=20261229-1')).catch((e) => { mergeReady = null; throw e; }));
       const sizeText = (b) => (b / 1e6 >= 1 ? (b / 1e6).toFixed(1) + ' MB' : Math.round(b / 1e3) + ' KB');
       async function saveFiles(files, btn, label, doneText) {
         if (os === 'apple' && navigator.canShare && navigator.canShare({ files })) {

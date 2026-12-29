@@ -57,7 +57,7 @@
           w: vt.video ? vt.video.width : vt.track_width, h: vt.video ? vt.video.height : vt.track_height,
           description: cfg ? boxBytes(cfg) : null, matrix: Array.from(vt.matrix || []).join(','),
           fps: vt.nb_samples && vt.duration ? vt.nb_samples / (vt.duration / vt.timescale) : 0,
-          samples: out.v
+          samples: out.v, ...shown(mp4, vt.id, info.timescale, vt.timescale)
         },
         audio: null
       };
@@ -67,7 +67,7 @@
         const esds = findBox(aentry, 'esds');
         let asc = null;
         try { asc = esds && esds.esd ? esds.esd.findDescriptor(4).findDescriptor(5).data : null; } catch (e) { asc = null; }
-        part.audio = { codec: at.codec, rate: at.audio ? at.audio.sample_rate : 0, channels: at.audio ? at.audio.channel_count : 0, asc: asc ? new Uint8Array(asc) : null, samples: out.a };
+        part.audio = { codec: at.codec, rate: at.audio ? at.audio.sample_rate : 0, channels: at.audio ? at.audio.channel_count : 0, asc: asc ? new Uint8Array(asc) : null, samples: out.a, ...shown(mp4, at.id, info.timescale, at.timescale) };
       }
       resolve(part);
     });
@@ -88,11 +88,40 @@
     if (a.audio && !/^mp4a/.test(a.audio.codec)) throw new Problem('audio-codec');
   }
 
+  /** What an edit list hides at the start of a track, and how long it shows (seconds). */
+  function shown(mp4, id, movieScale, scale) {
+    const e = mp4.getTrackById(id)?.edts?.elst?.entries; if (!e || e.length !== 1 || !(e[0].media_time >= 0)) return { hidden: 0, seconds: 0 };
+    return { hidden: e[0].media_time / scale, seconds: e[0].segment_duration / movieScale };
+  }
+  /** Full copies of one long video overlap: each part starts with the last frames of the one before, hidden by its edit list.
+   *  Those are the very same bytes, so they're left out and the parts run on. Where only some do, a joined video would be wrong: refused. */
+  function runOn(parts) {
+    const again = parts.map((p, i) => {
+      const vs = p.video.samples, scale = vs[0] ? vs[0].ts : 1, n = p.video.hidden > 0.1 ? vs.filter((s) => s.cts < p.video.hidden * scale - 0.5).length : 0, before = i ? parts[i - 1].video.samples : [];
+      p.video.skip = n;
+      return n > 0 && n < vs.length && n <= before.length && vs.slice(0, n).every((s, k) => same(s.data, before[before.length - n + k].data));
+    });
+    if (!again.some(Boolean)) return false;
+    parts.forEach((p, i) => { if (!p.video.seconds || (p.video.skip && !again[i]) || p.video.samples.some((s) => s.cts !== s.dts)) throw new Problem('mismatch', 'overlap, part ' + (i + 1)); });
+    return true;
+  }
+  /** The parts of one long video on one timeline, each picture and sound where it was. */
+  function placeAll(parts, addVideo, addAudio) {
+    const us = (t, ts) => (t * 1e6) / ts; let base = 0, soundEnd = 0; const lengths = [];
+    parts.forEach((p, pi) => {
+      p.video.samples.forEach((s, i) => { if (i >= p.video.skip) addVideo(p, s, pi === 0 && i === 0, Math.max(0, base + us(s.cts, s.ts) - p.video.hidden * 1e6)); });
+      // Sound comes in its own little pieces: one that starts well before the last one ended is the same moment again.
+      if (p.audio) p.audio.samples.forEach((s, i) => { const at = base + us(s.cts, s.ts) - p.audio.hidden * 1e6, long = us(s.dur, s.ts); if (pi && at < soundEnd - long / 2) return; const put = Math.max(0, !pi ? us(s.cts, s.ts) : at - soundEnd > long ? at : soundEnd); addAudio(p, s, pi === 0 && i === 0, put, long); soundEnd = put + long; });
+      lengths.push(p.video.seconds); base += p.video.seconds * 1e6;
+    });
+    return { seconds: base / 1e6, lengths };
+  }
+
   async function merge(buffers, onProgress) {
     if (!root.MP4Box || !root.Mp4Muxer) throw new Problem('broken');
     const parts = [];
     for (let i = 0; i < buffers.length; i++) { parts.push(await readPart(buffers[i])); if (onProgress) onProgress(0.4 + 0.3 * (i + 1) / buffers.length); }
-    check(parts);
+    check(parts); const over = runOn(parts);
     const v0 = parts[0].video, a0 = parts[0].audio;
     let target = new root.Mp4Muxer.ArrayBufferTarget();
     const rot = (() => { const m = v0.matrix.split(',').map(Number); if (m.length < 5) return 0; const deg = Math.round(Math.atan2(m[1], m[0]) * 180 / Math.PI); return [0, 90, 180, 270].includes((deg + 360) % 360) ? (deg + 360) % 360 : 0; })();
@@ -106,7 +135,9 @@
     const us = (t, ts) => (t * 1e6) / ts;
     let base = 0, total = 0;
     const lengths = [];
-    parts.forEach((p, pi) => {
+    const vMeta = (p) => ({ decoderConfig: { codec: p.video.codec, codedWidth: p.video.w, codedHeight: p.video.h, description: p.video.description } }), aMeta = (p) => ({ decoderConfig: { codec: 'mp4a.40.2', numberOfChannels: p.audio.channels, sampleRate: p.audio.rate, description: p.audio.asc || undefined } });
+    if (over) { const got = placeAll(parts, (q, x, first, at) => muxer.addVideoChunkRaw(x.data, x.key ? 'key' : 'delta', at, (x.dur * 1e6) / x.ts, first ? vMeta(q) : undefined, 0), (q, x, first, at, long) => muxer.addAudioChunkRaw(x.data, 'key', at, long, first ? aMeta(q) : undefined)); total = got.seconds * 1e6; lengths.push(...got.lengths); }
+    else parts.forEach((p, pi) => {
       const vs = p.video.samples, as = p.audio ? p.audio.samples : [];
       // Both tracks of a part share its own timeline; it starts at the earliest decode time.
       const v0dts = vs.length ? us(vs[0].dts, vs[0].ts) : 0;
