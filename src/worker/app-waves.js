@@ -472,7 +472,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   // Reported already by the same person: it counts once. True when it's a new one.
   const reported = (table, row) => db.insert(table, row, { returning: false }).then(() => true, (problem) => { if (problem?.code === '23505') return false; throw problem; });
   const canSee = async (id) => {
-    const w = ((await db.select('app_waves', 'select=id,account_id,artist_id,visibility,status,removed_at,allow_comments&id=eq.' + Number(id) + '&limit=1').catch(() => [])) || [])[0];
+    const w = ((await sure(() => db.select('app_waves', 'select=id,account_id,artist_id,visibility,status,removed_at,allow_comments&id=eq.' + Number(id) + '&limit=1'))) || [])[0];
     if (!w) return null;
     if (Number(w.account_id) === me && me) return w.status === 'removed' ? null : w;
     if (!(await withHeld(db, me, 'wave', [w])).length) return null;
@@ -595,11 +595,11 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       if (other === 'city' && !said) return reply({ waves: [], city });
       if (other === 'community') {
         if (before) return reply({ waves: [], city });
-        const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + shownToAll + '&created_at=gte.' + new Date(Date.now() - 45 * 864e5).toISOString() + '&order=comments.desc,shares.desc,likes.desc,created_at.desc&limit=80').catch(() => [])) || [];
+        const rows = (await sure(() => db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + shownToAll + '&created_at=gte.' + new Date(Date.now() - 45 * 864e5).toISOString() + '&order=comments.desc,shares.desc,likes.desc,created_at.desc&limit=80'))) || [];
         return reply({ waves: await dress((await visible(rows)).slice(0, 40)), city });
       }
       for (let i = 0; i < 4 && got.length < PAGE && more; i++) {
-        const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + shownToAll + '&or=(' + said + ')' + (before ? '&created_at=lt.' + encodeURIComponent(before) : '') + '&order=created_at.desc&limit=' + PAGE * 2).catch(() => [])) || [];
+        const rows = (await sure(() => db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + shownToAll + '&or=(' + said + ')' + (before ? '&created_at=lt.' + encodeURIComponent(before) : '') + '&order=created_at.desc&limit=' + PAGE * 2))) || [];
         more = rows.length === PAGE * 2; if (rows.length) before = rows[rows.length - 1].created_at;
         got.push(...(await visible(rows)));
       }
@@ -619,7 +619,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       // Pages by time. Ones you may not see are left out, so it reads on until a page is full (or there's no more).
       let before = text(url.searchParams.get('before'), 40); const got = []; let more = true;
       for (let i = 0; i < 5 && got.length < PAGE && more; i++) {
-        const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&or=(' + or + ')' + (before ? '&created_at=lt.' + encodeURIComponent(before) : '') + '&order=created_at.desc&limit=' + PAGE * 2).catch(() => [])) || [];
+        const rows = (await sure(() => db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&or=(' + or + ')' + (before ? '&created_at=lt.' + encodeURIComponent(before) : '') + '&order=created_at.desc&limit=' + PAGE * 2))) || [];
         more = rows.length === PAGE * 2;
         if (rows.length) before = rows[rows.length - 1].created_at;
         got.push(...(await visible(rows)).filter((w) => tab !== 'friends' || Number(w.account_id) !== me));
@@ -652,9 +652,9 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const [candidates, seen, nope, follows, artistFollows, likedTracks, played, likedWaves, history] = await Promise.all([
       // With a ranking, the waves posted since it ran come too (the newest 60), so a new wave shows at once.
       rank
-        ? Promise.all([byIds(rankIds), db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + shownToAll + '&order=created_at.desc&limit=60').then((r) => r || []).catch(() => [])])
+        ? Promise.all([byIds(rankIds), sure(() => db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + shownToAll + '&order=created_at.desc&limit=60')).then((r) => r || [])])
           .then(([ranked, newest]) => { const have = new Set(ranked.map((w) => Number(w.id))); return [...ranked, ...newest.filter((w) => !have.has(Number(w.id)))]; })
-        : db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + shownToAll + '&created_at=gte.' + since + '&order=created_at.desc&limit=500').then((r) => r || []).catch(() => []),
+        : sure(() => db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + shownToAll + '&created_at=gte.' + since + '&order=created_at.desc&limit=500')).then((r) => r || []),
       viewerQ ? db.select('app_wave_views', 'select=wave_id&' + viewerQ + '&created_at=gte.' + recent + '&limit=1500').then((r) => r || []).catch(() => []) : [],
       me ? db.select('app_wave_not_interested', 'select=wave_id&account_id=eq.' + me).then((r) => r || []).catch(() => []) : [],
       me ? db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + me).then((r) => r || []).catch(() => []) : [],
@@ -806,7 +806,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
 
   const oneX = path.match(/^\/api\/app\/w\/waves\/(\d+)$/);
   if (oneX && method === 'GET') {
-    const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&id=eq.' + Number(oneX[1]) + '&limit=1').catch(() => [])) || [];
+    const rows = (await sure(() => db.select('app_waves', 'select=' + WAVE_COLUMNS + '&id=eq.' + Number(oneX[1]) + '&limit=1'))) || [];
     const w = rows[0];
     if (!w || (Number(w.account_id) !== me && !(await withHeld(db, me, 'wave', [w])).length) || !(await visible([w])).length) return fail('This wave is gone.', 404);
     return reply({ wave: (await dress([w]))[0] });
@@ -820,8 +820,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const userX = path.match(/^\/api\/app\/w\/profile\/user\/([A-Za-z0-9._]{1,30})$/);
   if (userX && method === 'GET') {
     const name = userX[1];
-    const a = ((await db.select('app_artists', 'select=id,account_id&listener_page=eq.0' + (isOfficial(me) ? '' : '&published=eq.1') + '&or=(wave_username.ilike.' + likeName(name) + ',and(wave_username.is.null,username.ilike.' + likeName(name) + '))&limit=1').catch(() => [])) || [])[0];
-    const p = a ? null : ((await db.select('app_listeners', 'select=id&username=ilike.' + likeName(name) + '&limit=1').catch(() => [])) || [])[0];
+    const a = ((await sure(() => db.select('app_artists', 'select=id,account_id&listener_page=eq.0' + (isOfficial(me) ? '' : '&published=eq.1') + '&or=(wave_username.ilike.' + likeName(name) + ',and(wave_username.is.null,username.ilike.' + likeName(name) + '))&limit=1'))) || [])[0];
+    const p = a ? null : ((await sure(() => db.select('app_listeners', 'select=id&username=ilike.' + likeName(name) + '&limit=1'))) || [])[0];
     if (!a && !p) return fail('Not found.', 404);
     const owner = a ? Number(a.account_id) : Number(p.id); if (owner && (await blockersOf(db, me, [owner])).size && !(await mayUnban(owner))) return fail('Not found.', 404);
     return reply({ kind: a ? 'artist' : 'person', id: Number((a || p).id) });
@@ -831,7 +831,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const id = Number(profX[2]);
     let author; let accountId = 0; let artistId = 0; let rights = null;
     if (profX[1] === 'artist') {
-      const a = waveFace((await Promise.all([db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,bio,account_id,listener_page,published' + WAVE_FACE + '&id=eq.' + id + '&limit=1').then((r) => r?.[0]).catch(() => null), blockedWith()]))[0]);
+      const a = waveFace((await Promise.all([sure(() => db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,bio,account_id,listener_page,published' + WAVE_FACE + '&id=eq.' + id + '&limit=1')).then((r) => r?.[0]), blockedWith()]))[0]);
       if (!a || (Number(a.published) === 0 && !isOfficial(me) && !(me && Number(a.account_id) === me))) return fail('Not found.', 404);
       artistId = id; accountId = Number(a.account_id) || 0;
       if (accountId !== me) { rights = powersFor(db, me, accountId); rights.catch(() => {}); }
@@ -839,8 +839,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     } else {
       // An account that runs an artist page has one profile: the artist's.
       if (id !== me) { rights = powersFor(db, me, id); rights.catch(() => {}); }
-      const [page, p, labels] = await Promise.all([db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.0' + (id === me || isOfficial(me) ? '' : '&published=eq.1') + '&limit=1').then((r) => r?.[0]).catch(() => null),
-        db.select('app_listeners', 'select=id,name,username,avatar_url,verified,bio&id=eq.' + id + '&limit=1').then((r) => r?.[0]).catch(() => null), labelsOf(db, id), blockedWith()]);
+      const [page, p, labels] = await Promise.all([sure(() => db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.0' + (id === me || isOfficial(me) ? '' : '&published=eq.1') + '&limit=1')).then((r) => r?.[0]),
+        sure(() => db.select('app_listeners', 'select=id,name,username,avatar_url,verified,bio&id=eq.' + id + '&limit=1')).then((r) => r?.[0]), labelsOf(db, id), blockedWith()]);
       if (page) { url.pathname = '/api/app/w/profile/artist/' + Number(page.id); return handleWaves(new Request(url.toString(), request), env, url, ctx, { db, listenerFrom, mediaUrl: media, handleTaken }); }
       if (!p) return fail('Not found.', 404);
       accountId = id;
@@ -869,7 +869,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       accountId ? db.select('app_listeners', 'select=created_at&id=eq.' + accountId + '&limit=1').then((r) => r?.[0]?.created_at || null).catch(() => null) : null,
       me && !mine && accountId ? bellOn(db, me, accountId) : false];
     const [rows, real, iFollow, liked, joined, confs, , asked, theyFollow, reposted, saves, theme, joinedAt, bell] = await Promise.all([
-      db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + filter + (mine ? '&status=neq.removed' : '&' + live) + '&order=pinned_at.desc.nullslast,created_at.desc&limit=200').then((r) => r || []).catch(() => []),
+      sure(() => db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + filter + (mine ? '&status=neq.removed' : '&' + live) + '&order=pinned_at.desc.nullslast,created_at.desc&limit=200')).then((r) => r || []),
       db.rpc('app_follow_counts', { p_account: accountId || 0, p_artist: artistId || 0 }).then((x) => (Array.isArray(x) ? x[0] : x) || null).catch(() => null),
       me && !mine ? (artistId
         ? db.select('app_follows', 'select=artist_id&listener_id=eq.' + me + '&artist_id=eq.' + artistId).then((r) => (r || []).length > 0).catch(() => false)
@@ -973,7 +973,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const mine = listX[1] === 'person' && id === me;
     const sound = listX[1] === 'sound';
     const [rows, count, top, long] = await Promise.all([
-      db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + filter + (mine ? '&status=neq.removed' : '&' + (['sound', 'original'].includes(listX[1]) ? shownToAll : live)) + (['sound', 'original'].includes(listX[1]) ? '&order=created_at.desc' : '&order=pinned_at.desc.nullslast,created_at.desc') + '&limit=120').then((r) => r || []).catch(() => []),
+      sure(() => db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + filter + (mine ? '&status=neq.removed' : '&' + (['sound', 'original'].includes(listX[1]) ? shownToAll : live)) + (['sound', 'original'].includes(listX[1]) ? '&order=created_at.desc' : '&order=pinned_at.desc.nullslast,created_at.desc') + '&limit=120')).then((r) => r || []),
       ['sound', 'original'].includes(listX[1]) ? db.select('app_waves', 'select=id&' + filter + '&' + shownToAll + '&limit=10000').then((r) => (r || []).length).catch(() => 0) : Promise.resolve(0),
       sound ? soundFirst(db, me, id) : null,
       sound ? db.select('app_tracks', 'select=duration_ms&id=eq.' + id + '&published=eq.1&limit=1').catch(() => []) : null,
