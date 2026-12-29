@@ -1,4 +1,5 @@
 // The top of someone's page in the music, above the waves: their name, what they are, their numbers and their words beside their picture, then the buttons.
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Platform, Share, useWindowDimensions, View } from 'react-native';
@@ -9,6 +10,7 @@ import { useSettings } from '../lib/settings';
 import { PlayButton } from './Moving';
 import { BackArrow, SIDE, SmallTitle } from './MusicParts';
 import type { WaveTop } from './Page';
+import { BannerFade } from './PersonHead';
 import { ARABIC, Avatar, Icon, Press, T, tight, useRow, WholeCover } from './ui';
 
 const FACE = 116;
@@ -29,22 +31,27 @@ export function FaceName({ children, room, most = 33, badge }: { children: strin
 
 /** What someone's page puts above its waves: `<Page wave={faceTop({...})}>`. */
 export function faceTop(p: Top): WaveTop {
-  return { crest: 132, side: <BackArrow />, title: <SmallName name={p.name} badge={p.smallBadge} />, top: <FaceTop {...p} /> };
+  return { crest: 132, side: <BackArrow />, title: <SmallName name={p.name} badge={p.smallBadge} />, top: <FaceTop {...p} />, behind: p.banner ? <Banner uri={p.banner} /> : undefined };
 }
-type Top = { name: string; picture?: string; badge?: ReactNode; /** The same in the small bar. */ smallBadge?: ReactNode; /** Their @username and what they are. */ handle?: ReactNode; counts?: ReactNode; city?: string; bio?: string; buttons?: ReactNode; onPicture?: () => void };
+/** Their banner, as on their profile. */
+function Banner({ uri }: { uri: string }) {
+  const { colors } = useSettings();
+  return <><Image source={{ uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" /><BannerFade into={colors.bg} /></>;
+}
+type Top = { /** Behind it all. */ banner?: string; name: string; picture?: string; badge?: ReactNode; /** The same in the small bar. */ smallBadge?: ReactNode; /** Their @username and what they are. */ handle?: ReactNode; counts?: ReactNode; city?: string; bio?: string; buttons?: ReactNode; onPicture?: () => void };
 
 function SmallName({ name, badge }: { name: string; badge?: ReactNode }) {
   const row = useRow();
   return <View style={[row, { gap: 6, alignItems: 'center', maxWidth: '100%' }]}><View style={{ flexShrink: 1 }}><SmallTitle>{name}</SmallTitle></View>{badge}</View>;
 }
 
-function FaceTop({ name, picture, badge, handle, counts, city, bio, buttons, onPicture }: Top) {
+function FaceTop({ name, picture, badge, handle, counts, city, bio, buttons, onPicture, banner }: Top) {
   const row = useRow(); const { rtl } = useSettings(); const { width } = useWindowDimensions(); const room = width - SIDE * 2 - FACE - 12;
   const face = name ? <Avatar name={name} uri={picture || undefined} size={FACE} /> : <View style={{ width: FACE, height: FACE }} />;
   return (
     <View style={{ paddingHorizontal: SIDE, paddingBottom: 8 }}>
       <View style={[row, { height: 32, alignItems: 'center' }]}><BackArrow /></View>
-      <View style={[row, { marginTop: 10, gap: 12, minHeight: FACE, alignItems: 'center', justifyContent: 'space-between' }]}>
+      <View style={[row, { marginTop: banner ? 66 : 10, gap: 12, minHeight: FACE, alignItems: 'center', justifyContent: 'space-between' }]}>
         <View style={{ flex: 1, minWidth: 0, alignItems: rtl ? 'flex-end' : 'flex-start' }}>
           {name ? <FaceName room={room} badge={badge}>{name}</FaceName> : null}
           {handle ? <View style={{ marginTop: 3, maxWidth: '100%' }}>{handle}</View> : null}
