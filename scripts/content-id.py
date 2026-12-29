@@ -10,7 +10,7 @@
 import base64, json, os, re, subprocess, sys, tarfile, tempfile, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
-import song_peaks
+import song_peaks, song_tune
 
 API = 'https://lukahere.com/api/app'
 HERE = 'prints'
@@ -282,12 +282,12 @@ def points_shelf(made):
     for k in range(0, len(missing), 100):
         for p in call('/contentid/peaks?ids=' + ','.join(map(str, missing[k:k + 100])))['peaks']:
             with open(name(p['id']), 'w') as f:
-                f.write(p['peaks'])
+                f.write(p['peaks'] + '\n' + (p.get('tune') or ''))
     songs = {}
     for i in made:
         if os.path.exists(name(i)):
             with open(name(i)) as f:
-                songs[int(i)] = song_peaks.unpack(f.read())
+                songs[int(i)] = song_peaks.unpack(f.readline().strip())
     songs = {i: p for i, p in songs.items() if len(p) >= 20}
     return song_peaks.Shelf(songs) if songs else None
 
@@ -326,6 +326,43 @@ def try_out(shelf, times=200):
         print('try-out noise', noise, 'right', right, 'another', wrong, 'missed', missed, 'found with the song away', other)
 
 
+def by_points(made, later):
+    """Every song in what was posted, by its points; told once its post is out, which never waits for this. What isn't
+    a song's recording may be the same tune, sung or played by others: only for a person to look at."""
+    shelf, others = points_shelf(made), []
+    if not shelf:
+        return
+
+    def tell(kind, i, heard):
+        call('/contentid/heard', {'items': [{'kind': kind, 'id': i, 'heard': heard}]})
+    for kind, i, wav, _ in later:
+        try:
+            got = heard_in(shelf, wav)
+            if got:
+                tell(kind, i, got)
+            else:
+                others.append((kind, i, song_tune.tune(song_peaks.sound(wav))))
+            print('points:', kind, '->', got['strength'] if got else 'none')
+        except Exception as e:
+            print('points:', kind, type(e).__name__)
+    kept = {}
+    for i in made if others else []:
+        try:
+            with open(os.path.join(POINTS, f'{i}.txt')) as f:
+                c = song_tune.unpack(f.read().split('\n')[1])
+            if len(c) > 30:
+                kept[int(i)] = c
+        except Exception:
+            pass  # not made yet
+    if len(kept) < 2:
+        return
+    tunes = song_tune.Tunes(kept)
+    for kind, i, q in others:
+        got = song_tune.nearest(tunes, q)
+        if got:
+            tell(kind, i, {'id': got[0], 'score': round(got[1] * 10, 2), 'share': round(got[1], 3), 'parts': 1, 'of': 1, 'from': 0, 'at': 0, 'strength': 'cover'})
+
+
 def main():
     todo = call('/contentid/pending?more=' + str(int(os.environ.get('MORE') or 12)))
     lock = todo.get('lock') or ''
@@ -343,10 +380,10 @@ def listen(todo):
     points = {x['id']: x for x in todo.get('peaks') or []}
 
     def point(song, path):
-        p = song_peaks.points(song_peaks.sound(path)); text = song_peaks.pack(p)
-        call('/contentid/peaks', {'items': [{'id': song['id'], 'file': song['file'], 'peaks': text, 'seconds': float(p[-1, 0]) if len(p) else 0}]})
+        x = song_peaks.sound(path); p = song_peaks.points(x); text = song_peaks.pack(p); tune = song_tune.pack(song_tune.tune(x))
+        call('/contentid/peaks', {'items': [{'id': song['id'], 'file': song['file'], 'peaks': text, 'tune': tune, 'seconds': float(p[-1, 0]) if len(p) else 0}]})
         with open(os.path.join(POINTS, f"{song['id']}.txt"), 'w') as f:
-            f.write(text)
+            f.write(text + '\n' + tune)
         todo['peaked'].append(song['id'])
     for song in todo['songs']:
         try:
@@ -410,8 +447,8 @@ def listen(todo):
         time.sleep(2)
         todo = call('/contentid/pending?more=0')
         asked = todo['videos'] + todo['again']
-    results = []
-    by_points = points_shelf(todo['peaked']) if asked and todo.get('mode', 'off') != 'off' and todo.get('peaked') else None
+    results, later = [], []
+    points_on = todo.get('mode', 'off') != 'off' and bool(todo.get('peaked'))
     for video in asked:
         found = {'kind': video['kind'], 'id': video['id'], 'trackId': None}
         work_dir = tempfile.TemporaryDirectory()
@@ -441,17 +478,18 @@ def listen(todo):
                 if len(q) >= NEED:
                     found['print'] = pack(q)
             skip = (ORIGINALS + video['id'],) if video['kind'] == 'wave' else ()
-            if by_points and video.get('wav'):
-                try:
-                    found['heard'] = heard_in(by_points, video['wav'])
-                except Exception as e:
-                    print('  points:', type(e).__name__)
+            if points_on and video.get('wav'):
+                later.append((video['kind'], video['id'], video['wav'], work_dir))
             if video.get('wav'):
                 best, how = heard(shelf, video['wav'], q, skip, work_dir.name)
                 if how:
                     found['how'] = how
             else:
                 best = shelf.find(q, skip=skip)
+                # Looked up again from its print alone, and a new song is in it: listened to properly.
+                if points_on and best and best[0] < ORIGINALS and video.get('url'):
+                    video['file'] = os.path.join(work_dir.name, 'video'); wav = os.path.join(work_dir.name, 'sound.wav'); fetch(video['url'], video['file'])
+                    sound_of(video, wav); later.append((video['kind'], video['id'], wav, work_dir))
             # Someone talking (not one of the app's songs): what they say is written down.
             if video.get('talk') and video.get('kept') and not (best and best[0] < ORIGINALS):
                 try:
@@ -473,12 +511,14 @@ def listen(todo):
         except Exception as e:
             print(video['kind'], video['id'], 'not checked:', e)
             continue
-        print(video['kind'], '->', 'song' if found['trackId'] else found.get('sound', ''), found.get('score', ''), found.get('how', ''), (found.get('heard') or {}).get('strength', ''))
+        print(video['kind'], '->', 'song' if found['trackId'] else found.get('sound', ''), found.get('score', ''), found.get('how', ''))
         results.append(found)
         # Told one by one: a wave waits at the gate for this.
         call('/contentid/results', {'items': results}); results = []
     if results:
         call('/contentid/results', {'items': results})
+    if later:
+        by_points(todo['peaked'], later)
     if trial:
         try_out(shelf)
 

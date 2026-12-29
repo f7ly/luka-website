@@ -52,11 +52,11 @@ test('rights: proof before confirming, confirming before muting, and every step 
   try {
     as(bin('initdb'), ['-D', dir + '/db', '-U', 'postgres', '-A', 'trust', '-N', '-E', 'UTF8']);
     as(bin('pg_ctl'), ['-D', dir + '/db', '-w', '-l', dir + '/log', '-o', `-k ${dir} -c listen_addresses= -c fsync=off`, 'start']);
-    const file = readFileSync(new URL('../supabase/migrations/20270222_rights.sql', import.meta.url), 'utf8'); sql(BASE); sql(file); sql(file);
+    const file = readFileSync(new URL('../supabase/migrations/20270222_rights.sql', import.meta.url), 'utf8'); const tunes = readFileSync(new URL('../supabase/migrations/20270223_tunes.sql', import.meta.url), 'utf8'); sql(BASE); sql(file); sql(file); sql(tunes); sql(tunes);
     assert.equal(sql("select value from settings where key = 'sound_rights'"), 'off', 'off until the owner says');
     sql(STEPS);
     const todo = () => JSON.parse(sql('select app_peaks_todo(9)')); assert.deepEqual(todo().songs.map((x) => x.id), [20, 40, 10], 'whoever has it on, then the most played; a removed page never');
-    sql("insert into app_track_peaks(track_id, peaks, file) values (20, 'x', '/media/audio/b'), (40, 'x', '/media/audio/old')"); assert.deepEqual([todo().made, todo().songs.map((x) => x.id), todo().left], [[20], [40, 10], 2], 'a new sound file is listened to again');
+    sql("insert into app_track_peaks(track_id, peaks, tune, file) values (20, 'x', 'x', '/media/audio/b'), (40, 'x', 'x', '/media/audio/old'), (10, 'x', '', '/media/audio/a')"); assert.deepEqual([todo().made, todo().songs.map((x) => x.id), todo().left], [[20], [40, 10], 2], 'a new sound file is listened to again');
     for (const t of ['app_track_rights', 'app_track_peaks', 'app_sound_matches', 'app_sound_disputes', 'app_rights_log']) { assert.equal(sql(`select relrowsecurity from pg_class where relname = '${t}'`), 't'); for (const who of ['anon', 'authenticated']) assert.equal(sql(`select has_table_privilege('${who}', '${t}', 'select')`), 'f'); }
   } finally { try { as(bin('pg_ctl'), ['-D', dir + '/db', '-m', 'immediate', 'stop']); } catch { /* not started */ } rmSync(dir, { recursive: true, force: true }); }
 });

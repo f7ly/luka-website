@@ -48,8 +48,8 @@ export async function contentIdApi(path, method, request, url, { db, env, body, 
       for (const r of rows) if (r[k.col]) videos.push({ kind, id: Number(r.id), url: file(r[k.col]), ...(kind === 'wave' && !r.words && Number(r.video_volume ?? 1) > 0.05 ? { talk: true } : {}), ...(kind === 'story' && (r.track_id || r.video_muted) ? { look: true } : {}), ...(kind === 'wave' && !r.track_id && !r.sound_wave_id ? await placeFor(env, r[k.col]) : {}), ...(r.layout?.trim ? { from: Number(r.layout.trim.from) || 0, to: Number(r.layout.trim.to) || 0 } : {}) });
       // Nothing was found before, and there are new songs since: looked up again from the print kept.
       if (songs.newest) {
-        const old = (await db.select(k.table, 'select=id,sound_print&kind=eq.video&matched_track_id=is.null&matched_wave_id=is.null&sound_print=not.is.null&content_checked_at=lt.' + encodeURIComponent(songs.newest) + k.live + '&order=id.desc&limit=100').catch(() => [])) || [];
-        for (const r of old) again.push({ kind, id: Number(r.id), print: r.sound_print });
+        const old = (await db.select(k.table, 'select=id,sound_print,' + k.col + '&kind=eq.video&matched_track_id=is.null&matched_wave_id=is.null&sound_print=not.is.null&content_checked_at=lt.' + encodeURIComponent(songs.newest) + k.live + '&order=id.desc&limit=100').catch(() => [])) || [];
+        for (const r of old) again.push({ kind, id: Number(r.id), print: r.sound_print, url: file(r[k.col]) });
       }
     }
     // Original sounds others may use: a new video can have one of those in it too.
@@ -74,13 +74,19 @@ export async function contentIdApi(path, method, request, url, { db, env, body, 
   // The points of each song (see scripts/song_peaks.py): the server's and the listening's only.
   if (path === '/api/app/contentid/peaks' && method === 'GET') {
     const ids = String(url.searchParams.get('ids') || '').split(',').map(Number).filter(Boolean).slice(0, 200);
-    const rows = ids.length ? (await db.select('app_track_peaks', 'select=track_id,peaks,file&track_id=in.(' + ids.join(',') + ')').catch(() => [])) || [] : [];
-    return reply({ peaks: rows.map((r) => ({ id: Number(r.track_id), peaks: r.peaks, file: r.file })) });
+    const rows = ids.length ? (await db.select('app_track_peaks', 'select=track_id,peaks,tune,file&track_id=in.(' + ids.join(',') + ')').catch(() => [])) || [] : [];
+    return reply({ peaks: rows.map((r) => ({ id: Number(r.track_id), peaks: r.peaks, tune: r.tune || '', file: r.file })) });
   }
   if (path === '/api/app/contentid/peaks' && method === 'POST') {
     const items = ((await body(request)).items || []).slice(0, 100).filter((x) => Number(x.id) && typeof x.peaks === 'string' && x.peaks.length < 400000 && /^[A-Za-z0-9+/=]*$/.test(x.peaks));
-    if (items.length) await db.upsert('app_track_peaks', items.map((x) => ({ track_id: Number(x.id), peaks: x.peaks, version: 1, file: String(x.file || '').slice(0, 300), seconds: Number(x.seconds) || 0, made_at: new Date().toISOString() })), { onConflict: 'track_id', returning: false });
+    if (items.length) await db.upsert('app_track_peaks', items.map((x) => ({ track_id: Number(x.id), peaks: x.peaks, version: 1, tune: typeof x.tune === 'string' && x.tune.length < 100000 && /^[A-Za-z0-9+/=]*$/.test(x.tune) ? x.tune : '', file: String(x.file || '').slice(0, 300), seconds: Number(x.seconds) || 0, made_at: new Date().toISOString() })), { onConflict: 'track_id', returning: false });
     return reply({ ok: true, saved: items.length });
+  }
+  // What the points and the tune say, told after the post is out so it never waits for them.
+  if (path === '/api/app/contentid/heard' && method === 'POST') {
+    const mode = await rightsMode(db); let kept = 0;
+    for (const it of ((await body(request)).items || []).slice(0, 100)) if (KINDS[it.kind] && it.heard && await heardIn(db, { kind: it.kind, id: Number(it.id), heard: it.heard, mode })) kept++;
+    return reply({ ok: true, kept });
   }
   if (path === '/api/app/contentid/words' && method === 'POST') return hearWords({ id: Number(url.searchParams.get('id')) || 0, request, env, db, reply, fail: (m, s) => reply({ error: m }, s) });
   if (path === '/api/app/contentid/results' && method === 'POST') {

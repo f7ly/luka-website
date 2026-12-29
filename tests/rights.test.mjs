@@ -56,6 +56,12 @@ run('an artist reaches their own songs’ rights only, and never as staff', asyn
 run('turned on, the older listening doesn’t link; points go to the listening and nowhere else', async (s) => {
   const url = new URL('https://lukahere.com/api/app/contentid/x'); const ask = async (method, path, data) => (await contentIdApi('/api/app/contentid/' + path, method, null, url, { db: s.sb, env: s.env, body: async () => data, reply: (x) => x, mediaUrl: (e, u, v) => v }));
   s.mode('on'); await ask('POST', 'results', { items: [{ kind: 'wave', id: 1, trackId: 70 }] }); assert.equal(s.db.rows('app_waves')[0].matched_track_id ?? null, null);
+  // Another performance of it: waits for a person, whatever else it says, and nothing when it's off.
+  const heard = { id: 71, score: 4, strength: 'cover' }; s.db.rowsOf('app_sound_matches').length = 0;
+  await ask('POST', 'heard', { items: [{ kind: 'wave', id: 1, heard: { ...heard, strength: 'nothing' } }] }); assert.equal(s.db.rows('app_sound_matches').length, 0);
+  await ask('POST', 'heard', { items: [{ kind: 'wave', id: 1, heard }] }); assert.deepEqual([s.db.rows('app_sound_matches')[0].state, s.acts], ['review', []]);
+  await ask('POST', 'heard', { items: [{ kind: 'wave', id: 1, heard: { id: 70, score: 20, strength: 'strong' } }] }); assert.deepEqual(s.acts, ['policy'], 'a sure one is linked, after the post is out');
+  s.mode('off'); s.db.rowsOf('app_sound_matches').length = 0; await ask('POST', 'heard', { items: [{ kind: 'wave', id: 1, heard }] }); assert.equal(s.db.rows('app_sound_matches').length, 0);
   assert.equal((await s.call('GET', '/api/app/contentid/peaks?ids=70', { token: s.me })).status, 403);
   const wf = readFileSync(new URL('../.github/workflows/content-id.yml', import.meta.url), 'utf8'); assert.doesNotMatch(wf, /path: prints/, 'kept locked between runs');
 });
@@ -86,4 +92,19 @@ y = cut(2); print(ask(y)); print(ask(y + r.normal(size=len(y)) * y.std() * 1.5))
 print(ask(np.r_[r.normal(size=80000) * .05, cut(4), r.normal(size=40000) * .05]))
 g = ask(cut(3)); print({g[0], *g[2]} == {3, 9}); print((ask(cut(50)) or ('', ''))[1] or 'nothing')`], { cwd: new URL('..', import.meta.url), encoding: 'utf8' }).trim().split('\n');
   assert.deepEqual(said, ["(2, 'strong', [])", "(2, 'strong', [])", "(2, 'strong', [])", "(4, 'strong', [])", 'True', 'nothing']);
+});
+test('tunes: played again in another key, faster and on another instrument; another tune is nothing', { skip: !py && 'no numpy/scipy here' }, () => {
+  const said = execFileSync('python3', ['-c', String.raw`
+import sys; sys.path.insert(0, 'scripts'); import numpy as np, song_tune as st
+def play(notes, key=0, tempo=1, bright=3, seed=0):
+    r = np.random.default_rng(seed); out = []
+    for f, d in notes:
+        t = np.arange(int(8000 * d / tempo * (1 + r.normal() * .04))) / 8000; out.append(sum(np.sin(2 * np.pi * 220 * 2 ** ((f + key) / 12) * h * t) / h ** (1 + bright / 3) for h in range(1, bright + 3)) * np.exp(-1.5 * t))
+    x = np.concatenate(out); return (x / np.abs(x).max() + r.normal(size=len(x)) * .03).astype(np.float32)
+def song(s): r = np.random.default_rng(s); p = [[(int(r.choice([0, 2, 3, 5, 7, 8, 10, 12])), float(r.choice([.25, .5, .5, 1]))) for _ in range(24)] for _ in range(4)]; return [n for i in (0, 1, 0, 1, 2, 3) for n in p[i]]
+tunes = st.Tunes({i: st.unpack(st.pack(st.tune(play(song(i), seed=i)))) for i in range(16)})
+cut = lambda x: st.tune(x[16 * 8000:50 * 8000])
+for i in (3, 11): print(st.nearest(tunes, cut(play(song(i), 3, 1.07, 1, 99)))[0])
+print(st.nearest(tunes, cut(play(song(77), seed=5))), st.nearest(tunes, st.tune(np.random.default_rng(1).normal(size=240000).astype(np.float32) * .1)))`], { cwd: new URL('..', import.meta.url), encoding: 'utf8' }).trim().split('\n');
+  assert.deepEqual(said, ['3', '11', 'None None']);
 });
