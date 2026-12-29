@@ -38,6 +38,7 @@ if __name__ == '__main__':
                 for i, j in ((a, b), (b, a)):
                     jobs += [('same' if (a, b) in same else 'other', i, j, secs, int(rng.integers(1 << 31)), how) for _ in range(2)]
             jobs += [('none', i, 0, secs, int(rng.integers(1 << 31)), how) for i in ids if i not in mates]
+    jobs = jobs[int(sys.argv[1])::int(sys.argv[2])]
     print('songs', len(ids), 'clips', len(jobs))
     with ProcessPoolExecutor(4, mp_context=FORK) as pool:
         for r in pool.map(ask, jobs, chunksize=4):
