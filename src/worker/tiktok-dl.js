@@ -429,6 +429,8 @@ async function handleSnap(request, env, url) {
   const creator = meta && (meta.creator?.personCreator?.username || meta.creator?.username || meta.creator?.name) || '';
   const dur = meta && /PT([\d.]+)S/.exec(meta.duration || '');
   const base = safeName('snap ' + (creator ? creator + ' ' : '') + r.id.slice(0, 12)) || 'snap';
+  // What the file really is, and the fuller copy when there's one.
+  let real = null; try { if (/(^|\.)sc-cdn\.net$/.test(new URL(video).hostname)) { const t = { u: video, r: 'https://www.snapchat.com/', t: 'video/mp4' }, head = await partHeader(video, t.r), more = await fullerSnap(t, head); if (more) video = more.u; real = more ? more.head : head.ok ? head : null; } } catch { real = null; }
   const tok = (u, name, type) => sign(env, { u, c: '', r: 'https://www.snapchat.com/', n: name, t: type });
   return out({
     ok: true, source: 'snap', id: r.id,
@@ -436,7 +438,7 @@ async function handleSnap(request, env, url) {
     author: creator, authorName: '',
     cover: meta && meta.thumbnailUrl ? await tok(meta.thumbnailUrl, base + '.jpg', 'image/jpeg') : '',
     seconds: dur ? Number(dur[1]) : 0,
-    video: { w: Number(meta && meta.width) || 0, h: Number(meta && meta.height) || 0, bitrate: 0, size: 0, codec: '', token: await tok(video, base + '.mp4', 'video/mp4') },
+    video: { w: (real && real.w) || Number(meta && meta.width) || 0, h: (real && real.h) || Number(meta && meta.height) || 0, bitrate: real && real.seconds ? Math.round(real.bytes * 8 / real.seconds) : 0, size: (real && real.bytes) || 0, codec: real && real.codec ? (/^avc/.test(real.codec) ? 'H.264' : 'HEVC') : '', token: await tok(video, base + '.mp4', 'video/mp4') },
     audio: null, images: []
   });
 }
@@ -475,8 +477,13 @@ async function partHeader(u, referer) {
   let b = new Uint8Array(await r.arrayBuffer());
   const total = Number((r.headers.get('content-range') || '').split('/')[1]) || b.length;
   const find = (tag) => { for (let i = 4; i < b.length - 4; i++) if (b[i] === tag.charCodeAt(0) && b[i + 1] === tag.charCodeAt(1) && b[i + 2] === tag.charCodeAt(2) && b[i + 3] === tag.charCodeAt(3)) return i - 4; return -1; };
-  if (find('mvhd') < 0 && total > b.length && total < 60e6) {
-    // moov at the end: take the whole (small) file
+  if (b.length > 12 && String.fromCharCode(...b.slice(4, 8)) !== 'ftyp') return { ok: false, status: r.status, bytes: total }; // not a video anyone can play
+  if (find('mvhd') < 0 && total > b.length) {
+    // The way phones write it, what's in the file is at its end: that end is read alone.
+    const end = await fetch(u, { headers: { 'user-agent': DESKTOP_UA, referer, range: 'bytes=' + Math.max(b.length, total - 524288) + '-' + (total - 1) } });
+    if (end.status === 206) b = new Uint8Array(await end.arrayBuffer()); else end.body?.cancel().catch(() => {});
+  }
+  if (find('mvhd') < 0 && total > b.length && total < 20e6) {
     const full = await fetch(u, { headers: { 'user-agent': DESKTOP_UA, referer } });
     b = new Uint8Array(await full.arrayBuffer());
   }
@@ -722,14 +729,24 @@ async function snapStory(env, { user, sid, page: given }) {
 
 // ---- POST /api/dl/snap/info { tokens }: what each file really is, read from its first bytes. A few at a time. ----
 const readBody = async (request) => { try { const t = await request.text(); return t.length < 400000 ? JSON.parse(t) : null; } catch { return null; } };
-// Snapchat's pages list a light copy of each video (480 wide). For some videos a fuller copy (version 27, 540 wide and
-// about three times the detail) is public at the same address; where it isn't, Snapchat answers 404.
-async function fullerSnap(t) {
-  const u = new URL(t.u), cut = u.pathname.lastIndexOf('/') + 1, seg = u.pathname.slice(cut).split('.');
-  if (!/(^|\.)sc-cdn\.net$/.test(u.hostname) || !/^\/d\/$/.test(u.pathname.slice(0, cut)) || !/^\d+$/.test(seg[1] || '') || seg[1] === '27') return null;
-  seg[1] = '27';
-  const uc = u.searchParams.get('uc'), full = u.origin + u.pathname.slice(0, cut) + seg.join('.') + (uc ? '?uc=' + encodeURIComponent(uc) : '');
-  try { const head = await partHeader(full, t.r); return head.ok && head.w && head.seconds ? { u: full, head } : null; } catch { return null; }
+// Snapchat's pages list a light copy of everything (the number in its address says which). What was posted is public at the same
+// address without the number: full size, about eight times the detail. Some have it in a form nobody can open, or not any more:
+// then a video's middle copy (27: 540 wide), where there is one.
+const COPY = /^\/([a-z0-9]{1,3})\/([\w-]{12,})((?:\.[\w-]+)*)$/i;
+function snapCopies(link) {
+  const u = new URL(link), m = u.pathname.match(COPY); if (!m || !/(^|\.)sc-cdn\.net$/.test(u.hostname) || !m[3]) return [];
+  const uc = u.searchParams.get('uc'), at = u.origin + '/' + m[1] + '/' + m[2], end = uc ? '?uc=' + encodeURIComponent(uc) : '', parts = m[3].split('.');
+  return [at + end, ...(/^\d+$/.test(parts[1]) && parts[1] !== '27' ? [at + ['', '27', ...parts.slice(2)].join('.') + end] : [])];
+}
+const px = (h) => h.w * h.h;
+async function fullerSnap(t, head) {
+  if (!head.ok) return null;
+  const [first, middle] = snapCopies(t.u); if (!first) return null;
+  const more = (h) => h && h.ok && (px(h) > px(head) || (px(h) === px(head) && h.bytes > head.bytes));
+  if (t.t !== 'video/mp4') { const h = await imageHeader(first, t.r).catch(() => null); return more(h) && h.format === 'JPEG' ? { u: first, head: { ...h, type: 'image/jpeg' } } : null; }
+  // The same clip (as long), and really more of it: more pixels, or as many with more detail.
+  for (const u of [first, middle]) { if (!u) continue; const h = await partHeader(u, t.r).catch(() => null); if (more(h) && h.w && Math.abs(h.seconds - head.seconds) <= 0.5) return { u, head: h }; }
+  return null;
 }
 async function snapInfo(request, env) {
   const b = await readBody(request);
@@ -739,13 +756,9 @@ async function snapInfo(request, env) {
     try {
       const t = await unsign(env, token);
       if (!good(t)) return { head: { ok: false } };
-      if (t.t !== 'video/mp4') return { head: await imageHeader(t.u, t.r) };
-      const [head, more] = await Promise.all([partHeader(t.u, t.r), fullerSnap(t)]);
-      // The same clip (same length), and really more of it: more pixels, or as many with more detail.
-      const px = (h) => h.w * h.h;
-      if (!head.ok || !more || Math.abs(more.head.seconds - head.seconds) > 0.5) return { head };
-      if (px(more.head) < px(head) || (px(more.head) === px(head) && more.head.bytes <= head.bytes)) return { head };
-      return { head, better: { head: more.head, src: more.u, token: await sign(env, { ...t, u: more.u }) } };
+      const head = await (t.t === 'video/mp4' ? partHeader : imageHeader)(t.u, t.r); const more = await fullerSnap(t, head);
+      // (What's shown stays the light one, which plays at once: this is for saving.)
+      return more ? { head, better: { head: more.head, token: await sign(env, { ...t, u: more.u }) } } : { head };
     } catch { return { head: { ok: false } }; }
   }));
   return out({ ok: true, heads: rows.map((x) => x.head), better: rows.map((x) => x.better || null) });

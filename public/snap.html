@@ -675,7 +675,7 @@
       const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
       const loadScript = (src) => new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = () => { t.remove(); no(new Error('load')); }; document.head.appendChild(t); });
       let mergeReady = null;
-      const ensureMerge = () => mergeReady || (mergeReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/snap-merge.js?v=20261221-1')).catch((e) => { mergeReady = null; throw e; }));
+      const ensureMerge = () => mergeReady || (mergeReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/snap-merge.js?v=20261229-1')).catch((e) => { mergeReady = null; throw e; }));
       const sizeText = (b) => (b / 1e6 >= 1 ? (b / 1e6).toFixed(1) + ' MB' : Math.round(b / 1e3) + ' KB');
       const dayText = (ms) => { try { return ms ? new Date(ms).toLocaleDateString('ar-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }) : ''; } catch (e) { return ''; } };
       const countText = (n) => n === 1 ? 'سناب واحد' : n === 2 ? 'سنابين' : n + (n <= 10 ? ' سنابات' : ' سناب');
@@ -744,7 +744,9 @@
       async function fileOf(en, onStep) {
         if (en.file) return en.file;
         const sec = view; if (en.type === 'video' && !en.group && sec && sec.ready) await Promise.race([sec.ready, new Promise((ok) => setTimeout(ok, 9000))]);
-        const b = en.group ? (await joinParts(en.token, en.group, onStep)).blob : await getFile(fileUrl(en.single.token), onStep && ((p) => onStep('نجهّزه… ' + p + '%')));
+        // Full copies that can't be joined after all: the light ones, which always could.
+        const join = () => joinParts(en.token, en.group, onStep).catch((e) => { if (!en.light || (e && e.part)) throw e; en.group = en.light.group; en.token = en.light.token; en.light = null; return joinParts(en.token, en.group, onStep); });
+        const b = en.group ? (await join()).blob : await getFile(fileUrl(en.single.token), onStep && ((p) => onStep('نجهّزه… ' + p + '%')));
         const video = en.type === 'video';
         return en.file = new File([b], en.name, { type: video ? 'video/mp4' : (/^image\//.test(b.type) ? b.type : 'image/jpeg') });
       }
@@ -862,7 +864,7 @@
         const add = (cls, text, get) => { const b = node('a', 'btn ' + cls); b.href = '#'; b.innerHTML = DOWN + '<span></span>'; b.querySelector('span').textContent = text; saver(b, get, text); sec.box.append(b); };
         const si = sec.info;
         if (si && si.joinable && si.videos > 1 && !(n === 1 && sec.entries[0].group)) {
-          const whole = { type: 'video', group: (sec.plain || sec.items).filter((x) => x.type === 'video'), token: sec.token, name: nameFor(sec, 'full', true), file: null };
+          const whole = { type: 'video', group: (sec.plain || sec.items).filter((x) => x.type === 'video'), token: sec.token, light: sec.light, name: nameFor(sec, 'full', true), file: null };
           add('btn-white', (v === n ? 'الكل في فيديو واحد · ' : 'الفيديوهات في فيديو واحد · ') + fmt(si.seconds), (step) => fileOf(whole, step));
         }
         if (n > 1) add(sec.box.children.length ? 'btn-glass' : 'btn-white', 'تحميل الكل (' + n + ')', async (step) => {
@@ -873,11 +875,12 @@
           return got;
         });
       }
-      // Sizes and lengths, twelve files at a time; then which videos are parts of one long video.
+      // Sizes and lengths, eight files at a time; then which videos are parts of one long video.
+      const JOIN_MAX = 120e6; // more than this in one joined video is too much for a phone's memory: the light copies are joined then
       async function learn(sec) {
         sec.known = true;
         const post = async (what, body) => { const r = await fetch('/api/dl/snap/' + what, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); const j = await r.json(); if (!j.ok) throw new Error(j.code); return j; };
-        const here = story, lots = []; for (let i = 0; i < sec.items.length; i += 10) lots.push(sec.items.slice(i, i + 10));
+        const here = story, lots = []; for (let i = 0; i < sec.items.length; i += 8) lots.push(sec.items.slice(i, i + 8));
         const work = async () => { for (let lot; (lot = lots.shift());) { try { const j = await post('info', { tokens: lot.map((x) => x.token) }); lot.forEach((x, k) => { x.head = j.heads[k]; x.better = (j.better || [])[k] || null; }); } catch (e) {} if (story !== here) return; sec.entries.forEach((en) => { if (en.tile && lot.includes(en.single)) badge(en); }); } };
         await Promise.all([work(), work(), work()]);
         if (story !== here) return;
@@ -889,21 +892,21 @@
           const group = (items) => post('group', { items: items.map((x) => ({ t: x.token, head: x.head || null })) });
           let j = await group(sec.items);
           if (story !== here) return;
-          sec.info = j.storyInfo; sec.token = j.storyToken; sec.plain = sec.items;
+          sec.info = j.storyInfo; sec.token = j.storyToken; sec.plain = sec.items; sec.light = null; const low = { tokens: j.groupTokens, items: sec.items, story: j.storyToken };
           // Parts of one long video go up together or not at all, or they couldn't be joined.
-          const items = sec.items.slice(), same = (g) => { const h = g.map((o) => (items[o - 1].better || {}).head); return h.every((x) => x && x.cfg === h[0].cfg && x.codec === h[0].codec && x.w === h[0].w && x.h === h[0].h); };
+          const items = sec.items.slice(), same = (g) => { const h = g.map((o) => (items[o - 1].better || {}).head); return h.reduce((t, x) => t + ((x && x.bytes) || 0), 0) <= JOIN_MAX && h.every((x) => x && x.cfg === h[0].cfg && x.codec === h[0].codec && x.w === h[0].w && x.h === h[0].h); };
           const stay = new Set(j.groups.filter((g) => !same(g)).flat());
           items.forEach((x, i) => { if (!stay.has(i + 1)) items[i] = raise(x); });
           if (items.some((x, i) => x !== sec.items[i])) {
             const k = await group(items).catch(() => null);
             if (story !== here) return;
             const held = k && JSON.stringify(k.groups) === JSON.stringify(j.groups);
-            if (held) { j = k; if (k.storyInfo.joinable) { sec.info = k.storyInfo; sec.token = k.storyToken; sec.plain = items; } }
+            if (held) { j = k; if (k.storyInfo.joinable && k.storyToken && items.reduce((t, x) => t + (x.type === 'video' && x.head ? x.head.bytes || 0 : 0), 0) <= JOIN_MAX) { if (low.story) sec.light = { token: low.story, group: low.items.filter((x) => x.type === 'video') }; sec.info = k.storyInfo; sec.token = k.storyToken; sec.plain = items; } }
             else j.groups.flat().forEach((o) => { items[o - 1] = sec.items[o - 1]; });
             sec.items = items;
           }
           const first = new Map(), rest = new Set(); j.groups.forEach((g, i) => { first.set(g[0], i); g.slice(1).forEach((o) => rest.add(o)); });
-          if (first.size) sec.entries = sec.items.flatMap((it, i) => { const o = i + 1; if (rest.has(o)) return []; const old = sec.entries[i]; if (!first.has(o)) return [old]; const g = j.groups[first.get(o)]; return [{ type: 'video', group: g.map((x) => sec.items[x - 1]), token: j.groupTokens[first.get(o)], name: nameFor(sec, o, true), file: null }]; });
+          if (first.size) sec.entries = sec.items.flatMap((it, i) => { const o = i + 1; if (rest.has(o)) return []; const old = sec.entries[i]; if (!first.has(o)) return [old]; const g = j.groups[first.get(o)]; return [{ type: 'video', group: g.map((x) => sec.items[x - 1]), token: j.groupTokens[first.get(o)], light: j.groupTokens === low.tokens ? null : { token: low.tokens[first.get(o)], group: g.map((x) => low.items[x - 1]) }, name: nameFor(sec, o, true), file: null }]; });
           paint();
         } catch (e) {}
       }
