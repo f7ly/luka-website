@@ -8,6 +8,7 @@
 //  waveDeleted, waveRestored   what you did yourself staffDown, staffBack   LuKa took it down, or put it back
 //  waveHeld, storyHeld {why}   doubtful: a person looks at it    storyBack   and it was fine
 //  postingRest {until}  three taken down in a week
+//  soundMuted, soundBlocked {song, matchId}   what the song's owner asked for    soundYes, soundNo   what you said about it
 //  soundLinked {song, artist}  your clip's sound is this song           soundFound {song}  your song is in a clip
 //  reportGot, reportDone {removed}  a report of yours   signIn {where}, passwordNew   your account
 //  songReady {song, out}, songFailed {song, note}   the sound file an artist sent
@@ -35,6 +36,10 @@ const SAID = {
   staffBack: 'Your wave was reviewed and is back up.',
   soundLinked: 'The sound in your clip was found.',
   soundFound: 'Your song was found in a wave.',
+  soundMuted: 'The song in your clip belongs to someone, and its owner doesn’t allow it: the clip has no sound now.',
+  soundBlocked: 'The song in your clip belongs to someone, and its owner doesn’t allow it: nobody else can see the clip.',
+  soundYes: 'You were right about the sound in your clip. It’s back as it was.',
+  soundNo: 'We looked at what you said about the sound in your clip. It stays as it is.',
   reportGot: 'We got your report.',
   reportDone: 'We looked at your report.',
   signIn: '🔐 New sign-in on another phone. Not you? Sign it out from Settings › Security.',

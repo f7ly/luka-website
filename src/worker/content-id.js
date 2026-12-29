@@ -7,12 +7,21 @@ import { hearWords } from './wave-words.js';
 import { systemNote } from './system-notes.js';
 import { judge, logLook, storyLooked } from './judge.js';
 import { settleWave, verdict } from './wave-gate.js';
+import { heardIn, rightsMode } from './rights.js';
 
 const KINDS = {
   wave: { table: 'app_waves', col: 'video_path', live: '&status=in.(live,scheduled,checking)' },
   story: { table: 'app_stories', col: 'media_path', live: '&status=eq.live' },
 };
 const PRINT = /^[A-Za-z0-9+/=]{40,40000}$/;
+
+/** What the listening keeps between runs is locked with this. */
+async function lockOf(db) {
+  const had = ((await db.select('app_private', 'select=value&key=eq.sound_lock&limit=1').catch(() => [])) || [])[0]?.value; if (had) return had;
+  const made = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  await db.upsert('app_private', [{ key: 'sound_lock', value: made, updated_at: new Date().toISOString() }], { onConflict: 'key', ignoreDuplicates: true, returning: false });
+  return ((await db.select('app_private', 'select=value&key=eq.sound_lock&limit=1')) || [])[0]?.value || '';
+}
 
 /** Where a wave's own sound goes, if it turns out to have one. */
 async function placeFor(env, video) {
@@ -31,7 +40,7 @@ export async function contentIdApi(path, method, request, url, { db, env, body, 
   if (path === '/api/app/contentid/pending' && method === 'GET') {
     // Songs are fetched once each, a few at a time (the most played first): storage traffic is limited.
     const more = Math.max(0, Math.min(400, Number(url.searchParams.get('more') ?? 12) || 0));
-    const songs = (await db.rpc('app_heard_songs', { p_more: more }).catch(() => null)) || {};
+    const [songs, points, mode, lock] = await Promise.all([db.rpc('app_heard_songs', { p_more: more }).catch(() => null).then((r) => r || {}), db.rpc('app_peaks_todo', { p_more: Math.min(more, 40) }).catch(() => null), rightsMode(db), lockOf(db).catch(() => '')]);
     const file = (p) => url.origin + fileLink(p);
     const videos = []; const again = [];
     for (const [kind, k] of Object.entries(KINDS)) {
@@ -49,6 +58,7 @@ export async function contentIdApi(path, method, request, url, { db, env, body, 
       originals: originals.map((r) => ({ id: Number(r.id), print: r.sound_print })),
       songs: (songs.songs || []).map((x) => ({ id: Number(x.id), url: mediaUrl(env, url, x.media_url) })),
       printed: (songs.printed || []).map(Number), left: Number(songs.left) || 0, videos, again,
+      mode, lock, peaks: (points?.songs || []).map((x) => ({ id: Number(x.id), file: x.media_url, url: mediaUrl(env, url, x.media_url) })), peaked: points?.made || [], peaksLeft: Number(points?.left) || 0,
     });
   }
   if (path === '/api/app/contentid/prints' && method === 'GET') {
@@ -61,10 +71,21 @@ export async function contentIdApi(path, method, request, url, { db, env, body, 
     if (items.length) await db.upsert('app_track_prints', items.map((x) => ({ track_id: Number(x.id), print: x.print, seconds: Number(x.seconds) || 0, made_at: new Date().toISOString() })), { onConflict: 'track_id', returning: false });
     return reply({ ok: true, saved: items.length });
   }
+  // The points of each song (see scripts/song_peaks.py): the server's and the listening's only.
+  if (path === '/api/app/contentid/peaks' && method === 'GET') {
+    const ids = String(url.searchParams.get('ids') || '').split(',').map(Number).filter(Boolean).slice(0, 200);
+    const rows = ids.length ? (await db.select('app_track_peaks', 'select=track_id,peaks,file&track_id=in.(' + ids.join(',') + ')').catch(() => [])) || [] : [];
+    return reply({ peaks: rows.map((r) => ({ id: Number(r.track_id), peaks: r.peaks, file: r.file })) });
+  }
+  if (path === '/api/app/contentid/peaks' && method === 'POST') {
+    const items = ((await body(request)).items || []).slice(0, 100).filter((x) => Number(x.id) && typeof x.peaks === 'string' && x.peaks.length < 400000 && /^[A-Za-z0-9+/=]*$/.test(x.peaks));
+    if (items.length) await db.upsert('app_track_peaks', items.map((x) => ({ track_id: Number(x.id), peaks: x.peaks, version: 1, file: String(x.file || '').slice(0, 300), seconds: Number(x.seconds) || 0, made_at: new Date().toISOString() })), { onConflict: 'track_id', returning: false });
+    return reply({ ok: true, saved: items.length });
+  }
   if (path === '/api/app/contentid/words' && method === 'POST') return hearWords({ id: Number(url.searchParams.get('id')) || 0, request, env, db, reply, fail: (m, s) => reply({ error: m }, s) });
   if (path === '/api/app/contentid/results' && method === 'POST') {
     const items = ((await body(request)).items || []).slice(0, 300);
-    let linked = 0;
+    let linked = 0; const mode = await rightsMode(db);
     for (const it of items) {
       const id = Number(it.id); const k = KINDS[it.kind];
       if (!id || !k) continue;
@@ -72,7 +93,8 @@ export async function contentIdApi(path, method, request, url, { db, env, body, 
       if (!row) continue;
       const change = { content_checked_at: new Date().toISOString() };
       if (typeof it.print === 'string' && PRINT.test(it.print)) change.sound_print = it.print;
-      const wanted = Number(it.trackId) || null;
+      // Turned on, the new listening is the one that links.
+      const wanted = mode === 'on' ? null : Number(it.trackId) || null;
       if (it.kind === 'wave') {
         if (['ok', 'bad'].includes(it.file)) change.check_file = it.file;
         if (['none', 'own', 'song', 'original'].includes(it.sound)) change.check_sound = it.sound;
@@ -98,6 +120,7 @@ export async function contentIdApi(path, method, request, url, { db, env, body, 
         await storyLooked(db, { id, account: row.account_id, poster: row.poster_path, seen });
       }
       await db.update(k.table, 'id=eq.' + id, change, { returning: false }).catch(() => {});
+      if (it.heard) await heardIn(db, { kind: it.kind, id, heard: it.heard, mode }).catch(() => {});
       if (it.kind === 'wave') await settleWave(db, id, env).catch(() => {});
       if (!fresh || Number(row.matched_track_id) === wanted) continue;
       linked++;

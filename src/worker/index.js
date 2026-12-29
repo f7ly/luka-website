@@ -2046,7 +2046,7 @@ const worker = {
     // Every hour: song files left half way are given up, and one still waiting is started again.
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(tidySongFiles(env, createSupabase(env), kickWorkflow, createSupabaseStorage).catch(() => {}));
     // Every hour: two more songs get their print for Content ID (few at a time: storage traffic is limited).
-    if (controller.cron !== '0 3 * * *') ctx.waitUntil(kickWorkflow(env, 'content-id.yml', { more: '2' }).catch(() => {}));
+    if (controller.cron !== '0 3 * * *') ctx.waitUntil(kickWorkflow(env, 'content-id.yml', { more: '3' }).catch(() => {}));
     // Every hour, first of all: start reading the artists' channels and pulling their audio on GitHub.
     // (Two quick calls, so they always go out, even when the heavier work below runs out of time.)
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(Promise.all([startAudioPuller(env), kickWorkflow(env, 'channels.yml')]).catch(() => {}));

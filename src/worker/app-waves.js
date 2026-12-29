@@ -48,6 +48,7 @@ import { handleAffiliates } from './affiliates.js';
 import { handleAbout } from './account-about.js';
 import { handleArtistMusic, soundFirst } from './artist-music.js';
 import { handleAppeals } from './wave-appeals.js';
+import { handleSoundDispute } from './rights.js';
 import { handleMuted } from './muted.js';
 import { handleRestricts, isRestricted, restrictedBy } from './restricts.js';
 import { bellOn, handleBells } from './bells.js';
@@ -575,7 +576,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     return reply({ here, places: [...count].sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, n })).filter((p) => !here.includes(p.name)).slice(0, 15) });
   }
   if (path === '/api/app/w/link' && method === 'GET') return linkCard({ url, me, reply, fail, ctx, allowed });
-  { const answer = await handleAppeals({ path, method, request, db, me, reply, fail, text, body, allowed, publicFile }); if (answer) return answer; }
+  { const answer = await handleAppeals({ path, method, request, db, me, reply, fail, text, body, allowed, publicFile }) || await handleSoundDispute({ path, method, request, db, me, reply, fail, text, body, allowed, publicFile, picture: mediaUrl ? (v) => mediaUrl(v) : (v) => v }); if (answer) return answer; }
   { const answer = await handleNotes({ path, method, request, env, db, me, reply, fail, text, body, faces, blockedWith, settingsOf, myFollows, allowed }); if (answer) return answer; }
   { const answer = await handleReposts({ path, method, request, db, me, reply, fail, body, text, mediaUrl, blockedWith, canSee, allowed, faces, lookAt, ctx, name: viewer?.name || viewer?.username || 'Someone' }); if (answer) return answer; }
   if (path === '/api/app/w/feed' && method === 'GET') {
