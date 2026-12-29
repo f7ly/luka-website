@@ -35,6 +35,8 @@ export default function StudioTrack() {
   const jobs = useSongJobs();
   useEffect(() => { wakeSongs(account.token); }, [account.token]);
   const isNew = params.id === 'new';
+  // Whose recording it is: there once the server has it on.
+  const [rights, setRights] = useState(false); useEffect(() => { if (!isNew) api(`/api/app/artist/studio/tracks/${params.id}/rights`, { token: account.token, keep: false }).then(() => setRights(true)).catch(() => {}); }, [isNew, params.id, account.token]);
   const track = isNew ? null : studioTracks().find((x) => String(x.id) === String(params.id)) || null;
   const [title, setTitle] = useState(track?.title || '');
   const [release, setRelease] = useState(track ? track.release : params.release === '1');
@@ -235,6 +237,11 @@ export default function StudioTrack() {
             <Icon name="options-outline" size={24} />
             <View style={{ flex: 1, gap: 3 }}><T weight="bold" size={15}>{t('songDetails')}</T><T muted size={13}>{t('songDetailsHint')}</T></View>
             <Icon name="chevron-forward" size={18} color={colors.muted} flip />
+          </Press>
+        ) : null}
+        {track && rights ? (
+          <Press onPress={() => router.push({ pathname: '/song-rights', params: { id: String(track.id) } })} scaleTo={0.985} style={[card, { flexDirection: dir, alignItems: 'center', gap: 14, padding: 16 }]}>
+            <Icon name="w-licence" size={24} /><T weight="bold" size={15} style={{ flex: 1 }}>{t('rights')}</T><Icon name="chevron-forward" size={18} color={colors.muted} flip />
           </Press>
         ) : null}
         {track ? <SongNumbers id={track.id} /> : null}

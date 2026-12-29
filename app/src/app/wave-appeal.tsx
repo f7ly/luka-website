@@ -13,13 +13,13 @@ import { useSettings } from '../lib/settings';
 import { whyOf } from '../lib/systemNotes';
 import { ink } from '../lib/themes';
 
-type About = { can: boolean; state: '' | 'waiting' | 'accepted' | 'refused'; words: string; cover: string; why: string };
+type About = { can: boolean; state: '' | 'waiting' | 'accepted' | 'refused'; words: string; cover: string; why: string; match?: number };
 export default function WaveAppeal() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, colors, font, rtl } = useSettings(); const { token } = useAccount(); const insets = useSafeAreaInsets();
   const [a, setA] = useState<About | null>(null); const [gone, setGone] = useState(false); const [words, setWords] = useState(''); const [busy, setBusy] = useState(false);
   const path = `/api/app/w/waves/${Number(id) || 0}/appeal`; const side = { textAlign: rtl ? 'right' as const : 'left' as const };
-  useEffect(() => { api<About>(path, { token }).then(setA).catch(() => setGone(true)); }, [path, token]);
+  useEffect(() => { api<About>(path, { token }).then((r) => (r.why === 'rights' && r.match ? router.replace({ pathname: '/sound-dispute', params: { id: String(r.match) } }) : setA(r))).catch(() => setGone(true)); }, [path, token]);
   const send = async () => { setBusy(true); try { await api(path, { method: 'POST', body: { words: words.trim() }, token }); setA((x) => (x ? { ...x, state: 'waiting', words: words.trim() } : x)); } catch (e: any) { toast(e?.message || t('somethingWrong')); } finally { setBusy(false); } };
   const state = a?.state; const why = a ? whyOf({ why: a.why }, t) : '';
   const look = state === 'waiting' ? ['hourglass', '#f08c2e', 'appealWaiting', 'appealWaitingSaid'] : state === 'accepted' || (a && !a.can && !state) ? ['checkmark-circle', '#2fa36b', 'appealYes', 'appealYesSaid'] : state === 'refused' ? ['close-circle', colors.red, 'appealNoWord', 'sysSaid_appealNo'] : null;

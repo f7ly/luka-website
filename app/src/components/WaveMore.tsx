@@ -92,6 +92,9 @@ function More({ wave: given, onClose, onRemoved }: MoreProps) {
     .onEnd((e) => { if (down.value > 0) { y.value = withTiming(0, { duration: 200 }); return; } if (e.translationY - from.value > 100 || e.velocityY > 900) runOnJS(shut)(); else y.value = withTiming(0, { duration: 200 }); });
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
   const shade = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [0, 500], [1, 0], Extrapolation.CLAMP) }));
+  // Their own wave linked to a song that was heard in it: they can say it isn't that one.
+  const [heard, setHeard] = useState(0); const asks = Boolean(wave?.mine && wave.matchedTrackId) && wave!.id;
+  useEffect(() => { setHeard(0); if (asks) api<{ id: number }>(`/api/app/w/waves/${asks}/sound-match`, { token: account.token }).then((r) => setHeard(r.id)).catch(() => {}); }, [asks]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!wave) return sorting ? <CollectionPicker wave={sorting} onClose={() => setSorting(null)} /> : null;
   const link = `${API_BASE}/wave?id=${wave.id}`;
   const trouble = (e: any) => toast(e?.message || t('somethingWrong'));
@@ -146,6 +149,7 @@ function More({ wave: given, onClose, onRemoved }: MoreProps) {
       ['pencil', t('editPost'), () => { stashWave(wave); close(() => router.push({ pathname: '/wave-edit', params: { id: String(wave.id) } })); }],
       ['lock-closed-outline', t('privacySettings'), () => { setPv({ visibility: wave.visibility || 'everyone', allowComments: wave.allowComments, allowDownload: wave.allowDownload !== false }); setView('privacy'); }],
       ['pin-outline', wave.pinned ? t('unpinWave') : t('pinWave'), pin],
+      ...(heard ? [['w-licence', t('sdItem'), () => close(() => router.push({ pathname: '/sound-dispute', params: { id: String(heard) } }))]] : []),
     ] as [any, string, () => void][] : [
       saveRow,
       sortRow,
