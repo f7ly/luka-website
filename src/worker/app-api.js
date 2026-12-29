@@ -31,7 +31,8 @@ import { handleSecurity, useBackupCode } from './account-security.js';
 import { dropIdPhotos, handleVerify } from './verify.js';
 import { contentIdApi } from './content-id.js';
 import { alikeTracks } from './vectors.js';
-import { apartFrom, blockBetween, blockersOf, lockedOnes, pausedOnes, sure } from './blocks.js';
+import { awayFor } from './out-of-sight.js';
+import { blockBetween, blockersOf, lockedOnes, pausedOnes, sure } from './blocks.js';
 import { FONTS, langOf, profileData, profileHtml, waveData, waveHtml } from './profile-page.js';
 import { ringChange } from './live-changes.js';
 import { changed, noteChange, tooSoon } from './name-rules.js';
@@ -1640,7 +1641,7 @@ async function appApi(request, env, url, ctx) {
     if (path === '/api/app/posts/feed' && method === 'GET') {
       const follows = (await db.select('app_follows', 'select=artist_id&listener_id=eq.' + me).catch(() => [])) || [];
       const here = [...(await openArtists(db, follows.map((f) => f.artist_id)))];
-      const [runBy, apart] = await Promise.all([here.length ? db.select('app_artists', 'select=id,account_id&id=in.(' + here.join(',') + ')') : [], apartFrom(db, me)]);
+      const [runBy, apart] = await Promise.all([here.length ? db.select('app_artists', 'select=id,account_id&id=in.(' + here.join(',') + ')') : [], awayFor(db, me)]);
       const ids = (runBy || []).filter((a) => !apart.has(Number(a.account_id))).map((a) => Number(a.id));
       if (!ids.length) return reply({ posts: [] });
       const since = new Date(Date.now() - 30 * 864e5).toISOString();
@@ -2138,7 +2139,7 @@ async function appApi(request, env, url, ctx) {
       return reply({ ok: true });
     }
     if (path === '/api/app/gifts' && method === 'GET') {
-      let rows = (await db.select('app_gifts', 'select=id,from_id,item_id,note,created_at&to_id=eq.' + me + '&order=created_at.desc&limit=100')) || []; const apart = await apartFrom(db, me); rows = rows.filter((r) => !apart.has(Number(r.from_id)));
+      let rows = (await db.select('app_gifts', 'select=id,from_id,item_id,note,created_at&to_id=eq.' + me + '&order=created_at.desc&limit=100')) || []; const apart = await awayFor(db, me); rows = rows.filter((r) => !apart.has(Number(r.from_id)));
       const ids = [...new Set(rows.map((r) => Number(r.from_id)))];
       const people = ids.length ? (await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + ids.join(',') + ')')) || [] : [];
       const by = new Map(people.map((p) => [Number(p.id), p]));
@@ -2204,7 +2205,7 @@ async function appApi(request, env, url, ctx) {
 
     // Jam: listening together. The host's phone says what plays and where; guests follow it.
     const jamOut = async (jam) => {
-      const apart = await apartFrom(db, me);
+      const apart = await awayFor(db, me);
       const members = ((await db.select('app_jam_members', 'select=listener_id,seen_at&jam_id=eq.' + Number(jam.id) + '&seen_at=gte.' + new Date(Date.now() - 60000).toISOString()).catch(() => [])) || []).filter((m) => !apart.has(Number(m.listener_id)));
       const ids = [Number(jam.host_id), ...members.map((m) => Number(m.listener_id))];
       const people = (await db.select('app_listeners', 'select=id,name,username,avatar_url&id=in.(' + [...new Set(ids)].join(',') + ')').catch(() => [])) || [];
@@ -2284,7 +2285,8 @@ async function appApi(request, env, url, ctx) {
         db.select('app_playlist_members', 'select=playlist_id&listener_id=eq.' + me).then((r) => r || []).catch(() => []),
       ]);
       const joinedIds = joinedRows.map((r) => Number(r.playlist_id));
-      const joined = joinedIds.length ? ((await db.select('app_playlists', 'select=id,name,on_profile,collab,invite_code,listener_id,created_at&collab=eq.1&id=in.(' + joinedIds.join(',') + ')').catch(() => [])) || []) : [];
+      const away = await awayFor(db, me);
+      const joined = joinedIds.length ? ((await db.select('app_playlists', 'select=id,name,on_profile,collab,invite_code,listener_id,created_at&collab=eq.1&id=in.(' + joinedIds.join(',') + ')').catch(() => [])) || []).filter((l) => !away.has(Number(l.listener_id))) : [];
       const lists = [...own, ...joined];
       const ids = lists.map((list) => list.id);
       const ownerIds = [...new Set(joined.map((l) => Number(l.listener_id)))];
@@ -2301,7 +2303,7 @@ async function appApi(request, env, url, ctx) {
           id: list.id, name: list.name, on_profile: list.on_profile, created_at: list.created_at,
           collab: Number(list.collab) ? 1 : 0, invite: mine && Number(list.collab) ? list.invite_code || '' : '', mine,
           owner: mine ? undefined : { id: Number(list.listener_id), name: o?.name || '', username: o?.username || '' },
-          people: members.filter((m) => m.playlist_id === list.id).length + 1,
+          people: members.filter((m) => m.playlist_id === list.id && !away.has(Number(m.listener_id))).length + 1,
           items: (items || []).filter((row) => row.playlist_id === list.id).map((row) => row.item_id),
         };
       }) });

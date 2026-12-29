@@ -32,7 +32,7 @@ const NOBODY: Viewers = { count: 0, likes: 0, people: [] };
 type Kept = { people?: Viewers; numbers?: StoryNumbers; failed?: boolean };
 
 export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCounts, onSettings, onAdd, onHighlight, onDelete, onSend, onShare, onProfile, onChat, say }: {
-  stories: Story[]; si: number; /** 0 the story fills the screen, 1 it's in its place in the row. */ open: SharedValue<number>; drag: any; onPick: (i: number) => void; onClose: () => void; onCounts: (id: number, views: number, likes: number) => void;
+  stories: Story[]; si: number; /** 0 the story fills the screen, 1 it's in its place in the row. */ open: SharedValue<number>; drag: any; onPick: (i: number) => void; onClose: () => void; onCounts: (id: number, views: number, likes: number, faces: { name: string; avatar: string }[]) => void;
   onSettings: () => void; onAdd: () => void; onHighlight: () => void; onDelete: () => void; onSend: () => void; onShare: () => void; onProfile: (id: number) => void; onChat: (id: number) => void; say: (text: string) => void;
 }) {
   const { token } = useAccount();
@@ -61,7 +61,7 @@ export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCoun
   const load = async (sid: number, numbersToo: boolean) => {
     if (sid <= 0) return;
     await Promise.all([
-      viewersOfStory(sid, token).then((r) => { put(sid, { people: r, failed: false }); onCounts(sid, r.count, r.likes); }).catch(() => put(sid, { failed: true })),
+      viewersOfStory(sid, token).then((r) => { put(sid, { people: r, failed: false }); onCounts(sid, r.count, r.likes, [...r.people].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 3).map((p) => ({ name: p.name, avatar: p.avatar }))); }).catch(() => put(sid, { failed: true })),
       numbersToo ? numbersOfStory(sid, token).then((r) => put(sid, { numbers: r })).catch(() => put(sid, { failed: true })) : null,
     ]);
   };

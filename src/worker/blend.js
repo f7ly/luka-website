@@ -1,4 +1,5 @@
 import { sure } from './blocks.js';
+import { awayFor } from './out-of-sight.js';
 
 // A mix for two, like Spotify's Blend: one person asks, the other agrees, and it's made from what both play and
 // like. Before that nothing about either's listening is told; either can leave at any time.
@@ -19,7 +20,7 @@ export function blend(a, b, size = 40) {
 
 export async function handleBlend({ path, method, db, me, viewer, reply, fail, people }) {
   if (path === '/api/app/x/blends' && method === 'GET') {
-    const rows = (await db.select('app_blends', 'select=asker_id,other_id,accepted_at,created_at&or=(asker_id.eq.' + me + ',other_id.eq.' + me + ')&order=created_at.desc&limit=100').catch(() => [])) || [];
+    const off = await awayFor(db, me); const rows = ((await db.select('app_blends', 'select=asker_id,other_id,accepted_at,created_at&or=(asker_id.eq.' + me + ',other_id.eq.' + me + ')&order=created_at.desc&limit=100').catch(() => [])) || []).filter((r) => !off.has(Number(r.asker_id)) && !off.has(Number(r.other_id)));
     const who = await people(rows.map((r) => (Number(r.asker_id) === me ? Number(r.other_id) : Number(r.asker_id))));
     return reply({ blends: rows.map((r) => { const mine = Number(r.asker_id) === me; return { person: who.get(mine ? Number(r.other_id) : Number(r.asker_id)), state: r.accepted_at ? 'on' : mine ? 'asked' : 'asks' }; }).filter((x) => x.person) });
   }

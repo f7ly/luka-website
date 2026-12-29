@@ -6,7 +6,8 @@ import { followedAmong, followersOf } from './ties.js';
 import { songWords } from './song-edit.js';
 import { endsAt, handleChatMore, starsOf, stillHere, timerOf, votesOn } from './chat-more.js';
 import { isRestricted } from './restricts.js';
-import { apartFrom, blockersOf, lockedOnes, nobody, pausedOnes, sure } from './blocks.js';
+import { blockersOf, lockedOnes, nobody, pausedOnes, sure } from './blocks.js';
+import { awayFor, shutOut } from './out-of-sight.js';
 import { handleChatShared, stickerIn } from './chat-shared.js';
 import { TRACK_COLUMNS, studioArtistOf } from './app-extras.js';
 import { tellLive } from './live-notes.js';
@@ -66,11 +67,12 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   if (trackX && method === 'GET') {
     const tid = Number(trackX[1]);
     if (!(await songFor(db, tid, me, request))) return reply({ plays: 0, likes: 0, comments: 0, reposts: 0, reposted: false });
+    const off = [...await awayFor(db, me)].slice(0, 1000).join(','); const but = off ? '&listener_id=not.in.(' + off + ')' : '';
     const [plays, likes, comments, reposts, mine] = await Promise.all([
       db.count('app_track_listens', 'select=track_id&track_id=eq.' + tid).catch(() => 0),
-      db.count('app_likes', 'select=listener_id&item_id=eq.' + tid).catch(() => 0),
-      db.count('app_comments', 'select=id&track_id=eq.' + tid).catch(() => 0),
-      db.count('app_reposts', 'select=listener_id&track_id=eq.' + tid).catch(() => 0),
+      db.count('app_likes', 'select=listener_id&item_id=eq.' + tid + but).catch(() => 0),
+      db.count('app_comments', 'select=id&track_id=eq.' + tid + but).catch(() => 0),
+      db.count('app_reposts', 'select=listener_id&track_id=eq.' + tid + but).catch(() => 0),
       me ? db.select('app_reposts', 'select=listener_id&track_id=eq.' + tid + '&listener_id=eq.' + me + '&limit=1').catch(() => []) : [],
     ]);
     return reply({ plays, likes, comments, reposts, reposted: Boolean(mine?.length) });
@@ -81,7 +83,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   if (commentsX && method === 'GET') {
     if (!(await songFor(db, Number(commentsX[1]), me, request))) return reply({ comments: [] });
     const rows = (await db.select('app_comments', 'select=id,listener_id,body,at_seconds,created_at,reply,hearted&track_id=eq.' + Number(commentsX[1]) + '&order=created_at.desc&limit=200').catch(() => [])) || [];
-    const who = await people(nums(rows, 'listener_id')); const [off, apart] = await Promise.all([blockersOf(db, me, nums(rows, 'listener_id')), apartFrom(db, me)]); const gone = new Set([...off, ...apart]);
+    const who = await people(nums(rows, 'listener_id')); const gone = await awayFor(db, me);
     return reply({ comments: rows.filter((c) => !gone.has(Number(c.listener_id))).map((c) => ({ id: Number(c.id), body: c.body, at: c.at_seconds, created: c.created_at, reply: c.reply || '', hearted: Boolean(c.hearted), mine: Number(c.listener_id) === me, person: who.get(Number(c.listener_id)) || null })) });
   }
 
@@ -312,6 +314,8 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
       if (Number(m.to_id) === me) (said.get(other) || said.set(other, []).get(other)).push(m);
     }
     for (const [other, m] of [...last.entries()]) if (hidden.has(other) && m.created_at <= hidden.get(other)) last.delete(other);
+    // Blocked by you, or banned: no trace of them here. The chat is back as it was once that's undone.
+    if (last.size) for (const x of await shutOut(db, me)) last.delete(x);
     // (If it can't be told, everything stays among the chats.)
     const asking = await requestsAmong(db, me, [...last.keys()], new Set((sent || []).map((m) => Number(m.to_id)))).catch(() => new Set());
     // Cleared away before: only what came since counts.
@@ -336,12 +340,12 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   if (asked) return asked;
   if (path === '/api/app/s/unread' && method === 'GET') {
     // The number on the Inbox is what can be found in it: nothing from a chat that's muted, archived, blocked or gone.
-    const [groups, gone, rows, marks, archived] = await Promise.all([groupUnread(db, me), blockersOf(db, me).catch(() => new Set()),
+    const [groups, gone, shut, rows, marks, archived] = await Promise.all([groupUnread(db, me), blockersOf(db, me).catch(() => new Set()), shutOut(db, me).catch(() => new Set()),
       db.select('app_messages', 'select=from_id,created_at&to_id=eq.' + me + '&read_at=is.null&gone_at=is.null&limit=1000').then((r) => r || []).catch(() => []),
       db.select('app_message_marks', 'select=other_id&listener_id=eq.' + me + '&muted=eq.true').catch(() => []),
       db.select('app_message_archive', 'select=other_id,archived_at&listener_id=eq.' + me).catch(() => []),
     ]);
-    const off = gone;
+    const off = new Set([...gone, ...shut]);
     for (const m of marks || []) off.add(Number(m.other_id));
     for (const x of await requestsAmong(db, me, rows.map((m) => m.from_id)).catch(() => [])) off.add(x);
     const away = new Map((archived || []).map((a) => [Number(a.other_id), Date.parse(a.archived_at)]));

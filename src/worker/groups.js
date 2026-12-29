@@ -1,5 +1,6 @@
 // Group chats: up to 50 people. You're only in one because someone you allow messages from added
 // you; you can leave any time, and what people you've blocked write isn't shown to you.
+import { shutOut } from './out-of-sight.js';
 import { createSupabaseStorage } from './supabase-db.js';
 import { followersAmong } from './ties.js';
 import { endsAt, starsOf, stillHere, timerOf, votesOn } from './chat-more.js';
@@ -33,7 +34,7 @@ export async function groupUnread(db, me) {
   const mine = (await db.select('app_group_members', 'select=group_id,read_at,muted&account_id=eq.' + me + '&muted=eq.false&limit=200').catch(() => [])) || [];
   if (!mine.length) return 0;
   const since = mine.map((m) => m.read_at).sort()[0];
-  const off = [me, ...new Set(nums(await db.select('app_message_blocks', 'select=blocked_id&blocker_id=eq.' + me + '&limit=1000').catch(() => []), 'blocked_id'))];
+  const off = [me, ...new Set(await shutOut(db, me).catch(() => []))];
   const rows = (await db.select('app_group_messages', 'select=group_id,created_at&group_id=in.(' + nums(mine, 'group_id').join(',') + ')&from_id=not.in.(' + off.join(',') + ')&gone_at=is.null&note=is.null&created_at=gt.' + encodeURIComponent(since) + '&limit=500').catch(() => [])) || [];
   const read = new Map(mine.map((m) => [Number(m.group_id), Date.parse(m.read_at)]));
   return rows.filter((r) => Date.parse(r.created_at) > read.get(Number(r.group_id))).length;
@@ -54,7 +55,7 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
     const [groups, members, blocks] = await Promise.all([
       db.select('app_groups', 'select=id,name,owner_id,last_at&id=in.(' + ids.join(',') + ')&order=last_at.desc'),
       db.select('app_group_members', 'select=group_id,account_id&group_id=in.(' + ids.join(',') + ')&order=joined_at.asc&limit=5000'),
-      db.select('app_message_blocks', 'select=blocked_id&blocker_id=eq.' + me + '&limit=1000').then((r) => new Set(nums(r, 'blocked_id'))),
+      shutOut(db, me),
     ]);
     const lines = new Map(await Promise.all((groups || []).slice(0, 60).map(async (g) => [Number(g.id), ((await db.select('app_group_messages', 'select=id,from_id,body,track_id,media,note,created_at,expires_at&group_id=eq.' + Number(g.id) + '&gone_at=is.null&order=id.desc&limit=30').catch(() => [])) || []).filter((m) => !blocks.has(Number(m.from_id)) && stillHere(m))])));
     // Deleted for yourself only: the line before it shows.
@@ -64,7 +65,7 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
     const who = await people([...new Set([...nums(members, 'account_id')])].slice(0, 600));
     return reply({ groups: (groups || []).map((g) => {
       const id = Number(g.id); const list = lines.get(id) || []; const m = list[0]; const mark = read.get(id);
-      const inside = nums((members || []).filter((x) => Number(x.group_id) === id), 'account_id');
+      const inside = nums((members || []).filter((x) => Number(x.group_id) === id), 'account_id').filter((x) => !blocks.has(x));
       return {
         id, name: g.name || '', count: inside.length, faces: inside.filter((x) => x !== me).slice(0, 3).map((x) => who.get(x)).filter(Boolean).map((p) => ({ name: p.name, avatar: p.avatar })),
         names: inside.filter((x) => x !== me).slice(0, 4).map((x) => who.get(x)?.name).filter(Boolean), muted: Boolean(mark?.muted), at: m?.created_at || g.last_at,
@@ -137,7 +138,7 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
   if (!what && method === 'GET') {
     const [all, who, blocks] = await Promise.all([
       db.select('app_group_messages', 'select=id,from_id,body,track_id,media,reply_to,note,created_at,edited_at,expires_at&group_id=eq.' + id + '&gone_at=is.null&created_at=gte.' + encodeURIComponent(self.joined_at) + '&order=id.desc&limit=200').then((r) => r || []),
-      people(inside), db.select('app_message_blocks', 'select=blocked_id&blocker_id=eq.' + me + '&limit=1000').then((r) => new Set(nums(r, 'blocked_id'))),
+      people(inside), shutOut(db, me),
     ]);
     const mineOff = await hiddenOf(db, 'group', me, nums(all, 'id')).catch(() => new Set());
     const rows = all.filter((m) => stillHere(m) && !blocks.has(Number(m.from_id)) && !mineOff.has(Number(m.id)));
@@ -154,8 +155,8 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
     return reply({
       timer,
       // Until when each one has read (only between people who show it).
-      read: quiet.has(me) ? [] : members.filter((m) => Number(m.account_id) !== me && !quiet.has(Number(m.account_id))).map((m) => ({ id: Number(m.account_id), at: m.read_at })),
-      group: { admins: members.filter((m) => m.admin).map((m) => Number(m.account_id)), runs, id, name: group.name || '', mine: boss, muted: Boolean(self.muted), owner: Number(group.owner_id) || null, people: inside.map((p) => who.get(p)).filter(Boolean) },
+      read: quiet.has(me) ? [] : members.filter((m) => Number(m.account_id) !== me && !quiet.has(Number(m.account_id)) && !blocks.has(Number(m.account_id))).map((m) => ({ id: Number(m.account_id), at: m.read_at })),
+      group: { admins: members.filter((m) => m.admin).map((m) => Number(m.account_id)), runs, id, name: group.name || '', mine: boss, muted: Boolean(self.muted), owner: Number(group.owner_id) || null, people: inside.filter((p) => !blocks.has(p)).map((p) => who.get(p)).filter(Boolean) },
       messages: rows.reverse().map((m) => {
         const o = m.reply_to ? byId.get(Number(m.reply_to)) : null; const p = who.get(Number(m.from_id));
         return { id: Number(m.id), mine: Number(m.from_id) === me, by: { id: Number(m.from_id), name: p?.name || '', avatar: p?.avatar || '' }, body: m.body, trackId: Number(m.track_id) || null, ...(m.edited_at ? { edited: true } : {}), at: m.created_at, note: m.note || '', ...(stars.has(Number(m.id)) ? { starred: true } : {}), media: votes(m, mediaOut(m.media, origin)), reactions: marks.filter((r) => Number(r.message_id) === Number(m.id)).map((r) => ({ emoji: r.emoji, mine: Number(r.account_id) === me })),

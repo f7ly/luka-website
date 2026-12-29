@@ -1,6 +1,7 @@
 // What a chat holds, in one place: its photos, songs, waves, links and voice notes, and its words searched, from
 // the first message on. The same for a chat of two and a group; only for the people in it, and never what was
 // taken back, what you deleted for yourself, or (in a group) what someone you've blocked wrote.
+import { shutOut } from './out-of-sight.js';
 import { hiddenOf } from './message-actions.js';
 import { mediaOut } from './messages-more.js';
 
@@ -18,7 +19,7 @@ export async function handleChatShared({ path, method, url, db, me, people, repl
   let off = [];
   if (group) {
     if (!((await db.select('app_group_members', 'select=group_id&group_id=eq.' + id + '&account_id=eq.' + me + '&limit=1')) || []).length) return fail('Not found.', 404);
-    off = nums(await db.select('app_message_blocks', 'select=blocked_id&blocker_id=eq.' + me + '&limit=1000'), 'blocked_id');
+    off = [...await shutOut(db, me)];
   }
   const where = group ? 'group_id=eq.' + id + '&note=is.null' + (off.length ? '&from_id=not.in.(' + off.join(',') + ')' : '') : 'or=(and(from_id.eq.' + me + ',to_id.eq.' + id + '),and(from_id.eq.' + id + ',to_id.eq.' + me + '))';
   // The ones you starred.

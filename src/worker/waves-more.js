@@ -3,6 +3,7 @@ import { cityOf, cityPicked, fromCity } from './wave-reposts.js';
 import { followedAmong } from './ties.js';
 import { badge } from './badge.js';
 import { lockedOnes } from './blocks.js';
+import { less, theirsOn } from './out-of-sight.js';
 import { WAVE_FACE, waveFace } from './faces.js';
 // More of Waves: playlists on a profile (series of your waves), polls and tagged people on a wave, hashtags
 // you follow, and what people are searching for. Uses the helpers of app-waves.js (privacy, faces, limits).
@@ -82,7 +83,7 @@ export async function dressed(rows, { db, me, faces, nums, blockedWith }) {
     polls.length ? db.select('app_wave_votes', 'select=wave_id,account_id,option&wave_id=in.(' + polls.join(',') + ')&limit=20000').then((r) => r || []).catch(() => []) : [],
     db.select('app_wave_playlist_items', 'select=playlist_id,wave_id,pos&wave_id=in.(' + ids.join(',') + ')').then((r) => r || []).catch(() => []),
     tagged.length ? faces(tagged) : () => null,
-    tagged.length ? blockedWith() : new Set(),
+    tagged.length || polls.length ? blockedWith() : new Set(),
   ]);
   const listIds = nums(items, 'playlist_id');
   const [lists, all] = listIds.length ? await Promise.all([
@@ -97,7 +98,7 @@ export async function dressed(rows, { db, me, faces, nums, blockedWith }) {
     const id = Number(w.id); const out = {};
     if (w.poll?.options?.length) {
       const mine = votes.find((v) => Number(v.wave_id) === id && Number(v.account_id) === me);
-      const counts = w.poll.options.map((_, i) => votes.filter((v) => Number(v.wave_id) === id && Number(v.option) === i).length);
+      const counts = w.poll.options.map((_, i) => votes.filter((v) => Number(v.wave_id) === id && Number(v.option) === i && !blocked.has(Number(v.account_id))).length);
       // The numbers show to its maker, and to anyone once they've answered.
       out.poll = { ...w.poll, voted: mine ? Number(mine.option) : null, results: mine || Number(w.account_id) === me ? counts : null, total: counts.reduce((a, b) => a + b, 0) };
     }
@@ -306,13 +307,14 @@ export async function handleWavesMore(h) {
     const answered = new Set(all.filter((c) => Number(c.account_id) === me && c.parent_id).map((c) => Number(c.parent_id)));
     const rows = all.filter((c) => Number(c.account_id) !== me && !blocked.has(Number(c.account_id)) && !unwanted(c.body)).slice(0, 200);
     const ids = nums(rows, 'id');
-    const [face, likes] = await Promise.all([faces(nums(rows, 'account_id')), ids.length ? db.select('app_wave_comment_likes', 'select=comment_id&account_id=eq.' + me + '&comment_id=in.(' + ids.join(',') + ')').then((r) => new Set(nums(r, 'comment_id'))).catch(() => new Set()) : new Set()]);
+    const [face, theirs, likes] = await Promise.all([faces(nums(rows, 'account_id')), theirsOn(db, blocked, ids), ids.length ? db.select('app_wave_comment_likes', 'select=comment_id&account_id=eq.' + me + '&comment_id=in.(' + ids.join(',') + ')').then((r) => new Set(nums(r, 'comment_id'))).catch(() => new Set()) : new Set()]);
     const W = new Map(mine.map((w) => [Number(w.id), w]));
-    return reply({ comments: rows.map((c) => { const w = W.get(Number(c.wave_id)); return { id: Number(c.id), waveId: Number(c.wave_id), parentId: Number(c.parent_id) || null, body: c.body || '', media: c.media_kind || '', at: c.created_at, likes: Number(c.likes) || 0, liked: likes.has(Number(c.id)), answered: answered.has(Number(c.id)), person: face(c.account_id), cover: publicFile(w.poster_path || (w.kind === 'photo' ? w.video_path : '')) }; }).filter((c) => c.person) });
+    return reply({ comments: rows.map((c) => { const w = W.get(Number(c.wave_id)); return { id: Number(c.id), waveId: Number(c.wave_id), parentId: Number(c.parent_id) || null, body: c.body || '', media: c.media_kind || '', at: c.created_at, likes: less(c.likes, theirs(c.id)), liked: likes.has(Number(c.id)), answered: answered.has(Number(c.id)), person: face(c.account_id), cover: publicFile(w.poster_path || (w.kind === 'photo' ? w.video_path : '')) }; }).filter((c) => c.person) });
   }
 
   // ---------- Challenges on a hashtag, set by an artist ----------
-  const chalOut = async (rows) => {
+  const chalOut = async (every) => {
+    const off = every.length ? await blockedWith() : new Set(); const rows = every.filter((c) => !off.has(Number(c.account_id)));
     const face = await faces(nums(rows, 'account_id'));
     const pages = new Map((nums(rows, 'artist_id').length ? ((await db.select('app_artists', 'select=id,name,avatar_url,verified' + WAVE_FACE + '&id=in.(' + nums(rows, 'artist_id').join(',') + ')').catch(() => [])) || []) : []).map((a) => [Number(a.id), waveFace(a)]));
     return rows.map((c) => { const p = pages.get(Number(c.artist_id)); const f = face(c.account_id); return { id: Number(c.id), tag: c.tag, title: c.title, about: c.about, prize: c.prize, trackId: Number(c.track_id) || null, endsAt: c.ends_at, over: c.stopped || Date.parse(c.ends_at) < Date.now(), mine: Boolean(me) && Number(c.account_id) === me, by: p ? { id: Number(c.account_id), artistId: Number(p.id), name: p.name, avatar: p.avatar_url || '', verified: badge(p) } : f ? { id: f.id, artistId: f.artistId, name: f.name, avatar: f.avatar, verified: f.verified } : null }; });

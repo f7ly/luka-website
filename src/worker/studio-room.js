@@ -4,8 +4,10 @@
 const text = (v, max) => String(v ?? '').trim().slice(0, max);
 const nums = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
 
+import { awayFor } from './out-of-sight.js';
 export async function handleStudioRoom({ part, id, method, url, request, artist, db, body, reply, fail, people, mediaUrl, ctx, bump, look, remover, env }) {
   const aid = Number(artist.id);
+  const off = async () => (artist.account_id ? [...await awayFor(db, Number(artist.account_id))].slice(0, 1000) : []);
   const own = async (list) => (list.length ? (await db.select('app_tracks', 'select=id,title,artwork_url,media_url,youtube_id,published,raw_path,file_state,file_parts&artist_id=eq.' + aid + '&id=in.(' + list.join(',') + ')')) || [] : []);
 
   if (part === 'report' && method === 'GET') {
@@ -20,9 +22,10 @@ export async function handleStudioRoom({ part, id, method, url, request, artist,
   // Waiting for the artist: comments not seen yet and questions with no answer.
   if (part === 'todo' && method === 'GET') {
     const songs = nums(await db.select('app_tracks', 'select=id&artist_id=eq.' + aid + '&limit=2000'), 'id');
+    const out = [Number(artist.account_id || 0), ...await off()].join(',');
     const [comments, questions] = await Promise.all([
-      songs.length ? db.count('app_comments', 'select=id&seen_by_artist=eq.false&listener_id=neq.' + Number(artist.account_id || 0) + '&track_id=in.(' + songs.join(',') + ')').catch(() => 0) : 0,
-      db.count('app_questions', 'select=id&artist_id=eq.' + aid + '&hidden=eq.0&answered_at=is.null').catch(() => 0),
+      songs.length ? db.count('app_comments', 'select=id&seen_by_artist=eq.false&listener_id=not.in.(' + out + ')&track_id=in.(' + songs.join(',') + ')').catch(() => 0) : 0,
+      db.count('app_questions', 'select=id&artist_id=eq.' + aid + '&hidden=eq.0&answered_at=is.null&listener_id=not.in.(' + out + ')').catch(() => 0),
     ]);
     return reply({ comments: Number(comments) || 0, questions: Number(questions) || 0 });
   }
@@ -30,7 +33,8 @@ export async function handleStudioRoom({ part, id, method, url, request, artist,
     const songs = nums(await db.select('app_tracks', 'select=id&artist_id=eq.' + aid + '&limit=2000'), 'id');
     if (!songs.length) return reply({ comments: [], more: false });
     const before = Number(url.searchParams.get('before')) || 0; const waiting = url.searchParams.get('only') === 'waiting';
-    const rows = (await db.select('app_comments', 'select=id,track_id,listener_id,body,at_seconds,created_at,reply,reply_at,hearted,seen_by_artist&track_id=in.(' + songs.join(',') + ')' + (before ? '&id=lt.' + before : '') + (waiting ? '&reply=is.null&listener_id=neq.' + Number(artist.account_id || 0) : '') + '&order=id.desc&limit=40')) || [];
+    const out = await off();
+    const rows = (await db.select('app_comments', 'select=id,track_id,listener_id,body,at_seconds,created_at,reply,reply_at,hearted,seen_by_artist&track_id=in.(' + songs.join(',') + ')' + (out.length ? '&listener_id=not.in.(' + out.join(',') + ')' : '') + (before ? '&id=lt.' + before : '') + (waiting ? '&reply=is.null&listener_id=neq.' + Number(artist.account_id || 0) : '') + '&order=id.desc&limit=40')) || [];
     const [who, titles] = await Promise.all([people(nums(rows, 'listener_id')), own(nums(rows, 'track_id'))]);
     const song = new Map(titles.map((t) => [Number(t.id), t]));
     const fresh = rows.filter((r) => !r.seen_by_artist).map((r) => Number(r.id));
