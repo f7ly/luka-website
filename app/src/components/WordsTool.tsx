@@ -12,7 +12,7 @@ import { wordsFont } from '../lib/theme';
 import type { Overlay } from '../lib/waveDraft';
 import { mentioning, withMention } from '../lib/wordMention';
 import { KeyboardSpace } from './KeyboardSpace';
-import { FONT_STYLES, OverlayText, WAVE_FONTS, wordLook, wordsRoom } from './WaveOverlays';
+import { FONT_STYLES, inFont, lookShown, nextLook, OverlayText, WAVE_FONTS, wordLook, wordsRoom } from './WaveOverlays';
 import { NEW_WORDS as WORDS } from './StoryMaker';
 import { Main, Round } from './EditorParts';
 import { Avatar, Icon, Press, T } from './ui';
@@ -78,7 +78,7 @@ export function WordsTool({ start, from, onReady, onDone, onCancel }: { /** As t
         <Round icon="w-close-b" label={t('cancel')} onPress={onCancel} />
         <Main label={t('done')} onPress={finish} />
         <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: insets.top + 14, alignItems: 'center' }}><View style={{ height: 42, borderRadius: 21, paddingHorizontal: 18, gap: 24, flexDirection: dir, alignItems: 'center', backgroundColor: colors.veil }}>
-          <Press onPress={() => setO({ ...o, style: LOOKS[(LOOKS.indexOf(o.style) + 1) % LOOKS.length] })} hitSlop={11} accessibilityLabel={t('textBackground')} style={{ width: 25, height: 36, alignItems: 'center', justifyContent: 'center' }}><LookIcon look={o.style} /></Press>
+          <Press onPress={() => setO(nextLook(o, LOOKS))} hitSlop={11} accessibilityLabel={t('textBackground')} style={{ width: 25, height: 36, alignItems: 'center', justifyContent: 'center' }}><LookIcon look={lookShown(o)} /></Press>
           <Press onPress={() => setO({ ...o, align: SIDES[(SIDES.indexOf(side) + 1) % SIDES.length] })} hitSlop={11} accessibilityLabel={t('alignWord')} style={{ width: 22, height: 36, justifyContent: 'center', gap: 4.4, alignItems: place }}>
             {[20, 12, 20].map((wide, i) => <View key={i} style={{ width: wide, height: 2.2, borderRadius: 1.1, backgroundColor: colors.over }} />)}
           </Press>
@@ -116,7 +116,7 @@ export function WordsTool({ start, from, onReady, onDone, onCancel }: { /** As t
         ) : (
           <ScrollView key="f" horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingHorizontal: 16, alignItems: 'center' }}>
             {(WAVE_FONTS.includes(font) ? WAVE_FONTS : [font, ...WAVE_FONTS]).map((key) => { const f = FONT_STYLES.find((x) => x.key === key); if (!f) return null; const on = font === key; return (
-              <Press key={key} onPress={() => setO({ ...o, font: key })} scaleTo={0.93} accessibilityLabel={t(f.word)} style={{ width: 54, height: 54, borderRadius: 27, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.over : colors.veil }}>
+              <Press key={key} onPress={() => setO(inFont(o, key))} scaleTo={0.93} accessibilityLabel={t(f.word)} style={{ width: 54, height: 54, borderRadius: 27, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.over : colors.veil }}>
                 <OverlayText o={{ ...NEW_WORDS, text: rtl ? 'أب' : 'Aa', size: 21, font: key, color: on && !f.glow ? colors.overText : colors.over }} />
               </Press>
             ); })}

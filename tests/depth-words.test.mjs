@@ -14,3 +14,12 @@ test('A story offers two styles, begins with Classic, and what was written with 
   const line = s.split('\n').find((l) => l.includes("key: 'depth'")); assert.doesNotMatch(line, /wave: true/);
   assert.match(readFileSync(new URL('../src/worker/app-waves.js', import.meta.url), 'utf8'), /font: text\(o\?\.font, 30\)/);
 });
+test('Depth goes white, then black, with nothing behind or round it; the other letters keep their box and line', () => {
+  const js = (name) => s.match(new RegExp('(?:export )?const ' + name + ' = (.*);\\n'))[1].replace(/ as const/g, '').replace(/\(([^()]*)\)(?:: [^=]+)? =>/, (_, a) => '(' + a.split(',').map((x) => x.split(/\??:/)[0].trim()).join(', ') + ') =>');
+  const { next, inFont } = new Function('FONT_STYLES', `const isDeep = ${js('isDeep')}; return { next: ${js('nextLook')}, inFont: ${js('inFont')} };`)([{ key: 'classic' }, { key: 'depth', deep: true }]);
+  const looks = ['plain', 'box', 'outline']; const of = (o) => [o.style, o.color];
+  let o = { font: 'depth', style: 'plain', color: '#ffffff' };
+  o = next(o, looks); assert.deepEqual(of(o), ['plain', '#000000']); o = next(o, looks); assert.deepEqual(of(o), ['plain', '#ffffff']);
+  let c = { font: 'classic', style: 'plain', color: '#ffffff' }; c = next(c, looks); assert.deepEqual(of(c), ['box', '#ffffff']); assert.equal(inFont(c, 'depth').style, 'plain'); c = next(c, looks); assert.equal(c.style, 'outline'); assert.equal(next(c, looks).style, 'plain');
+  assert.match(s, /WAVE_FONTS = \['sans', 'depth', /); assert.doesNotMatch(s, /line = [^;]*!input/, 'the line is there while writing too');
+});

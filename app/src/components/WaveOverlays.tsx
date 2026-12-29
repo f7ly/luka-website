@@ -39,7 +39,7 @@ export const FONT_STYLES: { key: string; word: WordKey; ios?: string; upper?: bo
 /** The styles for new words on a story. The others above stay for stories that were written with them. */
 export const STORY_FONTS = ['classic', 'depth'];
 /** The styles for words on a wave, in their order (a story has its own). */
-export const WAVE_FONTS = ['sans', 'slant', 'elegance', 'neon', 'retro', 'comic', 'typewriter', 'signature', 'strong', 'squeeze', 'deco', 'poster'];
+export const WAVE_FONTS = ['sans', 'depth', 'slant', 'elegance', 'neon', 'retro', 'comic', 'typewriter', 'signature', 'strong', 'squeeze', 'deco', 'poster'];
 /** The same words as a wave shows them: the first style there is its own. */
 export const waveWords = (o: Overlay): Overlay => (!o.font || o.font === 'modern' ? { ...o, font: 'sans' } : o);
 const ARABIC = /[\u0600-\u06ff]/; const LATIN = /[A-Za-z]/;
@@ -59,6 +59,13 @@ const fontOf = (key: string | undefined, fallback: string, words = '') => {
 
 /** Round the letters, close enough together for a smooth line. */
 const ROUND = Array.from({ length: 16 }, (_, i) => [Math.cos((i / 8) * Math.PI), Math.sin((i / 8) * Math.PI)]);
+const isDeep = (font?: string) => Boolean(FONT_STYLES.find((x) => x.key === font)?.deep);
+/** The next look for the words: what's behind or round them. Depth has neither: its letters go white, then black. */
+export const nextLook = (o: Overlay, looks: Overlay['style'][]): Overlay => (isDeep(o.font) ? { ...o, style: 'plain', color: o.style === 'plain' && o.color === '#ffffff' ? '#000000' : '#ffffff' } : { ...o, style: looks[(looks.indexOf(o.style) + 1) % looks.length] });
+/** The same words in these letters. */
+export const inFont = (o: Overlay, font: string): Overlay => ({ ...o, font, ...(isDeep(font) ? { style: 'plain' as const } : {}) });
+/** What the button for it shows: black letters look as the box does. */
+export const lookShown = (o: Overlay): Overlay['style'] => (isDeep(o.font) ? (o.color === '#000000' ? 'box' : 'plain') : o.style);
 /** Halfway between two colours. */
 export const between = (a: string, b: string) => '#' + [1, 3, 5].map((i) => Math.round((parseInt(a.slice(i, i + 2), 16) + parseInt(b.slice(i, i + 2), 16)) / 2).toString(16).padStart(2, '0')).join('');
 /** How far each one under the words stands from the last, for the size of the letters. */
@@ -74,7 +81,7 @@ export function OverlayText({ o, max, input, still, flat }: { o: Overlay; /** On
   const box = o.style === 'box'; const soft = o.style === 'soft'; const glow = Boolean(style?.glow) && !box; const lean = Boolean(style?.lean) && (Platform.OS !== 'ios' || ARABIC.test(o.text));
   if (o.pic && !input) return <MovingPicture pic={o.pic} size={o.size} text={o.text} still={still} />;
   if (o.style === 'emoji') return input ? <>{input({ fontSize: o.size, lineHeight: Math.round(o.size * 1.2), textAlign: 'center' })}</> : <T style={{ fontSize: o.size, lineHeight: Math.round(o.size * 1.2), textAlign: 'center' }}>{o.text}</T>;
-  const line = o.style === 'outline' && !glow && !input; const ink = dark(o.color) ? '#fff' : '#000'; const deep = Boolean(style?.deep) && !flat && (o.style === 'plain' || o.style === 'lift'); const thick = o.size * 0.075;
+  const line = o.style === 'outline' && !glow; const under = line && Boolean(input); const ink = dark(o.color) ? '#fff' : '#000'; const deep = Boolean(style?.deep) && !flat && (o.style === 'plain' || o.style === 'lift'); const thick = o.size * 0.075;
   const text = {
     ...wordLook(o, wordsFont(rtl)), ...(max ? { maxWidth: max } : {}),
     ...(o.style === 'lift' || style?.lean ? { paddingRight: o.size * 0.12, paddingBottom: o.size * 0.06 } : {}),
@@ -89,11 +96,12 @@ export function OverlayText({ o, max, input, still, flat }: { o: Overlay; /** On
   const pad = max ? { paddingHorizontal: o.size * 0.42, marginHorizontal: -o.size * 0.42, paddingVertical: o.size * 0.12, marginVertical: -o.size * 0.12, borderRadius: o.size * 0.2 } : { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 };
   return (
     <View style={[lean ? { transform: [{ skewX: '-12deg' }] } : null, box || soft ? { backgroundColor: soft ? o.color + '55' : o.color, ...pad } : null]}>
-      {/* The line round the letters: the same words behind, a little to each side. */}
+      {/* The line round the letters: the same words behind, a little to each side. While writing, the words are drawn over it here, so it's there from the first letter. */}
       {line ? ROUND.map(([x, y], i) => <T key={i} aria-hidden importantForAccessibility="no" accessibilityElementsHidden style={[text, { position: 'absolute', left: 0, right: 0, top: 0, maxWidth: undefined, color: ink, textShadowRadius: 0, textShadowColor: 'transparent', transform: [{ translateX: x * thick }, { translateY: y * thick }] }]}>{o.text}</T>) : null}
       {/* The two under the words, the far one first. While writing, the words are drawn here too, so the three always sit together. */}
       {deep ? [2, 1, ...(input ? [0] : [])].map((n) => <T key={'deep' + n} aria-hidden importantForAccessibility="no" accessibilityElementsHidden pointerEvents="none" style={[text, { position: 'absolute', left: 0, right: 0, top: 0, maxWidth: undefined, color: n === 2 ? (ink === '#fff' ? '#ffffff' : '#000000') : n ? between(o.color, ink === '#fff' ? '#ffffff' : '#000000') : o.color, transform: [{ translateX: n * STEP * o.size }, { translateY: n * STEP * o.size }] }]}>{o.text}</T>) : null}
-      {input ? input(deep ? { ...text, paddingTop: 0, color: 'transparent' } : text) : <T style={text}>{o.text}</T>}
+      {under ? <T aria-hidden importantForAccessibility="no" accessibilityElementsHidden pointerEvents="none" style={[text, { position: 'absolute', left: 0, right: 0, top: 0, maxWidth: undefined, textShadowRadius: 0, textShadowColor: 'transparent' }]}>{o.text}</T> : null}
+      {input ? input(deep || under ? { ...text, paddingTop: 0, color: 'transparent' } : text) : <T style={text}>{o.text}</T>}
     </View>
   );
 }
