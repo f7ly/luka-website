@@ -2,7 +2,7 @@
 them, and clips of songs that aren't on the shelf. Only numbers are printed.
   get          fetch the songs asked for (kept small, for this try only)
   run N OF     one share of the clips"""
-import importlib.util, json, os, subprocess, sys, tempfile, time, urllib.request
+import json, multiprocessing, os, subprocess, sys, tempfile, time, urllib.request
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 import numpy as np
 from scipy.signal import butter, fftconvolve, resample_poly, sosfilt
@@ -130,7 +130,7 @@ def run(part, of):
     every = [int(s[0]) for s in songs() if os.path.exists(f'{KEPT}/{s[0]}.ogg')]
     on, off = [i for n, i in enumerate(every) if n % 3], [i for n, i in enumerate(every) if n % 3 == 0]
     began = time.time()
-    with ProcessPoolExecutor(4) as pool:
+    with ProcessPoolExecutor(4, mp_context=multiprocessing.get_context('fork')) as pool:
         kept = dict(pool.map(pts, on))
     SHELF = sp.Shelf(kept)
     each = int(os.environ.get('EACH') or 60); rng = np.random.default_rng(3); jobs = []
@@ -141,7 +141,7 @@ def run(part, of):
     jobs += [('not', name, 0, int(rng.integers(1 << 31))) for name in ('talking only', 'crowd only', 'wind only') for _ in range(20)]
     jobs = jobs[part::of]
     print('shelf', len(on), 'songs', round(time.time() - began), 's;', len(jobs), 'clips')
-    with ProcessPoolExecutor(4) as pool:
+    with ProcessPoolExecutor(4, mp_context=multiprocessing.get_context('fork')) as pool:
         for got in pool.map(clip, jobs, chunksize=4):
             if got:
                 print('R', json.dumps(got, separators=(',', ':')))
