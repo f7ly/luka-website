@@ -405,8 +405,8 @@
     .pics img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .pics a::after { content: "↓"; position: absolute; left: 6px; bottom: 6px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: #000; background: #fff; font: 800 15px sans-serif; }
     .betawrap { display: flex; justify-content: center; margin: 14px 0 24px; }
-    .beta { display: inline-flex; align-items: center; gap: 8px; padding: 8px 18px; border-radius: 999px; color: #f5c56b; background: rgba(245,197,107,.1); box-shadow: inset 0 0 0 1px rgba(245,197,107,.4), 0 0 24px rgba(245,197,107,.12); font-size: 15px; font-weight: 800; line-height: 1.5; animation: up .8s .2s var(--ease) both; }
-    .beta i { width: 8px; height: 8px; border-radius: 50%; background: #f5c56b; box-shadow: 0 0 10px #f5c56b; animation: floaty 2.4s ease-in-out infinite; }
+    .beta { display: inline-flex; align-items: center; gap: 8px; padding: 8px 18px; border-radius: 999px; color: #4ade80; background: rgba(74,222,128,.1); box-shadow: inset 0 0 0 1px rgba(74,222,128,.4), 0 0 24px rgba(74,222,128,.12); font-size: 15px; font-weight: 800; line-height: 1.5; animation: up .8s .2s var(--ease) both; }
+    .beta i { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 10px #4ade80; animation: floaty 2.4s ease-in-out infinite; }
     .group { margin-top: 12px; padding: 14px; border-radius: 20px; background: rgba(0,0,0,.28); box-shadow: inset 0 0 0 1px var(--line); animation: up .7s var(--ease) both; }
     .group h4 { margin: 0 0 4px; font-size: 17px; }
     .group p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
@@ -441,11 +441,11 @@
     </header>
 
     <h1><span>حمّل من الانستا</span><em>بجودته الأصلية</em></h1>
-    <div class="betawrap"><span class="beta"><i></i>نسخة <bdi dir="ltr">Beta</bdi> · نطوّرها حالياً</span></div>
+    <div class="betawrap"><span class="beta"><i></i>تم التطوير</span></div>
     <div class="facts glass">
-      <div class="fact"><b>HD</b><span>جودة أصلية</span></div>
+      <div class="fact"><b>1080p</b><span>أعلى دقة</span></div>
       <div class="fact"><b>0</b><span>علامة مائية</span></div>
-      <div class="fact"><b>MP4</b><span>مقطع كامل</span></div>
+      <div class="fact"><b>60</b><span>فريم</span></div>
       <div class="fact"><b>مجاني</b><span>بدون حساب</span></div>
     </div>
     <p class="lead">اكتب يوزر الحساب أو الصق رابط منشور أو ريلز،<br>ونجيب لك الصور والمقاطع بالملفات اللي يعطيها الانستا.</p>
@@ -589,7 +589,7 @@
         $('msgs').replaceChildren(wait); setStep(2);
         let j;
         try {
-          const r = await fetch('/api/dl/ig?url=' + encodeURIComponent(link) + await oldPhone());
+          const r = await fetch('/api/dl/ig?url=' + encodeURIComponent(link));
           j = await r.json();
         } catch { j = { ok: false, code: 'net' }; }
         busy = false; $('go').classList.remove('busy');
@@ -721,13 +721,12 @@
       function loadScript(src) { return new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = no; document.head.appendChild(t); }); }
       let mergeReady = null;
       const ensureMerge = () => mergeReady || (mergeReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/snap-merge.js?v=20261229-1')).catch((e) => { mergeReady = null; throw e; }));
-      // The fullest version of a video: its picture and sound are fetched apart and put together here. In order: the fullest (an iPhone's
-      // album takes it re-made by the phone itself), the fullest an iPhone keeps as it is, then the ordinary file.
+      // The fullest version of a video: its picture and sound are fetched apart and put together here. An iPhone's album
+      // takes it re-made by the phone itself. If that can't be done, the ordinary file.
       let igReady = null;
       const ensureIg = () => igReady || (igReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/ig-file.js?v=20261229-1')).catch((e) => { igReady = null; throw e; }));
       const isMac = os === 'pc' && /Macintosh/.test(navigator.userAgent), album = os === 'apple' || isMac;
-      const oldPhone = async () => { if (!album) return ''; try { await ensureIg(); return (await LukaIg.able({ w: 1080, h: 1920, fps: 30 })) ? '' : '&old=1'; } catch (e) { return '&old=1'; } };
-      const headOf = (it) => it.shown || (it.full || it.easy || {}).head || it.head;
+      const headOf = (it) => it.shown || (it.full || {}).head || it.head;
       async function bytesOf(token, onPart) {
         const r = await fetch(fileUrl(token)); if (!r.ok) throw new Error(r.status === 410 ? 'expired' : 'net');
         const total = Number(r.headers.get('content-length')) || 0; if (!r.body || !total || !onPart) return r.arrayBuffer();
@@ -738,14 +737,14 @@
       // An account's list has only ordinary files: the post itself has the rest, asked when it's being saved.
       async function whole(it) {
         if (!current || current.kind !== 'profile' || it.type !== 'video' || it.asked || !it.post) return; it.asked = true;
-        try { const j = await (await fetch('/api/dl/ig?url=' + encodeURIComponent('https://www.instagram.com/p/' + it.post + '/') + await oldPhone())).json(), at = (it.order - 1) % 20; const x = j.ok && j.items.find((y) => y.order === at + 1 && y.type === 'video'); if (x) { it.full = x.full; it.easy = x.easy; } } catch (e) {}
+        try { const j = await (await fetch('/api/dl/ig?url=' + encodeURIComponent('https://www.instagram.com/p/' + it.post + '/'))).json(), at = (it.order - 1) % 20; const x = j.ok && j.items.find((y) => y.order === at + 1 && y.type === 'video'); if (x) { it.full = x.full; } } catch (e) {}
       }
       async function blobOf(it, onStep) {
         if (it.blob) return it.blob;
         const say = onStep || (() => {});
         if (it.type === 'video') {
           await whole(it);
-          for (const way of [it.full, it.easy]) {
+          for (const way of [it.full]) {
             if (!way) continue;
             try {
               await ensureIg(); const vp9 = way.head.codec === 'vp09'; if (vp9 && album && !(await LukaIg.able(way.head))) continue;
@@ -756,9 +755,9 @@
           }
         }
         const r = await fetch(fileUrl(it.token)); if (!r.ok) throw new Error(r.status === 410 ? 'expired' : 'net');
-        if (it.full || it.easy) it.shown = it.head; return it.blob = await r.blob();
+        if (it.full) it.shown = it.head; return it.blob = await r.blob();
       }
-      const better = (it) => !!(it && it.type === 'video' && (it.full || it.easy || (current && current.kind === 'profile')));
+      const better = (it) => !!(it && it.type === 'video' && (it.full || (current && current.kind === 'profile')));
       function give(file) { const u = URL.createObjectURL(file), a = document.createElement('a'); a.href = u; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
       const sizeText = (b) => (b / 1e6 >= 1 ? (b / 1e6).toFixed(1) + ' MB' : Math.round(b / 1e3) + ' KB');
       async function saveFiles(files, btn, label, doneText) {

@@ -88,6 +88,13 @@
     }
     return { channels, rate, asc: new Uint8Array(asc) };
   }
+  // What an edit list says of a track: when it begins, and which part of it is shown (seconds). Trimmed clips keep
+  // the cut part in the file, and picture and sound can hold back different amounts.
+  function shownOf(mp4, id, movieScale, scale) {
+    const e = ((((mp4.getTrackById(id) || {}).edts || {}).elst || {}).entries || []).slice(); let wait = 0;
+    while (e.length && e[0].media_time < 0) wait += e.shift().segment_duration / movieScale;
+    return e.length === 1 ? { shift: wait - e[0].media_time / scale, from: wait, to: e[0].segment_duration > 0 ? wait + e[0].segment_duration / movieScale : Infinity } : { shift: wait, from: -Infinity, to: Infinity };
+  }
   // Turn from the track's matrix (iPhone portrait videos are stored sideways with a turn).
   function turnOf(track) {
     const m = track.matrix;
@@ -221,7 +228,8 @@
     while (!info && more()) await pump();
     if (!info) { mp4.flush(); if (!info) throw new Problem('not-video'); }
     const vt = info.videoTracks && info.videoTracks[0];
-    const at = info.audioTracks && info.audioTracks[0];
+    // Newer iPhones keep a second, spatial sound beside the usual one: the usual (AAC) is the one taken.
+    const sounds = info.audioTracks || [], at = sounds.find((t) => /^mp4a/.test(t.codec)) || sounds[0];
     if (!vt) throw new Problem('no-video');
 
     const setup = codecSetup(mp4, vt);
@@ -236,6 +244,7 @@
     const srcFps = Math.round(total / seconds);
     const fps = Math.min(60, Math.max(1, srcFps));
 
+    const vs = shownOf(mp4, vt.id, info.timescale, vt.timescale), as = at ? shownOf(mp4, at.id, info.timescale, at.timescale) : null;
     // HDR / 10-bit (iPhone's default camera setting) and Dolby Vision clips.
     const entryType = setup.entry && setup.entry.type;
     const hdr = /^(dvh1|dvhe)/.test(setup.codec) || /^(dvh1|dvhe)/.test(entryType || '') || /^(hvc1|hev1)\.2\./.test(setup.codec)
@@ -285,10 +294,10 @@
     let target = new root.Mp4Muxer.ArrayBufferTarget();
     const muxer = new root.Mp4Muxer.Muxer({
       target,
-      video: { codec: 'avc', width: size.w, height: size.h, frameRate: fps },
+      video: { codec: 'avc', width: size.w, height: size.h },
       audio: aset ? { codec: 'aac', numberOfChannels: aset.channels, sampleRate: aset.rate } : undefined,
       fastStart: 'in-memory',
-      firstTimestampBehavior: 'offset'
+      firstTimestampBehavior: 'cross-track-offset'
     });
 
     let failed = null;
@@ -302,7 +311,9 @@
     const ctx = canvas.getContext('2d', { alpha: false });
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     const keyEvery = Math.round(fps * 2);
-    let done = 0, encoded = 0, t0 = null;
+    let done = 0, encoded = 0, t0 = null, next = -Infinity;
+    // Slow-motion clips (120, 240) come down to an even 60: more than one picture per place only spoils the file.
+    const skip = (us) => { if (srcFps <= 61) return false; if (us < next - 2000) return true; next = Math.max(next, us - 16667) + 1e6 / 60; if (next < us) next = us + 1e6 / 60; return false; };
 
     // Draw one picture upright and fitted, then hand it to the encoder.
     const put = (src, timestamp, duration, rot) => {
@@ -322,7 +333,8 @@
 
     const decoder = viaPlayer ? null : new root.VideoDecoder({
       output: (frame) => {
-        try { put(frame, frame.timestamp, frame.duration, turn); } catch (e) { failed = e; }
+        const us = frame.timestamp;
+        try { if (us > -8000 && us >= vs.from * 1e6 - 8000 && us < vs.to * 1e6 - 1000 && !skip(us)) put(frame, Math.max(0, us), srcFps > 61 ? 16667 : frame.duration, turn); } catch (e) { failed = e; }
         frame.close();
         done++;
         if (onProgress) onProgress(Math.min(0.97, 0.02 + 0.95 * (done / total)));
@@ -337,7 +349,7 @@
         while (decoder.decodeQueueSize > 6 || encoder.encodeQueueSize > 6) { await wait(); if (gone()) failed = new Problem('cancelled'); if (failed) return; }
         const x = vq.shift();
         if (t0 === null) t0 = x.cts;
-        decoder.decode(new root.EncodedVideoChunk({ type: x.key ? 'key' : 'delta', timestamp: Math.round((x.cts - t0) * 1e6 / x.ts), duration: Math.round(x.dur * 1e6 / x.ts), data: x.data }));
+        decoder.decode(new root.EncodedVideoChunk({ type: x.key ? 'key' : 'delta', timestamp: Math.round((x.cts / x.ts + vs.shift) * 1e6), duration: Math.round(x.dur * 1e6 / x.ts), data: x.data }));
       }
     };
 
@@ -346,7 +358,7 @@
         // Pull the sound out first (the picture bytes are dropped as they pass), then play the clip.
         while (more()) await pump();
         mp4.flush();
-        await playThrough(file, seconds, srcFps || fps, (src, ts) => { if (failed) return; try { put(src, ts, Math.round(1e6 / fps), 0); } catch (e) { failed = e; } }, (k) => { if (onProgress) onProgress(Math.min(0.97, 0.02 + 0.95 * k)); }, () => encoder.encodeQueueSize, gone);
+        await playThrough(file, seconds, srcFps || fps, (src, ts) => { if (failed || skip(ts)) return; try { put(src, ts, Math.round(1e6 / fps), 0); } catch (e) { failed = e; } }, (k) => { if (onProgress) onProgress(Math.min(0.97, 0.02 + 0.95 * k)); }, () => encoder.encodeQueueSize, gone);
         if (!failed && !encoded) failed = new Problem('cant-decode');
       } else {
         await feed();
@@ -374,11 +386,13 @@
 
     // The sound goes in exactly as it was.
     if (aset && aq.length) {
-      const a0 = aq.reduce((m, x) => Math.min(m, x.cts), Infinity);
-      aq.forEach((x, i) => {
-        const meta = i === 0 ? { decoderConfig: { codec: 'mp4a.40.2', numberOfChannels: aset.channels, sampleRate: aset.rate, description: aset.asc } } : undefined;
-        muxer.addAudioChunkRaw(x.data, 'key', Math.round((x.cts - a0) * 1e6 / x.ts), Math.round(x.dur * 1e6 / x.ts), meta);
-      });
+      let first = true;
+      for (const x of aq) {
+        const long = x.dur / x.ts, when = x.cts / x.ts + as.shift;
+        if (when < Math.max(0, as.from) - long / 2 || when >= as.to) continue; // held back or cut off: not part of what plays
+        const meta = first ? { decoderConfig: { codec: 'mp4a.40.2', numberOfChannels: aset.channels, sampleRate: aset.rate, description: aset.asc } } : undefined; first = false;
+        muxer.addAudioChunkRaw(x.data, 'key', Math.max(0, Math.round(when * 1e6)), Math.round(long * 1e6), meta);
+      }
     }
     aq.length = 0;
     muxer.finalize();
@@ -388,5 +402,29 @@
     return { blob, before: { w: srcW, h: srcH, fps: srcFps, seconds, codec: setup.codec, hdr }, after: { w: size.w, h: size.h, fps, bitrate } };
   }
 
-  root.LukaInsta = { supported, video, photo, Problem };
+  // A clip saved in pieces (some recorders and downloads do that): written again as one ordinary file, picture and sound
+  // untouched. Null when it isn't one of the usual kinds; then it has to be made again.
+  async function rewrap(file) {
+    if (!root.MP4Box || !root.Mp4Muxer) throw new Problem('broken');
+    if (file.size > 700e6) return null;
+    const mp4 = root.MP4Box.createFile(), got = { v: [], a: [] }; let info = null, bad = false;
+    mp4.onError = () => { bad = true; };
+    mp4.onReady = (i) => { info = i; const v = i.videoTracks[0], a = i.audioTracks.find((t) => /^mp4a/.test(t.codec)); if (!v) return; mp4.setExtractionOptions(v.id, 'v', { nbSamples: 1e7 }); if (a) mp4.setExtractionOptions(a.id, 'a', { nbSamples: 1e7 }); mp4.start(); };
+    mp4.onSamples = (id, k, list) => { for (const x of list) got[k].push(x); };
+    let buf; try { buf = await file.arrayBuffer(); } catch (e) { throw new Problem('unreadable'); }
+    buf.fileStart = 0; mp4.appendBuffer(buf); mp4.flush();
+    const v = info && info.videoTracks[0]; if (bad || !v || !got.v.length) return null;
+    const entry = mp4.getTrackById(v.id).mdia.minf.stbl.stsd.entries[0], box = entry.avcC || entry.hvcC, kind = entry.avcC ? 'avc' : entry.hvcC ? 'hevc' : '', a = info.audioTracks.find((t) => /^mp4a/.test(t.codec)), aset = a && got.a.length ? audioSetup(mp4, a) : null;
+    if (!kind || entry.dvcC || entry.dvvC || (info.audioTracks.length && !aset)) return null;
+    const w = v.video ? v.video.width : v.track_width, h = v.video ? v.video.height : v.track_height, target = new root.Mp4Muxer.ArrayBufferTarget();
+    const m = new root.Mp4Muxer.Muxer({ target, video: { codec: kind, width: w, height: h, rotation: turnOf(v) }, audio: aset ? { codec: 'aac', numberOfChannels: aset.channels, sampleRate: aset.rate } : undefined, fastStart: 'in-memory', firstTimestampBehavior: 'cross-track-offset' });
+    const vs = shownOf(mp4, v.id, info.timescale, v.timescale), as = aset ? shownOf(mp4, a.id, info.timescale, a.timescale) : null, us = (x, y) => (x * 1e6) / y;
+    // Times that would fall before the beginning move both tracks alike, so they stay together.
+    const late = Math.max(0, ...got.v.slice(0, 1).map((x) => -(us(x.dts, x.timescale) + vs.shift * 1e6)), ...(aset ? got.a.slice(0, 1).map((x) => -(us(x.dts, x.timescale) + as.shift * 1e6)) : []));
+    got.v.forEach((x, i) => m.addVideoChunkRaw(new Uint8Array(x.data), x.is_sync ? 'key' : 'delta', us(x.cts, x.timescale) + vs.shift * 1e6 + late, us(x.duration, x.timescale), i ? undefined : { decoderConfig: { codec: v.codec, codedWidth: w, codedHeight: h, description: boxBytes(box) } }, us(x.cts - x.dts, x.timescale)));
+    if (aset) got.a.forEach((x, i) => m.addAudioChunkRaw(new Uint8Array(x.data), 'key', us(x.cts, x.timescale) + as.shift * 1e6 + late, us(x.duration, x.timescale), i ? undefined : { decoderConfig: { codec: 'mp4a.40.2', numberOfChannels: aset.channels, sampleRate: aset.rate, description: aset.asc } }));
+    m.finalize(); return new Blob([target.buffer], { type: 'video/mp4' });
+  }
+
+  root.LukaInsta = { supported, video, photo, rewrap, Problem };
 })(typeof window !== 'undefined' ? window : globalThis);
