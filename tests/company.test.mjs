@@ -52,5 +52,25 @@ test('the database: given and taken back as it was, never the owner, LuKaWaves o
     for (const id of [1, 17, 19]) assert.equal(give(id, true), 'no'); assert.equal(give(99, true), 'gone');
     assert.equal(give(5, true), 'ok'); assert.equal(marks(), '55'); assert.equal(give(5, true), 'same'); assert.equal(sql('select app_badge(5)'), '"music"');
     assert.equal(give(5, false), 'ok'); assert.equal(marks(), '12'); assert.equal(give(5, false), 'same'); assert.equal(sql('select count(*) from studio_activity'), '2');
+    sql("alter table app_listeners add column username text, add column email text"); sql(readFileSync(new URL('../supabase/migrations/20270220_company_door.sql', import.meta.url), 'utf8'));
+    sql("insert into app_listeners (id, username, email) values (30,'rotana','a@gmail.com'),(31,'rotana','a@rotana.com'),(32,'other','a@rotana.net'),(33,'Rotana','a@rotana.net'),(34,'rotana','x@rotana.net@evil.com')");
+    const door = (id) => sql(`select app_open_door(${id})`); for (const id of [30, 31, 32, 34]) assert.equal(door(id), 'no', String(id));
+    assert.equal(door(33), 'ok'); assert.equal(sql('select verified from app_listeners where id = 33'), '5'); assert.equal(sql('select count(*) from app_held_names where account_id = 33'), '14');
   } finally { try { as(bin('pg_ctl'), ['-D', dir + '/db', '-m', 'immediate', 'stop']); } catch { /* not started */ } rmSync(dir, { recursive: true, force: true }); }
+});
+
+run('a kept name opens on its owner’s own domain, once the code sent there comes back; on no other email', async (s) => {
+  const real = globalThis.fetch; const opened = [];
+  globalThis.fetch = async (url, init) => (/\/auth\/v1\/otp/.test(String(url)) ? new Response('{}') : /\/auth\/v1\/verify/.test(String(url)) ? new Response('{}', { status: JSON.parse(init.body).token === '123456' ? 200 : 401 }) : real(url, init));
+  try {
+    s.db.seed('app_held_names', [{ name: 'rotana', whose: 'Rotana', account_id: null, door: 'rotana.net' }, { name: 'rotanamusic', whose: 'Rotana', account_id: null, door: null }]);
+    s.db.rpcs.set('app_open_door', (a) => { opened.push(a.p_account); return 'ok'; });
+    const make = (email, username) => s.call('POST', '/api/app/signup', { body: { email, username, password: 'long-enough-77', name: 'Rotana' }, headers: { 'cf-connecting-ip': '203.0.113.7' } });
+    for (const [e, u] of [['a@gmail.com', 'rotana'], ['a@rotana.com', 'rotana'], ['a@notrotana.net', 'rotana'], ['a@rotana.net.evil.com', 'rotana'], ['a@rotana.net', 'rotana1']]) assert.equal((await make(e, u)).status, 409, e + ' ' + u);
+    assert.equal((await s.call('GET', '/api/app/username/check?u=rotana')).data.available, true, 'before the email is given'); const other = await s.person(9); assert.equal((await s.call('GET', '/api/app/username/check?u=rotana', { token: other })).data.available, false);
+    const asked = (await make('team@rotana.net', 'rotana')).data; assert.equal(asked.needCode, true); assert.equal(opened.length, 0);
+    assert.equal((await s.call('POST', '/api/app/code/verify', { body: { email: 'team@rotana.net', code: '999999', ticket: asked.ticket } })).status, 401); assert.equal(opened.length, 0);
+    const done = await s.call('POST', '/api/app/code/verify', { body: { email: 'team@rotana.net', code: '123456', ticket: asked.ticket } });
+    assert.equal(done.data.listener.username.toLowerCase(), 'rotana'); assert.equal(done.data.listener.verified, 'music'); assert.equal(opened.length, 1);
+  } finally { globalThis.fetch = real; }
 });

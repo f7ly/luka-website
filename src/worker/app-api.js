@@ -195,9 +195,9 @@ function usernameBase(name) {
   const raw = /[a-z]{2}/.test(latin) ? latin : [...low].map((c) => AR[c] ?? c).join('');
   return raw.replace(/[^a-z0-9._]+/g, '').slice(0, USERNAME_MAX).replace(/^[._]+|[._]+$/g, '');
 }
-async function usernameTaken(db, name, exceptListener = 0, exceptArtist = 0) {
+async function usernameTaken(db, name, exceptListener = 0, exceptArtist = 0, email = '') {
   const n = likeHandle(name);
-  if (await heldName(db, name, exceptListener)) return true;
+  if (await heldName(db, name, exceptListener, email)) return true;
   const [a, b] = await Promise.all([
     db.select('app_listeners', 'select=id&username=ilike.' + n + '&limit=2').catch(() => []),
     db.select('app_artists', 'select=id&or=(username.ilike.' + n + ',wave_username.ilike.' + n + ')&limit=3').catch(() => []),
@@ -207,11 +207,14 @@ async function usernameTaken(db, name, exceptListener = 0, exceptArtist = 0) {
   return artistLookalike(db, name, exceptArtist);
 }
 /** A name kept for who it belongs to (app_held_names), however it's written: rotana, Rotana, r.o.tana, rotana_1. */
-async function heldName(db, name, account = 0) {
-  const plain = String(name || '').toLowerCase().replace(/[^a-z0-9]/g, ''); const base = plain.replace(/\d+$/, ''); if (!base) return false;
-  const rows = await db.select('app_held_names', 'select=name,account_id&name=in.(' + [...new Set([plain, base])].join(',') + ')').catch(() => []);
-  return (rows || []).some((r) => !Number(account) || Number(r.account_id) !== Number(account));
+async function heldName(db, name, account = 0, email = '') {
+  const said = String(name || '').toLowerCase(); const plain = said.replace(/[^a-z0-9]/g, ''); const base = plain.replace(/\d+$/, ''); if (!base) return false;
+  const rows = (await db.select('app_held_names', 'select=name,account_id,door&name=in.(' + [...new Set([plain, base])].join(',') + ')').catch(() => [])) || [];
+  // Signing up on an email of their own domain opens it, written exactly as it's kept. (`email` '?': before an email is given.)
+  if (rows.some((r) => r.door && r.name === said && !r.account_id && (email === '?' || mailDomain(email) === r.door))) return false;
+  return rows.some((r) => !Number(account) || Number(r.account_id) !== Number(account));
 }
+const mailDomain = (email) => { const parts = String(email || '').toLowerCase().split('@'); return parts.length === 2 ? parts[1] : ''; };
 async function artistLookalike(db, name, exceptArtist = 0) {
   const base = String(name || '').replace(/[._]*\d+$/, '');
   if (!base || base === String(name)) return false;
@@ -1022,7 +1025,7 @@ async function appApi(request, env, url, ctx) {
       if (weak) return fail(weak);
       const [taken, handleTaken] = await Promise.all([
         db.select('app_listeners', 'select=id&email=eq.' + encodeURIComponent(email) + '&limit=1'),
-        handle ? usernameTaken(db, handle) : Promise.resolve(false),
+        handle ? usernameTaken(db, handle, 0, 0, email) : Promise.resolve(false),
       ]);
       if (taken?.length) return fail('This email already has an account.', 409);
       if (handleTaken) return fail('That username is taken.', 409);
@@ -1170,12 +1173,14 @@ async function appApi(request, env, url, ctx) {
         const asked = ticket ? ((await db.select('app_signups', 'select=email,name,username,password_hash,expires_at&ticket_hash=eq.' + encodeURIComponent(await sha256(ticket)) + '&limit=1').catch(() => [])) || [])[0] : null;
         const mine = asked && asked.email === email && Date.parse(asked.expires_at) > Date.now() ? asked : null;
         const own = mine ? '' : text(data.name, 60); const name = mine?.name || (own && !(await nameLook(own)) ? own : '') || email.split('@')[0];
-        const free = mine?.username && !(await usernameTaken(db, mine.username)) ? mine.username : await freeUsername(db, name);
+        const free = mine?.username && !(await usernameTaken(db, mine.username, 0, 0, email)) ? mine.username : await freeUsername(db, name);
         const row = { email, name, username: free, password_hash: mine?.password_hash || 'code$', ...countryOf(request) };
         // Someone else may take the name, or the same tap come twice, in the same moment.
         const created = await db.insert('app_listeners', row).catch(async () => ((await db.select('app_listeners', 'select=id&email=eq.' + encodeURIComponent(email) + '&limit=1'))?.length ? null : db.insert('app_listeners', { ...row, username: await freeUsername(db, name + Math.floor(Math.random() * 90 + 10)) })));
         listener = created?.[0] || (await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified&email=eq.' + encodeURIComponent(email) + '&limit=1'))?.[0];
         await db.remove('app_signups', 'email=eq.' + encodeURIComponent(email), { returning: false }).catch(() => {});
+        // A company on its own kept name: its label and mark are there from the start.
+        if (created?.[0] && mine?.username && await db.rpc('app_open_door', { p_account: listener.id }).catch(() => null) === 'ok') { listener = { ...listener, verified: 5 }; later(ctx, bumpCatalog(env)); }
         if (created?.[0]) { await noteSecurity(db, 'signup', { account: listener.id, who }); later(ctx, systemNote(db, listener.id, 'welcome')); }
       }
       const typed = String(data.email || '').trim().replace(/^@/, '').toLowerCase();
@@ -1597,7 +1602,7 @@ async function appApi(request, env, url, ctx) {
       if (!USERNAME.test(handle)) return reply({ username: handle, available: false, reason: 'invalid' });
       const viewer = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
       if (viewer && handle.toLowerCase() === String(viewer.username || '').toLowerCase()) return reply({ username: handle, available: true, mine: true });
-      const taken = await usernameTaken(db, handle, viewer ? Number(viewer.id) : 0);
+      const taken = await usernameTaken(db, handle, viewer ? Number(viewer.id) : 0, 0, viewer ? '' : '?');
       return reply({ username: handle, available: !taken, reason: taken ? 'taken' : '' });
     }
     const listener = await listenerFrom(request, db);
