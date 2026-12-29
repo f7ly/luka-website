@@ -15,6 +15,7 @@ import { PartTitle } from './MusicParts';
 import { Icon, Press, T, useRow } from './ui';
 
 let lastDay: { key: string; id: number } | null = null;
+const askedFor = new Set<string>();
 const inTime = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error('late')), ms))]);
 
 /** Today's song: there's always one while there are songs. */
@@ -43,6 +44,15 @@ export function useDaySong() {
     })();
     return () => { live = false; };
   }, [key, loaded, missing]); // eslint-disable-line react-hooks/exhaustive-deps
+  // One may have been set for this account since: asked once each time the app opens, and it takes the kept one's place.
+  useEffect(() => {
+    if (!account.token || !loaded || askedFor.has(key)) return;
+    askedFor.add(key);
+    api<{ trackId: number | null; set?: boolean }>('/api/app/x/day', { token: account.token }).then(({ trackId, set }) => {
+      if (!set || !trackId || (lastDay?.key === key && lastDay.id === trackId) || !playable(now.current.byId(trackId))) return;
+      lastDay = { key, id: trackId }; AsyncStorage.setItem('luka.day2.' + (account.token || '').slice(-24), date + ' ' + trackId).catch(() => {}); again((n) => n + 1);
+    }).catch(() => askedFor.delete(key));
+  }, [key, loaded]); // eslint-disable-line react-hooks/exhaustive-deps
   return { day };
 }
 
