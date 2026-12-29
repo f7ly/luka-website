@@ -147,6 +147,20 @@ def heard(shelf, wav, q, skip, work):
     return best or (None, None)
 
 
+def song_first(shelf, q, best, how, skip=()):
+    """Another wave's sound is often one of the app's songs itself: the song goes before that wave."""
+    if best and best[0] < ORIGINALS:
+        return best, how
+    others = tuple(i for i in shelf.songs if i >= ORIGINALS) + tuple(skip)
+    hit = shelf.find(q, skip=others)
+    if hit:
+        return hit, None
+    hit = shelf.find(q, skip=others, deep=True)
+    if hit and (hit[2] >= 64 or hit[3] >= 0.88):
+        return hit, 'under'
+    return best, how
+
+
 def pictures(path, work):
     """Small pictures from along the video (more for a longer one), to be looked at against the rules."""
     said = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path], capture_output=True, text=True).stdout.strip()
@@ -364,7 +378,7 @@ def by_points(made, later):
 
 
 def main():
-    todo = call('/contentid/pending?more=' + str(int(os.environ.get('MORE') or 12)))
+    todo = call('/contentid/pending?more=' + str(int(os.environ.get('MORE') or 12)) + '&songs=' + re.sub('[^0-9,]', '', os.environ.get('SONGS') or ''))
     lock = todo.get('lock') or ''
     open_kept(lock)
     os.makedirs(POINTS, exist_ok=True)
@@ -481,15 +495,15 @@ def listen(todo):
             if points_on and video.get('wav'):
                 later.append((video['kind'], video['id'], video['wav'], work_dir))
             if video.get('wav'):
-                best, how = heard(shelf, video['wav'], q, skip, work_dir.name)
-                if how:
-                    found['how'] = how
+                best, how = song_first(shelf, q, *heard(shelf, video['wav'], q, skip, work_dir.name), skip)
             else:
-                best = shelf.find(q, skip=skip)
+                best, how = song_first(shelf, q, shelf.find(q, skip=skip), None, skip)
                 # Looked up again from its print alone, and a new song is in it: listened to properly.
                 if points_on and best and best[0] < ORIGINALS and video.get('url'):
                     video['file'] = os.path.join(work_dir.name, 'video'); wav = os.path.join(work_dir.name, 'sound.wav'); fetch(video['url'], video['file'])
                     sound_of(video, wav); later.append((video['kind'], video['id'], wav, work_dir))
+            if how:
+                found['how'] = how
             # Someone talking (not one of the app's songs): what they say is written down.
             if video.get('talk') and video.get('kept') and not (best and best[0] < ORIGINALS):
                 try:

@@ -9,6 +9,9 @@ on:
       more:
         description: How many more songs to print
         default: '12'
+      songs:
+        description: Songs to print before their turn (numbers, with commas)
+        default: ''
       wait:
         description: Get ready and wait for a video going up (yes)
         default: ''
@@ -58,6 +61,7 @@ jobs:
       - run: python3 scripts/content-id.py
         env:
           MORE: ${{ inputs.more || '12' }}
+          SONGS: ${{ inputs.songs }}
           TRY: ${{ inputs.try }}
           WAIT: ${{ inputs.wait }}
           PYTHONPATH: tools/py
