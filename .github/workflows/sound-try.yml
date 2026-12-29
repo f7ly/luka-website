@@ -6,6 +6,8 @@ on:
     inputs:
       songs: { required: true, type: string }
       each: { required: false, type: string, default: '60' }
+      pairs: { required: false, type: string, default: '' }
+      seed: { required: false, type: string, default: '3' }
 
 permissions:
   contents: read
@@ -17,10 +19,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
-        with: { path: "try-*", key: song-try-1 }
+        with: { path: "try-*", key: "song-try-${{ inputs.pairs && '3' || '1' }}", restore-keys: song-try-1 }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng > /dev/null && pip install -q numpy scipy
       - run: python3 scripts/song-try.py get
+  tune:
+    if: inputs.pairs
+    needs: get
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy: { matrix: { part: [0, 1, 2, 3, 4, 5, 6, 7] }, fail-fast: false }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: "try-*", key: song-try-3 }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null && pip install -q numpy scipy
+      - run: python3 scripts/tune-try.py ${{ matrix.part }} 8
   run:
+    if: ${{ !inputs.pairs }}
     needs: get
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -28,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
-        with: { path: "try-*", key: song-try-1 }
+        with: { path: "try-*", key: "song-try-${{ inputs.pairs && '3' || '1' }}", restore-keys: song-try-1 }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null && pip install -q numpy scipy
       - run: python3 scripts/song-try.py run ${{ matrix.part }} 8
-        env: { EACH: '${{ inputs.each }}' }
+        env: { EACH: '${{ inputs.each }}', SEED: '${{ inputs.seed }}' }

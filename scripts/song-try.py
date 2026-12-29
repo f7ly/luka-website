@@ -133,12 +133,12 @@ def run(part, of):
     with ProcessPoolExecutor(4, mp_context=multiprocessing.get_context('fork')) as pool:
         kept = dict(pool.map(pts, on))
     SHELF = sp.Shelf(kept)
-    each = int(os.environ.get('EACH') or 60); rng = np.random.default_rng(3); jobs = []
+    each = int(os.environ.get('EACH') or 60); rng = np.random.default_rng(int(os.environ.get('SEED') or 3)); jobs = []
     for name in WHAT:
         jobs += [('song', name, int(i), int(rng.integers(1 << 31))) for i in rng.permutation(on)[:each]]
     for name in NOT:
         jobs += [('not', name, int(i), int(rng.integers(1 << 31))) for i in rng.permutation(off)[:each]]
-    jobs += [('not', name, 0, int(rng.integers(1 << 31))) for name in ('talking only', 'crowd only', 'wind only') for _ in range(20)]
+    jobs += [('not', name, 0, int(rng.integers(1 << 31))) for name in ('talking only', 'crowd only', 'wind only') for _ in range(max(20, each))]
     jobs = jobs[part::of]
     print('shelf', len(on), 'songs', round(time.time() - began), 's;', len(jobs), 'clips')
     with ProcessPoolExecutor(4, mp_context=multiprocessing.get_context('fork')) as pool:
