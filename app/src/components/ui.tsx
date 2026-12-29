@@ -13,7 +13,7 @@ import { usePagePull } from '../lib/pageScroll';
 import { lift, useOverPicture } from '../lib/onPicture';
 import { useLogo, useMain, type Tied, type Whose } from '../lib/affiliates';
 import { useSettings } from '../lib/settings';
-import { spring, type Weight } from '../lib/theme';
+import { pressSpring, type Weight } from '../lib/theme';
 import { clear } from '../lib/themes';
 
 export const ARABIC = /[\u0600-\u06ff]/;
@@ -69,9 +69,9 @@ function iconLabel(children: ReactNode, t: (key: any) => string): string | undef
   return key ? t(key) : undefined;
 }
 
-export function Press({ children, style, scaleTo = 0.94, haptic, song, ...props }: PressableProps & { /** A song's button: down and back in one go, no bounce, all by the same amount. */ song?: boolean; children: ReactNode; style?: StyleProp<ViewStyle>; scaleTo?: number; haptic?: boolean | 'strong' }) {
+export function Press({ children, style, scaleTo = 0.94, haptic, song, words, ...props }: PressableProps & { /** Only writing: it dims, and stays the size it is, so its letters stay sharp. */ words?: boolean; /** A song's button: down and back in one go, no bounce, all by the same amount. */ song?: boolean; children: ReactNode; style?: StyleProp<ViewStyle>; scaleTo?: number; haptic?: boolean | 'strong' }) {
   const scale = useSharedValue(1);
-  const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const animated = useAnimatedStyle(() => (words ? { opacity: scale.value } : { transform: [{ scale: scale.value }] }) as any);
   const { t } = useSettings();
   const label = props.accessibilityLabel ?? iconLabel(children, t);
   return (
@@ -81,12 +81,12 @@ export function Press({ children, style, scaleTo = 0.94, haptic, song, ...props 
       accessibilityLabel={label}
       style={[style, animated]}
       onPressIn={(event) => {
-        scale.value = song ? withTiming(0.94, { duration: 80 }) : withSpring(scaleTo, spring);
+        scale.value = words ? withTiming(0.55, { duration: 80 }) : song ? withTiming(0.94, { duration: 80 }) : withSpring(scaleTo, pressSpring);
         // A light tap felt in the hand, like the iPhone's own apps.
         if (haptic && Platform.OS !== 'web') Haptics.impactAsync(haptic === 'strong' ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light).catch(() => {});
         props.onPressIn?.(event);
       }}
-      onPressOut={(event) => { scale.value = song ? withTiming(1, { duration: 140 }) : withSpring(1, spring); props.onPressOut?.(event); }}
+      onPressOut={(event) => { scale.value = song || words ? withTiming(1, { duration: 140 }) : withSpring(1, pressSpring); props.onPressOut?.(event); }}
     >
       {children}
     </AnimatedPressable>

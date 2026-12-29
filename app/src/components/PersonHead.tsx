@@ -17,7 +17,7 @@ export const bannerTall = (top: number) => top + 171;
 /** The @username's line: a tap on it opens what's known about the account. */
 export function HandleTap({ children, onPress }: { children: ReactNode; onPress?: () => void }) {
   const { t } = useSettings();
-  return <Press onPress={onPress} disabled={!onPress} hitSlop={{ top: 6, bottom: 8, left: 12, right: 24 }} scaleTo={onPress ? 0.97 : 1} accessibilityHint={onPress ? t('aboutAccount') : undefined} style={{ maxWidth: '100%' }}>{children}</Press>;
+  return <Press onPress={onPress} disabled={!onPress} hitSlop={{ top: 6, bottom: 8, left: 12, right: 24 }} words accessibilityHint={onPress ? t('aboutAccount') : undefined} style={{ maxWidth: '100%' }}>{children}</Press>;
 }
 export type Numbers = { following: number; followers: number; likes: number };
 
@@ -28,7 +28,7 @@ export function PersonHead({ of, onHandle, numbers, tied = 0, shut, locked, ring
 }) {
   const { t, rtl } = useSettings(); const { width } = useWindowDimensions(); const dir = rtl ? 'row-reverse' as const : 'row' as const; const four = tied > 0 && !shut; const narrow = four && width < 390;
   const stat = (n: number, label: string, onPress?: () => void) => (
-    <Press key={label} onPress={onPress} disabled={!onPress || shut} hitSlop={8} scaleTo={onPress ? 0.95 : 1} style={{ alignItems: rtl ? 'flex-end' : 'flex-start' }}>
+    <Press key={label} onPress={onPress} disabled={!onPress || shut} hitSlop={8} words style={{ alignItems: rtl ? 'flex-end' : 'flex-start' }}>
       <T weight="bold" size={19} style={{ lineHeight: 23 }}>{n < 0 || shut ? '-' : short(n)}</T>
       <T muted size={narrow ? 13 : 14} numberOfLines={1} style={{ lineHeight: 18 }}>{label}</T>
     </Press>

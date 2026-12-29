@@ -311,7 +311,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const watch = data?.locked ? null : ringed; const ringKey = which + id + (account.token || ''); const latest = stories[0]?.latest;
   const write = (quiet: boolean) => <MainButton label={t('message')} quiet={quiet} onPress={() => router.push({ pathname: '/chat', params: { id: String(a!.id) } })} style={BUTTON} />;
   const stat = (n: number, label: string, onPress?: () => void) => (
-    <Press onPress={onPress} disabled={!onPress} hitSlop={8} style={{ flexDirection: dir, alignItems: 'baseline', gap: 4 }}>
+    <Press onPress={onPress} disabled={!onPress} hitSlop={8} words style={{ flexDirection: dir, alignItems: 'baseline', gap: 4 }}>
       {n < 0 ? <T weight="bold" size={14.5}>-</T> : <Count known value={n} format={short} weight="bold" size={14.5} />}
       <T muted size={14.5}>{label}</T>
     </Press>
@@ -478,7 +478,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
             ) : null}
           </View>
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <Press onPress={() => setSwitcher(true)} disabled={!data?.mine} scaleTo={0.97} accessibilityLabel={data?.mine ? t('switchAccount') : a?.name || ''} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', maxWidth: '100%', flexDirection: dir, alignItems: 'center', gap: 6 }}>
+            <Press onPress={() => setSwitcher(true)} disabled={!data?.mine} scaleTo={1} accessibilityLabel={data?.mine ? t('switchAccount') : a?.name || ''} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', maxWidth: '100%', flexDirection: dir, alignItems: 'center', gap: 6 }}>
               {data?.private ? <LockIcon size={18} /> : null}
               <T weight="bold" size={23} numberOfLines={2} style={{ flexShrink: 1, lineHeight: 29, textAlign: rtl ? 'right' : 'left' }}>{a?.name || ''}</T>
               {a?.verified ? <Press onPress={() => mark.open(a.id)} hitSlop={10} scaleTo={0.9}><VerifiedBadge tone={a.verified} size={18} owner={a.owner} /></Press> : null}
@@ -507,7 +507,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
         {!data?.locked && data?.links?.length ? (
           <View style={{ flexDirection: dir, flexWrap: 'wrap', columnGap: 16, rowGap: 8, paddingHorizontal: data?.mine ? 22 : 20, marginTop: data?.mine ? 13 : a?.bio ? 7 : 14 }}>
             {data.links.map((l) => (
-              <Press key={l} onPress={() => Linking.openURL(l).catch(() => {})} hitSlop={5} style={{ maxWidth: '100%', flexDirection: dir, alignItems: 'center', gap: 5 }}>
+              <Press key={l} onPress={() => Linking.openURL(l).catch(() => {})} hitSlop={5} words style={{ maxWidth: '100%', flexDirection: dir, alignItems: 'center', gap: 5 }}>
                 <Icon name="w-link" size={16} /><T weight="semi" size={14} numberOfLines={1} style={{ flexShrink: 1 }}>{l.replace(/^https?:\/\//, '')}</T>
               </Press>
             ))}
