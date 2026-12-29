@@ -31,9 +31,9 @@ type Filter = 'all' | 'liked' | 'replied' | 'followers' | 'others';
 const NOBODY: Viewers = { count: 0, likes: 0, people: [] };
 type Kept = { people?: Viewers; numbers?: StoryNumbers; failed?: boolean };
 
-export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCounts, onSettings, onAdd, onHighlight, onDelete, onSend, onShare, onProfile, onChat, say }: {
+export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCounts, onSettings, onHighlight, onDelete, onSend, onShare, onProfile, onChat, say }: {
   stories: Story[]; si: number; /** 0 the story fills the screen, 1 it's in its place in the row. */ open: SharedValue<number>; drag: any; onPick: (i: number) => void; onClose: () => void; onCounts: (id: number, views: number, likes: number, faces: { name: string; avatar: string }[]) => void;
-  onSettings: () => void; onAdd: () => void; onHighlight: () => void; onDelete: () => void; onSend: () => void; onShare: () => void; onProfile: (id: number) => void; onChat: (id: number) => void; say: (text: string) => void;
+  onSettings: () => void; onHighlight: () => void; onDelete: () => void; onSend: () => void; onShare: () => void; onProfile: (id: number) => void; onChat: (id: number) => void; say: (text: string) => void;
 }) {
   const { token } = useAccount();
   const { t, rtl, lang } = useSettings();
@@ -205,7 +205,6 @@ export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCoun
             <Press onPress={() => { setTab('people'); setFilter('all'); }} hitSlop={6} accessibilityLabel={t('whoViewed')} accessibilityState={{ selected: tab === 'people' && filter === 'all' }} style={{ flexDirection: dir, alignItems: 'center', gap: 7 }}><Icon name="w-eye" size={26} color="#fff" /><T weight="bold" size={26} maxFontSizeMultiplier={1.2} style={{ color: '#fff', letterSpacing: -1 }}>{compact(data?.count ?? story.views ?? 0)}</T></Press>
             {data?.likes ? <Press onPress={() => { setTab('people'); setFilter(filter === 'liked' ? 'all' : 'liked'); }} hitSlop={6} accessibilityLabel={t('likedIt')} accessibilityState={{ selected: filter === 'liked' }} style={{ flexDirection: dir, alignItems: 'center', gap: 6, marginHorizontal: 9 }}><Icon name="w-heart-on" size={23} color="#fff" /><T weight="bold" size={26} maxFontSizeMultiplier={1.2} style={{ color: '#fff', letterSpacing: -1 }}>{compact(data.likes)}</T></Press> : null}
             <View style={{ flex: 1 }} />
-            {round('w-camera', t('addStory'), onAdd, 46, 23)}
             {round('w-insights', t('numbersWord'), () => setTab(tab === 'numbers' ? 'people' : 'numbers'), 46, 21, tab === 'numbers')}
             {round('w-highlight', t('addToHighlight'), onHighlight, 46, 23)}
             {round('w-bin', t('deleteStory'), onDelete, 46, 22)}

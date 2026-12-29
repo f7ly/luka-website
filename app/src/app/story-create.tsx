@@ -25,6 +25,8 @@ import { Switch } from '../components/Switch';
 import { KeyboardSpace } from '../components/KeyboardSpace';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DragSheet } from '../components/DragSheet';
+import { PhotoCutter } from '../components/PhotoCut';
+import { PhotoSheet, type OnePhoto } from '../components/PhotoSheet';
 import { SoundPicker } from '../components/SoundPicker';
 import { SendToPeople } from '../components/SendToPeople';
 import { SharpImage } from '../components/SharpImage';
@@ -46,6 +48,7 @@ import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { readAlbums, readPhotos } from '../lib/phonePhotos';
 import { useSettings } from '../lib/settings';
+import { shapeBox } from '../lib/photoShape';
 import { postStories } from '../lib/stories';
 import { stillOf } from '../lib/videoStill';
 import { openTrim, pageTurns, stillAt } from '../lib/waveEdit';
@@ -349,6 +352,9 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
   const [stay, setStay] = useState<Stay>(chat?.group ? 'keep' : 'replay'); const [looks, setLooks] = useState<string | null>(null); const overRef = useRef<any>(null); const [menu, setMenu] = useState(false);
   const [tray, setTray] = useState(false);
   const [form, setForm] = useState<{ kind: StickerKind; index: number | null } | null>(null);
+  // A photo put on it: choosing one, the one whose shape is being changed, and the word over one just put on.
+  const [photos, setPhotos] = useState(false); const [cutting, setCutting] = useState<number | null>(null); const [hint, setHint] = useState<number | null>(null);
+  useEffect(() => { if (hint === null) return; const id = setTimeout(() => setHint(null), 2600); return () => clearTimeout(id); }, [hint]);
   const [flash, setFlash] = useState('');
   const [strip, setStrip] = useState(false);
   const [choosing, setChoosing] = useState(Boolean(picked.music) && !preset && !saved);
@@ -447,7 +453,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
   // On the picture: one finger moves it, two pinch and turn it (it snaps to the middle and to
   // straight); a tap writes on it.
   const live = useRef({ layout, busy: false, w: frame.w, h: frame.h, kind: picked.kind, setLayout });
-  live.current = { layout, busy: Boolean(writing !== null || form || tray || strip || captionOn || backMode), w: frame.w, h: frame.h, kind: picked.kind, setLayout };
+  live.current = { layout, busy: Boolean(writing !== null || cutting !== null || form || tray || strip || captionOn || backMode), w: frame.w, h: frame.h, kind: picked.kind, setLayout };
   // The picture follows the fingers on the UI thread (no lag); the new spot is kept when they let go.
   const mx = useSharedValue(0), my = useSharedValue(0), ms = useSharedValue(1), mr = useSharedValue(0);
   const held = useSharedValue(0), snapV = useSharedValue(0), snapH = useSharedValue(0), snapR = useSharedValue(0);
@@ -466,7 +472,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
     setWriting('new');
   };
   // While a sheet or a tool is open, nothing on the story moves (a drag on the sheet stays the sheet's).
-  const sheetOpen = tray || shareOpen || moreOpen || choosing || Boolean(form) || writing !== null || drawing || trimming || looks !== null || menu;
+  const sheetOpen = tray || shareOpen || moreOpen || choosing || Boolean(form) || writing !== null || drawing || trimming || looks !== null || menu || photos || cutting !== null;
   const canMove = picked.kind !== 'text' && Boolean(layout) && !sheetOpen;
   const L = { x: layout?.x || 0, y: layout?.y || 0, rotate: layout?.rotate || 0, w: frame.w, h: frame.h };
   const grab = () => { 'worklet'; if (!held.value) { held.value = 1; runOnJS(mediaStart)(); } };
@@ -653,6 +659,10 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
     setForm(null);
     setStickers((list) => (i0 === null ? [...list, s].slice(-6) : list.map((x, i) => (i === i0 ? s : x))));
   };
+  const putPhoto = (p: OnePhoto) => {
+    setPhotos(false); setHint(Math.min(stickers.length, 5));
+    setStickers((list) => [...list, { type: 'photo', photo: p.uri, ratio: p.width / Math.max(1, p.height), shape: 'full', x: 0.5, y: 0.5, scale: 1 } as StorySticker].slice(-6));
+  };
   // A song comes with its sticker (like Instagram's), which can be moved, pinched or thrown away.
   const pickSong = (x: Track) => {
     setTrack(x); setChoosing(false);
@@ -681,7 +691,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
     { key: 'save', label: t('saveWord'), icon: 'download-outline', on: save },
     { key: 'more', label: t('more'), icon: 'ellipsis-horizontal', on: () => setMoreOpen(true) },
   ];
-  const chrome = !dragging && !moving && writing === null && !form && !backMode && !trimming && !drawing && !choosing && !shareOpen && looks === null;
+  const chrome = !dragging && !moving && writing === null && !form && !backMode && !trimming && !drawing && !choosing && !shareOpen && looks === null && cutting === null;
   // Choosing a song, like Instagram: the story shrinks to a small preview at the top, the list below it.
   const small = Math.min(0.36, (win.height * 0.3) / frame.h);
   const smallTop = insets.top + 12;
@@ -696,6 +706,8 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
     const p = Math.max(shareP.value, Math.min(1, (win.height - musicTop.value) / Math.max(1, win.height - sheetTop)), 0);
     return { transform: [{ translateY: lift * p }, { scale: 1 - (1 - small) * p }] as any };
   });
+  const said = hint === null || sheetOpen ? null : stickers[hint]; const hinted = said?.type === 'photo' ? said : null;
+  const cut = cutting === null ? null : stickers[cutting];
   const round = (label: string, on: () => void, look: React.ReactNode) => <Press onPress={on} hitSlop={3} scaleTo={0.88} accessibilityLabel={label} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(30,30,32,0.62)', alignItems: 'center', justifyContent: 'center' }}>{look}</Press>;
   const dark = { textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 4 };
   const showSuggestion = !chat && chrome && !track && !noSuggestion && suggestion && !strip;
@@ -743,16 +755,16 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
         <View ref={drawRef} collapsable={false} pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, width: frame.w, height: frame.h }}>
           {strokes.length && !drawing ? <Drawing strokes={strokes} /> : null}
         </View>
-        {stickers.map((s, i) => (
+        {stickers.map((s, i) => (cutting === i ? null : (
           <Placed key={at + 's' + i} x={s.x} y={s.y} w={frame.w} h={frame.h} scale={s.scale || 1} rotate={s.rotate}
-            move={{ ...movingWords, off: sheetOpen, min: 0.5, max: 2.2,
+            move={{ ...movingWords, off: sheetOpen, min: 0.5, max: 2.2, guide: s.type === 'photo' ? 'both' : undefined, onDrag: (on) => { if (on) setHint(null); setDragging(on); },
               onMove: (p) => setStickers((list) => list.map((x, j) => (j === i ? { ...x, x: p.x, y: p.y, scale: p.scale, rotate: p.rotate } : x))),
-              onTap: () => { if (s.type === 'music') setChoosing(true); else if (s.type !== 'wave' && s.type !== 'story') setForm({ kind: s.type, index: i }); },
+              onTap: () => { if (s.type === 'music') setChoosing(true); else if (s.type === 'photo') { setHint(null); setCutting(i); } else if (s.type !== 'wave' && s.type !== 'story') setForm({ kind: s.type, index: i }); },
               // Throwing the song's sticker away takes the song off too.
               onDrop: () => { if (s.type === 'music') setTrack(null); setStickers((list) => list.filter((_, j) => j !== i)); } }}>
             <View pointerEvents="none"><StickerLook s={s} k={frame.k * (s.scale || 1)} face={me} editing /></View>
           </Placed>
-        ))}
+        )))}
         </View>
       </View>
       {/* Each video's cover, kept off screen so it can be turned into a picture when posting. */}
@@ -764,11 +776,12 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
 
       {/* Over the story, not part of it. */}
       <View pointerEvents="box-none" style={{ position: 'absolute', top: frame.top, left: 0, width: frame.w, height: frame.h }}>
-        {dragging ? <StoryBin over={over} w={frame.w} h={frame.h} /> : null}
+        {dragging ? <StoryBin over={over} w={frame.w} h={frame.h} words={t('dragToDelete')} /> : null}
         {/* Lines when the picture sits right in the middle. */}
         {guides.v ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: frame.w / 2 - 0.5, width: 1, backgroundColor: '#3fb4ff' }} /> : null}
         {guides.h ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: frame.h / 2 - 0.5, height: 1, backgroundColor: '#3fb4ff' }} /> : null}
         <Flash text={flash} />
+        {hinted ? <Animated.View pointerEvents="none" entering={FadeIn.duration(180)} exiting={FadeOut.duration(180)} style={{ position: 'absolute', left: 0, right: 0, top: Math.max(6, hinted.y * frame.h - (shapeBox(hinted).h * frame.k * (hinted.scale || 1)) / 2 - 28), alignItems: 'center' }}><T weight="bold" size={14} style={{ color: '#fff', ...dark }}>{t('tapForMore')}</T></Animated.View> : null}
         {chrome && chat ? (
           <View pointerEvents="box-none" style={{ position: 'absolute', top: 13, left: 13, right: 13, flexDirection: 'row', justifyContent: 'space-between' }}>
             {round(t('closeWord'), leave, <Icon name="close" size={29} color="#fff" />)}
@@ -963,13 +976,15 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
           onDone={(trim) => { trimmed.current.add(at); setLayout((l) => (l ? { ...l, trim } : l)); setTrimming(false); }} />
       ) : null}
       {writing !== null ? <StoryTextTool start={writing === 'new' ? NEW_WORDS : overlays[writing]} k={frame.k} onDone={putWords} /> : null}
+      {cut?.type === 'photo' ? <PhotoCutter s={cut} k={frame.k} top={frame.top} h={frame.h} onCancel={() => setCutting(null)} onDone={(s) => { setStickers((list) => list.map((x, j) => (j === cutting ? s : x))); setCutting(null); }} /> : null}
       {form ? <StickerForm kind={form.kind} start={form.index !== null ? stickers[form.index] : null} k={frame.k} face={me} onDone={putSticker} onCancel={() => setForm(null)} /> : null}
 
       {chat ? <MenuSheet open={menu} onClose={() => setMenu(false)} items={[
         ...(picked.kind === 'video' ? [{ icon: (muted ? 'volume-mute-outline' : 'volume-high-outline') as any, label: t(muted ? 'soundOffWord' : 'soundOnWord'), onPress: () => setMuted(!muted) }] : []),
         { icon: 'download-outline', label: t('saveWord'), onPress: () => { setTimeout(save, 300); } },
       ]} /> : null}
-      <StickerSheet plain={Boolean(chat)} visible={tray} onClose={() => setTray(false)} onMusic={() => { setTray(false); setTimeout(() => setChoosing(true), 250); }} onPick={(kind) => { setTray(false); setTimeout(() => setForm({ kind, index: null }), 250); }} onEmoji={dropEmoji} />
+      <StickerSheet plain={Boolean(chat)} visible={tray} onClose={() => setTray(false)} onPhoto={() => { setTray(false); setTimeout(() => setPhotos(true), 250); }} onPick={(kind) => { setTray(false); setTimeout(() => setForm({ kind, index: null }), 250); }} onEmoji={dropEmoji} />
+      <PhotoSheet visible={photos} onClose={() => setPhotos(false)} onPick={putPhoto} onFail={(problem) => { setPhotos(false); require('../lib/errors').reportError(problem, { place: 'story sticker photo' }); Alert.alert(t('storyPickFailed')); }} />
       <DragSheet visible={shareOpen} onClose={() => { setShareOpen(false); setSharePage('main'); }} header={sharePage === 'message' ? (
         // Like Instagram's "Message": a Send on each person (Undo for a moment, then Sent), Done to finish.
         <View style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 14, paddingTop: 6, paddingBottom: 8 }}>

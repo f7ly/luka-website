@@ -915,7 +915,7 @@ export default function StoryScreen() {
       {viewersOpen ? (
         <StoryActivity stories={group.stories} si={si} open={vp} drag={viewersDrag} onPick={setSi} onClose={closeViewers} say={say}
           onCounts={(id, views, likes, viewers) => patch(id, (x) => ({ ...x, views, likes, viewers }))}
-          onSettings={() => router.push({ pathname: '/story-settings', params: { page: 'story' } } as any)} onAdd={() => leave(() => router.push('/story-create'))}
+          onSettings={() => router.push({ pathname: '/story-settings', params: { page: 'story' } } as any)}
           onHighlight={openHighlights} onDelete={() => ownAction('delete')} onSend={() => setSendOpen(true)} onShare={shareOn}
           onProfile={(id) => leave(() => router.push({ pathname: '/wave-profile', params: { kind: 'person', id: String(id) } }))} onChat={(id) => leave(() => router.push({ pathname: '/chat', params: { id: String(id) } }))} />
       ) : null}

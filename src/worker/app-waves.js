@@ -195,13 +195,15 @@ export async function cleanWaves(db, storage) {
   return go.length;
 }
 
+/** The photos put on a story as stickers. */
+const photosOf = (s) => (Array.isArray(s?.stickers) ? s.stickers : []).filter((k) => k?.type === 'photo' && k.path).map((k) => k.path);
 /** Stories are kept for their maker after their 24 hours (the archive) for 30 days, and for good once
  *  they're in a highlight; after that (and taken down ones, a day later) files and rows go. Hourly. */
 export async function cleanStories(db, storage) {
   const removed = new Date(Date.now() - 864e5).toISOString();
   const archived = new Date(Date.now() - 31 * 864e5).toISOString();
   const off = await bannedOnes(db).catch(() => null); if (!off) return 0; // Nothing of theirs is deleted meanwhile.
-  const page = async (from) => (await db.select('app_stories', 'select=id,account_id,media_path,poster_path,drawing_path&or=(expires_at.lt.' + encodeURIComponent(archived) + ',and(status.eq.removed,expires_at.lt.' + encodeURIComponent(removed) + '))' + (off.size ? '&account_id=not.in.(' + [...off].join(',') + ')' : '') + '&order=id.asc&limit=300&offset=' + from).catch(() => [])) || [];
+  const page = async (from) => (await db.select('app_stories', 'select=id,account_id,media_path,poster_path,drawing_path,stickers&or=(expires_at.lt.' + encodeURIComponent(archived) + ',and(status.eq.removed,expires_at.lt.' + encodeURIComponent(removed) + '))' + (off.size ? '&account_id=not.in.(' + [...off].join(',') + ')' : '') + '&order=id.asc&limit=300&offset=' + from).catch(() => [])) || [];
   // Those in a highlight stay, and don't use up the turn of the ones after them. If it can't be told which are, nothing goes.
   let rows = [];
   for (let from = 0; !rows.length && from < 6000; from += 300) {
@@ -210,7 +212,7 @@ export async function cleanStories(db, storage) {
     rows = old.filter((r) => !kept.has(Number(r.id))); if (old.length < 300) break;
   }
   if (!rows.length) return 0;
-  const files = [...new Set(rows.flatMap((r) => [r.media_path, r.poster_path, r.drawing_path]).filter(Boolean))];
+  const files = [...new Set(rows.flatMap((r) => [r.media_path, r.poster_path, r.drawing_path, ...photosOf(r)]).filter(Boolean))];
   if (files.length) await storage.removeMany(files).catch(() => {});
   await db.remove('app_stories', 'id=in.(' + rows.map((r) => Number(r.id)).join(',') + ')', { returning: false }).catch(() => {});
   return rows.length;
@@ -1426,6 +1428,11 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
           out.push({ ...base, type: 'wave', waveId: Number(wv.id), cover: publicFile(wv.poster_path), by: who?.name || '' });
         }
       }
+      else if (k?.type === 'photo') {
+        // A photo of yours on it, cut to a shape; only a file this story's upload was given.
+        const p = text(k.path, 200);
+        if (new RegExp('^waves/' + me + '/[a-z0-9]+-s[0-5]\\.jpg$').test(p)) out.push({ ...base, type: 'photo', path: p, ratio: num(k.ratio, 0.1, 10, 1), shape: ['full', 'circle', 'square', 'heart'].includes(k.shape) ? k.shape : 'full', zoom: num(k.zoom, 1, 6, 1), dx: num(k.dx, -6, 6, 0), dy: num(k.dy, -6, 6, 0), turn: num(k.turn, -180, 180, 0) });
+      }
       else if (k?.type === 'countdown') { const at = Date.parse(k.at); if (at > Date.now() - 864e5 && at < Date.now() + 366 * 864e5) out.push({ ...base, type: 'countdown', title: text(k.title, 60), at: new Date(at).toISOString() }); }
       else if (k?.type === 'music' && trackId && Number(k.trackId) === trackId && !out.some((x) => x.type === 'music')) out.push({ ...base, type: 'music', trackId });
     }
@@ -1450,7 +1457,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     duration: Number(s.duration) || 0, trackId: s.track_id ? Number(s.track_id) : null, soundStart: Number(s.sound_start) || 0,
     ...(!s.track_id && !s.video_muted && s.matched_track_id ? { matchedTrackId: Number(s.matched_track_id) } : {}),
     caption: s.caption || '', at: s.created_at, seen: Boolean(seen), mine: Number(s.account_id) === me, ...(Number(s.account_id) !== me && s.status !== 'live' ? { hidden: true } : {}),
-    overlays: Array.isArray(s.overlays) ? s.overlays : [], stickers: Array.isArray(s.stickers) ? s.stickers : [],
+    overlays: Array.isArray(s.overlays) ? s.overlays : [], // (An app from before photos could be put on one draws a kind it doesn't know as a poll: it finds no answers in it.)
+    stickers: (Array.isArray(s.stickers) ? s.stickers : []).map((k) => (k?.type === 'photo' ? { ...k, photo: publicFile(k.path), question: '', options: [] } : k)),
     closeFriends: s.audience === 'friends', ...(Number(s.account_id) === me && s.audience === 'followers' ? { forFollowers: true } : {}), ...(Number(s.account_id) === me && s.audience === 'direct' ? { onlySent: true } : {}), videoMuted: Boolean(s.video_muted), replies: s.allow_replies !== false, filter: s.filter || '', layout: s.layout || null, drawing: s.drawing_path ? publicFile(s.drawing_path) : '',
     ...extra,
   });
@@ -1665,7 +1673,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     // Checked once it's up, like waves: taken down (and the maker told) if it breaks the rules.
     ctx.waitUntil((async () => {
       if (!s?.id) return;
-      const seen = await lookAt([poster || media], [row.caption, ...row.overlays.map((o) => o.text), ...stickers.flatMap((k) => [k.question, k.prompt, k.title, k.place, k.label, k.tag, ...(k.options || [])])].filter(Boolean).join(' '));
+      const seen = await lookAt([poster || media, ...photosOf(row)], [row.caption, ...row.overlays.map((o) => o.text), ...stickers.flatMap((k) => [k.question, k.prompt, k.title, k.place, k.label, k.tag, ...(k.options || [])])].filter(Boolean).join(' '));
       await storyLooked(db, { id: Number(s.id), account: me, poster: poster || null, seen });
     })());
     // People mentioned on it are told: the ones who can open it.
@@ -2286,6 +2294,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const extra = Math.max(0, Math.min(34, Number(data.more) || 0));
       const [video, poster, ...more] = await Promise.all([sign(key + '.' + ext), sign(key + '-cover.jpg'), ...Array.from({ length: extra }, (_, i) => sign(key + 'p' + (i + 1) + '.jpg'))]);
       const drawing = data.drawing ? { url: await sign(key + '-draw.png'), path: key + '-draw.png' } : null;
+      const photos = data.what === 'story' ? await Promise.all(Array.from({ length: Math.max(0, Math.min(6, Number(data.photos) || 0)) }, async (_, i) => ({ url: await sign(key + '-s' + i + '.jpg'), path: key + '-s' + i + '.jpg' }))) : [];
       // A video heavier than one file can be (it goes up in pieces; our workflow joins and shrinks it).
       const pieces = Math.max(0, Math.min(BIG_PARTS, Number(data.parts) || 0));
       const parts = pieces > 1 ? await Promise.all(Array.from({ length: pieces }, async (_, i) => ({ url: await sign(key + '.' + ext + '.part' + i), path: key + '.' + ext + '.part' + i }))) : [];
@@ -2294,7 +2303,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         const at = key + 'j' + i + '.' + (/^(mp4|mov|m4v|webm|jpg)$/.test(String(f?.ext || '')) ? f.ext : 'mp4'); const n = Math.max(0, Math.min(BIG_PARTS, Number(f?.parts) || 0));
         return n > 1 ? { path: at, parts: await Promise.all(Array.from({ length: n }, async (_, k) => ({ url: await sign(at + '.part' + k), path: at + '.part' + k }))) } : { path: at, url: await sign(at) };
       }));
-      return reply({ video: { url: video, path: key + '.' + ext }, poster: { url: poster, path: key + '-cover.jpg' }, more: more.map((u, i) => ({ url: u, path: key + 'p' + (i + 1) + '.jpg' })), drawing, parts, ...(joins.length ? { joins } : {}) });
+      return reply({ video: { url: video, path: key + '.' + ext }, poster: { url: poster, path: key + '-cover.jpg' }, more: more.map((u, i) => ({ url: u, path: key + 'p' + (i + 1) + '.jpg' })), drawing, parts, ...(photos.length ? { photos } : {}), ...(joins.length ? { joins } : {}) });
     } catch (problem) { return fail(problem.message || 'Upload is not ready.', 502); }
   }
 

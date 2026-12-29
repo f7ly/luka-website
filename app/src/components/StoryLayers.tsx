@@ -11,6 +11,8 @@ import type { EdgeInsets } from 'react-native-safe-area-context';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
 import type { Overlay } from '../lib/waveDraft';
+import type { PhotoCut } from '../lib/photoShape';
+import { CutPhoto } from './PhotoCut';
 import { OverlayText } from './WaveOverlays';
 import { Avatar, Icon, Press, T } from './ui';
 
@@ -32,6 +34,7 @@ export type StorySticker = At & (
   | { type: 'hashtag'; tag: string }
   | { type: 'place'; place: string }
   | { type: 'music'; trackId: number }
+  | ({ type: 'photo'; /** Where it's shown from: this phone, then its address. */ photo: string; /** Its file, once it's up. */ path?: string } & PhotoCut)
   | { type: 'countdown'; title: string; at: string }
   | { type: 'story'; storyId: number; cover?: string; by?: string }
   | { type: 'wave'; waveId: number; cover?: string; by?: string }
@@ -132,6 +135,7 @@ export function StickerLook({ s, k, face, onVote, onAsk, onOpen, editing }: {
       </Press>
     );
   }
+  if (s.type === 'photo') return <CutPhoto s={s} k={k} />;
   if (s.type === 'music') {
     // The song's card: its cover, name and artist (tap it to open the song).
     const tr = catalog.byId(s.trackId);
@@ -297,7 +301,7 @@ function CountdownLook({ s, k }: { s: { title: string; at: string }; k: number }
 export function Placed({ x, y, w, h, scale = 1, rotate = 0, children, move, wide }: {
   /** May be wider than the picture (its own width is set). */ wide?: boolean;
   x: number; y: number; w: number; h: number; /** Its size, for pinching (1 = as made). */ scale?: number; rotate?: number; children: ReactNode;
-  move?: { top: number; onMove: (at: { x: number; y: number; scale: number; rotate: number }) => void; onTap?: () => void; onDrag?: (on: boolean) => void; onOver?: (over: boolean) => void; onDrop?: () => void; /** Stops in the middle, with a line there. */ guide?: boolean; min?: number; max?: number; /** Hold still (a sheet is open over it). */ off?: boolean };
+  move?: { top: number; onMove: (at: { x: number; y: number; scale: number; rotate: number }) => void; onTap?: () => void; onDrag?: (on: boolean) => void; onOver?: (over: boolean) => void; onDrop?: () => void; /** Stops in the middle, with a line there ('both': up and down too). */ guide?: boolean | 'both'; min?: number; max?: number; /** Hold still (a sheet is open over it). */ off?: boolean };
 }) {
   const [height, setHeight] = useState(0);
   if (wide) {
@@ -324,7 +328,7 @@ function Movable({ x, y, w, h, scale, rotate, move, children, height, setHeight 
   move: NonNullable<Parameters<typeof Placed>[0]['move']>;
 }) {
   const tx = useSharedValue(0), ty = useSharedValue(0), sc = useSharedValue(1), rot = useSharedValue(0);
-  const lift = useSharedValue(1), fade = useSharedValue(1), over = useSharedValue(0), held = useSharedValue(0), straight = useSharedValue(1), middle = useSharedValue(0);
+  const lift = useSharedValue(1), fade = useSharedValue(1), over = useSharedValue(0), held = useSharedValue(0), straight = useSharedValue(1), middle = useSharedValue(0), level = useSharedValue(0);
   const latest = useRef(move); latest.current = move;
   // Once the new spot is drawn, the finger offsets go back to nothing (no jump).
   useLayoutEffect(() => { tx.value = 0; ty.value = 0; sc.value = 1; rot.value = 0; }, [x, y, scale, rotate]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -342,12 +346,12 @@ function Movable({ x, y, w, h, scale, rotate, move, children, height, setHeight 
   };
   const min = move.min ?? 0.4, max = move.max ?? 3, binX = w / 2, binY = move.top + h - 60;
 
-  const guide = Boolean(move.guide);
+  const guide = Boolean(move.guide), both = move.guide === 'both';
   const start = () => { 'worklet'; if (!held.value) { held.value = 1; lift.value = withSpring(1.06, { damping: 14, stiffness: 260 }); runOnJS(drag)(true); } };
   const end = () => {
     'worklet';
     if (!held.value) return;
-    held.value = 0; middle.value = 0;
+    held.value = 0; middle.value = 0; level.value = 0;
     lift.value = withSpring(1, { damping: 14, stiffness: 260 });
     if (over.value) {
       over.value = 0;
@@ -362,6 +366,8 @@ function Movable({ x, y, w, h, scale, rotate, move, children, height, setHeight 
       const off = x * w + e.translationX - w / 2; const mid = guide && Math.abs(off) < 7 ? 1 : 0;
       tx.value = mid ? w / 2 - x * w : e.translationX; ty.value = e.translationY;
       if (mid !== middle.value) { middle.value = mid; if (mid) runOnJS(tick)(); }
+      const flat = both && Math.abs(y * h + e.translationY - h / 2) < 7 ? 1 : 0; if (flat) ty.value = h / 2 - y * h;
+      if (flat !== level.value) { level.value = flat; if (flat) runOnJS(tick)(); }
       const near = Math.abs(e.absoluteX - binX) < 50 && Math.abs(e.absoluteY - binY) < 50 ? 1 : 0;
       if (near !== over.value) { over.value = near; runOnJS(setOver)(Boolean(near)); }
     })
@@ -390,9 +396,11 @@ function Movable({ x, y, w, h, scale, rotate, move, children, height, setHeight 
     transform: [{ translateX: tx.value }, { translateY: ty.value }, { rotate: rotate + rot.value + 'deg' }, { scale: sc.value * lift.value * (over.value ? 0.6 : 1) }] as any,
   }));
   const line = useAnimatedStyle(() => ({ opacity: middle.value }));
+  const across = useAnimatedStyle(() => ({ opacity: level.value }));
   return (
     <>
     {guide ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: w / 2 - 0.75, top: 0, width: 1.5, height: h, backgroundColor: '#25c4c9' }, line]} /> : null}
+    {both ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: h / 2 - 0.75, left: 0, height: 1.5, width: w, backgroundColor: '#25c4c9' }, across]} /> : null}
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, width: w, alignItems: 'center', opacity: height ? 1 : 0, transform: [{ translateX: (x - 0.5) * w }, { translateY: y * h - height / 2 }] }}>
       <GestureDetector gesture={gesture}>
         <Animated.View onLayout={(e) => setHeight(e.nativeEvent.layout.height)} hitSlop={14} style={[{ maxWidth: w * 0.92 }, look]}>
@@ -432,12 +440,15 @@ export function StoryLayers({ overlays, stickers, w, h, k, face, onVote, onAsk, 
 }
 
 /** The bin that shows at the bottom while something is dragged. */
-export function StoryBin({ over, w, h }: { over: boolean; w: number; h: number }) {
+export function StoryBin({ over, w, h, words }: { over: boolean; w: number; h: number; /** What it's for, over it. */ words?: string }) {
   const size = over ? 64 : 50;
   return (
+    <>
+    {words && !over ? <T weight="bold" size={13} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: h - 114, textAlign: 'center', color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4 }}>{words}</T> : null}
     <View pointerEvents="none" style={{ position: 'absolute', left: w / 2 - size / 2, top: h - 60 - size / 2, width: size, height: size, borderRadius: size / 2, borderWidth: 1.5, borderColor: '#fff', backgroundColor: over ? 'rgba(255,255,255,0.95)' : 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' }}>
       <Icon name="trash-outline" size={over ? 28 : 22} color={over ? '#000' : '#fff'} />
     </View>
+    </>
   );
 }
 

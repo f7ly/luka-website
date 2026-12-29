@@ -123,7 +123,7 @@ export type StickerKind = 'add' | 'mention' | 'poll' | 'quiz' | 'slider' | 'ques
 
 /** The stickers sheet, like Instagram's: a search, the kinds to fill in, then the iPhone's own emoji
  *  (every one, in its keyboard's groups, with the ones you used last first). */
-export function StickerSheet({ visible, onClose, onPick, onEmoji, onMusic, plain }: { /** In a chat it goes as a picture: only the ones that need no tap. */ plain?: boolean; visible: boolean; onClose: () => void; onPick: (kind: StickerKind) => void; onEmoji: (emoji: string) => void; onMusic?: () => void }) {
+export function StickerSheet({ visible, onClose, onPick, onEmoji, onPhoto, plain }: { /** In a chat it goes as a picture: only the ones that need no tap. */ plain?: boolean; visible: boolean; onClose: () => void; onPick: (kind: StickerKind) => void; onEmoji: (emoji: string) => void; onPhoto: () => void }) {
   const { t, colors, font, rtl } = useSettings();
   const [q, setQ] = useState('');
   const [recent, setRecent] = useState<string[]>(() => { try { return JSON.parse(readNow(RECENT_EMOJI) || '[]'); } catch { return []; } });
@@ -144,20 +144,20 @@ export function StickerSheet({ visible, onClose, onPick, onEmoji, onMusic, plain
     : group === 'recent' ? recent : EMOJI_GROUPS.find((g) => g.key === group)?.emoji || [];
   const groupName = group === 'recent' ? t('recentlyUsed') : (() => { const g = EMOJI_GROUPS.find((x) => x.key === group); return g ? t(g.word) : ''; })();
   const tabs: { key: string; icon: any }[] = [...(recent.length ? [{ key: 'recent', icon: 'time-outline' }] : []), ...EMOJI_GROUPS.map((g) => ({ key: g.key, icon: g.icon }))];
-  const chips: { kind: StickerKind | 'music'; icon: any; label: string; color: string }[] = [
+  const chips: { kind: StickerKind | 'photo'; icon: any; label: string; color: string }[] = [
     { kind: 'place', icon: 'location', label: t('placeWord'), color: '#8a3ab9' },
     { kind: 'mention', icon: 'at', label: t('mentionWord'), color: '#c2399b' },
-    { kind: 'music', icon: 'musical-notes', label: t('musicWord'), color: '#111' },
+    { kind: 'photo', icon: 'image', label: t('onePhoto'), color: '#1fa855' },
     { kind: 'add', icon: 'camera', label: t('addYours'), color: '#b34fd8' },
-    { kind: 'poll', icon: 'stats-chart', label: t('pollWord'), color: '#111' },
+    { kind: 'poll', icon: 'stats-chart', label: t('pollWord'), color: colors.text },
     { kind: 'quiz', icon: 'school', label: t('quizWord'), color: '#5b51d8' },
-    { kind: 'slider', icon: 'happy', label: t('sliderWord'), color: '#111' },
+    { kind: 'slider', icon: 'happy', label: t('sliderWord'), color: colors.text },
     { kind: 'question', icon: 'help-circle', label: t('questionsWord'), color: '#b34fd8' },
     { kind: 'countdown', icon: 'timer-outline', label: t('countdownWord'), color: '#f2762e' },
     { kind: 'link', icon: 'link', label: t('linkWord'), color: '#2f6fde' },
     { kind: 'hashtag', icon: 'pricetag', label: '#' + t('hashtagWord'), color: '#f2762e' },
   ];
-  const offered = plain ? chips.filter((c) => ['place', 'mention', 'music', 'hashtag'].includes(c.kind)) : chips;
+  const offered = plain ? chips.filter((c) => ['place', 'mention', 'photo', 'hashtag'].includes(c.kind)) : chips;
   const header = (
     <View style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6, gap: 10 }}>
       <View style={{ height: 38, borderRadius: 19, backgroundColor: colors.dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10 }}>
@@ -185,7 +185,7 @@ export function StickerSheet({ visible, onClose, onPick, onEmoji, onMusic, plain
           // Like Instagram's: a chip for each kind, wrapping in rows.
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, paddingTop: 4 }}>
             {offered.map((c) => (
-              <Press key={c.kind} onPress={() => (c.kind === 'music' ? onMusic?.() : onPick(c.kind))} scaleTo={0.94} accessibilityLabel={c.label}
+              <Press key={c.kind} onPress={() => (c.kind === 'photo' ? onPhoto() : onPick(c.kind))} scaleTo={0.94} accessibilityLabel={c.label}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)' }}>
                 <Icon name={c.icon} size={16} color={c.color} />
                 <T weight="bold" size={14} style={{ color: c.color }}>{c.label}</T>
