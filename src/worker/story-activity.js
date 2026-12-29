@@ -3,6 +3,7 @@
 import { followedAmong, followersAmong } from './ties.js';
 import { withHeld } from './full-waves.js';
 import { isOfficial } from './labels.js';
+import { sure } from './blocks.js';
 const nums = (rows, k) => [...new Set((rows || []).map((r) => Number(r[k])).filter(Boolean))];
 const STEPS = ['forward', 'back', 'exits', 'next', 'done', 'replays', 'profile', 'link', 'shares'];
 
@@ -73,15 +74,15 @@ export async function noteReshares(db, story, stickers, me, name) {
 
 /** One profile's highlights, each with the stories this viewer may see, in their order. */
 export async function highlightSet({ db, q, me, storyColumns, storyGroups, publicFile }) {
-  const list = (await db.select('app_story_highlights', 'select=id,account_id,title,cover_story_id,position,created_at,updated_at&' + q + '&order=position.asc,created_at.asc&limit=100').catch(() => [])) || [];
+  const list = (await sure(() => db.select('app_story_highlights', 'select=id,account_id,title,cover_story_id,position,created_at,updated_at&' + q + '&order=position.asc,created_at.asc&limit=100'))) || [];
   if (!list.length) return [];
   const ids = nums(list, 'id');
   const [items, seen] = await Promise.all([
-    db.select('app_story_highlight_items', 'select=highlight_id,story_id,position,added_at&highlight_id=in.(' + ids.join(',') + ')&order=added_at.asc&limit=5000').then((r) => r || []).catch(() => []),
+    sure(() => db.select('app_story_highlight_items', 'select=highlight_id,story_id,position,added_at&highlight_id=in.(' + ids.join(',') + ')&order=added_at.asc&limit=5000')).then((r) => r || []),
     me ? db.select('app_highlight_seen', 'select=highlight_id,seen_at&account_id=eq.' + me + '&highlight_id=in.(' + ids.join(',') + ')').then((r) => new Map((r || []).map((x) => [Number(x.highlight_id), Date.parse(x.seen_at)]))).catch(() => new Map()) : new Map(),
   ]);
   const storyIds = nums(items, 'story_id');
-  const rows = await withHeld(db, me, 'story', storyIds.length ? (await db.select('app_stories', 'select=' + storyColumns + '&id=in.(' + storyIds.join(',') + ')&status=' + (isOfficial(me) ? 'in.(live,hidden,removed)' : 'eq.live')).catch(() => [])) || [] : []);
+  const rows = await withHeld(db, me, 'story', storyIds.length ? (await sure(() => db.select('app_stories', 'select=' + storyColumns + '&id=in.(' + storyIds.join(',') + ')&status=' + (isOfficial(me) ? 'in.(live,hidden,removed)' : 'eq.live')))) || [] : []);
   const groups = await storyGroups(rows);
   const byId = new Map(groups.flatMap((g) => g.stories.map((s) => [Number(s.id), { s, g }])));
   return list.map((h) => {
