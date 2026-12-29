@@ -24,6 +24,7 @@ function stored(s, files) {
     if (at) {
       const b = files[at]; if (!b) return new Response('{}', { status: 400 });
       const range = new Headers(o.headers).get('range') || ''; const m = /bytes=(\d*)-(\d*)/.exec(range) || [];
+      if (!b.length) return new Response('{}', { status: 416 });
       const part = m[1] ? b.slice(Number(m[1]), Number(m[2] || b.length) + 1) : m[2] ? b.slice(-Number(m[2])) : b;
       return new Response(part, { status: 206, headers: { 'content-range': `bytes 0-${part.length - 1}/${b.length}` } });
     }
@@ -96,6 +97,16 @@ test('every few minutes the new files are looked at again: a swapped one comes d
     assert.deepEqual(st.gone, ['waves/2/v7.mp4']); assert.ok(files['uploads/old.jpg'], 'nothing old is deleted');
     assert.equal(s.db.rows('app_waves')[0].status, 'blocked');
     assert.deepEqual(await watchFiles(db, s.env), { looked: 0, caught: 0 }, 'each once');
+  } finally { st.back(); s.done(); }
+});
+
+test('an empty file doesn’t stop the look at the ones after it', async () => {
+  const s = setup(); const files = { 'waves/2/none.mp4': new Uint8Array(0), 'waves/2/v7.mp4': PAGE }; const st = stored(s, files);
+  try {
+    await s.person(1); await s.person(6); await s.person(2);
+    const all = [{ name: 'waves/2/none.mp4', at: '2026-12-26 10:00:00.1+00' }, { name: 'waves/2/v7.mp4', at: '2026-12-26 10:00:01.2+00' }];
+    s.db.rpcs.set('app_new_files', (x) => all.filter((f) => !x.p_after || f.at > x.p_after).slice(0, x.p_limit));
+    assert.deepEqual(await watchFiles(createSupabase(s.env), s.env), { looked: 2, caught: 1 }); assert.deepEqual(st.gone, ['waves/2/v7.mp4']);
   } finally { st.back(); s.done(); }
 });
 

@@ -95,3 +95,11 @@ run('brought to the phone ahead of time: the files are given without it counting
   // Someone who isn't accepted yet: nothing is brought.
   const asks = (await s.call('POST', '/api/app/s/messages/3', { token: a, body: { media: { ...media, path: f(4, 'mp4') } } })).data.id; if (asks) assert.equal((await s.call('GET', `${M}/chat/1/open/${asks}`, { token: c })).status, 403);
 });
+run('later: one that couldn’t go because the database was busy goes the next time, once, and doesn’t hold the rest', async (s) => {
+  const a = await s.person(1); await s.person(2); await s.person(3); const at = new Date(Date.now() + 30 * 60e3).toISOString();
+  s.db.seed('app_people_follows', [{ follower_id: 2, followee_id: 1 }, { follower_id: 3, followee_id: 1 }]);
+  for (const [to, body] of [[2, 'first'], [3, 'second']]) assert.equal((await s.call('POST', `${M}/chat/${to}/later`, { token: a, body: { body, at } })).status, 200);
+  s.db.rows('app_messages_later').forEach((r, i) => { r.send_at = new Date(Date.now() - 5000 + i * 1000).toISOString(); }); const said = () => s.db.rows('app_messages').map((m) => m.body);
+  s.db.failing.set('app_message_blocks', 1); await clock(s); assert.deepEqual(said(), ['second']);
+  await clock(s); await clock(s); assert.deepEqual(said(), ['second', 'first']);
+});

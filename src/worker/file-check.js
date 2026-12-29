@@ -16,7 +16,7 @@ export async function checkStored(env, path, ends = true) {
     const size = Number(String(first.headers.get('content-range') || '').split('/')[1]) || 0;
     const tail = ends && size > HEAD ? await atMost(await read('bytes=-' + TAIL), TAIL) : new Uint8Array(0);
     return { wrong: wrongWith(path, head, tail) };
-  } catch (e) { return [400, 404].includes(e?.status) ? { gone: true } : {}; }
+  } catch (e) { if (e?.status === 416) return { wrong: '' }; /* Nothing in it: there's no beginning to ask for. */ return [400, 404].includes(e?.status) ? { gone: true } : {}; }
 }
 /** No more than this much of it, even if the whole file is sent back. */
 async function atMost(response, most) {
