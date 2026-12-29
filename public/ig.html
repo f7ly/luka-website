@@ -589,7 +589,7 @@
         $('msgs').replaceChildren(wait); setStep(2);
         let j;
         try {
-          const r = await fetch('/api/dl/ig?url=' + encodeURIComponent(link));
+          const r = await fetch('/api/dl/ig?url=' + encodeURIComponent(link) + await oldPhone());
           j = await r.json();
         } catch { j = { ok: false, code: 'net' }; }
         busy = false; $('go').classList.remove('busy');
@@ -638,9 +638,6 @@
         if (j.items && j.items.length) {
           $('saveVideo').hidden = true; $('saveFiles').hidden = true; $('saveAudio').hidden = true;
           $('spec').innerHTML = '<span class="top">' + ({ reel: 'ريلز', carousel: 'منشور متعدد', video: 'فيديو', photo: 'صورة', profile: 'حساب', story: 'ستوري' }[j.kind] || 'منشور') + '</span><span>' + j.items.length + (j.items.length === 1 ? ' عنصر' : ' عناصر') + '</span>';
-          if (j.qualities && j.qualities.length > 1) {
-            $('msgs').replaceChildren(msg('الجودات المتاحة: ' + j.qualities.map((q) => q.w + '×' + q.h + (q.fps ? ' ' + Math.round(q.fps) + 'fps' : '') + (q.kbps ? ' ' + q.kbps + 'kbps' : '')).join(' · ') + '. التحميل بأعلاها، والصوت مدموج معها.', 'calm'));
-          }
           if (j.kind === 'story') {
             $('msgs').replaceChildren(msg('ستوري الحساب الحين، بالترتيب وبجودته الأصلية. الستوري يروح بعد ٢٤ ساعة من نشره.', 'calm'));
           }
@@ -672,11 +669,14 @@
           }
           // One file: its details sit beside the picture above, no second small copy of it.
           if (only) {
-            const h = only.head || {}, chip = (t) => { const e = document.createElement('span'); e.textContent = t; e.dir = 'ltr'; return e; };
-            $('spec').lastElementChild.remove();
+            const chip = (t) => { const e = document.createElement('span'); e.textContent = t; e.dir = 'ltr'; return e; };
+            $('spec').lastElementChild.remove(); const head1 = $('spec').innerHTML;
+            only.paint = () => { const h = headOf(only) || {}; $('spec').innerHTML = head1;
             if (h.w && h.h) $('spec').append(chip(h.w + '×' + h.h));
+            if (h.fps > 31) $('spec').append(chip(Math.round(h.fps) + 'fps'));
+            if (h.hdr) $('spec').append(chip('HDR'));
             if (h.seconds) $('spec').append(chip(fmt(h.seconds)));
-            if (h.bytes) $('spec').append(chip(sizeText(h.bytes)));
+            if (h.bytes) $('spec').append(chip(sizeText(h.bytes))); }; only.paint();
             $('pics').hidden = true;
           }
           $('saveHint').textContent = only ? '' : 'اضغط على أي عنصر عشان تحمّله بملفه الأصلي.';
@@ -706,7 +706,7 @@
 
       // Sizes the first answer had no room for (an account with many posts): asked for ten at a time.
       async function fillHeads(j) {
-        const tiles = [...$('pics').children].filter((a) => !a.classList.contains('joined')), left = j.items.map((it, i) => ({ it, a: tiles[i] })).filter((x) => x.a && !x.it.head && !String(x.it.token).startsWith('m:'));
+        const tiles = [...$('pics').children].filter((a) => !a.classList.contains('joined')), left = j.items.map((it, i) => ({ it, a: tiles[i] })).filter((x) => x.a && !headOf(x.it) && !String(x.it.token).startsWith('m:'));
         for (let i = 0; i < left.length; i += 10) {
           const lot = left.slice(i, i + 10);
           try {
@@ -721,6 +721,45 @@
       function loadScript(src) { return new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = no; document.head.appendChild(t); }); }
       let mergeReady = null;
       const ensureMerge = () => mergeReady || (mergeReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/snap-merge.js?v=20261229-1')).catch((e) => { mergeReady = null; throw e; }));
+      // The fullest version of a video: its picture and sound are fetched apart and put together here. In order: the fullest (an iPhone's
+      // album takes it re-made by the phone itself), the fullest an iPhone keeps as it is, then the ordinary file.
+      let igReady = null;
+      const ensureIg = () => igReady || (igReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/ig-file.js?v=20261229-1')).catch((e) => { igReady = null; throw e; }));
+      const isMac = os === 'pc' && /Macintosh/.test(navigator.userAgent), album = os === 'apple' || isMac;
+      const oldPhone = async () => { if (!album) return ''; try { await ensureIg(); return (await LukaIg.able({ w: 1080, h: 1920, fps: 30 })) ? '' : '&old=1'; } catch (e) { return '&old=1'; } };
+      const headOf = (it) => it.shown || (it.full || it.easy || {}).head || it.head;
+      async function bytesOf(token, onPart) {
+        const r = await fetch(fileUrl(token)); if (!r.ok) throw new Error(r.status === 410 ? 'expired' : 'net');
+        const total = Number(r.headers.get('content-length')) || 0; if (!r.body || !total || !onPart) return r.arrayBuffer();
+        const rd = r.body.getReader(), all = new Uint8Array(total); let n = 0;
+        for (;;) { const { done: end, value } = await rd.read(); if (end) break; if (n + value.length > total) throw new Error('net'); all.set(value, n); n += value.length; onPart(Math.min(99, Math.round(n / total * 100))); }
+        if (n !== total) throw new Error('net'); return all.buffer;
+      }
+      // An account's list has only ordinary files: the post itself has the rest, asked when it's being saved.
+      async function whole(it) {
+        if (!current || current.kind !== 'profile' || it.type !== 'video' || it.asked || !it.post) return; it.asked = true;
+        try { const j = await (await fetch('/api/dl/ig?url=' + encodeURIComponent('https://www.instagram.com/p/' + it.post + '/') + await oldPhone())).json(), at = (it.order - 1) % 20; const x = j.ok && j.items.find((y) => y.order === at + 1 && y.type === 'video'); if (x) { it.full = x.full; it.easy = x.easy; } } catch (e) {}
+      }
+      async function blobOf(it, onStep) {
+        if (it.blob) return it.blob;
+        const say = onStep || (() => {});
+        if (it.type === 'video') {
+          await whole(it);
+          for (const way of [it.full, it.easy]) {
+            if (!way) continue;
+            try {
+              await ensureIg(); const vp9 = way.head.codec === 'vp09'; if (vp9 && album && !(await LukaIg.able(way.head))) continue;
+              const [v, a] = await Promise.all([bytesOf(way.v, (p) => say('نجيب المقطع… ' + p + '%')), way.a ? bytesOf(way.a) : null]);
+              const got = await LukaIg.make(v, a, album, (p) => say('نجهّزه بجودته… ' + p + '%')); if (!got) continue;
+              it.shown = { ok: true, w: got.w, h: got.h, fps: got.fps, seconds: way.head.seconds, bytes: got.blob.size }; return it.blob = got.blob;
+            } catch (e) { if (e && e.message === 'expired') throw e; }
+          }
+        }
+        const r = await fetch(fileUrl(it.token)); if (!r.ok) throw new Error(r.status === 410 ? 'expired' : 'net');
+        if (it.full || it.easy) it.shown = it.head; return it.blob = await r.blob();
+      }
+      const better = (it) => !!(it && it.type === 'video' && (it.full || it.easy || (current && current.kind === 'profile')));
+      function give(file) { const u = URL.createObjectURL(file), a = document.createElement('a'); a.href = u; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
       const sizeText = (b) => (b / 1e6 >= 1 ? (b / 1e6).toFixed(1) + ' MB' : Math.round(b / 1e3) + ' KB');
       async function saveFiles(files, btn, label, doneText) {
         if (os === 'apple' && navigator.canShare && navigator.canShare({ files })) {
@@ -788,7 +827,7 @@
         items.forEach((it, i) => {
           const a = tiles[i];
           if (!a) return;
-          const hd = it.head;
+          const hd = headOf(it);
           const tag = a.querySelector('.res');
           if (tag && it.type === 'video' && hd && hd.ok && hd.seconds) tag.textContent = '▶\uFE0E ' + fmt(hd.seconds);
           if (hd && hd.ok) { const m = document.createElement('span'); m.className = 'dims'; m.textContent = label(hd); a.appendChild(m); }
@@ -879,7 +918,7 @@
             const name = 'ig_' + (j.author || 'post') + '_' + String(k + 1).padStart(2, '0') + (en.type === 'video' ? '.mp4' : '.jpg');
             try {
               if (en.group) { if (!en.file) { const r = await joinParts(en.token, en.group); en.file = new File([r.blob], name, { type: 'video/mp4' }); } got.push(en.file); }
-              else { const r = await fetch(fileUrl(en.single.token)); if (!r.ok) throw 0; const b = await r.blob(); got.push(new File([b], name, { type: b.type || (en.type === 'video' ? 'video/mp4' : 'image/jpeg') })); }
+              else { const b = await blobOf(en.single); got.push(new File([b], name, { type: b.type || (en.type === 'video' ? 'video/mp4' : 'image/jpeg') })); }
             } catch (err) { missing.push(k + 1); }
           }
           busyAll = false; btn.classList.remove('busy');
@@ -894,20 +933,19 @@
 
       // iPhone: a tap on a picture or clip hands the file to the iPhone menu, so it can go to the camera roll. Elsewhere it downloads.
       function tapSave(box, nameOfTile) {
-        if (os !== 'apple' || !navigator.canShare) return;
+        const share = os === 'apple' && navigator.canShare, items = current.items;
         [...box.children].forEach((a, i) => {
-          if (a.classList.contains('joined')) return;
+          if (a.classList.contains('joined') || (!share && !better(items[i]))) return;
           let file = null, going = false;
           a.addEventListener('click', async (e) => {
             e.preventDefault(); if (going) return; going = true; a.classList.add('busy');
             try {
               if (!file) {
                 toast('نجهّزه…');
-                const r = await fetch(a.href); if (!r.ok) throw new Error(r.status === 410 ? 'expired' : 'net');
-                const b = await r.blob(), video = /^video\//.test(b.type), ext = video ? '.mp4' : /png/.test(b.type) ? '.png' : /webp/.test(b.type) ? '.webp' : /hei[cf]/.test(b.type) ? '.heic' : '.jpg';
+                const it = items[i], b = await blobOf(it, toast), video = /^video\//.test(b.type), ext = video ? '.mp4' : /png/.test(b.type) ? '.png' : /webp/.test(b.type) ? '.webp' : /hei[cf]/.test(b.type) ? '.heic' : '.jpg';
                 file = new File([b], nameOfTile(i) + ext, { type: b.type || 'image/jpeg' });
               }
-              if (!navigator.canShare({ files: [file] })) { location.href = a.href; return; }
+              if (!share || !navigator.canShare({ files: [file] })) { give(file); a.classList.add('done'); return; }
               await navigator.share({ files: [file] }); a.classList.add('done'); toast('تم الحفظ ✓');
             } catch (err) {
               // Fetching took longer than the phone allows after a tap: the file is ready, one more tap opens the menu.
@@ -932,16 +970,16 @@
       $('saveVideo').addEventListener('click', async (e) => {
         const it = current && (current.video || current.one), pic = it && it.type === 'image';
         if (!it) { e.preventDefault(); return; }
-        if (os !== 'apple' || !navigator.canShare) { done('saveVideo'); return; }
+        const share = os === 'apple' && navigator.canShare;
+        if (!share && !better(it)) { done('saveVideo'); return; }
         e.preventDefault();
         if (ready) return openMenu();
         const b = $('saveVideo');
         if (b.classList.contains('busy')) return;
         b.classList.add('busy'); $('saveVideoText').textContent = 'نجهّزه…';
         try {
-          const r = await fetch(fileUrl(it.token));
-          if (!r.ok) throw new Error(r.status === 410 ? 'expired' : 'net');
-          const blob = await r.blob();
+          const blob = await blobOf(it, (t) => { $('saveVideoText').textContent = t; });
+          if (it.paint && it.shown) it.paint();
           ready = new File([blob], 'ig_' + (current.author || 'post') + '_' + String(current.id).slice(0, 14) + (pic ? '.jpg' : '.mp4'), { type: pic ? blob.type || 'image/jpeg' : 'video/mp4' });
         } catch (err) {
           b.classList.remove('busy'); $('saveVideoText').textContent = saveLabel();
@@ -949,11 +987,17 @@
           return;
         }
         b.classList.remove('busy');
-        if (!navigator.canShare({ files: [ready] })) { ready = null; location.href = fileUrl(it.token); done('saveVideo'); return; }
+        if (!share || !navigator.canShare({ files: [ready] })) { give(ready); ready = null; done('saveVideo'); return; }
         $('saveVideoText').textContent = 'جاهز · اضغط للحفظ';
         openMenu();
       });
-      $('saveFiles').addEventListener('click', () => done('saveFiles'));
+      $('saveFiles').addEventListener('click', async (e) => {
+        const it = current && current.one, b = $('saveFiles'); if (!better(it)) return done('saveFiles');
+        e.preventDefault(); if (b.classList.contains('busy')) return; b.classList.add('busy');
+        try { const blob = await blobOf(it, (t) => { $('saveFilesText').textContent = t; }); if (it.paint) it.paint(); give(new File([blob], 'ig_' + (current.author || 'post') + '_' + String(current.id).slice(0, 14) + '.mp4', { type: 'video/mp4' })); done('saveFiles'); }
+        catch (err) { $('saveFilesText').textContent = 'حفظ في الملفات'; $('msgs').replaceChildren(msg(words[err && err.message] || words.net, 'bad')); }
+        b.classList.remove('busy');
+      });
       $('saveAudio').addEventListener('click', () => done('saveAudio'));
       function done(id) {
         const b = $(id); b.classList.add('done');
