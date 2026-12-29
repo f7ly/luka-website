@@ -108,6 +108,8 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
   // One song for today: from what's played most this week, the same for everyone all day
   // (an account gets its own pick from the artists it plays).
   if (path === '/api/app/x/day' && method === 'GET') {
+    // One set for this account today comes before any other.
+    const set = me ? await setFor(db, me) : 0; if (set) return reply({ trackId: set, day: dayOf(0), set: true });
     // Worked out once per account per day (it reads a week of plays), then answered from Cloudflare's cache.
     const cacheKey = new Request('https://cache.lukahere.com/day/' + dayOf(0) + '/' + me + ((await sungFor(db, me)) ? '/sung' : ''));
     const cache = typeof caches !== 'undefined' ? caches.default : null;
@@ -433,6 +435,13 @@ async function heardByAll(db, which) {
 async function sungFor(db, me) {
   const said = ((await db.select('settings', 'select=value&key=eq.day_words&limit=1').catch(() => [])) || [])[0]?.value;
   return said !== 'try' || Boolean(me && (await ownersOf(db)).includes(Number(me)));
+}
+
+/** The song set by hand for an account for one day (settings, day_song: { "account": { id, day } }), while everyone can hear it. */
+async function setFor(db, me) {
+  const said = ((await db.select('settings', 'select=value&key=eq.day_song&limit=1').catch(() => [])) || [])[0]?.value;
+  let one = null; try { one = JSON.parse(said || '{}')?.[me]; } catch { /* nothing set */ }
+  return one?.day === dayOf(0) && Number(one.id) ? (await heardByAll(db, 'id=eq.' + Number(one.id)))[0] || 0 : 0;
 }
 
 /** One song for the day: one whose words move with it, when there are any; from what's played most this week, and for an account

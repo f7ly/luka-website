@@ -59,3 +59,16 @@ test('a song listened to: once, and only a draft', async () => {
     assert.match(s.db.rowsOf('app_private').find((r) => r.key === 'words_heard').value, /يا هلا/); assert.equal(s.db.rowsOf('app_tracks')[0].lyrics, '');
   } finally { s.done(); }
 });
+
+test('a song set for one account is its song that day, and nobody else’s', async () => {
+  const s = setup();
+  try {
+    const today = new Date().toISOString().slice(0, 10); const set = (day, id = 2) => { s.db.rowsOf('settings').length = 0; s.db.seed('settings', [{ key: 'day_song', value: JSON.stringify({ 6: { id, day } }) }]); };
+    s.db.seed('app_artists', [{ id: 1, published: 1, account_id: null }]); s.db.seed('app_listeners', [{ id: 6 }, { id: 50 }]); s.db.seed('settings', []);
+    s.db.seed('app_tracks', [1, 2, 3].map((id) => ({ id, artist_id: 1, title: 's' + id, kind: 'frequency', published: id === 3 ? 0 : 1, private: 0, publish_at: null, early_until: null, media_url: '/' + id, words_timed: false })));
+    s.db.seed('app_track_listens', [{ track_id: 1, day: today }]);
+    const ask = async (id) => { const u = new URL('https://app.lukahere.com/api/app/x/day'); return (await handleExtras(new Request(u, { headers: { authorization: 'Bearer x' } }), s.env, u, {}, { db: createSupabase(s.env), listenerFrom: async () => ({ id }), mediaUrl: (v) => v })).json(); };
+    set(today); assert.deepEqual(await ask(6), { trackId: 2, day: today, set: true }); assert.equal((await ask(50)).trackId, 1);
+    set('2020-01-01'); assert.equal((await ask(6)).trackId, 1); set(today, 3); assert.equal((await ask(6)).trackId, 1, 'hidden: not that one');
+  } finally { s.done(); }
+});
