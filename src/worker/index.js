@@ -39,6 +39,7 @@ import { nearDb, usePanel } from './near-db.js';
 import { forgetNear } from './memory.js';
 import { signInState } from './audio-import.js';
 import { songsOut } from './studio-room.js';
+import { findWords, hearSong } from './song-words.js';
 import { tidySongFiles } from './song-files.js';
 import { announceRelease, appHome, appWebPage, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, namePage, wavePage, handleAppAdmin, handleAppApi, listenerFrom, mediaUrl, bumpCatalog, extrasRound, kickWorkflow, sharePage, spotifyRound, syncAllArtists, songTools } from './app-api.js';
 const COOKIE = 'luka_admin';
@@ -2036,6 +2037,8 @@ const worker = {
       // Once an hour, here and not with the hourly work: one run may only make so many calls, and that one uses them up.
       const at = new Date(controller.scheduledTime || Date.now()).getUTCMinutes(); if (at >= 30 && at < 35) ctx.waitUntil(lookAgain(env, createSupabase(env), settleWave).catch((e) => console.error('look again: ' + (e?.message || e))));
       else ctx.waitUntil(closeFiles(createSupabase(env), env).catch((e) => console.error('close files: ' + (e?.message || e))));
+      ctx.waitUntil(findWords(createSupabase(env)).catch((e) => console.error('words: ' + (e?.message || e))));
+      ctx.waitUntil(hearSong(env, createSupabase(env), createSupabaseStorage(env)).catch((e) => console.error('hear: ' + (e?.message || e))));
       ctx.waitUntil(verifyClock(createSupabase(env), createSupabaseStorage(env)).catch((e) => console.error('verify: ' + (e?.message || e))));
       ctx.waitUntil(readLengths(createSupabase(env), createSupabaseStorage(env)).catch((e) => console.error('lengths: ' + (e?.message || e))));
       ctx.waitUntil(chatClock(createSupabase(env), env, ctx).catch(() => {})); ctx.waitUntil(songsOut(env, createSupabase(env), bumpCatalog).catch(() => {})); ctx.waitUntil(publishScheduled(createSupabase(env), env).catch(() => {})); ctx.waitUntil(settleWaiting(createSupabase(env), env).catch(() => {})); ctx.waitUntil(soundsWaiting(createSupabase(env)).then((yes) => yes && kickWorkflow(env, 'content-id.yml', { more: '0' })).catch(() => {})); ctx.waitUntil(fillVectors(env, createSupabase(env)).catch((e) => console.error('vectors: ' + (e?.message || e)))); return; }
