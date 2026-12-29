@@ -21,5 +21,5 @@ test('Depth goes white, then black, with nothing behind or round it; the other l
   let o = { font: 'depth', style: 'plain', color: '#ffffff' };
   o = next(o, looks); assert.deepEqual(of(o), ['plain', '#000000']); o = next(o, looks); assert.deepEqual(of(o), ['plain', '#ffffff']);
   let c = { font: 'classic', style: 'plain', color: '#ffffff' }; c = next(c, looks); assert.deepEqual(of(c), ['box', '#ffffff']); assert.equal(inFont(c, 'depth').style, 'plain'); c = next(c, looks); assert.equal(c.style, 'outline'); assert.equal(next(c, looks).style, 'plain');
-  assert.match(s, /WAVE_FONTS = \['sans', 'depth', /); assert.doesNotMatch(s, /line = [^;]*!input/, 'the line is there while writing too');
+  assert.match(s, /WAVE_FONTS = \['sans', 'depth'\];/); for (const k of ['slant', 'elegance', 'neon', 'retro', 'comic']) assert.ok(s.includes("key: '" + k + "'"), 'a wave written with it keeps it'); assert.doesNotMatch(s, /line = [^;]*!input/, 'the line is there while writing too');
 });
