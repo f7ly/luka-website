@@ -30,6 +30,7 @@ import { HOLD, keptUpdates, release, stageOf, stopIfBroken, updateFor } from './
 import { handleSecurity, useBackupCode } from './account-security.js';
 import { dropIdPhotos, handleVerify } from './verify.js';
 import { contentIdApi } from './content-id.js';
+import { songRights } from './rights.js';
 import { alikeTracks } from './vectors.js';
 import { awayFor } from './out-of-sight.js';
 import { blockBetween, blockersOf, lockedOnes, pausedOnes, sure } from './blocks.js';
@@ -1720,7 +1721,7 @@ async function appApi(request, env, url, ctx) {
       return reply({ artistId: Number(artist.id) });
     }
     // The artist's own page in the app: numbers, about, picture and audio permission.
-    const studioMatch = path.match(/^\/api\/app\/artist\/studio(?:\/(avatar|cover|tracks|posts|sounds)(?:\/(\d+|image)(?:\/(cover|audio|canvas|file)(?:\/(done))?)?)?)?$/);
+    const studioMatch = path.match(/^\/api\/app\/artist\/studio(?:\/(avatar|cover|tracks|posts|sounds)(?:\/(\d+|image)(?:\/(cover|audio|canvas|file|rights)(?:\/(done))?)?)?)?$/);
     if (studioMatch) {
       const artist = await studioArtistOf(db, me);
       if (!artist) return fail('This account is not linked to an artist page.', 403);
@@ -1817,6 +1818,8 @@ async function appApi(request, env, url, ctx) {
         const tid = Number(studioMatch[2]);
         const own = (await db.select('app_tracks', 'select=id,youtube_id,media_url,file_state&id=eq.' + tid + '&artist_id=eq.' + aid + '&limit=1'))?.[0];
         if (!own) return fail('Not found.', 404);
+        // Whose recording it is, and what its owner wants done when it's heard in a post.
+        if (studioMatch[3] === 'rights' && ['GET', 'PUT'].includes(method)) return songRights({ method, request, db, id: tid, actor: me, staff: false, body, reply });
         // The sound file: straight to storage, with its progress on the phone (its own file).
         if (studioMatch[3] === 'file') return (await handleSongFile({ tid, aid, me, act: studioMatch[4] || '', method, request, env, ctx, db, body, reply, fail, kick: kickWorkflow, remover: createSupabaseStorage, bump: bumpCatalog })) || fail('Not found.', 404);
         if (!studioMatch[3] && method === 'PATCH') {

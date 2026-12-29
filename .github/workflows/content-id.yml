@@ -39,7 +39,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: tools
-          key: content-id-tools-v1
+          key: content-id-tools-v2
       - if: steps.tools.outputs.cache-hit != 'true'
         run: |
           mkdir -p tools/bin tools/get
@@ -47,14 +47,14 @@ jobs:
           curl -fsSL https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz | tar xJ -C tools/get
           find tools/get -type f \( -name fpcalc -o -name ffmpeg -o -name ffprobe \) -exec mv {} tools/bin/ \;
           rm -r tools/get
-          pip install -q --target tools/py numpy
+          pip install -q --target tools/py numpy scipy
       - run: echo "$PWD/tools/bin" >> "$GITHUB_PATH"
       # The prints already made are kept between runs, so each song is fetched only once.
       - uses: actions/cache@v4
         with:
-          path: prints
-          key: content-id-prints-${{ github.run_id }}
-          restore-keys: content-id-prints-
+          path: kept
+          key: content-id-kept-${{ github.run_id }}
+          restore-keys: content-id-kept-
       - run: python3 scripts/content-id.py
         env:
           MORE: ${{ inputs.more || '12' }}

@@ -13,6 +13,8 @@ export async function handleAppeals({ path, method, request, db, me, reply, fail
   const id = Number(x[1]);
   const [w, had] = await Promise.all([db.select('app_waves', COLS + '&id=eq.' + id + '&limit=1').then((r) => (r || [])[0]), db.select('app_wave_appeals', 'select=state,words,created_at&wave_id=eq.' + id + '&limit=1').then((r) => (r || [])[0])]);
   if (!w || Number(w.account_id) !== me) return fail('Not yours.', 403);
+  // Not shown because of the song in it: that's said, and answered, on its own page (rights.js).
+  if (w.check_rules === 'rights') { const m = (await db.select('app_sound_matches', 'select=id&kind=eq.wave&state=eq.blocked&item_id=eq.' + id + '&limit=1').catch(() => []))?.[0]; if (method !== 'GET') return fail('This wave isn’t taken down.'); return reply({ can: false, state: '', words: '', cover: w.poster_path ? publicFile(w.poster_path) : '', why: 'rights', match: Number(m?.id) || 0 }); }
   const can = takenDown(w) && w.check_file !== 'bad';
   if (method === 'GET') return reply({ can, state: had?.state || '', words: had?.words || '', cover: w.poster_path ? publicFile(w.poster_path) : '', why: String(w.check_rules || '') });
   if (method !== 'POST') return fail('Not found.', 404);

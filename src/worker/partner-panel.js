@@ -7,6 +7,7 @@ import { isOfficial, labelsOf } from './labels.js';
 import { savedLink } from './closed-files.js';
 import { handlePanelSong } from './panel-song.js';
 import { handlePanelWaves } from './panel-waves.js';
+import { handlePanelRights } from './rights.js';
 import { panelUse, USES } from './panel-use.js';
 import { shownMail } from './outside.js';
 import { REASONS } from './powers.js';
@@ -137,6 +138,7 @@ export async function handlePartnerPanel({ request, env, url, ctx, db, me, json,
     const done = await handlePanelSong({ to: rest.slice(6), method, request, env, ctx, db, json, picture, tools, me: who.id, log });
     if (done) { if (done.ok && method !== 'GET') later(bump()); return done; }
   }
+  if (rest === 'rights' || rest.startsWith('rights/')) return handlePanelRights({ rest, method, request, url, db, who, json, faces, file, picture, log });
   if (rest === 'waves') return handlePanelWaves({ method, request, url, db, json, faces, file, who, log, later });
   // Tickets: a page of one kind with what was said last in each; everything said comes with the one that's open.
   if (rest === 'tickets' && method === 'GET') {

@@ -7,12 +7,15 @@
    of bits that differ). Enough frames in a row that agree (about 5 seconds, even with talking or
    noise over it) means the song is in the video.
 """
-import base64, json, os, re, subprocess, sys, tempfile, time, urllib.request
+import base64, json, os, re, subprocess, sys, tarfile, tempfile, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
+import song_peaks
 
 API = 'https://lukahere.com/api/app'
 HERE = 'prints'
+POINTS = 'prints/points'
+KEPT = 'kept/sounds'   # both, between runs, locked with the server's key
 FRAME = 0.1238  # seconds per Chromaprint frame
 WINDOW = 24     # frames looked at together (about 3 seconds)
 GOOD = 0.33     # at most this share of bits differ in a window for it to count as the song
@@ -245,6 +248,60 @@ class Shelf:
         return best
 
 
+def locked(way, src, out, key):
+    subprocess.run(['openssl', 'enc', *way, '-aes-256-cbc', '-pbkdf2', '-pass', 'env:LOCK', '-in', src, '-out', out], check=True, env={**os.environ, 'LOCK': key})
+
+
+def open_kept(key):
+    """What earlier runs made, if it's there."""
+    if not key or not os.path.exists(KEPT):
+        return
+    try:
+        with tempfile.NamedTemporaryFile() as f:
+            locked(['-d'], KEPT, f.name, key)
+            with tarfile.open(f.name) as t:
+                t.extractall('.', filter='data')
+    except Exception as e:
+        print('kept sounds not opened:', type(e).__name__)
+
+
+def keep(key):
+    if not key:
+        return
+    os.makedirs(os.path.dirname(KEPT), exist_ok=True)
+    with tempfile.NamedTemporaryFile() as f:
+        with tarfile.open(f.name, 'w') as t:
+            t.add(HERE)
+        locked(['-salt'], f.name, KEPT, key)
+
+
+def points_shelf(made):
+    """Every song's points, looked up together. The ones this machine doesn't have come from the server."""
+    def name(i): return os.path.join(POINTS, f'{i}.txt')
+    missing = [i for i in made if not os.path.exists(name(i))]
+    for k in range(0, len(missing), 100):
+        for p in call('/contentid/peaks?ids=' + ','.join(map(str, missing[k:k + 100])))['peaks']:
+            with open(name(p['id']), 'w') as f:
+                f.write(p['peaks'])
+    songs = {}
+    for i in made:
+        if os.path.exists(name(i)):
+            with open(name(i)) as f:
+                songs[int(i)] = song_peaks.unpack(f.read())
+    songs = {i: p for i, p in songs.items() if len(p) >= 20}
+    return song_peaks.Shelf(songs) if songs else None
+
+
+def heard_in(shelf, path):
+    """The song in a sound by its points: what the server is told, or None."""
+    got = shelf.listen(song_peaks.points(song_peaks.sound(path), 30))
+    if not got or not got['strength']:
+        return None
+    steps, speed = got['change']
+    return {'id': got['id'], 'same': got['same'], 'score': got['score'], 'share': got['share'], 'parts': got['parts'], 'of': got['of'], 'from': got['from'], 'at': got['at'],
+            'strength': got['strength'], 'how': 'pitch %.2f speed %.3f' % (2 ** (steps * 0.0172), speed) if abs(steps) > 1 or abs(speed - 1) > 0.012 else ''}
+
+
 def try_out(shelf, times=200):
     """How well it does on the real songs: a noisy 15 seconds of one must give that song, and with
     that song taken away, nothing (or the same song's other version). Only numbers are printed."""
@@ -270,15 +327,34 @@ def try_out(shelf, times=200):
 
 
 def main():
-    os.makedirs(HERE, exist_ok=True)
     todo = call('/contentid/pending?more=' + str(int(os.environ.get('MORE') or 12)))
+    lock = todo.get('lock') or ''
+    open_kept(lock)
+    os.makedirs(POINTS, exist_ok=True)
+    try:
+        listen(todo)
+    finally:
+        keep(lock)
+
+
+def listen(todo):
     # 1. New songs: print them, save the prints.
     batch, new = [], 0
+    points = {x['id']: x for x in todo.get('peaks') or []}
+
+    def point(song, path):
+        p = song_peaks.points(song_peaks.sound(path)); text = song_peaks.pack(p)
+        call('/contentid/peaks', {'items': [{'id': song['id'], 'file': song['file'], 'peaks': text, 'seconds': float(p[-1, 0]) if len(p) else 0}]})
+        with open(os.path.join(POINTS, f"{song['id']}.txt"), 'w') as f:
+            f.write(text)
+        todo['peaked'].append(song['id'])
     for song in todo['songs']:
         try:
             with tempfile.NamedTemporaryFile(suffix='.m4a') as f:
                 fetch(song['url'], f.name)
                 arr, secs = printed(f.name)
+                if song['id'] in points:  # fetched once for both
+                    point(points.pop(song['id']), f.name)
             if len(arr) < 40:
                 continue
             with open(os.path.join(HERE, f"{song['id']}.txt"), 'w') as f:
@@ -292,6 +368,14 @@ def main():
     if batch:
         call('/contentid/prints', {'items': batch})
     print('printed', new, 'songs,', max(0, todo['left'] - new), 'to go')
+    for song in points.values():
+        try:
+            with tempfile.NamedTemporaryFile(suffix='.m4a') as f:
+                fetch(song['url'], f.name)
+                point(song, f.name)
+        except Exception as e:
+            print('points', song['id'], 'skipped:', e)
+    print('points for', len(todo.get('peaked') or []), 'songs,', todo.get('peaksLeft', 0), 'were to go')
     # Videos that had nothing before are looked up again when there are new songs.
     asked = todo['videos'] + todo['again']
     trial = os.environ.get('TRY') == 'yes'
@@ -327,6 +411,7 @@ def main():
         todo = call('/contentid/pending?more=0')
         asked = todo['videos'] + todo['again']
     results = []
+    by_points = points_shelf(todo['peaked']) if asked and todo.get('mode', 'off') != 'off' and todo.get('peaked') else None
     for video in asked:
         found = {'kind': video['kind'], 'id': video['id'], 'trackId': None}
         work_dir = tempfile.TemporaryDirectory()
@@ -356,6 +441,11 @@ def main():
                 if len(q) >= NEED:
                     found['print'] = pack(q)
             skip = (ORIGINALS + video['id'],) if video['kind'] == 'wave' else ()
+            if by_points and video.get('wav'):
+                try:
+                    found['heard'] = heard_in(by_points, video['wav'])
+                except Exception as e:
+                    print('  points:', type(e).__name__)
             if video.get('wav'):
                 best, how = heard(shelf, video['wav'], q, skip, work_dir.name)
                 if how:
@@ -383,7 +473,7 @@ def main():
         except Exception as e:
             print(video['kind'], video['id'], 'not checked:', e)
             continue
-        print(video['kind'], video['id'], '->', found['trackId'], found.get('waveId', ''), found.get('score', ''), found.get('how', ''))
+        print(video['kind'], '->', 'song' if found['trackId'] else found.get('sound', ''), found.get('score', ''), found.get('how', ''), (found.get('heard') or {}).get('strength', ''))
         results.append(found)
         # Told one by one: a wave waits at the gate for this.
         call('/contentid/results', {'items': results}); results = []
