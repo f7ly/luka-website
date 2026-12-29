@@ -16,7 +16,7 @@ import { DragSheet } from './DragSheet';
 import { WhenPicker } from './WhenPicker';
 import { STORY_GRADIENT, type StorySticker } from './StoryLayers';
 import { findPeopleLocal, rememberPeople } from '../lib/localData';
-import { FONT_STYLES, MOVES, MovingWords, OVERLAY_COLORS, OverlayText, STORY_FONTS } from './WaveOverlays';
+import { FONT_STYLES, inFont, lookShown, MOVES, MovingWords, nextLook, OVERLAY_COLORS, OverlayText, STORY_FONTS } from './WaveOverlays';
 import { Avatar, Icon, Press, T } from './ui';
 
 export const NEW_WORDS: Overlay = { text: '', x: 0.5, y: 0.42, color: '#ffffff', style: 'plain', size: 30, font: 'classic', align: 'center' };
@@ -31,7 +31,7 @@ export function StoryTextTool({ start, k, onDone, moves }: { start: Overlay; k: 
   const [o, setO] = useState<Overlay>({ ...NEW_WORDS, ...start });
   const [colors, setColors] = useState(false);
   const [moving, setMoving] = useState(false);
-  const styles: Overlay['style'][] = ['plain', 'box', 'outline'];
+  const styles: Overlay['style'][] = ['plain', 'box', 'outline']; const shown = lookShown(o);
   const aligns: NonNullable<Overlay['align']>[] = ['center', 'left', 'right'];
   const fontName = FONT_STYLES.find((f) => f.key === (o.font || 'modern'));
   // The size bar on the side: drag up for bigger.
@@ -50,9 +50,9 @@ export function StoryTextTool({ start, k, onDone, moves }: { start: Overlay; k: 
             <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: o.color, borderWidth: 1, borderColor: '#fff' }} />
           </LinearGradient>
         </Press>
-        <Press onPress={() => setO({ ...o, style: styles[(styles.indexOf(o.style) + 1) % styles.length] })} hitSlop={8} accessibilityLabel={t('textBackground')}
-          style={{ width: 32, height: 30, borderRadius: 7, borderWidth: 1.5, borderColor: '#fff', backgroundColor: o.style === 'box' ? '#fff' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-          <T weight="bold" size={16} style={{ color: o.style === 'box' ? '#000' : '#fff', textDecorationLine: o.style === 'outline' ? 'underline' : 'none' }}>A</T>
+        <Press onPress={() => setO(nextLook(o, styles))} hitSlop={8} accessibilityLabel={t('textBackground')}
+          style={{ width: 32, height: 30, borderRadius: 7, borderWidth: 1.5, borderColor: '#fff', backgroundColor: shown === 'box' ? '#fff' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+          <T weight="bold" size={16} style={{ color: shown === 'box' ? '#000' : '#fff', textDecorationLine: shown === 'outline' ? 'underline' : 'none' }}>A</T>
         </Press>
         <Press onPress={() => setO({ ...o, align: aligns[(aligns.indexOf(o.align || 'center') + 1) % aligns.length] })} hitSlop={8} accessibilityLabel={t('alignWord')}
           style={{ width: 30, height: 30, justifyContent: 'center', gap: 4, alignItems: o.align === 'left' ? 'flex-start' : o.align === 'right' ? 'flex-end' : 'center' }}>
@@ -105,7 +105,7 @@ export function StoryTextTool({ start, k, onDone, moves }: { start: Overlay; k: 
               {FONT_STYLES.filter((f) => STORY_FONTS.includes(f.key)).map((f) => {
                 const on = (o.font || 'modern') === f.key;
                 return (
-                  <Press key={f.key} onPress={() => setO({ ...o, font: f.key })} accessibilityLabel={t(f.word)}
+                  <Press key={f.key} onPress={() => setO(inFont(o, f.key))} accessibilityLabel={t(f.word)}
                     style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, borderColor: '#fff', backgroundColor: on ? '#fff' : 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
                     <OverlayText flat o={{ ...NEW_WORDS, text: 'Aa', size: 17, font: f.key, color: on ? '#000' : '#fff', style: 'plain' }} />
                   </Press>
