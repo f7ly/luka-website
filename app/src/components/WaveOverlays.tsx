@@ -74,6 +74,8 @@ export const wordLook = (o: Overlay, fallback: string) => ({
   ...fontOf(o.font, fallback, o.text), fontSize: o.size, lineHeight: o.size * 1.25, textAlign: (o.align || 'center') as 'left' | 'center' | 'right',
   ...(FONT_STYLES.find((x) => x.key === o.font)?.upper ? { textTransform: 'uppercase' as const } : {}),
 });
+/** Room after the letters for what leans or stands out of them there. The field over them has it too, or its cursor is a little off. */
+export const sideRoom = (o: Overlay) => (o.style === 'lift' || FONT_STYLES.find((x) => x.key === o.font)?.lean ? o.size * 0.12 : 0);
 /** `max`: the widest a line gets; what's behind the words then stands outside it, so the lines never break elsewhere. */
 export function OverlayText({ o, max, input, still, flat }: { o: Overlay; /** Only the letters (the button that picks them). */ flat?: boolean; max?: number; /** Its picture doesn't move (the wave isn't on screen). */ still?: boolean; /** Written in place (stories). */ input?: (style: any) => React.ReactNode }) {
   const { rtl } = useSettings();
@@ -84,7 +86,7 @@ export function OverlayText({ o, max, input, still, flat }: { o: Overlay; /** On
   const line = o.style === 'outline' && !glow; const under = line && Boolean(input); const ink = dark(o.color) ? '#fff' : '#000'; const deep = Boolean(style?.deep) && !flat && (o.style === 'plain' || o.style === 'lift'); const thick = o.size * 0.075;
   const text = {
     ...wordLook(o, wordsFont(rtl)), ...(max ? { maxWidth: max } : {}),
-    ...(o.style === 'lift' || style?.lean ? { paddingRight: o.size * 0.12, paddingBottom: o.size * 0.06 } : {}),
+    ...(o.style === 'lift' || style?.lean ? { paddingRight: sideRoom(o), paddingBottom: o.size * 0.06 } : {}),
     // The light round the letters needs room of its own, or it's cut to a square.
     ...(glow ? { padding: o.size * 0.6, margin: -o.size * 0.6, ...(max ? { maxWidth: max + o.size * 1.2 } : {}) } : {}),
     color: box ? (dark(o.color) ? '#fff' : '#000') : glow ? '#fff' : o.color,

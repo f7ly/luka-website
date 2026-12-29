@@ -22,7 +22,15 @@ export function framesOf(player: any, uri: string, times: number[], got: (at: nu
       for (let i = 0; i < times.length && on; i++) { el.currentTime = times[i]; await new Promise((ok) => { el.onseeked = ok; setTimeout(ok, 1500); }); canvas.getContext('2d')!.drawImage(el, 0, 0, canvas.width, canvas.height); if (on) got(i, { uri: canvas.toDataURL('image/jpeg', 0.7) }); }
       return;
     }
-    for (let i = 0; i < times.length && on; i += 8) { const some = await player.generateThumbnailsAsync(times.slice(i, i + 8), { maxWidth }); if (on) some.forEach((x: any, k: number) => got(i + k, x)); }
+    // Small ones, a few at a time. Nothing yet (the video isn't in the player): asked again. One the video can't give takes
+    // its whole group with it, so that group is asked for one by one, and a moment that has none takes the one beside it.
+    const ask = async (at: number[]): Promise<any[]> => { for (let n = 0; n < 40 && on; n++) { const some = await player.generateThumbnailsAsync(at, { maxWidth }); if (some?.length) return some; await new Promise((ok) => setTimeout(ok, 50)); } return []; };
+    let last: any = null;
+    for (let i = 0; i < times.length && on; i += 8) {
+      const group = times.slice(i, i + 8); let some = await ask(group).catch(() => [] as any[]);
+      if (some.length < group.length) { some = []; for (const at of group) { const [x] = on ? await ask([at]).catch(() => ask([Math.max(0, at - 0.3)])).catch(() => []) : []; some.push(x || null); } }
+      if (on) some.forEach((x: any, k: number) => { last = x || last; if (last) got(i + k, last); });
+    }
   })().catch(() => {});
   return () => { on = false; };
 }

@@ -14,6 +14,11 @@ test('A story offers two styles, begins with Classic, and what was written with 
   const line = s.split('\n').find((l) => l.includes("key: 'depth'")); assert.doesNotMatch(line, /wave: true/);
   assert.match(readFileSync(new URL('../src/worker/app-waves.js', import.meta.url), 'utf8'), /font: text\(o\?\.font, 30\)/);
 });
+test('Words are written in the middle of the page: the size bar lies over it and pushes nothing', () => {
+  const maker = readFileSync(new URL('../app/src/components/StoryMaker.tsx', import.meta.url), 'utf8');
+  assert.match(maker, /position: 'absolute', left: 6, zIndex: 1, width: 36, height: 220[^\n]*textSize/);
+  const tool = readFileSync(new URL('../app/src/components/WordsTool.tsx', import.meta.url), 'utf8'); assert.match(tool, /paddingRight: sideRoom\(o\)/); assert.match(s, /paddingRight: sideRoom\(o\)/);
+});
 test('Depth goes white, then black, with nothing behind or round it; the other letters keep their box and line', () => {
   const js = (name) => s.match(new RegExp('(?:export )?const ' + name + ' = (.*);\\n'))[1].replace(/ as const/g, '').replace(/\(([^()]*)\)(?:: [^=]+)? =>/, (_, a) => '(' + a.split(',').map((x) => x.split(/\??:/)[0].trim()).join(', ') + ') =>');
   const { next, inFont } = new Function('FONT_STYLES', `const isDeep = ${js('isDeep')}; return { next: ${js('nextLook')}, inFont: ${js('inFont')} };`)([{ key: 'classic' }, { key: 'depth', deep: true }]);

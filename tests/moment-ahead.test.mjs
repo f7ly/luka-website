@@ -60,3 +60,11 @@ test('the first picture of a video is waited for: the player that was just made 
   globalThis.require = (n) => (n === 'expo-video' ? { createVideoPlayer: () => ({ status: 'loading', generateThumbnailsAsync: async () => (++asked < 4 ? [] : [{}]), release() {} }) } : n === 'expo-image-manipulator' ? { SaveFormat: {}, ImageManipulator: { manipulate: () => ({ renderAsync: async () => ({ saveAsync: async () => ({ uri: 'file:///p.jpg' }) }) }) } } : was(n));
   try { assert.equal(await (await app.lib('videoStill')).stillOf('file:///a.mp4', 0), 'file:///p.jpg'); } finally { globalThis.require = was; }
 });
+test('a video’s row of pictures fills up though the player is late and one moment has none', async () => {
+  const { framesOf } = await (await openApp(newPhone())).lib('videoStill'); let asked = 0; const row = [];
+  const player = { generateThumbnailsAsync: async (times, o) => { assert.ok(o.maxWidth <= 200); if (++asked < 4) return []; if (times.some((t) => t > 10.4)) throw new Error('no picture there'); return times.map((t) => ({ t })); } };
+  framesOf(player, 'file:///a.mp4', Array.from({ length: 12 }, (_, i) => i + 0.5), (i, x) => { row[i] = x; });
+  for (let i = 0; i < 60 && row.length < 12; i++) await new Promise((ok) => setTimeout(ok, 20));
+  assert.equal(row.filter(Boolean).length, 12); assert.equal(row[3].t, 3.5); assert.equal(row[10].t, 10.2);
+  assert.match(readFileSync(new URL('../app/src/components/StoryTrim.tsx', import.meta.url), 'utf8'), /framesOf\(player, uri, times/);
+});

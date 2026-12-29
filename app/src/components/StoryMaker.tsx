@@ -65,16 +65,16 @@ export function StoryTextTool({ start, k, onDone, moves }: { start: Overlay; k: 
       </View>
 
       <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
-        {/* Size: a thin wedge on the side, like Instagram's. */}
+        {/* Size: a thin wedge on the side, like Instagram's. It lies over the page, so the words are in the very middle of it. */}
         <View ref={barView} onLayout={() => barView.current?.measure((_x: number, _y: number, _w: number, hh: number, _px: number, py: number) => { bar.current = { top: py, height: hh || 1 }; })}
           onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true}
           onResponderGrant={(e) => setSize(e.nativeEvent.pageY)} onResponderMove={(e) => setSize(e.nativeEvent.pageY)}
-          style={{ width: 36, height: 220, marginLeft: 6, alignItems: 'center' }} accessibilityLabel={t('textSize')}>
+          style={{ position: 'absolute', left: 6, zIndex: 1, width: 36, height: 220, alignItems: 'center' }} accessibilityLabel={t('textSize')}>
           <View style={{ width: 0, height: 0, borderLeftWidth: 7, borderRightWidth: 7, borderTopWidth: 220, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: 'rgba(255,255,255,0.45)' }} />
           <View pointerEvents="none" style={{ position: 'absolute', top: (1 - (o.size - 14) / 66) * 220 - 9, width: 18, height: 18, borderRadius: 9, backgroundColor: '#fff' }} />
         </View>
         {/* A tap around the words puts them on, like Instagram's. */}
-        <Pressable onPress={() => onDone(o)} style={{ flex: 1, alignSelf: 'stretch', justifyContent: 'center', alignItems: o.align === 'left' ? 'flex-start' : o.align === 'right' ? 'flex-end' : 'center', paddingHorizontal: 18 }}>
+        <Pressable onPress={() => onDone(o)} style={{ flex: 1, alignSelf: 'stretch', justifyContent: 'center', alignItems: o.align === 'left' ? 'flex-start' : o.align === 'right' ? 'flex-end' : 'center', paddingHorizontal: 46 }}>
           <OverlayText o={{ ...o, size: o.size * k }} input={(style) => (
             <TextInput autoFocus value={o.text} onChangeText={(text) => setO((v) => ({ ...v, text }))} multiline maxLength={200} placeholder={t('typeSomething')} placeholderTextColor="rgba(255,255,255,0.6)"
               style={[style, { minWidth: 40, maxWidth: '100%', writingDirection: 'auto' }] as any} />

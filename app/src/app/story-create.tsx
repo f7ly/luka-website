@@ -456,7 +456,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
   live.current = { layout, busy: Boolean(writing !== null || cutting !== null || form || tray || strip || captionOn || backMode), w: frame.w, h: frame.h, kind: picked.kind, setLayout };
   // The picture follows the fingers on the UI thread (no lag); the new spot is kept when they let go.
   const mx = useSharedValue(0), my = useSharedValue(0), ms = useSharedValue(1), mr = useSharedValue(0);
-  const held = useSharedValue(0), snapV = useSharedValue(0), snapH = useSharedValue(0), snapR = useSharedValue(0);
+  const held = useSharedValue(0), hand = useSharedValue(0), drags = useSharedValue(0), pinches = useSharedValue(0), turns = useSharedValue(0), snapV = useSharedValue(0), snapH = useSharedValue(0), snapR = useSharedValue(0);
   useLayoutEffect(() => { mx.value = 0; my.value = 0; ms.value = 1; mr.value = 0; }, [layout]); // eslint-disable-line react-hooks/exhaustive-deps
   const tick = () => { if (Platform.OS === 'ios') require('../lib/haptics').selectionAsync().catch(() => {}); };
   const mediaStart = () => setMovingMedia(true);
@@ -475,11 +475,13 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
   const sheetOpen = tray || shareOpen || moreOpen || choosing || Boolean(form) || writing !== null || drawing || trimming || looks !== null || menu || photos || cutting !== null;
   const canMove = picked.kind !== 'text' && Boolean(layout) && !sheetOpen;
   const L = { x: layout?.x || 0, y: layout?.y || 0, rotate: layout?.rotate || 0, w: frame.w, h: frame.h };
-  const grab = () => { 'worklet'; if (!held.value) { held.value = 1; runOnJS(mediaStart)(); } };
-  const letGo = () => { 'worklet'; if (!held.value) return; held.value = 0; runOnJS(mediaEnd)(mx.value, my.value, ms.value, mr.value); };
+  // One thing in hand at a time: with words or a sticker held, the picture stays where it is, and the other way round.
+  const grab = () => { 'worklet'; if (!held.value && hand.value) return false; held.value += 1; hand.value = 1; if (held.value === 1) runOnJS(mediaStart)(); return true; };
+  const letGo = () => { 'worklet'; if (!held.value) return; held.value -= 1; if (held.value) return; hand.value = 0; snapV.value = 0; snapH.value = 0; runOnJS(mediaEnd)(mx.value, my.value, ms.value, mr.value); };
   const mPan = Gesture.Pan().enabled(canMove).averageTouches(true).minDistance(4)
-    .onStart(grab)
+    .onStart(() => { drags.value = grab() ? 1 : 0; })
     .onUpdate((e) => {
+      if (!drags.value) return;
       let dx = e.translationX, dy = e.translationY;
       const v = Math.abs(L.x + dx / L.w) < 0.015, hz = Math.abs(L.y + dy / L.h) < 0.012;
       if (v) dx = -L.x * L.w; if (hz) dy = -L.y * L.h;
@@ -489,17 +491,18 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
       }
       mx.value = dx; my.value = dy;
     })
-    .onEnd(letGo);
-  const mPinch = Gesture.Pinch().enabled(canMove).onStart(grab).onUpdate((e) => { ms.value = e.scale; }).onEnd(letGo);
-  const mTurn = Gesture.Rotation().enabled(canMove).onStart(grab)
+    .onEnd(() => { if (drags.value) { drags.value = 0; letGo(); } });
+  const mPinch = Gesture.Pinch().enabled(canMove).onStart(() => { pinches.value = grab() ? 1 : 0; }).onUpdate((e) => { if (pinches.value) ms.value = e.scale; }).onEnd(() => { if (pinches.value) { pinches.value = 0; letGo(); } });
+  const mTurn = Gesture.Rotation().enabled(canMove).onStart(() => { turns.value = grab() ? 1 : 0; })
     .onUpdate((e) => {
+      if (!turns.value) return;
       let r = (e.rotation * 180) / Math.PI;
       const total = L.rotate + r, near = Math.round(total / 90) * 90, snap = Math.abs(total - near) < 4;
       if (snap) r = near - L.rotate;
       if ((snap ? 1 : 0) !== snapR.value) { snapR.value = snap ? 1 : 0; if (snap) runOnJS(tick)(); }
       mr.value = r;
     })
-    .onEnd(letGo);
+    .onEnd(() => { if (turns.value) { turns.value = 0; letGo(); } });
   const mTap = Gesture.Tap().enabled(!sheetOpen).maxDuration(350).onEnd((_e, ok) => { if (ok) runOnJS(surfaceTap)(); });
   const surface = Gesture.Race(Gesture.Simultaneous(mPan, mPinch, mTurn), mTap);
   const box = placedBox(layout, frame.w, frame.h);
@@ -673,7 +676,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
     });
   };
   const dropEmoji = (e: string) => { setTray(false); setOverlays((list) => [...list, { ...NEW_WORDS, text: e, style: 'emoji', size: 72, y: 0.4 + Math.random() * 0.15, x: 0.35 + Math.random() * 0.3 }]); };
-  const movingWords = { top: frame.top, onDrag: setDragging, onOver: (on: boolean) => { setOver(on); if (on && Platform.OS === 'ios') require('../lib/haptics').selectionAsync().catch(() => {}); } };
+  const movingWords = { top: frame.top, hand, guide: 'both' as const, onDrag: setDragging, onOver: (on: boolean) => { setOver(on); if (on && Platform.OS === 'ios') require('../lib/haptics').selectionAsync().catch(() => {}); } };
   const still = picked.kind === 'photo' ? picked.uri : null;
 
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
@@ -757,7 +760,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
         </View>
         {stickers.map((s, i) => (cutting === i ? null : (
           <Placed key={at + 's' + i} x={s.x} y={s.y} w={frame.w} h={frame.h} scale={s.scale || 1} rotate={s.rotate}
-            move={{ ...movingWords, off: sheetOpen, min: 0.5, max: 2.2, guide: s.type === 'photo' ? 'both' : undefined, onDrag: (on) => { if (on) setHint(null); setDragging(on); },
+            move={{ ...movingWords, off: sheetOpen, min: 0.5, max: 2.2, onDrag: (on) => { if (on) setHint(null); setDragging(on); },
               onMove: (p) => setStickers((list) => list.map((x, j) => (j === i ? { ...x, x: p.x, y: p.y, scale: p.scale, rotate: p.rotate } : x))),
               onTap: () => { if (s.type === 'music') setChoosing(true); else if (s.type === 'photo') { setHint(null); setCutting(i); } else if (s.type !== 'wave' && s.type !== 'story') setForm({ kind: s.type, index: i }); },
               // Throwing the song's sticker away takes the song off too.
@@ -967,7 +970,7 @@ function StoryEditor({ items, onBack, preset, saved, chain, chat }: { chat?: Cha
 
       {drawing ? <DrawTool top={frame.top} w={frame.w} h={frame.h} start={strokes} onDone={(list) => { setStrokes(list); setDrawing(false); }} /> : null}
       {trimming && picked.kind === 'video' ? (
-        <StoryTrim player={video} duration={picked.duration} start={openTrim(layout?.trim?.from || 0, layout?.trim?.to || picked.duration, picked.duration, STORY_SECONDS)} top={frame.top + frame.h + 14}
+        <StoryTrim player={video} uri={picked.uri} duration={picked.duration} start={openTrim(layout?.trim?.from || 0, layout?.trim?.to || picked.duration, picked.duration, STORY_SECONDS)} top={frame.top + frame.h + 14}
           onBack={() => {
             // Back from the first trim of a lone video goes back to your photos, like Instagram.
             if (!trimmed.current.has(at) && items.length === 1 && !edited) { onBack(); return; }
