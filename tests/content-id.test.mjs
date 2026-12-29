@@ -33,3 +33,29 @@ test('stories and waves: the song in the video is found, shown, and never guesse
     assert.equal((await ask('GET', 'pending')).videos.length, 0);
   } finally { s.done(); }
 });
+
+test('a song goes before a wave with the same sound, and one asked for goes before its turn', async () => {
+  const s = setup();
+  try {
+    await s.person(10); s.wave(1, 10, { own_sound_path: 'waves/10/a-sound.m4a', sound_print: 'AAAA', content_checked_at: '2026-01-01T00:00:00Z' });
+    s.db.seed('app_artists', [{ id: 5, name: 'A', account_id: null }]);
+    const song = (id, extra) => ({ id, artist_id: 5, title: 'Song', published: 1, private: 0, media_url: `/media/audio/${id}.m4a`, ...extra });
+    s.db.seed('app_tracks', [song(70), song(71, { published: 0 }), song(72), song(73, { early_until: new Date(Date.now() + 864e5).toISOString() })]);
+    s.db.rpcs.set('app_heard_songs', () => ({ songs: [], printed: [72], left: 1, newest: '2026-02-01T00:00:00Z' }));
+    s.db.rpcs.set('app_peaks_todo', () => ({ songs: [], made: [], left: 2 }));
+    s.db.seed('app_stories', [{ id: 1, account_id: 10, kind: 'video', media_path: 'waves/10/s.mp4', status: 'live', big_parts: null, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 864e5).toISOString(), track_id: null, matched_track_id: null, matched_wave_id: 1, sound_print: 'AAAA', content_checked_at: '2026-01-01T00:00:00Z' }]);
+    const db = createSupabase(s.env);
+    const ask = async (method, path, data) => { const url = new URL('https://lukahere.com/api/app/contentid/' + path); return (await contentIdApi(url.pathname, method, null, url, { db, env: s.env, body: async () => data, reply: (x) => ({ json: x }), mediaUrl: (e, u, v) => 'x' + v })).json; };
+    const todo = await ask('GET', 'pending?more=0&songs=70,71,72,73');
+    assert.deepEqual(todo.songs.map((x) => x.id), [70], 'only one people can open, and not printed yet');
+    assert.deepEqual(todo.peaks.map((x) => x.id), [70, 72]);
+    assert.ok(todo.again.some((x) => x.kind === 'story' && x.id === 1), 'tied to a wave only: looked up again when there are new songs');
+    await ask('POST', 'results', { items: [{ kind: 'story', id: 1, trackId: 70, score: 0.9 }] });
+    const row = s.db.rows('app_stories')[0];
+    assert.equal(row.matched_track_id, 70); assert.equal(row.matched_wave_id, null);
+    // The wave turns out to be the song: what was tied to its sound goes with it, and so does what is heard in it later.
+    s.wave(2, 10, { matched_wave_id: 1 }); s.wave(3, 10);
+    await ask('POST', 'results', { items: [{ kind: 'wave', id: 1, trackId: 70, score: 0.9 }, { kind: 'wave', id: 3, waveId: 1 }] });
+    for (const id of [1, 2, 3]) { const w = s.db.rows('app_waves').find((x) => x.id === id); assert.equal(w.matched_track_id, 70, 'wave ' + id); assert.ok(!w.matched_wave_id, 'wave ' + id); }
+  } finally { s.done(); }
+});

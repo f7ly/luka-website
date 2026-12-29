@@ -41,14 +41,22 @@ export async function contentIdApi(path, method, request, url, { db, env, body, 
     // Songs are fetched once each, a few at a time (the most played first): storage traffic is limited.
     const more = Math.max(0, Math.min(400, Number(url.searchParams.get('more') ?? 12) || 0));
     const [songs, points, mode, lock] = await Promise.all([db.rpc('app_heard_songs', { p_more: more }).catch(() => null).then((r) => r || {}), db.rpc('app_peaks_todo', { p_more: Math.min(more, 40) }).catch(() => null), rightsMode(db), lockOf(db).catch(() => '')]);
+    // Songs asked for by number go before their turn.
+    const asked = String(url.searchParams.get('songs') || '').split(',').map(Number).filter((n) => Number.isSafeInteger(n) && n > 0).slice(0, 20);
+    if (asked.length) {
+      const now = new Date().toISOString();
+      const first = ((await db.select('app_tracks', 'select=id,media_url,early_until&published=eq.1&private=eq.0&id=in.(' + asked.join(',') + ')').catch(() => [])) || []).filter((t) => String(t.media_url).startsWith('/media/audio/') && (!t.early_until || new Date(t.early_until).toISOString() < now));
+      const add = (list, done) => { const have = new Set([...(list || []), ...(done || []).map((id) => ({ id }))].map((x) => Number(x.id))); return [...first.filter((t) => !have.has(Number(t.id))), ...(list || [])]; };
+      songs.songs = add(songs.songs, songs.printed); if (points) points.songs = add(points.songs, points.made);
+    }
     const file = (p) => url.origin + fileLink(p);
     const videos = []; const again = [];
     for (const [kind, k] of Object.entries(KINDS)) {
       const rows = (await db.select(k.table, 'select=id,' + k.col + (kind === 'story' ? ',layout,track_id,video_muted' : ',track_id,sound_wave_id,video_volume,words') + '&kind=eq.video&content_checked_at=is.null&big_parts=is.null' + k.live + '&order=id.desc&limit=30').catch(() => [])) || [];
       for (const r of rows) if (r[k.col]) videos.push({ kind, id: Number(r.id), url: file(r[k.col]), ...(kind === 'wave' && !r.words && Number(r.video_volume ?? 1) > 0.05 ? { talk: true } : {}), ...(kind === 'story' && (r.track_id || r.video_muted) ? { look: true } : {}), ...(kind === 'wave' && !r.track_id && !r.sound_wave_id ? await placeFor(env, r[k.col]) : {}), ...(r.layout?.trim ? { from: Number(r.layout.trim.from) || 0, to: Number(r.layout.trim.to) || 0 } : {}) });
-      // Nothing was found before, and there are new songs since: looked up again from the print kept.
+      // No song was found before (nothing, or only another wave's sound), and there are new songs since: looked up again from the print kept.
       if (songs.newest) {
-        const old = (await db.select(k.table, 'select=id,sound_print,' + k.col + '&kind=eq.video&matched_track_id=is.null&matched_wave_id=is.null&sound_print=not.is.null&content_checked_at=lt.' + encodeURIComponent(songs.newest) + k.live + '&order=id.desc&limit=100').catch(() => [])) || [];
+        const old = (await db.select(k.table, 'select=id,sound_print,' + k.col + '&kind=eq.video&matched_track_id=is.null&sound_print=not.is.null&content_checked_at=lt.' + encodeURIComponent(songs.newest) + k.live + '&order=id.desc&limit=100').catch(() => [])) || [];
         for (const r of old) again.push({ kind, id: Number(r.id), print: r.sound_print, url: file(r[k.col]) });
       }
     }
@@ -100,7 +108,9 @@ export async function contentIdApi(path, method, request, url, { db, env, body, 
       const change = { content_checked_at: new Date().toISOString() };
       if (typeof it.print === 'string' && PRINT.test(it.print)) change.sound_print = it.print;
       // Turned on, the new listening is the one that links.
-      const wanted = mode === 'on' ? null : Number(it.trackId) || null;
+      // The wave it was heard in has a song of the app in it: that song, so one sound never goes by two names.
+      const inWave = !Number(it.trackId) && Number(it.waveId) ? Number((await db.select('app_waves', 'select=matched_track_id&id=eq.' + Number(it.waveId) + '&limit=1').catch(() => []))?.[0]?.matched_track_id) : 0;
+      const wanted = mode === 'on' ? null : Number(it.trackId) || inWave || null;
       if (it.kind === 'wave') {
         if (['ok', 'bad'].includes(it.file)) change.check_file = it.file;
         if (['none', 'own', 'song', 'original'].includes(it.sound)) change.check_sound = it.sound;
@@ -113,7 +123,7 @@ export async function contentIdApi(path, method, request, url, { db, env, body, 
       const track = wanted ? (await db.select('app_tracks', 'select=id,title,artist_id&published=eq.1&id=eq.' + wanted + '&limit=1').catch(() => []))?.[0] : null;
       // Already using that song as its sound: nothing to link.
       const fresh = track && Number(row.track_id) !== wanted;
-      if (fresh) Object.assign(change, { matched_track_id: wanted, match_offset: Number(it.offset) || 0, match_score: Number(it.score) || 0 });
+      if (fresh) Object.assign(change, { matched_track_id: wanted, match_offset: Number(it.offset) || 0, match_score: Number(it.score) || 0, matched_wave_id: null }); // the song itself, not the wave it was heard in before
       // Pictures from inside the video, against the rules.
       const frames = it.kind ? (Array.isArray(it.frames) ? it.frames : []).filter((f) => typeof f === 'string' && f.length < 400000 && /^[A-Za-z0-9+/=]+$/.test(f)).slice(0, 12) : [];
       if (it.kind === 'wave' && frames.length && (!row.check_rules || row.check_rules === 'cover' || row.check_rules.startsWith('maybe:'))) {
@@ -128,6 +138,8 @@ export async function contentIdApi(path, method, request, url, { db, env, body, 
       await db.update(k.table, 'id=eq.' + id, change, { returning: false }).catch(() => {});
       if (it.heard) await heardIn(db, { kind: it.kind, id, heard: it.heard, mode }).catch(() => {});
       if (it.kind === 'wave') await settleWave(db, id, env).catch(() => {});
+      // Everything tied to this wave's sound goes to the song with it.
+      if (fresh && it.kind === 'wave') await Promise.all(Object.values(KINDS).map((x) => db.update(x.table, 'matched_wave_id=eq.' + id + '&matched_track_id=is.null&track_id=is.null', { matched_track_id: wanted, match_offset: 0, match_score: change.match_score, matched_wave_id: null }, { returning: false }).catch(() => {})));
       if (!fresh || Number(row.matched_track_id) === wanted) continue;
       linked++;
       const song = String(track.title || '').split('|')[0].trim().slice(0, 80);
