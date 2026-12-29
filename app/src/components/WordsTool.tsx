@@ -114,7 +114,7 @@ export function WordsTool({ start, from, onReady, onDone, onCancel }: { /** As t
             {people.map((p) => <Press key={p.id} onPress={() => setO((v) => ({ ...v, text: withMention(v.text, p.username).slice(0, 120) }))} style={{ height: 46, borderRadius: 23, paddingLeft: 7, paddingRight: 15, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.veil }}><Avatar name={p.name} uri={p.avatar || undefined} size={32} /><T weight="bold" size={14.5} style={{ color: colors.text }}>{p.username}</T></Press>)}
           </ScrollView>
         ) : (
-          <ScrollView key="f" horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingHorizontal: 16, alignItems: 'center' }}>
+          <ScrollView key="f" horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingHorizontal: 16, alignItems: 'center', flexGrow: 1, justifyContent: 'center' }}>
             {(WAVE_FONTS.includes(font) ? WAVE_FONTS : [font, ...WAVE_FONTS]).map((key) => { const f = FONT_STYLES.find((x) => x.key === key); if (!f) return null; const on = font === key; return (
               <Press key={key} onPress={() => setO(inFont(o, key))} scaleTo={0.93} accessibilityLabel={t(f.word)} style={{ width: 54, height: 54, borderRadius: 27, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.over : colors.veil }}>
                 <OverlayText o={{ ...NEW_WORDS, text: rtl ? 'أب' : 'Aa', size: 21, font: key, color: on && !f.glow ? colors.overText : colors.over }} />

@@ -38,8 +38,8 @@ export const FONT_STYLES: { key: string; word: WordKey; ios?: string; upper?: bo
 ];
 /** The styles for new words on a story. The others above stay for stories that were written with them. */
 export const STORY_FONTS = ['classic', 'depth'];
-/** The styles for words on a wave, in their order (a story has its own). */
-export const WAVE_FONTS = ['sans', 'depth', 'slant', 'elegance', 'neon', 'retro', 'comic', 'typewriter', 'signature', 'strong', 'squeeze', 'deco', 'poster'];
+/** The styles for new words on a wave: the same two. The others stay for waves that were written with them. */
+export const WAVE_FONTS = ['sans', 'depth'];
 /** The same words as a wave shows them: the first style there is its own. */
 export const waveWords = (o: Overlay): Overlay => (!o.font || o.font === 'modern' ? { ...o, font: 'sans' } : o);
 const ARABIC = /[\u0600-\u06ff]/; const LATIN = /[A-Za-z]/;
