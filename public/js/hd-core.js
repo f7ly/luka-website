@@ -306,6 +306,24 @@
     return new Blob(parts, { type: 'video/mp4' });
   }
 
+  // A clip without sound gets a silent one, as long as it is, so it can go through like any other. Nothing in it moves:
+  // the silence and the new index go after what's there, and the old index becomes free space.
+  const HUSH = hex('210049900219002380'), RATE = 44100;
+  async function hush(blob) {
+    const { moovBox, moov, info } = await inspect(blob); if (!info.video || info.audio || info.notes.includes('cut')) throw new Problem('no-audio');
+    const n = Math.max(TAIL_FRAMES * 2, Math.round(info.video.seconds * RATE / 1024)), be = (...v) => { const d = new Uint8Array(v.length * 4); v.forEach((x, i) => put32(d, i * 4, x)); return d; }, cat = (...l) => { const d = new Uint8Array(l.reduce((t, x) => t + x.length, 0)); let o = 0; for (const x of l) { d.set(x, o); o += x.length; } return d; };
+    const mvhd = kid(moov, 'mvhd').data, id = u32(mvhd, mvhd.length - 4), long = Math.round(n * 1024 / RATE * info.movieScale); put32(mvhd, mvhd.length - 4, id + 1);
+    const esds = cat(be(0), hex('031900020004114015000000000000000000000005021210060102')), asc = cat(be(8 + esds.length), enc.encode('esds'), esds);
+    const mp4a = cat(be(36 + asc.length), enc.encode('mp4a'), hex('0000000000000001'), be(0, 0), hex('0002001000000000'), be(RATE * 65536), asc);
+    const matrix = be(65536, 0, 0, 0, 65536, 0, 0, 0, 1073741824), bodyAt = blob.size + 8;
+    const co = bodyAt > 4294967295 ? leaf('co64', cat(be(0, 1), be(Math.floor(bodyAt / 4294967296), bodyAt >>> 0))) : leaf('stco', be(0, 1, bodyAt));
+    moov.kids.push({ type: 'trak', kids: [leaf('tkhd', cat(be(3, 0, 0, id, 0, long, 0, 0, 0, 16777216), matrix, be(0, 0))), { type: 'mdia', kids: [leaf('mdhd', be(0, 0, 0, RATE, n * 1024, 0x55c40000)), leaf('hdlr', cat(be(0, 0), enc.encode('soun'), be(0, 0, 0), new Uint8Array(1))),
+      { type: 'minf', kids: [leaf('smhd', be(0, 0)), { type: 'dinf', kids: [leaf('dref', cat(be(0, 1, 12), enc.encode('url '), be(1)))] }, { type: 'stbl', kids: [leaf('stsd', cat(be(0, 1), mp4a)), leaf('stts', be(0, 1, n, 1024)), leaf('stsc', be(0, 1, 1, n, 1)), leaf('stsz', be(0, 0, n, ...Array(n).fill(HUSH.length))), co] }] }] }] });
+    const body = new Uint8Array(8 + n * HUSH.length); put32(body, 0, body.length); body.set(enc.encode('mdat'), 4); for (let i = 0; i < n; i++) body.set(HUSH, 8 + i * HUSH.length);
+    const old = new Uint8Array(moovBox.hdr); if (moovBox.hdr === 16) { put32(old, 0, 1); put64(old, 8, moovBox.size); } else put32(old, 0, moovBox.size); old.set(enc.encode('free'), 4);
+    return new Blob([blob.slice(0, moovBox.start), old, blob.slice(moovBox.start + moovBox.hdr), body, serialize(moov)], { type: 'video/mp4' });
+  }
+
   // ---- the facts, read from the file itself (for the before/after table) ---------------------
   const PRIM = { 1: 'BT.709', 5: 'BT.601', 6: 'BT.601', 9: 'BT.2020', 11: 'DCI-P3', 12: 'Display P3' };
   const TRC = { 1: 'BT.709', 6: 'BT.601', 13: 'sRGB', 14: 'BT.2020 10-bit', 15: 'BT.2020 12-bit', 16: 'PQ (ST 2084)', 18: 'HLG' };
@@ -386,5 +404,5 @@
     return { list, count: sizes.length };
   }
 
-  root.LukaHD = { inspect, build, facts, ranges, Problem };
+  root.LukaHD = { inspect, build, hush, facts, ranges, Problem };
 })(typeof window !== 'undefined' ? window : globalThis);

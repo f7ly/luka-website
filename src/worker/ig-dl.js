@@ -11,10 +11,9 @@ const out = (data, status = 200) => new Response(JSON.stringify(data), { status,
 import { parseMpd, best, muxAV, grab } from './ig-dash.js';
 
 // The post's own public page, as Instagram shows it to any visitor without an account: it lists every version of each video
-// (picture and sound apart) and each picture at its full size. Which versions are listed depends on the browser asking: Chrome gets
-// the fullest (VP9, up to 1080p at 60 frames), Safari what an iPhone plays as it is (H.264).
+// (picture and sound apart) and each picture at its full size. Asked as Chrome it lists
+// the fullest ones (VP9, up to 1080p at 60 frames).
 // If Instagram doesn't show the page, nothing is retried and the usual file stays.
-const SAFARI_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15';
 const IG_FILE = /^https:\/\/([a-z0-9.-]+\.)?(cdninstagram\.com|fbcdn\.net)\//i;
 export function mediaOf(html, code) {
   const mark = '"code":"' + code + '"', open = '<script type="application/json"'; let found = null;
@@ -46,9 +45,9 @@ function asEmbed(media) {
   return { ...one(media), owner: { username: (media.user && media.user.username) || '', profile_pic_url: (media.user && media.user.profile_pic_url) || '' }, product_type: media.product_type, video_duration: 0, edge_media_to_caption: { edges: media.caption && media.caption.text ? [{ node: { text: media.caption.text } }] : [] }, ...(list.length ? { edge_sidecar_to_children: { edges: list.map((m) => ({ node: one(m) })) } } : {}) };
 }
 /** The fullest version one manifest lists, with its sound. (AV1 is left: many phones can't play it.) */
-export function topOf(manifest, only) {
+export function topOf(manifest) {
   if (!manifest) return null;
-  const d = parseMpd(manifest), reps = d.reps.filter((r) => r.cdnOk), v = best(reps.filter((r) => r.kind === 'video' && (only || /^(vp09|avc|hvc1|hev1)/).test(r.codecs || ''))), a = best(reps.filter((r) => r.kind === 'audio' && /^mp4a/.test(r.codecs || '')));
+  const d = parseMpd(manifest), reps = d.reps.filter((r) => r.cdnOk), v = best(reps.filter((r) => r.kind === 'video' && /^(vp09|avc|hvc1|hev1)/.test(r.codecs || ''))), a = best(reps.filter((r) => r.kind === 'audio' && /^mp4a/.test(r.codecs || '')));
   return v ? { v, a, seconds: d.seconds, hdr: /^vp09\.0?2\./.test(v.codecs || '') || /^h(vc|ev)1\.2\./.test(v.codecs || '') } : null;
 }
 
@@ -139,7 +138,7 @@ async function igProfile(env, user) {
   return out({ ok: true, source: 'ig', kind: 'profile', id: c.username, author: c.username, authorName: profile.name, desc: '', cover: profile.avatar ? profile.avatar.token : '', seconds: 0, video: null, audio: null, images: [], items, groups: [], groupTokens: [], profile, posts: list.length, missingVideo });
 }
 
-async function igPost(env, code, type, old = false) {
+async function igPost(env, code, type) {
   let page;
   const wide = postPage(code, DESKTOP_UA);
   try { page = await embedPage(code); } catch (e) { return fail('tech', 'fetch failed'); }
@@ -177,7 +176,6 @@ async function igPost(env, code, type, old = false) {
   if (!items.length) return fail(missingVideo ? 'novideo' : 'notpublic', 'no files');
   const count = carousel ? media.edge_sidecar_to_children.edges.length : 1;
   if (full.media && full.list.length === count && items.some((x) => x.type === 'video')) {
-    const phone = old ? await postPage(code, SAFARI_UA) : {}, same = phone.media && phone.list.length === count;
     const pair = async (t, name) => ({ v: await sign(env, { u: t.v.url, c: '', r: 'https://www.instagram.com/', n: name, t: 'video/mp4' }), a: t.a ? await sign(env, { u: t.a.url, c: '', r: 'https://www.instagram.com/', n: name, t: 'audio/mp4' }) : '',
       head: { ok: true, w: t.v.width, h: t.v.height, fps: t.v.fps, seconds: t.seconds || 0, bytes: (t.v.bytes || 0) + ((t.a && t.a.bytes) || 0) || null, codec: (t.v.codecs || '').split('.')[0], hdr: t.hdr, dash: true } });
     await Promise.all(items.map(async (it, i) => {
@@ -185,10 +183,8 @@ async function igPost(env, code, type, old = false) {
       const at = places[i], h = it.head && it.head.ok ? it.head : null, now = (h && h.w * h.h) || 0, name = safeName('ig ' + owner + ' ' + code + (count > 1 ? ' ' + (at + 1) : '')) + '.mp4';
       // Really more than the ordinary file: more pixels, more frames, or as many with more detail. (Never less, and never without the sound the post has.)
       const more = (t) => t && (t.a || full.list[at].has_audio === false) && t.v.width * t.v.height >= now && (t.v.width * t.v.height > now || t.v.fps > 31 || ((t.v.bytes || 0) + ((t.a && t.a.bytes) || 0)) > ((h && h.bytes) || 0));
-      const high = topOf(full.list[at].video_dash_manifest), plain = same ? topOf(phone.list[at].video_dash_manifest, /^(avc|hvc1|hev1)/) : null;
-      // 'full' is the fullest there is; 'easy' the fullest an iPhone keeps as it is.
+      const high = topOf(full.list[at].video_dash_manifest);
       if (more(high)) it.full = await pair(high, name);
-      if (more(plain)) it.easy = await pair(plain, name);
     }));
   }
   const avatar = await picOf(env, media.owner && media.owner.profile_pic_url, owner);
@@ -234,14 +230,13 @@ export async function handleIg(request, env, url) {
     const inline = url.searchParams.get('inline') === '1';
     return new Response(res.buffer, { headers: { 'content-type': 'video/mp4', 'content-length': String(res.buffer.byteLength), 'content-disposition': (inline ? 'inline' : 'attachment') + '; filename="' + (d.n || 'instagram.mp4') + '"', 'cache-control': 'no-store', 'x-video': res.output.width + 'x' + res.output.height + '@' + res.output.fps, 'x-seconds': String(res.output.videoSeconds), 'x-audio': res.output.audio ? res.output.audio.rate + 'Hz' : 'none' } });
   }
-  // 'old': an iPhone that can't re-make the fullest version itself, so it needs the fullest one it keeps as it is.
-  const old = url.searchParams.get('old') === '1', what = parseInput(url.searchParams.get('url'));
+  const what = parseInput(url.searchParams.get('url'));
   if (what.kind === 'share') {
     // instagram.com/share/… links lead to the post: follow them.
-    try { const r = await fetch(what.url, { headers: { 'user-agent': PHONE_UA }, redirect: 'manual' }); const loc = r.headers.get('location'); const w2 = loc ? parseInput(new URL(loc, what.url).toString()) : null; if (w2 && w2.kind === 'post') return igPost(env, w2.code, w2.type, old); } catch {}
+    try { const r = await fetch(what.url, { headers: { 'user-agent': PHONE_UA }, redirect: 'manual' }); const loc = r.headers.get('location'); const w2 = loc ? parseInput(new URL(loc, what.url).toString()) : null; if (w2 && w2.kind === 'post') return igPost(env, w2.code, w2.type); } catch {}
     return fail('bad');
   }
-  if (what.kind === 'post') return igPost(env, what.code, what.type, old);
+  if (what.kind === 'post') return igPost(env, what.code, what.type);
   // A story link goes through the Story Provider unit. None is enabled yet, so stories are
   // unsupported for now: say so clearly, and still offer the account's public posts underneath.
   if (what.kind === 'story') {

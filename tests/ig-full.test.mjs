@@ -15,14 +15,14 @@ const page = (media) => `<html><script type="application/json" data-x>{"a":1}</s
 const embed = (media) => `<script>x={"contextJSON":${JSON.stringify(JSON.stringify({ gql_data: { shortcode_media: media } }))}}</script>`;
 const be = (n) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255], word = (s) => [...s].map((c) => c.charCodeAt(0)), box = (t, body) => [...be(body.length + 8), ...word(t), ...body];
 const clip = (w, h, bytes) => { const b = new Uint8Array(bytes); b.set([...box('ftyp', word('mp42')), ...box('moov', [...box('mvhd', [...be(0), ...be(0), ...be(0), ...be(1000), ...be(8000), ...Array(80).fill(0)]), ...box('avc1', [...Array(24).fill(0), w >> 8, w & 255, h >> 8, h & 255, ...Array(50).fill(0), ...box('avcC', [1, 2, 3, 4])])])]); return b; };
-async function ask({ web, safari, emb, old: oldPhone }) {
+async function ask({ web, emb }) {
   const old = globalThis.fetch, asked = [];
   globalThis.fetch = async (u, o = {}) => {
-    asked.push(String(u)); const { hostname, pathname } = new URL(u), ua = new Headers(o.headers).get('user-agent');
-    if (hostname === 'www.instagram.com') { if (pathname.includes('/embed/')) return emb ? new Response(embed(emb)) : new Response('<html></html>'); const got = /Chrome/.test(ua) ? web : safari; return got ? new Response(page(got)) : new Response('', { status: 403 }); }
+    asked.push(String(u)); const { hostname, pathname } = new URL(u);
+    if (hostname === 'www.instagram.com') { if (pathname.includes('/embed/')) return emb ? new Response(embed(emb)) : new Response('<html></html>'); const got = web; return got ? new Response(page(got)) : new Response('', { status: 403 }); }
     return pathname === '/ordinary.mp4' ? new Response(clip(720, 1280, 400000)) : new Response('', { status: 404 });
   };
-  try { const url = new URL('https://lukahere.com/api/dl/ig?url=' + encodeURIComponent(`https://www.instagram.com/reel/${CODE}/`) + (oldPhone ? '&old=1' : '')), j = await (await handleIg(new Request(url), env, url)).json(); return { j, asked, at: async (t) => new URL((await unsign(env, t)).u).pathname }; } finally { globalThis.fetch = old; }
+  try { const url = new URL('https://lukahere.com/api/dl/ig?url=' + encodeURIComponent(`https://www.instagram.com/reel/${CODE}/`)), j = await (await handleIg(new Request(url), env, url)).json(); return { j, asked, at: async (t) => new URL((await unsign(env, t)).u).pathname }; } finally { globalThis.fetch = old; }
 }
 const node = { is_video: true, video_url: CDN + 'ordinary.mp4', display_url: CDN + 'pic.jpg', owner: { username: 'someone' } };
 
@@ -30,13 +30,13 @@ test('the post itself is found, not one suggested beside it', () => {
   assert.equal(mediaOf(page(post({ video_dash_manifest: wide })), CODE).video_dash_manifest, wide); assert.equal(mediaOf(page(post({})), 'Nothing'), null); assert.equal(mediaOf('<script type="application/json">{"code":"' + CODE + '", broken', CODE), null);
 });
 test('the biggest picture wins, then the most frames; nothing from another place, nothing phones cannot play', () => {
-  const t = topOf(wide); assert.equal(t.v.width, 1080); assert.equal(t.v.fps, 60); assert.match(t.v.url, /v1080fast\?a=1&b=2$/); assert.match(t.a.url, /sound$/); assert.equal(topOf(wide, /^avc/), null); assert.equal(topOf(''), null);
+  const t = topOf(wide); assert.equal(t.v.width, 1080); assert.equal(t.v.fps, 60); assert.match(t.v.url, /v1080fast\?a=1&b=2$/); assert.match(t.a.url, /sound$/); assert.equal(topOf(plain).v.width, 720); assert.equal(topOf(''), null);
 });
-test('a reel comes with its fullest version and the fullest an iPhone keeps', async () => {
-  const { j, at, asked } = await ask({ web: post({ video_dash_manifest: wide }), safari: post({ video_dash_manifest: plain }), emb: node, old: true }), it = j.items[0];
+test('a reel comes with its fullest version, after one look at the post', async () => {
+  const { j, at, asked } = await ask({ web: post({ video_dash_manifest: wide }), emb: node }), it = j.items[0];
   assert.equal(await at(it.full.v), '/v1080fast'); assert.equal(await at(it.full.a), '/sound'); assert.equal(it.full.head.fps, 60);
-  assert.equal(await at(it.easy.v), '/h720'); assert.equal(await at(it.token), '/ordinary.mp4'); assert.ok(asked.length <= 12);
-  const usual = await ask({ web: post({ video_dash_manifest: wide }), safari: post({ video_dash_manifest: plain }), emb: node }); assert.ok(usual.j.items[0].full); assert.equal(usual.asked.filter((u) => u.endsWith(`/p/${CODE}/`)).length, 1, 'one look at the post is enough for everyone else');
+  assert.equal(await at(it.token), '/ordinary.mp4'); assert.ok(asked.length <= 12);
+  assert.equal(asked.filter((u) => u.endsWith(`/p/${CODE}/`)).length, 1);
 });
 test('when Instagram does not show the page, the ordinary file stays and nothing is retried', async () => {
   const { j, at, asked } = await ask({ emb: node }); assert.equal(await at(j.items[0].token), '/ordinary.mp4'); assert.equal(j.items[0].full, undefined); assert.equal(asked.filter((u) => u.endsWith(`/p/${CODE}/`)).length, 1);
@@ -46,5 +46,5 @@ test('a video whose embed has no file, or no embed at all, is taken from the pag
   for (const emb of [{ ...node, video_url: undefined }, null]) { const { j, at } = await ask({ web, emb }); assert.equal(j.missingVideo, 0); assert.equal(j.author, 'someone'); assert.equal(await at(j.items[0].token), '/ordinary.mp4'); assert.equal(await at(j.items[0].full.v), '/v1080fast'); }
 });
 test('the page saves through the fullest way first, and falls back to the ordinary file', () => {
-  const s = readFileSync('public/ig.html', 'utf8'); assert.match(s, /for \(const way of \[it\.full, it\.easy\]\)/); assert.match(s, /const r = await fetch\(fileUrl\(it\.token\)\)/); assert.match(readFileSync('public/js/ig-file.js', 'utf8'), /out\.length !== v\.samples\.length/);
+  const s = readFileSync('public/ig.html', 'utf8'); assert.match(s, /for \(const way of \[it\.full\]\)/); assert.match(s, /const r = await fetch\(fileUrl\(it\.token\)\)/); assert.match(readFileSync('public/js/ig-file.js', 'utf8'), /out\.length !== v\.samples\.length/);
 });
