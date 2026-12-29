@@ -60,8 +60,8 @@ export function PersonHead({ of, onHandle, numbers, tied = 0, shut, locked, ring
 }
 
 /** Over the background picture: a shade for the buttons, and its end going into the page's own colour. */
-export function BannerFade() {
-  const { colors } = useSettings(); const page = (a: number) => clear(colors.page, a);
+export function BannerFade({ into }: { /** What it fades into, when that isn't the page. */ into?: string }) {
+  const { colors } = useSettings(); const page = (a: number) => clear(into || colors.page, a);
   return (
     <>
       <LinearGradient colors={[page(0), page(0.72), page(1)]} locations={[0, 0.63, 1]} style={{ position: 'absolute', left: 0, right: 0, bottom: -1, height: '49%' }} />

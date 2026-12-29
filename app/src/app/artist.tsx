@@ -89,7 +89,7 @@ export default function Artist() {
 
   return (
     <Page inTabs={false} wave={faceTop({
-      name: artist.name, picture: artist.avatar || artist.cover, badge: badge(24), smallBadge: badge(18), bio: artist.bio,
+      banner: artist.verified === 'music' ? artist.cover : '', name: artist.name, picture: artist.avatar || artist.cover, badge: badge(24), smallBadge: badge(18), bio: artist.bio,
       // A company's page says so, as its profile does.
       handle: artist.verified === 'music' ? <HandleLine username={artist.username} labels={['company']} size={14.5} strong /> : artist.username || artist.verified || artist.owner ? (
         <View style={[row, { flexWrap: 'wrap', columnGap: 5 }]}>

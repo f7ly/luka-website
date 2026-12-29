@@ -12,6 +12,7 @@ import { ofMusic, opposite } from '../lib/themes';
 import { barTop } from './BottomBar';
 import { Wave, WAVE } from './Wave';
 import { MiniPlayer } from './MiniPlayer';
+import { bannerTall } from './PersonHead';
 
 import { PageScroll, usePagePull } from '../lib/pageScroll';
 import { PullSpinner, usePullToRefresh } from './PullSpinner';
@@ -35,7 +36,7 @@ export function Stretch({ children }: { children: ReactNode }) {
 }
 
 /** The top of a music page: what stands above its waves, in the opposite colours, and the small bar that stays once it has gone by. */
-export type WaveTop = { top: ReactNode; /** Where the waves' first crest is, counted from the left. */ crest?: number; /** In the small bar: a round picture or the way back, the page's name, and a button. */ side?: ReactNode; title?: ReactNode; end?: ReactNode };
+export type WaveTop = { top: ReactNode; /** A picture behind the top, up to under the clock; it stretches when the page is pulled down. */ behind?: ReactNode; /** Where the waves' first crest is, counted from the left. */ crest?: number; /** In the small bar: a round picture or the way back, the page's name, and a button. */ side?: ReactNode; title?: ReactNode; end?: ReactNode };
 const SMALL = 46;
 
 export function Page({ wave, ...rest }: { wave?: WaveTop } & Parameters<typeof Sheet>[0]) {
@@ -101,7 +102,7 @@ function Sheet({ wave, children, inTabs = true, top = true, header, bar, pullCol
         <Animated.View style={pull.spacer} />
         {wave ? (
           <Wearing colors={other}>
-            <View onLayout={(e) => { far.value = e.nativeEvent.layout.height + WAVE.middle - insets.top - SMALL / 2; }} style={{ paddingTop: insets.top + 3, backgroundColor: other.bg }}>{wave.top}</View>
+            <View onLayout={(e) => { far.value = e.nativeEvent.layout.height + WAVE.middle - insets.top - SMALL / 2; }} style={{ paddingTop: insets.top + 3, backgroundColor: other.bg }}>{wave.behind ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: bannerTall(insets.top + 4) }}><Stretch>{wave.behind}</Stretch></View> : null}{wave.top}</View>
             <Wave color={other.bg} crest={wave.crest} />
           </Wearing>
         ) : null}
@@ -111,7 +112,7 @@ function Sheet({ wave, children, inTabs = true, top = true, header, bar, pullCol
       </PageScroll.Provider>
       {wave ? (
         <>
-          <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, backgroundColor: other.bg }} />
+          <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, backgroundColor: wave.behind ? 'transparent' : other.bg }} />
           <Animated.View pointerEvents={gone ? 'box-none' : 'none'} accessibilityElementsHidden={!gone} importantForAccessibility={gone ? 'auto' : 'no-hide-descendants'} style={[{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + SMALL, paddingTop: insets.top + 1, backgroundColor: colors.bg }, smallBar]}>
             <View pointerEvents="none" style={{ position: 'absolute', left: 64, right: 64, top: insets.top + 1, height: 34, alignItems: 'center', justifyContent: 'center' }}>{wave.title}</View>
             <View pointerEvents="box-none" style={{ height: 34, paddingHorizontal: 20, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: 'space-between' }}><View>{wave.side}</View><View>{wave.end}</View></View>
