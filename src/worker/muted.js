@@ -2,15 +2,16 @@
 import { WAVE_FACE, waveFace } from './faces.js';
 import { sure } from './blocks.js';
 
-export async function handleMuted({ path, method, db, me, reply, fail, faces, mediaUrl }) {
+export async function handleMuted({ path, method, db, me, reply, fail, faces, mediaUrl, blockedWith }) {
   if (path !== '/api/app/w/muted' || method !== 'GET') return null;
   if (!me) return fail('Sign in first.', 401);
-  const [stories, chats, inGroups] = await Promise.all([
+  const [stories, everyChat, inGroups, off] = await Promise.all([
     sure(() => db.select('app_story_mutes', 'select=owner_key&account_id=eq.' + me + '&order=created_at.desc&limit=200')),
     sure(() => db.select('app_message_marks', 'select=other_id&listener_id=eq.' + me + '&muted=eq.true&limit=200')),
-    sure(() => db.select('app_group_members', 'select=group_id&account_id=eq.' + me + '&muted=eq.true&limit=200')),
+    sure(() => db.select('app_group_members', 'select=group_id&account_id=eq.' + me + '&muted=eq.true&limit=200')), blockedWith(),
   ]);
-  const keys = (stories || []).map((r) => String(r.owner_key)); const of = (letter) => keys.filter((k) => k[0] === letter).map((k) => Number(k.slice(1)));
+  const chats = (everyChat || []).filter((r) => !off.has(Number(r.other_id)));
+  const keys = (stories || []).map((r) => String(r.owner_key)).filter((k) => !(k[0] === 'p' && off.has(Number(k.slice(1))))); const of = (letter) => keys.filter((k) => k[0] === letter).map((k) => Number(k.slice(1)));
   const others = (chats || []).map((r) => Number(r.other_id)); const groups = (inGroups || []).map((r) => Number(r.group_id));
   const [face, pages, named] = await Promise.all([
     faces([...new Set([...of('p'), ...others])]),

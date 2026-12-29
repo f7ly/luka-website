@@ -7,9 +7,9 @@ export const isRestricted = async (db, owner, other) => ((await sure(() => db.se
 /** Which of these limited me. */
 export const limitedMe = async (db, me, ids) => new Set(ids.length ? ((await sure(() => db.select('app_restricts', 'select=account_id&other_id=eq.' + Number(me) + '&account_id=in.(' + ids.join(',') + ')'))) || []).map((r) => Number(r.account_id)) : []);
 
-export async function handleRestricts({ path, method, db, me, reply, fail, faces }) {
+export async function handleRestricts({ path, method, db, me, reply, fail, faces, blockedWith }) {
   if (path === '/api/app/w/restrict' && method === 'GET') {
-    const ids = [...await restrictedBy(db, me)]; const face = await faces(ids);
+    const off = await blockedWith(); const ids = [...await restrictedBy(db, me)].filter((x) => !off.has(x)); const face = await faces(ids);
     return reply({ people: ids.map(face).filter(Boolean) });
   }
   const x = path.match(/^\/api\/app\/w\/restrict\/(\d+)$/); if (!x) return null;

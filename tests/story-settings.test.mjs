@@ -22,7 +22,8 @@ run('both lists are changed in one go, only with people there are, and never som
   s.db.seed('app_message_blocks', [{ blocker_id: 9, blocked_id: 8 }]);
   await people('close', [6, 7, 8]); assert.deepEqual((await get('/api/app/w/close-friends', 9)).friends.map((p) => p.id).sort(), [6, 7]);
   await people('close', [], [6, 7]); assert.equal((await get('/api/app/w/close-friends', 9)).friends.length, 0);
-  assert.equal((await get('/api/app/w/stories/hidden', 9)).people.length, 1, 'one list never touches the other');
+  // (Blocked: they aren't shown in it, and what was picked is kept.)
+  assert.equal((await get('/api/app/w/stories/hidden', 9)).people.length, 0); assert.deepEqual(s.db.rowsOf('app_story_hidden').map((r) => r.viewer_id), [8], 'one list never touches the other');
   assert.equal((await people('else', [7])).status, 404);
 });
 

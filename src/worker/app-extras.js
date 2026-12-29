@@ -11,6 +11,7 @@ import { handleStudioRoom } from './studio-room.js';
 import { profileLook } from './judge.js';
 import { bannedOnes } from './powers.js';
 import { blockBetween } from './blocks.js';
+import { awayFor } from './out-of-sight.js';
 import { consumeRateLimit } from './rate-limit.js';
 import { openArtists, songFor } from './song-gate.js';
 import { createSupabaseStorage } from './supabase-db.js';
@@ -56,13 +57,15 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
   if (artistX && method === 'GET') {
     const aid = Number(artistX[1]);
     const now = new Date().toISOString();
-    const [artist, presaves, events, questions, follow] = await Promise.all([
+    const [artist, presaves, events, asked, follow, away] = await Promise.all([
       db.select('app_artists', 'select=id,pinned_track_id,published,account_id&id=eq.' + aid + '&limit=1').then((r) => r?.[0]).catch(() => null),
       db.select('app_presaves', 'select=*&artist_id=eq.' + aid + '&release_at=gt.' + encodeURIComponent(new Date(Date.now() - 2 * 864e5).toISOString()) + '&order=release_at.asc&limit=5').catch(() => []),
       db.select('app_events', 'select=*&artist_id=eq.' + aid + '&starts_at=gt.' + encodeURIComponent(new Date(Date.now() - 864e5).toISOString()) + '&order=starts_at.asc&limit=20').catch(() => []),
       db.select('app_questions', 'select=id,body,answer,answered_at,listener_id&artist_id=eq.' + aid + '&hidden=eq.0&answer=neq.&order=answered_at.desc&limit=20').catch(() => []),
       me ? db.select('app_follows', 'select=artist_id&listener_id=eq.' + me + '&artist_id=eq.' + aid + '&limit=1').then((r) => Boolean(r?.length)).catch(() => false) : Promise.resolve(false),
+      awayFor(db, me),
     ]);
+    const questions = (asked || []).filter((q) => !away.has(Number(q.listener_id)));
     if (!artist || (Number(artist.published) === 0 && Number(artist.account_id) !== me)) return fail('Not found.', 404);
     if (Number(artist.account_id) !== me && (!(await openArtists(db, [aid])).size || (await blockBetween(db, me, artist.account_id)))) return fail('Not found.', 404);
     const pIds = ids(presaves, 'id');
@@ -244,10 +247,11 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
   if (room) return room;
   if (!part && method === 'GET') {
     const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
+    const away = artist.account_id ? await awayFor(db, Number(artist.account_id)) : new Set();
     const [presaves, events, questions, team, cities, tracks, followsNew, followsOld] = await Promise.all([
       db.select('app_presaves', 'select=*&artist_id=eq.' + aid + '&order=release_at.desc&limit=20').catch(() => []),
       db.select('app_events', 'select=*&artist_id=eq.' + aid + '&order=starts_at.desc&limit=30').catch(() => []),
-      db.select('app_questions', 'select=id,body,answer,answered_at,hidden,created_at,listener_id&artist_id=eq.' + aid + '&order=created_at.desc&limit=100').catch(() => []),
+      db.select('app_questions', 'select=id,body,answer,answered_at,hidden,created_at,listener_id&artist_id=eq.' + aid + '&order=created_at.desc&limit=100').then((r) => (r || []).filter((q) => !away.has(Number(q.listener_id)))).catch(() => []),
       db.select('app_artist_team', 'select=listener_id,created_at&artist_id=eq.' + aid).catch(() => []),
       db.select('app_play_cities', 'select=city,country,count&artist_id=eq.' + aid + '&day=gte.' + dayOf(27) + '&limit=20000').catch(() => []),
       db.select('app_tracks', 'select=id,title&artist_id=eq.' + aid + '&limit=2000').catch(() => []),
