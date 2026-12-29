@@ -56,3 +56,10 @@ test('its pages come over the story, which waits and is still there after', () =
   // The ✕ keeps nothing; done, or leaving the page another way, keeps it once.
   const lists = read('components/StoryPeople.tsx'); assert.match(lists, /const drop = \(\) => \{ over\.current = true; goBack\(\); \};/); assert.match(lists, /if \(over\.current\) return; over\.current = true;/);
 });
+
+test('the caption box stands at the side with no pill behind it, over a light shade', () => {
+  const src = readFileSync(new URL('../app/src/app/story-create.tsx', import.meta.url), 'utf8'); const box = src.slice(src.indexOf("placeholder={t('addCaption')}")).split('/>')[0];
+  assert.match(box, /textAlign: rtl \? 'right' : 'left', *\}|fontSize: 13, fontWeight: '600', textAlign: rtl \? 'right' : 'left'/); assert.doesNotMatch(box, /borderRadius|backgroundColor/);
+  assert.match(src, /alignItems: rtl \? 'flex-end' : 'flex-start'/);
+  assert.match(src, /picked\.kind === 'video' \? \[\] : \[media \? \{ key: 'background'/, 'a video has no background choice');
+});
