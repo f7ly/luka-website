@@ -49,3 +49,22 @@ run('Waves: a wave, a profile, a sound or the feed that can’t be read says try
   // One that really isn't there still says so.
   assert.equal(await get('waves/99'), 404); assert.equal(await get('profile/person/99'), 404); assert.equal(await get('profile/user/nobody'), 404);
 });
+
+run('stories, highlights, saved ones and Activity that can’t be read say try again, never gone or empty', async (s) => {
+  await s.person(1); const two = await s.person(2); s.db.seed('app_people_follows', [{ follower_id: 2, followee_id: 1 }]); s.wave(4, 1); s.wave(5, 2);
+  const up = { audience: 'everyone', kind: 'photo', artist_id: null, created_at: ago(0), expires_at: new Date(Date.now() + 36e5).toISOString() };
+  s.db.seed('app_stories', [story(1, up)]); s.db.seed('app_story_highlights', [{ id: 9, account_id: 1, artist_id: null, title: 'H', cover_story_id: 1, position: 0, created_at: ago(1) }]); s.db.seed('app_story_highlight_items', [{ highlight_id: 9, story_id: 1, position: 0 }]);
+  s.db.seed('app_wave_saves', [{ account_id: 2, wave_id: 4, created_at: ago(1) }]); s.db.seed('app_wave_collections', [{ id: 3, account_id: 2, name: 'C', is_public: false, created_at: ago(1) }]); s.db.seed('app_wave_collection_items', [{ collection_id: 3, wave_id: 4, added_at: ago(1) }]);
+  for (const [path, table] of [['stories', 'app_stories'], ['stories/of/person/1', 'app_stories'], ['stories/one/1', 'app_stories'], ['highlights/of/person/1', 'app_story_highlights'], ['highlights/9', 'app_story_highlight_items'],
+    ['saved', 'app_wave_saves'], ['collections', 'app_wave_collections'], ['collections/3', 'app_wave_collection_items'], ['activity', 'app_waves']]) {
+    const get = async () => (await s.call('GET', '/api/app/w/' + path, { token: two })).status;
+    s.db.failing.set(table, 99); assert.equal(await get(), 503, path); s.db.failing.delete(table); assert.equal(await get(), 200, path);
+  }
+});
+
+run('a comment: “deleted” and “unliked” are said only when they are', async (s) => {
+  await s.person(1); const two = await s.person(2); s.wave(4, 1); s.db.seed('app_wave_comments', [{ id: 8, wave_id: 4, account_id: 2, body: 'hi', parent_id: null, created_at: ago(0) }]); s.db.seed('app_wave_comment_likes', [{ account_id: 2, comment_id: 8 }]);
+  const off = async (path) => (await s.call('DELETE', '/api/app/w/comments/8' + path, { token: two })).status;
+  s.db.failing.set('app_wave_comment_likes', 2); assert.equal(await off('/like'), 503); s.db.failing.delete('app_wave_comment_likes'); assert.equal(await off('/like'), 200); assert.equal(s.db.rows('app_wave_comment_likes').length, 0);
+  s.db.failing.set('app_wave_comments', 2); assert.equal(await off(''), 503); s.db.failing.delete('app_wave_comments'); assert.equal(await off(''), 200); assert.equal(s.db.rows('app_wave_comments').length, 0);
+});

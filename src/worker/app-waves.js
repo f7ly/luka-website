@@ -896,7 +896,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const locked = !mine && conf.private && !iFollow && !all;
     const byIds = async (list) => {
       const ids = nums(list, 'wave_id'); if (!ids.length) return [];
-      const got = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + ids.join(',') + ')').catch(() => [])) || [];
+      const got = (await sure(() => db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + ids.join(',') + ')'))) || [];
       const o = new Map(ids.map((x, i) => [x, i]));
       return dress(await visible(got.sort((a, b) => o.get(Number(a.id)) - o.get(Number(b.id)))));
     };
@@ -1314,9 +1314,9 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   }
   // Collections: saved waves sorted into folders of yours, like TikTok's Favorites.
   if (path === '/api/app/w/collections' && method === 'GET') {
-    const lists = (await db.select('app_wave_collections', 'select=id,name,is_public,created_at&account_id=eq.' + me + '&order=created_at.desc&limit=100').catch(() => [])) || [];
+    const lists = (await sure(() => db.select('app_wave_collections', 'select=id,name,is_public,created_at&account_id=eq.' + me + '&order=created_at.desc&limit=100'))) || [];
     const ids = nums(lists, 'id');
-    const items = ids.length ? ((await db.select('app_wave_collection_items', 'select=collection_id,wave_id,added_at&collection_id=in.(' + ids.join(',') + ')&order=added_at.desc&limit=5000').catch(() => [])) || []) : [];
+    const items = ids.length ? ((await sure(() => db.select('app_wave_collection_items', 'select=collection_id,wave_id,added_at&collection_id=in.(' + ids.join(',') + ')&order=added_at.desc&limit=5000'))) || []) : [];
     const first = [...new Set(lists.flatMap((l) => items.filter((x) => Number(x.collection_id) === Number(l.id)).slice(0, 4).map((x) => Number(x.wave_id))))];
     const covers = new Map((first.length ? ((await db.select('app_waves', 'select=id,kind,poster_path,video_path&' + live + '&id=in.(' + first.join(',') + ')').catch(() => [])) || []) : []).map((w) => [Number(w.id), publicFile(w.poster_path || (w.kind === 'photo' ? w.video_path : ''))]));
     const wave = Number(url.searchParams.get('wave')) || 0;
@@ -1343,12 +1343,12 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const colX = path.match(/^\/api\/app\/w\/collections\/(\d+)(?:\/items\/(\d+))?$/);
   if (colX) {
     const id = Number(colX[1]); const waveId = Number(colX[2]) || 0;
-    const c = ((await db.select('app_wave_collections', 'select=id,account_id,name,is_public&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
+    const c = ((await sure(() => db.select('app_wave_collections', 'select=id,account_id,name,is_public&id=eq.' + id + '&limit=1'))) || [])[0];
     const own = c && Number(c.account_id) === me;
     if (!c || (!own && (!c.is_public || (await blockedWith()).has(Number(c.account_id)) || (await lockedOnes(db, me, [c.account_id])).size))) return fail('This collection is gone.', 404);
     if (method === 'GET' && !waveId) {
-      const ids = ((await db.select('app_wave_collection_items', 'select=wave_id&collection_id=eq.' + id + '&order=added_at.desc&limit=300').catch(() => [])) || []).map((r) => Number(r.wave_id));
-      const got = ids.length ? ((await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + ids.join(',') + ')').catch(() => [])) || []) : [];
+      const ids = ((await sure(() => db.select('app_wave_collection_items', 'select=wave_id&collection_id=eq.' + id + '&order=added_at.desc&limit=300'))) || []).map((r) => Number(r.wave_id));
+      const got = ids.length ? ((await sure(() => db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + ids.join(',') + ')'))) || []) : [];
       const at = new Map(ids.map((x, i) => [x, i]));
       return reply({ collection: { id, name: c.name, public: Boolean(c.is_public), mine: own }, waves: await shape(await visible(got.sort((a, b) => at.get(Number(a.id)) - at.get(Number(b.id))))) });
     }
@@ -1533,11 +1533,11 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const f = await myFollows();
     const people = [...f.people, me].slice(0, 400); const pages = [...f.artists].slice(0, 400);
     const or = ['account_id.in.(' + people.join(',') + ')', pages.length ? 'artist_id.in.(' + pages.join(',') + ')' : ''].filter(Boolean).join(',');
-    const rows = (await db.select('app_stories', 'select=' + storyColumns + '&' + liveStories() + '&audience=neq.direct&or=(' + or + ')&order=created_at.desc&limit=600').catch(() => [])) || [];
+    const rows = (await sure(() => db.select('app_stories', 'select=' + storyColumns + '&' + liveStories() + '&audience=neq.direct&or=(' + or + ')&order=created_at.desc&limit=600'))) || [];
     return reply({ groups: await storyGroups(rows) });
   }
   // The ones up now; for the app's own account also what it hid or banned of them.
-  const upStories = async (q) => withHeld(db, me, 'story', (await db.select('app_stories', 'select=' + storyColumns + '&' + (isOfficial(me) ? liveStories().replace('status=eq.live', 'status=in.(live,hidden,removed)') : liveStories()) + q).catch(() => [])) || []);
+  const upStories = async (q) => withHeld(db, me, 'story', (await sure(() => db.select('app_stories', 'select=' + storyColumns + '&' + (isOfficial(me) ? liveStories().replace('status=eq.live', 'status=in.(live,hidden,removed)') : liveStories()) + q))) || []);
   const storiesOfX = path.match(/^\/api\/app\/w\/stories\/of\/(person|artist)\/(\d+)$/);
   if (storiesOfX && method === 'GET') {
     const id = Number(storiesOfX[2]);
@@ -1692,7 +1692,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   // One story by itself (opened from Messages): for anyone who may watch it.
   const storyOneX = path.match(/^\/api\/app\/w\/stories\/one\/(\d+)$/);
   if (storyOneX && method === 'GET') {
-    const r = ((await db.select('app_stories', 'select=' + storyColumns + '&id=eq.' + Number(storyOneX[1]) + '&limit=1').catch(() => [])) || [])[0];
+    const r = ((await sure(() => db.select('app_stories', 'select=' + storyColumns + '&id=eq.' + Number(storyOneX[1]) + '&limit=1'))) || [])[0];
     const mine = r && Number(r.account_id) === me;
     if (!r || !(await withHeld(db, me, 'story', [r])).length || (!mine && Date.parse(r.expires_at) < Date.now())) return fail('This story is gone.', 404);
     const groups = await storyGroups([r]);
@@ -1803,7 +1803,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const storyX = path.match(/^\/api\/app\/w\/stories\/(\d+)(?:\/(view|viewers|numbers|like|react|reply|vote|answer|report|send))?$/);
   if (storyX) {
     const id = Number(storyX[1]);
-    const s = ((await db.select('app_stories', 'select=' + storyColumns + '&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
+    const s = ((await sure(() => db.select('app_stories', 'select=' + storyColumns + '&id=eq.' + id + '&limit=1'))) || [])[0];
     if (!s || (s.status === 'removed' && !(await withHeld(db, me, 'story', [s])).length)) return fail('This story is gone.', 404);
     const mine = Number(s.account_id) === me;
     const owner = Number(s.account_id);
@@ -1954,7 +1954,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const recent = (await db.select('app_wave_comments', 'select=id&account_id=eq.' + me + '&created_at=gte.' + new Date(Date.now() - 60e3).toISOString()).catch(() => [])) || [];
     if (recent.length >= 8) return fail('Slow down a little.', 429);
     // A reply sits under a comment of this same wave, one level deep.
-    const under = Number(data.parentId) ? ((await db.select('app_wave_comments', 'select=id,parent_id&id=eq.' + Number(data.parentId) + '&wave_id=eq.' + id + '&limit=1').catch(() => [])) || [])[0] : null;
+    const under = Number(data.parentId) ? ((await sure(() => db.select('app_wave_comments', 'select=id,parent_id&id=eq.' + Number(data.parentId) + '&wave_id=eq.' + id + '&limit=1'))) || [])[0] : null;
     const parentId = under ? Number(under.parent_id) || Number(under.id) : null; const answers = under ? Number(under.id) : null;
     const rows = await db.insert('app_wave_comments', { wave_id: id, account_id: me, body: message, parent_id: parentId, ...(media || {}) });
     ctx.waitUntil(bump(id, 'comments', 1));
@@ -1995,8 +1995,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const commentLikeX = path.match(/^\/api\/app\/w\/comments\/(\d+)\/like$/);
   if (commentLikeX && (method === 'POST' || method === 'DELETE')) {
     const id = Number(commentLikeX[1]);
-    if (method === 'POST') { const c = ((await db.select('app_wave_comments', 'select=wave_id,account_id&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0]; if (!c || !(await canSee(c.wave_id)) || (await blockedWith()).has(Number(c.account_id))) return fail('This comment is gone.', 404); }
-    const had = ((await db.select('app_wave_comment_likes', 'select=comment_id&account_id=eq.' + me + '&comment_id=eq.' + id).catch(() => [])) || []).length > 0;
+    if (method === 'POST') { const c = ((await sure(() => db.select('app_wave_comments', 'select=wave_id,account_id&id=eq.' + id + '&limit=1'))) || [])[0]; if (!c || !(await canSee(c.wave_id)) || (await blockedWith()).has(Number(c.account_id))) return fail('This comment is gone.', 404); }
+    const had = ((await sure(() => db.select('app_wave_comment_likes', 'select=comment_id&account_id=eq.' + me + '&comment_id=eq.' + id))) || []).length > 0;
     if (method === 'POST' && !had) { await db.upsert('app_wave_comment_likes', [{ account_id: me, comment_id: id }], { onConflict: 'account_id,comment_id', returning: false }); ctx.waitUntil(db.rpc('app_wave_comment_bump', { p_comment: id, p_delta: 1 }).catch(() => {})); ctx.waitUntil(tellOnce(id, 'comment')); }
     if (method === 'DELETE' && had) { await db.remove('app_wave_comment_likes', 'account_id=eq.' + me + '&comment_id=eq.' + id, { returning: false }); ctx.waitUntil(db.rpc('app_wave_comment_bump', { p_comment: id, p_delta: -1 }).catch(() => {})); }
     return reply({ ok: true });
@@ -2004,17 +2004,17 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const commentDislikeX = path.match(/^\/api\/app\/w\/comments\/(\d+)\/dislike$/);
   if (commentDislikeX && (method === 'POST' || method === 'DELETE')) {
     const id = Number(commentDislikeX[1]);
-    if (method === 'POST') { const c = ((await db.select('app_wave_comments', 'select=wave_id,account_id&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0]; if (!c || !(await canSee(c.wave_id)) || (await blockedWith()).has(Number(c.account_id))) return fail('This comment is gone.', 404); }
-    const had = ((await db.select('app_wave_comment_dislikes', 'select=comment_id&account_id=eq.' + me + '&comment_id=eq.' + id).catch(() => [])) || []).length > 0;
+    if (method === 'POST') { const c = ((await sure(() => db.select('app_wave_comments', 'select=wave_id,account_id&id=eq.' + id + '&limit=1'))) || [])[0]; if (!c || !(await canSee(c.wave_id)) || (await blockedWith()).has(Number(c.account_id))) return fail('This comment is gone.', 404); }
+    const had = ((await sure(() => db.select('app_wave_comment_dislikes', 'select=comment_id&account_id=eq.' + me + '&comment_id=eq.' + id))) || []).length > 0;
     if (method === 'POST' && !had) { await db.upsert('app_wave_comment_dislikes', [{ account_id: me, comment_id: id }], { onConflict: 'account_id,comment_id', returning: false }); ctx.waitUntil(db.rpc('app_wave_comment_dislike_bump', { p_comment: id, p_delta: 1 }).catch(() => {})); }
     if (method === 'DELETE' && had) { await db.remove('app_wave_comment_dislikes', 'account_id=eq.' + me + '&comment_id=eq.' + id, { returning: false }); ctx.waitUntil(db.rpc('app_wave_comment_dislike_bump', { p_comment: id, p_delta: -1 }).catch(() => {})); }
     return reply({ ok: true });
   }
   const commentDelX = path.match(/^\/api\/app\/w\/comments\/(\d+)$/);
   if (commentDelX && method === 'DELETE') {
-    const c = ((await db.select('app_wave_comments', 'select=id,wave_id,account_id&id=eq.' + Number(commentDelX[1]) + '&limit=1').catch(() => [])) || [])[0];
+    const c = ((await sure(() => db.select('app_wave_comments', 'select=id,wave_id,account_id&id=eq.' + Number(commentDelX[1]) + '&limit=1'))) || [])[0];
     if (!c) return reply({ ok: true });
-    const w = ((await db.select('app_waves', 'select=account_id&id=eq.' + Number(c.wave_id) + '&limit=1').catch(() => [])) || [])[0];
+    const w = ((await sure(() => db.select('app_waves', 'select=account_id&id=eq.' + Number(c.wave_id) + '&limit=1'))) || [])[0];
     if (Number(c.account_id) !== me && Number(w?.account_id) !== me) return fail('Not yours.', 403);
     const gone = ((await db.remove('app_wave_comments', 'or=(id.eq.' + Number(c.id) + ',parent_id.eq.' + Number(c.id) + ')').catch(() => [])) || []).length || 1;
     ctx.waitUntil(bump(Number(c.wave_id), 'comments', -gone));
@@ -2178,7 +2178,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   if (path === '/api/app/w/activity' && method === 'GET') {
     const since = new Date(Date.now() - 45 * 864e5).toISOString();
     // What doesn't wait for something else is asked together.
-    const list = (rows) => rows.then((r) => r || []).catch(() => []);
+    const list = (rows) => rows.then((r) => r || []).catch(() => []); const must = (rows) => sure(rows).then((r) => r || []);
     const reads = [
       list(db.select('app_follow_requests', 'select=requester_id&owner_id=eq.' + me + '&order=created_at.desc&limit=200')),
       list(db.select('app_people_follows', 'select=follower_id,created_at&followee_id=eq.' + me + '&order=created_at.desc&limit=100')),
@@ -2188,8 +2188,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       settingsOf([me]), myFollows(), blockedWith(),
     ];
     const [mine, myComments, runs, everyAsk, follows, reposted, reReplies, conf, f, blockedSet] = await Promise.all([
-      list(db.select('app_waves', 'select=id,poster_path,video_path,kind&account_id=eq.' + me + '&status=neq.removed&order=created_at.desc&limit=300')),
-      list(db.select('app_wave_comments', 'select=id,wave_id,body&account_id=eq.' + me + '&order=created_at.desc&limit=300')),
+      must(() => db.select('app_waves', 'select=id,poster_path,video_path,kind&account_id=eq.' + me + '&status=neq.removed&order=created_at.desc&limit=300')),
+      must(() => db.select('app_wave_comments', 'select=id,wave_id,body&account_id=eq.' + me + '&order=created_at.desc&limit=300')),
       list(db.select('app_artists', 'select=id,username,wave_username&account_id=eq.' + me + '&listener_page=eq.0')),
       ...reads,
     ]);
@@ -2251,10 +2251,10 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
 
   // Waves you saved, or liked.
   if ((path === '/api/app/w/saved' || path === '/api/app/w/liked') && method === 'GET') {
-    const saved = (await db.select(path.endsWith('liked') ? 'app_wave_likes' : 'app_wave_saves', 'select=wave_id&account_id=eq.' + me + '&order=created_at.desc&limit=200').catch(() => [])) || [];
+    const saved = (await sure(() => db.select(path.endsWith('liked') ? 'app_wave_likes' : 'app_wave_saves', 'select=wave_id&account_id=eq.' + me + '&order=created_at.desc&limit=200'))) || [];
     const ids = nums(saved, 'wave_id');
     if (!ids.length) return reply({ waves: [] });
-    const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + ids.join(',') + ')').catch(() => [])) || [];
+    const rows = (await sure(() => db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + ids.join(',') + ')'))) || [];
     const order = new Map(ids.map((x, i) => [x, i]));
     return reply({ waves: await dress(await visible(rows.sort((a, b) => order.get(Number(a.id)) - order.get(Number(b.id))))) });
   }
@@ -2530,7 +2530,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   if (path === '/api/app/w/history/watch' && method === 'GET') {
     const rows = (await db.select('app_wave_views', 'select=wave_id,created_at&account_id=eq.' + me + '&order=created_at.desc&limit=400').catch(() => [])) || [];
     const ids = [...new Set(nums(rows, 'wave_id'))].slice(0, 120);
-    const got = ids.length ? ((await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + ids.join(',') + ')').catch(() => [])) || []) : [];
+    const got = ids.length ? ((await sure(() => db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + ids.join(',') + ')'))) || []) : [];
     const o = new Map(ids.map((x, i) => [x, i]));
     return reply({ waves: await shape(await visible(got.sort((a, b) => o.get(Number(a.id)) - o.get(Number(b.id))))) });
   }
