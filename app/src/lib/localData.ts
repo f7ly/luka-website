@@ -10,7 +10,7 @@ import Storage, { readNow } from './storage';
 import { byName } from './searchIndex';
 import type { Person } from './social';
 // A verified mark with a colour of its own, as it's kept in the table.
-const MARKS = ['', '', 'pink', 'black', 'official'];
+const MARKS = ['', '', 'pink', 'black', 'official', 'music'];
 
 // Each account on the phone has its own people and watched stories (`account`); the ones kept before, with nobody's name
 // on them, are read again from the server.

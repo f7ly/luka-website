@@ -1,0 +1,56 @@
+// Companies: their label and mark, who may give them, and names kept for who they belong to.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { setup } from './helpers.mjs';
+import { handleAppAdmin, namePage } from '../src/worker/app-api.js';
+
+globalThis.caches = globalThis.caches || { default: { match: async () => null, put: async () => {}, delete: async () => {} } };
+const run = (name, fn) => test(name, async () => { const s = setup(); try { await fn(s); } finally { s.done(); } });
+const P = '/api/app/w/full/person/';
+
+run('Company shows under the name with a note as the mark, in the app and on the page outside it', async (s) => {
+  await s.person(5, { username: 'label', verified: 5 }); s.db.seed('app_companies', [{ account_id: 5, marks: {} }]);
+  const a = (await s.call('GET', '/api/app/w/profile/person/5')).data.author; assert.deepEqual([a.labels, a.verified], [['company'], 'music']);
+  const url = new URL('https://app.lukahere.com/@label'); const html = await (await namePage(s.env, url, 'label', new Request(url))).text();
+  assert.match(html, /<b>Company<\/b>/); assert.match(html, /rotate\(60 12 12\)/); assert.doesNotMatch(html, /class="tick/);
+});
+
+run('only the app’s own account and the owner in LuKa Studio give it', async (s) => {
+  const asked = []; s.db.rpcs.set('app_set_company', (a) => { asked.push([a.p_account, a.p_on]); return 'ok'; });
+  const t = {}; for (const id of [5, 7, 19]) t[id] = await s.person(id, id === 19 ? { username: 'LuKaWaves', verified: 4 } : {});
+  for (const who of [undefined, t[5], t[7]]) assert.equal((await s.call('POST', P + 7, { token: who, body: { act: 'company' } })).status, 403);
+  const studio = (role, method) => { const u = new URL('https://lukahere.com/api/admin/app/listeners/7/company'); return handleAppAdmin(new Request(u, { method }), s.env, u, role); };
+  assert.equal((await studio('manager', 'PUT')).status, 403); assert.equal(asked.length, 0);
+  assert.equal((await s.call('POST', P + 7, { token: t[19], body: { act: 'company' } })).status, 200); assert.equal((await studio('owner', 'DELETE')).status, 200);
+  assert.deepEqual(asked, [[7, true], [7, false]]);
+});
+
+run('a name kept for someone is free to nobody else, however it’s written', async (s) => {
+  const t = await s.person(5); const theirs = await s.person(6); s.db.seed('app_held_names', [{ name: 'rotana', whose: 'Rotana', account_id: 6 }]);
+  const free = async (u, token = t) => (await s.call('GET', '/api/app/username/check?u=' + u, { token })).data.available;
+  for (const u of ['rotana', 'Rotana', 'ro.tana', 'rotana1', 'rotana_9']) assert.equal(await free(u), false, u);
+  assert.equal(await free('rotan'), true); assert.equal(await free('rotana', theirs), true);
+});
+
+const home = '/usr/lib/postgresql'; const version = existsSync(home) ? readdirSync(home).filter((v) => existsSync(join(home, v, 'bin/initdb'))).sort((a, b) => b - a)[0] : null;
+test('the database: given and taken back as it was, never the owner, LuKaWaves or Special Access', { skip: !version && 'no Postgres here' }, () => {
+  const dir = mkdtempSync('/tmp/company-'); chmodSync(dir, 0o777); const bin = (n) => join(home, version, 'bin', n); const root = process.getuid() === 0;
+  const as = (cmd, args, input) => execFileSync(root ? 'runuser' : cmd, root ? ['-u', 'postgres', '--', cmd, ...args] : args, { cwd: dir, input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+  const sql = (q) => as(bin('psql'), ['-h', dir, '-U', 'postgres', '-d', 'postgres', '-qAtX', '-v', 'ON_ERROR_STOP=1'], q).trim();
+  try {
+    as(bin('initdb'), ['-D', dir + '/db', '-U', 'postgres', '-A', 'trust', '-N']); as(bin('pg_ctl'), ['-D', dir + '/db', '-w', '-l', dir + '/log', '-o', `-k ${dir} -c listen_addresses= -c fsync=off`, 'start']);
+    sql(`create role anon; create role authenticated; create role service_role;
+      create table app_listeners (id bigint primary key, name text default '', verified smallint not null default 0, locked text, owner_account boolean not null default false);
+      create table app_artists (id bigint primary key, account_id bigint, verified smallint default 0, owner smallint default 0); create table app_special_access (account_id bigint primary key);
+      create table studio_activity (id bigint generated always as identity primary key, action text, entity text, entity_id text, detail text, created_at text);`);
+    sql(readFileSync(new URL('../supabase/migrations/20270219_company.sql', import.meta.url), 'utf8'));
+    sql("insert into app_listeners (id, verified, owner_account) values (1,1,true),(5,1,false),(17,2,false),(19,4,false); insert into app_artists values (50,5,2,0); insert into app_special_access values (17)");
+    const give = (id, on) => sql(`select app_set_company(${id}, ${on})`); const marks = () => sql('select (select verified from app_listeners where id = 5) || (select verified::text from app_artists where id = 50)');
+    for (const id of [1, 17, 19]) assert.equal(give(id, true), 'no'); assert.equal(give(99, true), 'gone');
+    assert.equal(give(5, true), 'ok'); assert.equal(marks(), '55'); assert.equal(give(5, true), 'same'); assert.equal(sql('select app_badge(5)'), '"music"');
+    assert.equal(give(5, false), 'ok'); assert.equal(marks(), '12'); assert.equal(give(5, false), 'same'); assert.equal(sql('select count(*) from studio_activity'), '2');
+  } finally { try { as(bin('pg_ctl'), ['-D', dir + '/db', '-m', 'immediate', 'stop']); } catch { /* not started */ } rmSync(dir, { recursive: true, force: true }); }
+});

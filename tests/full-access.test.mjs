@@ -30,7 +30,7 @@ run('every other account is refused, whatever it asks and whatever it wears', as
 
 run('the options on each account, and nothing that shuts out or deletes on the owner or itself', async (s) => {
   const t = await everyone(s);
-  assert.deepEqual((await profile(s, 7, t[19])).full, { edit: true, main: 'tie', verify: 'verify', label: 'label', special: 'special', hide: 'hide', ban: 'ban', delete: 'delete' });
+  assert.deepEqual((await profile(s, 7, t[19])).full, { edit: true, main: 'tie', verify: 'verify', label: 'label', special: 'special', company: 'company', hide: 'hide', ban: 'ban', delete: 'delete' });
   assert.deepEqual((await profile(s, 6, t[19])).full, { edit: true, main: 'tie', verify: 'verify', special: 'unspecial' });
   assert.equal('full' in (await profile(s, 19, t[19])), false);
   assert.equal((await s.call('POST', P + 7, { token: t[19], body: { act: 'delete' } })).status, 400, 'not without confirming'); assert.equal(s.asked.length, 0);

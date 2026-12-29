@@ -1,4 +1,5 @@
 // Shared building blocks with the website's look: glass panels, springy buttons, covers, text.
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { isSquare, placeOf, sawPicture, useCoverSize } from '../lib/coverSize';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
@@ -273,7 +274,7 @@ function Seal({ size = 18, onImage, owner: owns = false, tone }: Mark) {
   // (Over a picture it's always the one for dark.)
   const over = useOverPicture(); const dark = colors.dark || over || onImage; const up = over || onImage ? { shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 2.5, shadowOffset: { width: 0, height: 0.5 } } : null;
   // The owner's seal (and a black one) is the opposite of the page: white on dark, black on light.
-  const owner = owns || tone === 'black';
+  const note = tone === 'music'; /* a company's: a note in the seal, instead of the check */ const owner = owns || tone === 'black' || note;
   const fill = owner ? (dark ? '#fff' : '#111') : tone === 'pink' ? '#ff5fa8' : '#3d97f5';
   const corner = leaf * 0.14;
   if (tone === 'official') {
@@ -289,7 +290,7 @@ function Seal({ size = 18, onImage, owner: owns = false, tone }: Mark) {
       {[0, 30, 60].map((turn) => (
         <View key={turn} style={{ position: 'absolute', width: leaf, height: leaf, borderRadius: corner, backgroundColor: fill, transform: [{ rotate: `${turn}deg` }] }} />
       ))}
-      <Icon name="checkmark-sharp" size={Math.round(box * 0.6)} color={owner && dark ? '#000' : '#fff'} />
+      {note ? <Ionicons name="musical-note" size={Math.round(box * 0.58)} color={dark ? '#000' : '#fff'} /> : <Icon name="checkmark-sharp" size={Math.round(box * 0.6)} color={owner && dark ? '#000' : '#fff'} />}
     </View>
   );
 }
@@ -297,7 +298,7 @@ function Seal({ size = 18, onImage, owner: owns = false, tone }: Mark) {
 /** The line under a profile's name: @username · Artist (or Special Access, or Official). A long username is the one that's cut. */
 export function HandleLine({ username, labels, size = 15, of, onMain, strong }: { /** What they are stands out from the @username. */ strong?: boolean; username?: string; labels?: string[]; size?: number; /** Whose it is: their main account's picture ends the line. */ of?: Whose; /** A tap on it. */ onMain?: (main: Tied) => void }) {
   const { t, colors, rtl, bigger } = useSettings(); const main = useMain(of);
-  const shown = (['artist', 'special', 'official'] as const).filter((l) => labels?.includes(l));
+  const shown = (['artist', 'special', 'official', 'company'] as const).filter((l) => labels?.includes(l));
   if (!username && !shown.length && !main) return null;
   const line = { lineHeight: Math.round(size * 1.32), writingDirection: 'ltr' as const }; const most = shown.length ? 1.2 : 1.5;
   return (
@@ -306,7 +307,7 @@ export function HandleLine({ username, labels, size = 15, of, onMain, strong }: 
       {shown.map((l, i) => (
         <View key={l} pointerEvents="none" style={{ flexShrink: 0, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center' }}>
           {username || i ? <View style={{ width: 2.2 * bigger, height: 2.2 * bigger, borderRadius: 2, marginHorizontal: 5.2, top: 0.5, backgroundColor: colors.muted }} /> : null}
-          <T muted={!strong} weight={strong ? 'semi' : 'medium'} size={size} numberOfLines={1} maxFontSizeMultiplier={most} style={line}>{t(l === 'artist' ? 'labelArtist' : l === 'official' ? 'labelOfficial' : 'labelSpecial')}</T>
+          <T muted={!strong} weight={strong ? 'semi' : 'medium'} size={size} numberOfLines={1} maxFontSizeMultiplier={most} style={line}>{t(l === 'artist' ? 'labelArtist' : l === 'official' ? 'labelOfficial' : l === 'company' ? 'labelCompany' : 'labelSpecial')}</T>
         </View>
       ))}
       {main ? <Press onPress={() => onMain?.(main)} disabled={!onMain} hitSlop={12} scaleTo={0.9} style={{ flexShrink: 0, marginHorizontal: 8 }}><MainFace main={main} side={Math.round(size * 1.14 * Math.min(bigger, most))} /></Press> : null}

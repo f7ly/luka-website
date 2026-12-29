@@ -169,7 +169,7 @@ async function listenersTab() {
       <td class="start">
         <span style="display:inline-flex;align-items:center;gap:8px">
           ${person.avatar_url ? html`<img src="${person.avatar_url}" alt="" style="width:28px;height:28px;border-radius:50%;object-fit:cover">` : ''}
-          <b>${person.name}</b>${Number(person.verified) === 4 ? html` <img src="/assets/brand/official-dark.svg" alt="" width="17" height="17"> <span class="badge">Official</span>` : Number(person.verified) ? html` <span class="badge good">${t('Verified')}</span>` : ''}${person.special ? html` <span class="badge">${t('Special Access')}</span>` : ''}
+          <b>${person.name}</b>${Number(person.verified) === 4 ? html` <img src="/assets/brand/official-dark.svg" alt="" width="17" height="17"> <span class="badge">Official</span>` : Number(person.verified) ? html` <span class="badge good">${t('Verified')}</span>` : ''}${person.special ? html` <span class="badge">${t('Special Access')}</span>` : ''}${person.company ? html` <span class="badge">Company</span>` : ''}
         </span>
       </td>
       <td dir="ltr" class="start">${person.email.endsWith('@apple.lukahere') ? t('Apple account') : person.email}</td>
@@ -199,6 +199,7 @@ function openListenerForm(person) {
         ${person.avatar_url ? toggle('remove_avatar', t('Remove the photo'), '', false) : ''}
         ${Number(person.verified) === 4 ? '' : toggle('verified', t('Verified user'), '', Number(person.verified))}
         ${role() === 'owner' && Number(person.verified) !== 4 ? toggle('special', t('Special Access'), '', Boolean(person.special)) : ''}
+        ${role() === 'owner' && Number(person.verified) !== 4 && !person.special ? toggle('company', 'Company', '', Boolean(person.company)) : ''}
         ${role() === 'owner' && person.special ? html`
           ${toggle('can_ban', t('May ban accounts'), '', person.special.can_ban)}
           ${toggle('can_verify', t('May give the blue badge'), '', person.special.can_verify)}
@@ -221,6 +222,8 @@ async function saveListener(form) {
   const person = listeners.find((p) => String(p.id) === String(form.dataset.id));
   const special = form.elements.special;
   if (special && special.checked !== Boolean(person?.special)) await api(`/api/admin/app/listeners/${form.dataset.id}/special`, { method: special.checked ? 'PUT' : 'DELETE' });
+  const company = form.elements.company;
+  if (company && company.checked !== Boolean(person?.company)) await api(`/api/admin/app/listeners/${form.dataset.id}/company`, { method: company.checked ? 'PUT' : 'DELETE' });
   const powers = {};
   if (special?.checked && person?.special) for (const p of ['ban', 'verify', 'label']) { const el = form.elements['can_' + p]; if (el && el.checked !== Boolean(person.special['can_' + p])) powers[p] = el.checked; }
   if (Object.keys(powers).length) await api(`/api/admin/app/listeners/${form.dataset.id}/powers`, { method: 'PATCH', body: powers });

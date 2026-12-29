@@ -72,7 +72,7 @@ async function aboutMark(db, id, p, page) {
   const [labels, asked, gave] = await Promise.all([labelsOf(db, id), db.select('app_verify_requests', 'select=links&account_id=eq.' + Number(id) + '&kind=eq.ask&status=eq.yes&order=id.desc&limit=1').then(one),
     at ? null : db.select('studio_activity', 'select=created_at&entity=eq.' + encodeURIComponent('app account') + '&entity_id=eq.' + Number(id) + '&action=eq.gave&detail=like.' + encodeURIComponent('*Blue badge') + '&order=id.desc&limit=1').then(one).catch(() => null)]);
   if (!at && gave?.created_at) { const t = Date.parse(String(gave.created_at).replace(' ', 'T').replace(/(\d\d:\d\d(?::\d\d(?:\.\d+)?)?)$/, '$1Z')); if (t) at = new Date(t).toISOString(); }
-  return { kind: labels[0] === 'official' ? 'official' : page || labels[0] === 'artist' ? 'artist' : 'person', at, ...(at ? {} : { month: '2026-12-15T00:00:00Z' }), accounts: Object.keys(asked?.links || {}) };
+  return { kind: labels[0] === 'official' ? 'official' : labels[0] === 'company' ? 'company' : page || labels[0] === 'artist' ? 'artist' : 'person', at, ...(at ? {} : { month: '2026-12-15T00:00:00Z' }), accounts: Object.keys(asked?.links || {}) };
 }
 const lastOf = async (db, id) => one(await db.select('app_verify_requests', 'select=*&account_id=eq.' + Number(id) + '&kind=eq.ask&order=id.desc&limit=1'));
 /** What its own person sees of a request: never the picture, nor where it is. */

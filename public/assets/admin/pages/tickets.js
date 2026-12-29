@@ -18,7 +18,7 @@ function listenerHead(person) {
   const pic = /^\/media\//.test(person.avatar || '')
     ? html`<img class="ticket-card-avatar" src="${person.avatar}" alt="">`
     : html`<span class="ticket-card-avatar">${(person.name || '?').slice(0, 1).toUpperCase()}</span>`;
-  return html`${pic}<span>${person.name}</span>${person.verified === 'official' ? html`<img class="ticket-card-badge" src="/assets/brand/official-dark.svg" alt="">` : person.verified ? html`<svg class="ticket-card-badge" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="${person.verified === 'pink' ? '#ff5fa8' : '#4cb3ff'}"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}<small class="ticket-card-from">${t('From the app')}</small>`;
+  return html`${pic}<span>${person.name}</span>${person.verified === 'official' ? html`<img class="ticket-card-badge" src="/assets/brand/official-dark.svg" alt="">` : person.verified === 'music' ? html`<svg class="ticket-card-badge" viewBox="0 0 24 24"><g fill="#fff"><rect x="3" y="3" width="18" height="18" rx="2.6"/><rect x="3" y="3" width="18" height="18" rx="2.6" transform="rotate(30 12 12)"/><rect x="3" y="3" width="18" height="18" rx="2.6" transform="rotate(60 12 12)"/></g><path fill="#000" d="M12.4 6.4v6.35a2.45 2.45 0 1 0 1.35 2.2V9.1h2.35V6.4z"/></svg>` : person.verified ? html`<svg class="ticket-card-badge" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="${person.verified === 'pink' ? '#ff5fa8' : '#4cb3ff'}"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}<small class="ticket-card-from">${t('From the app')}</small>`;
 }
 
 function card(ticket) {
