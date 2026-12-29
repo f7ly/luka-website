@@ -562,7 +562,7 @@ async function appApi(request, env, url, ctx) {
     // Spotify songs still without their YouTube video: the matcher on GitHub finds them.
     if (path === '/api/app/spotify/unmatched' && method === 'GET') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
-      const rows = (await db.select('app_tracks', 'select=id,artist_id,title,duration_ms&spotify_id=not.is.null&youtube_id=eq.&match_tries=lt.3&order=released_at.desc.nullslast&limit=400')) || [];
+      const rows = (await db.select('app_tracks', 'select=id,artist_id,title,duration_ms&spotify_id=not.is.null&or=(youtube_id.is.null,youtube_id.eq.)&match_tries=lt.3&order=released_at.desc.nullslast&limit=400')) || [];
       const ids = [...new Set(rows.map((r) => Number(r.artist_id)))];
       const artists = ids.length ? (await db.select('app_artists', 'select=id,name,channel_url,topic_url&id=in.(' + ids.join(',') + ')')) || [] : [];
       const by = new Map(artists.map((a) => [Number(a.id), a]));
@@ -2536,7 +2536,7 @@ export async function artistSharePage(env, url, id) {
   const db = createSupabase(env);
   const page = (await db.select('app_artists', 'select=id,name,avatar_url,bio,account_id&published=eq.1&id=eq.' + Number(id) + '&limit=1'))?.[0];
   const artist = page?.account_id && (await bannedOnes(db)).has(Number(page.account_id)) ? null : page;
-  const songs = artist ? (await db.select('app_tracks', 'select=id,title&artist_id=eq.' + Number(id) + '&published=eq.1&private=eq.0&publish_at=is.null&media_url=like./media/*&order=released_at.desc.nullslast,id.desc&limit=30')) || [] : [];
+  const songs = (artist ? (await db.select('app_tracks', 'select=id,title,early_until&artist_id=eq.' + Number(id) + '&published=eq.1&private=eq.0&publish_at=is.null&media_url=like./media/*&order=released_at.desc.nullslast,id.desc&limit=30')) || [] : []).filter((x) => !(Date.parse(x.early_until || 0) > Date.now()));
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const image = mediaUrl(env, url, artist?.avatar_url);
   const deep = artist ? 'luka://artist?id=' + Number(artist.id) : '';
@@ -2716,12 +2716,14 @@ export async function sharePage(env, url, id) {
   // ?t=83: start from that second (a moment of the song shared from the player).
   const at = Math.max(0, Math.min(36000, Math.floor(Number(url.searchParams.get('t')) || 0)));
   const db = createSupabase(env);
-  const rows = await db.select('app_tracks', 'select=id,title,artwork_url,media_url,artist_id,color,youtube_id,private,private_code&published=eq.1&publish_at=is.null&id=eq.' + Number(id) + '&limit=1');
+  const rows = await db.select('app_tracks', 'select=id,title,artwork_url,media_url,artist_id,color,youtube_id,private,private_code,early_until&published=eq.1&publish_at=is.null&id=eq.' + Number(id) + '&limit=1');
   // A private song opens only with its own link (?k=).
   const key = String(url.searchParams.get('k') || '').slice(0, 40);
-  const by = rows?.[0] ? ((await db.select('app_artists', 'select=account_id&id=eq.' + Number(rows[0].artist_id) + '&limit=1').catch(() => [])) || [])[0] : null;
-  const shut = Boolean(by?.account_id) && (await bannedOnes(db)).has(Number(by.account_id));
+  const by = rows?.[0] ? ((await db.select('app_artists', 'select=account_id,published&id=eq.' + Number(rows[0].artist_id) + '&limit=1').catch(() => [])) || [])[0] : null;
+  const shut = (by && Number(by.published) === 0) || (Boolean(by?.account_id) && (await bannedOnes(db)).has(Number(by.account_id)));
   const track = rows?.[0] && !shut && (!Number(rows[0].private) || (key && key === rows[0].private_code)) ? rows[0] : null;
+  // Early for its followers: the page opens it in the app, and has no player of its own.
+  if (track && Date.parse(track.early_until || 0) > Date.now()) track.media_url = '';
   const kq = track && Number(track.private) ? 'k=' + encodeURIComponent(key) : '';
   const artist = track ? (await db.select('app_artists', 'select=name,avatar_url&id=eq.' + Number(track.artist_id) + '&limit=1'))?.[0] : null;
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -3037,9 +3039,9 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
     if (path === '/api/admin/app/listeners' && request.method === 'GET') {
       const [listeners, tokens, likes, lists, special, companies] = await Promise.all([
         db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified,created_at&order=created_at.desc&limit=500'),
-        db.select('app_push_tokens', 'select=token'),
-        db.select('app_likes', 'select=item_id'),
-        db.select('app_playlists', 'select=id'),
+        db.count('app_push_tokens', 'select=token'),
+        pagesOf(db, 'app_likes', 'select=item_id&order=item_id.asc,listener_id.asc'),
+        db.count('app_playlists', 'select=id'),
         db.select('app_special_access', 'select=account_id,can_ban,can_verify,can_label&limit=1000').catch(() => []),
         db.select('app_companies', 'select=account_id&limit=1000').catch(() => []),
       ]);
@@ -3047,7 +3049,7 @@ export async function handleAppAdmin(request, env, url, role, ctx = null) {
       const given = new Map((special || []).map((x) => [Number(x.account_id), { can_ban: Boolean(x.can_ban), can_verify: Boolean(x.can_verify), can_label: Boolean(x.can_label) }]));
       const counts = {};
       for (const row of likes || []) counts[row.item_id] = (counts[row.item_id] || 0) + 1;
-      return json({ listeners: (listeners || []).map((l) => ({ ...l, email: manager ? l.email : '', special: given.get(Number(l.id)) || false, company: labels.has(Number(l.id)) })), devices: (tokens || []).length, likes: counts, playlists: (lists || []).length });
+      return json({ listeners: (listeners || []).map((l) => ({ ...l, email: manager ? l.email : '', special: given.get(Number(l.id)) || false, company: labels.has(Number(l.id)) })), devices: tokens || 0, likes: counts, playlists: lists || 0 });
     }
     const listenerMatch = path.match(/^\/api\/admin\/app\/listeners\/(\d+)$/);
     // Edit a listener from the dashboard: name, picture, and the blue badge shown in the app.
@@ -3732,7 +3734,7 @@ async function addFromLink(env, db, artistId, link, { release = false } = {}) {
       const twin = known.get(song.id) || byTitle.get(foldTitle(song.title));
       if (twin) { already++; if (twin.media_url) ready++; continue; }
       byTitle.set(foldTitle(song.title), { id: 0 });
-      rows.push({ artist_id: Number(artistId), kind: 'frequency', title: String(song.title).slice(0, 200), description: String(song.albumName || '').slice(0, 200), artwork_url: song.cover || '', artwork_ratio: song.cover ? 1 : null, from_release: release || song.album ? 1 : 0, released_at: song.date || new Date().toISOString(), published: 1, spotify_id: song.id, spotify_album: song.album || null, duration_ms: Number(song.duration_ms) || null, youtube_id: '', cover_checked: true, short_checked: true });
+      rows.push({ artist_id: Number(artistId), kind: 'frequency', title: String(song.title).slice(0, 200), description: String(song.albumName || '').slice(0, 200), artwork_url: song.cover || '', artwork_ratio: song.cover ? 1 : null, from_release: release || song.album ? 1 : 0, released_at: song.date || new Date().toISOString(), published: 1, spotify_id: song.id, spotify_album: song.album || null, duration_ms: Number(song.duration_ms) || null, youtube_id: null, cover_checked: true, short_checked: true });
     }
     if (rows.length) await db.insert('app_tracks', rows, { returning: false });
     if (rows.length) await kickWorkflow(env, 'spotify-match.yml').catch(() => {});
@@ -4104,11 +4106,10 @@ export async function syncSpotify(env, db, artist) {
       linked++;
       continue;
     }
-    fresh.push({ artist_id: Number(artist.id), kind: 'frequency', title: String(song.title).slice(0, 200), description: String(song.albumName || '').slice(0, 200), artwork_url: song.cover, artwork_ratio: 1, from_release: 1, released_at: song.date, published: Number(artist.auto_publish ?? 1) ? 1 : 0, spotify_id: song.id, spotify_album: song.album, duration_ms: Number(song.duration_ms) || null, youtube_id: '', cover_checked: true, short_checked: true });
+    fresh.push({ artist_id: Number(artist.id), kind: 'frequency', title: String(song.title).slice(0, 200), description: String(song.albumName || '').slice(0, 200), artwork_url: song.cover, artwork_ratio: 1, from_release: 1, released_at: song.date, published: Number(artist.auto_publish ?? 1) ? 1 : 0, spotify_id: song.id, spotify_album: song.album, duration_ms: Number(song.duration_ms) || null, youtube_id: null, cover_checked: true, short_checked: true });
   }
   for (let i = 0; i < fresh.length; i += 200) {
-    await db.insert('app_tracks', fresh.slice(i, i + 200), { returning: false }).catch((e) => console.error('Release insert failed', e?.message));
-    added += Math.min(200, fresh.length - i);
+    await db.insert('app_tracks', fresh.slice(i, i + 200), { returning: false }).then(() => { added += Math.min(200, fresh.length - i); }).catch((e) => console.error('Release insert failed', e?.message));
   }
   await db.update('app_artists', 'id=eq.' + Number(artist.id), { spotify_id: sid, spotify_synced_at: new Date().toISOString() }, { returning: false }).catch(() => {});
   return { added, linked, releases: got.releases, left: got.left, source };

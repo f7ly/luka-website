@@ -5,18 +5,23 @@ export const SWITCHES = ['live', 'wavesPosting', 'messages', 'signups'];
 const KEY = 'app_config';
 let memo = { at: 0, value: null };
 
-export async function readConfig(db) {
-  if (memo.value && Date.now() - memo.at < 60e3) return memo.value;
-  let saved = {};
-  try { saved = JSON.parse(((await db.select('settings', 'select=value&key=eq.' + KEY + '&limit=1')) || [])[0]?.value || '{}') || {}; } catch { saved = {}; }
+/** The saved words as switches and tests. */
+function read(value) {
+  let saved = {}; try { saved = JSON.parse(value || '{}') || {}; } catch { /* as if nothing was set */ }
   const flags = Object.fromEntries(SWITCHES.map((k) => [k, saved.flags?.[k] !== false]));
   const tests = Object.fromEntries(Object.entries(saved.tests || {}).filter(([k, v]) => /^[a-zA-Z0-9_-]{1,40}$/.test(k) && Number.isFinite(Number(v))).map(([k, v]) => [k, Math.max(0, Math.min(100, Number(v)))]));
-  memo = { at: Date.now(), value: { flags, tests } };
+  return { flags, tests };
+}
+export async function readConfig(db) {
+  if (memo.value && Date.now() - memo.at < 60e3) return memo.value;
+  memo = { at: Date.now(), value: read(((await db.select('settings', 'select=value&key=eq.' + KEY + '&limit=1').catch(() => [])) || [])[0]?.value) };
   return memo.value;
 }
 
 export async function saveConfig(db, next) {
-  const now = await readConfig(db);
+  // From what's saved now, not what was read a minute ago: another machine may have changed the other switch since. Unread, nothing is saved.
+  const row = ((await db.select('settings', 'select=value&key=eq.' + KEY + '&limit=1')) || [])[0];
+  const now = read(row?.value);
   const flags = { ...now.flags };
   for (const k of SWITCHES) if (typeof next.flags?.[k] === 'boolean') flags[k] = next.flags[k];
   const tests = { ...now.tests };
