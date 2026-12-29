@@ -38,7 +38,7 @@ export const HANDLE_STYLE = '@font-face{font-family:LM;src:url(/assets/fonts/spa
 /** The app's own account's mark on those pages (they're dark), as large as the others. */
 export const OFFICIAL_MARK = '<img src="/assets/brand/official-dark.svg" alt="✓" width="22" height="22" style="flex:none;vertical-align:middle">';
 /** A company's mark there: a note. */
-export const MUSIC_MARK = '<svg viewBox="0 0 24 24" width="21" height="21" role="img" aria-label="✓" style="flex:none;vertical-align:middle"><path fill="currentColor" fill-opacity=".72" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg>';
+export const MUSIC_MARK = '<svg viewBox="0 0 24 24" width="21" height="21" role="img" aria-label="✓" style="flex:none;vertical-align:middle"><g fill="#fff"><rect x="3" y="3" width="18" height="18" rx="2.6"/><rect x="3" y="3" width="18" height="18" rx="2.6" transform="rotate(30 12 12)"/><rect x="3" y="3" width="18" height="18" rx="2.6" transform="rotate(60 12 12)"/></g><path fill="#000" d="M12.4 6.4v6.35a2.45 2.45 0 1 0 1.35 2.2V9.1h2.35V6.4z"/></svg>';
 /** `name` comes escaped. */
 export const handleLine = (name, labels = []) => [name ? `<bdi>@${name}</bdi>` : '', ...labels.map((l) => `<b>${LABEL[l]}</b>`)].filter(Boolean).join('<i></i>');
 

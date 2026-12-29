@@ -15,7 +15,7 @@ run('Company shows under the name with a note as the mark, in the app and on the
   await s.person(5, { username: 'label', verified: 5 }); s.db.seed('app_companies', [{ account_id: 5, marks: {} }]);
   const a = (await s.call('GET', '/api/app/w/profile/person/5')).data.author; assert.deepEqual([a.labels, a.verified], [['company'], 'music']);
   const url = new URL('https://app.lukahere.com/@label'); const html = await (await namePage(s.env, url, 'label', new Request(url))).text();
-  assert.match(html, /<b>Company<\/b>/); assert.match(html, /<path fill="currentColor"/); assert.doesNotMatch(html, /class="tick/);
+  assert.match(html, /<b>Company<\/b>/); assert.match(html, /rotate\(60 12 12\)/); assert.doesNotMatch(html, /class="tick/);
 });
 
 run('only the app’s own account and the owner in LuKa Studio give it', async (s) => {

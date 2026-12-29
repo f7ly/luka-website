@@ -274,11 +274,9 @@ function Seal({ size = 18, onImage, owner: owns = false, tone }: Mark) {
   // (Over a picture it's always the one for dark.)
   const over = useOverPicture(); const dark = colors.dark || over || onImage; const up = over || onImage ? { shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 2.5, shadowOffset: { width: 0, height: 0.5 } } : null;
   // The owner's seal (and a black one) is the opposite of the page: white on dark, black on light.
-  const owner = owns || tone === 'black';
+  const note = tone === 'music'; /* a company's: a note in the seal, instead of the check */ const owner = owns || tone === 'black' || note;
   const fill = owner ? (dark ? '#fff' : '#111') : tone === 'pink' ? '#ff5fa8' : '#3d97f5';
   const corner = leaf * 0.14;
-  // A company's: a note, with no seal around it.
-  if (tone === 'music') return <View style={[{ width: box, height: box, marginHorizontal: -2, alignItems: 'center', justifyContent: 'center' }, Platform.OS === 'web' ? null : up]} accessibilityLabel="Verified"><Ionicons name="musical-note" size={Math.round(box * 1.04)} color={over || onImage ? '#fff' : colors.muted} /></View>;
   if (tone === 'official') {
     const wide = box * 1.06; // (the drawing has a little air around it)
     return (
@@ -292,7 +290,7 @@ function Seal({ size = 18, onImage, owner: owns = false, tone }: Mark) {
       {[0, 30, 60].map((turn) => (
         <View key={turn} style={{ position: 'absolute', width: leaf, height: leaf, borderRadius: corner, backgroundColor: fill, transform: [{ rotate: `${turn}deg` }] }} />
       ))}
-      <Icon name="checkmark-sharp" size={Math.round(box * 0.6)} color={owner && dark ? '#000' : '#fff'} />
+      {note ? <Ionicons name="musical-note" size={Math.round(box * 0.58)} color={dark ? '#000' : '#fff'} /> : <Icon name="checkmark-sharp" size={Math.round(box * 0.6)} color={owner && dark ? '#000' : '#fff'} />}
     </View>
   );
 }
