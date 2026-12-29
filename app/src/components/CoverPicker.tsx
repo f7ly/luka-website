@@ -5,6 +5,7 @@ import { Image } from 'expo-image';
 import { VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Platform, useWindowDimensions, View } from 'react-native';
+import { framesOf } from '../lib/videoStill';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -55,7 +56,7 @@ export function CoverPicker({ open, uri, player, from, to, start, ratio, onDone,
       webFrames(uri, times, 160, (url) => { made.push(url); if (on) setFrames([...made]); }).catch(() => {});
       return () => { on = false; made.forEach((x) => URL.revokeObjectURL(x)); };
     }
-    try { player?.generateThumbnailsAsync?.(times, { maxWidth: 160 }).then((l: any[]) => setFrames(l || [])).catch(() => {}); } catch { /* not ready */ }
+    setFrames([]); return framesOf(player, uri, times, (i, x) => setFrames((l) => { const all = l.slice(); all[i] = x; return all; }), 160);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const pan = Gesture.Pan().minDistance(0)
     .onBegin((e) => { x.value = Math.max(0, Math.min(W - w, e.x - w / 2)); begin.value = x.value; runOnJS(seek)(x.value / (W - w)); })

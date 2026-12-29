@@ -23,3 +23,8 @@ test('a story is watched in the frame it was made in, whole, and the bar never a
   const l = read('components/StoryLayers.tsx'); const fn = stripTypeScriptTypes('const STORY_REF_H = 1; const STORY_BAR = ' + l.match(/STORY_BAR = (\d+)/)[1] + ';' + l.match(/export function storyFrame[\s\S]*?\n\}/)[0].replace('export ', '') + '; globalThis.__f = storyFrame;'); (0, eval)(fn);
   for (const [w, h, top] of [[402, 874, 62], [430, 932, 59], [393, 852, 59]]) { const f = globalThis.__f(w, h, { top, bottom: 34 }); assert.equal(f.top, top); assert.ok(Math.abs(f.h / f.w - 16 / 9) < 0.02, w + ' ' + f.h); }
 });
+test('words held move alone: the picture under them stays, and both have a middle to stop at', () => {
+  const c = read('app/story-create.tsx'), l = read('components/StoryLayers.tsx'), w = read('components/WordSpot.tsx');
+  assert.match(c, /if \(!held\.value && hand\.value\) return false/); assert.match(l, /if \(!held\.value && hand\?\.value\) return false/);
+  assert.match(c, /const movingWords = \{ top: frame\.top, hand, guide: 'both'/); assert.match(w, /wasHalf \? h \/ 2/);
+});

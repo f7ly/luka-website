@@ -21,7 +21,7 @@ export function WordSpot({ o, w, h, top, off, hidden, from, onMove, onTap, onDra
   const big = fixed ? o.size : drawnAt(o);
   const px = useSharedValue(from ? from.x : o.x * w), py = useSharedValue(from ? from.y : o.y * h);
   const size = useSharedValue(from && o.base ? o.base : o.size), turn = useSharedValue(from ? 0 : o.rotate || 0);
-  const mid = useSharedValue(0), midShown = useSharedValue(0), flat = useSharedValue(0), flatTo = useSharedValue(0), flatShown = useSharedValue(0), over = useSharedValue(0), overShown = useSharedValue(0), fade = useSharedValue(1), hands = useSharedValue(0);
+  const mid = useSharedValue(0), midShown = useSharedValue(0), half = useSharedValue(0), halfShown = useSharedValue(0), flat = useSharedValue(0), flatTo = useSharedValue(0), flatShown = useSharedValue(0), over = useSharedValue(0), overShown = useSharedValue(0), fade = useSharedValue(1), hands = useSharedValue(0);
   const ax = useSharedValue(0), ay = useSharedValue(0), n = useSharedValue(0), as = useSharedValue(1), at = useSharedValue(0);
   const now = useRef({ onMove, onTap, onDrag, onOver, onDrop }); now.current = { onMove, onTap, onDrag, onOver, onDrop };
   // What the fingers left, as it was written down: only a change from elsewhere (undo, writing) moves it.
@@ -62,9 +62,9 @@ export function WordSpot({ o, w, h, top, off, hidden, from, onMove, onTap, onDra
     if (hands.value) return;
     if (over.value) { over.value = 0; fade.value = withTiming(0, { duration: 160 }, (ok) => { if (ok) runOnJS(drop)(); }); return; }
     // Where it's seen is where it stays; held at the middle or straight, it ends there.
-    px.value += (w / 2 - px.value) * midShown.value; turn.value += (flatTo.value - turn.value) * flatShown.value;
-    const wasMid = mid.value, wasFlat = flat.value; mid.value = 0; midShown.value = 0; flat.value = 0; flatShown.value = 0;
-    const x = wasMid ? w / 2 : Math.max(w * 0.03, Math.min(w * 0.97, px.value)), y = Math.max(h * 0.04, Math.min(h * 0.96, py.value));
+    px.value += (w / 2 - px.value) * midShown.value; py.value += (h / 2 - py.value) * halfShown.value; turn.value += (flatTo.value - turn.value) * flatShown.value;
+    const wasMid = mid.value, wasHalf = half.value, wasFlat = flat.value; mid.value = 0; midShown.value = 0; half.value = 0; halfShown.value = 0; flat.value = 0; flatShown.value = 0;
+    const x = wasMid ? w / 2 : Math.max(w * 0.03, Math.min(w * 0.97, px.value)), y = wasHalf ? h / 2 : Math.max(h * 0.04, Math.min(h * 0.96, py.value));
     if (x !== px.value) px.value = withTiming(x, SOFT);
     if (y !== py.value) py.value = withTiming(y, SOFT);
     const r = wasFlat ? flatTo.value : turn.value; if (r !== turn.value) turn.value = withTiming(r, SOFT);
@@ -79,6 +79,8 @@ export function WordSpot({ o, w, h, top, off, hidden, from, onMove, onTap, onDra
       px.value = ax.value + e.translationX; py.value = ay.value + e.translationY;
       const m = Math.abs(px.value - w / 2) < 6 ? 1 : 0;
       if (m !== mid.value) { mid.value = m; midShown.value = withTiming(m, SOFT); if (m) runOnJS(tick)(); }
+      const l = Math.abs(py.value - h / 2) < 6 ? 1 : 0;
+      if (l !== half.value) { half.value = l; halfShown.value = withTiming(l, SOFT); if (l) runOnJS(tick)(); }
       const near = Math.abs(e.absoluteX - binX) < 50 && Math.abs(e.absoluteY - binY) < 50 ? 1 : 0;
       if (near !== (over.value > 0 ? 1 : 0)) { over.value = near; overShown.value = withTiming(near, SOFT); runOnJS(setOver)(Boolean(near)); }
     })
@@ -99,12 +101,14 @@ export function WordSpot({ o, w, h, top, off, hidden, from, onMove, onTap, onDra
   const press = Gesture.Tap().enabled(on).maxDuration(400).onEnd((_e, ok) => { if (ok) runOnJS(tap)(); });
   const gesture = Gesture.Race(Gesture.Simultaneous(pan, pinch, rotate), press);
 
-  const place = useAnimatedStyle(() => ({ opacity: fade.value, transform: [{ translateX: px.value + (w / 2 - px.value) * midShown.value - w / 2 }, { translateY: py.value - h / 2 }] as any }));
+  const place = useAnimatedStyle(() => ({ opacity: fade.value, transform: [{ translateX: px.value + (w / 2 - px.value) * midShown.value - w / 2 }, { translateY: (py.value - h / 2) * (1 - halfShown.value) }] as any }));
   const look = useAnimatedStyle(() => ({ transform: [{ rotate: turn.value + (flatTo.value - turn.value) * flatShown.value + 'deg' }, { scale: (size.value / big) * (1 - 0.4 * overShown.value) }] as any }));
   const line = useAnimatedStyle(() => ({ opacity: midShown.value }));
+  const across = useAnimatedStyle(() => ({ opacity: halfShown.value }));
   return (
     <>
       <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: w / 2 - 0.75, top: 0, width: 1.5, height: h, backgroundColor: '#25c4c9' }, line]} />
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: h / 2 - 0.75, left: 0, height: 1.5, width: w, backgroundColor: '#25c4c9' }, across]} />
       <Animated.View pointerEvents={hidden ? 'none' : 'box-none'} style={[{ position: 'absolute', left: -2 * w, width: 5 * w, top: -2 * h, height: 5 * h, alignItems: 'center', justifyContent: 'center' }, place]}>
         <GestureDetector gesture={gesture}>
           <Animated.View collapsable={false} hitSlop={(14 * big) / o.size} style={[look, hidden ? { display: 'none' } : null]}>

@@ -12,7 +12,7 @@ import { wordsFont } from '../lib/theme';
 import type { Overlay } from '../lib/waveDraft';
 import { mentioning, withMention } from '../lib/wordMention';
 import { KeyboardSpace } from './KeyboardSpace';
-import { FONT_STYLES, inFont, lookShown, nextLook, OverlayText, WAVE_FONTS, wordLook, wordsRoom } from './WaveOverlays';
+import { FONT_STYLES, inFont, lookShown, nextLook, OverlayText, sideRoom, WAVE_FONTS, wordLook, wordsRoom } from './WaveOverlays';
 import { NEW_WORDS as WORDS } from './StoryMaker';
 import { Main, Round } from './EditorParts';
 import { Avatar, Icon, Press, T } from './ui';
@@ -91,7 +91,7 @@ export function WordsTool({ start, from, onReady, onDone, onCancel }: { /** As t
         <View style={{ width: room, alignItems: place }}>
           <Animated.View ref={spot} collapsable={false} onLayout={arrive} style={[{ minWidth: 2 }, coming]}><OverlayText o={{ ...o, text: o.text || '\u200b', style: o.text ? o.style : 'plain' }} max={room} /></Animated.View>
           <TextInput autoFocus value={o.text} onChangeText={(text) => setO((v) => ({ ...v, text }))} multiline scrollEnabled={false} maxLength={120} selectionColor={colors.over} accessibilityLabel={t('typeSomething')}
-            style={[wordLook(o, wordsFont(rtl)), { position: 'absolute', top: 0, left: 0, width: room, bottom: -o.size, color: 'transparent', padding: 0, paddingTop: 0, margin: 0, writingDirection: 'auto' }, Platform.OS === 'web' ? { outlineStyle: 'none', overflow: 'hidden', caretColor: colors.over } : null] as any} />
+            style={[wordLook(o, wordsFont(rtl)), { paddingLeft: 0, paddingRight: sideRoom(o), position: 'absolute', top: 0, left: 0, width: room, bottom: -o.size, color: 'transparent', paddingBottom: 0, paddingTop: 0, margin: 0, writingDirection: 'auto' }, Platform.OS === 'web' ? { outlineStyle: 'none', overflow: 'hidden', caretColor: colors.over } : null] as any} />
         </View>
       </Pressable>
       <View ref={bar} onLayout={() => bar.current?.measure((_x: number, _y: number, _w: number, _h: number, _px: number, py: number) => { top.current = py || 0; })} accessibilityLabel={t('textSize')}

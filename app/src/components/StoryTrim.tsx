@@ -7,12 +7,13 @@ import { PanResponder, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSettings } from '../lib/settings';
+import { framesOf } from '../lib/videoStill';
 import { Press, T } from './ui';
 
 const stamp = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}.${String(Math.floor((s % 1) * 100)).padStart(2, '0')}`;
 
-export function StoryTrim({ player, duration, start, max = 60, top, onDone, onBack }: {
-  player: any; duration: number; start: { from: number; to: number }; max?: number; top: number;
+export function StoryTrim({ player, uri, duration, start, max = 60, top, onDone, onBack }: {
+  player: any; uri: string; duration: number; start: { from: number; to: number }; max?: number; top: number;
   onDone: (trim: { from: number; to: number }) => void; onBack: () => void;
 }) {
   const { t } = useSettings();
@@ -30,7 +31,7 @@ export function StoryTrim({ player, duration, start, max = 60, top, onDone, onBa
   // Frames along the strip.
   useEffect(() => {
     const times = Array.from({ length: 12 }, (_, i) => (duration * (i + 0.5)) / 12);
-    try { player?.generateThumbnailsAsync?.(times).then((list: any[]) => setFrames(list || [])).catch(() => {}); } catch { /* not on the web */ }
+    return framesOf(player, uri, times, (i, x) => setFrames((l) => { const all = l.slice(); all[i] = x; return all; }));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Plays the part chosen, over and over.
   useEffect(() => {
@@ -76,7 +77,7 @@ export function StoryTrim({ player, duration, start, max = 60, top, onDone, onBa
           </View>
         ) : null}
         <View style={{ height: 52, borderRadius: 8, overflow: 'hidden', flexDirection: 'row', backgroundColor: '#222' }}>
-          {frames.map((f, i) => <Image key={i} source={f} style={{ flex: 1, height: '100%' }} contentFit="cover" />)}
+          {Array.from({ length: 12 }, (_, i) => <View key={i} style={{ flex: 1, height: '100%' }}>{frames[i] ? <Image source={frames[i]} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}</View>)}
         </View>
         {/* Dimmed outside the part chosen. */}
         <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, width: left, height: 52, backgroundColor: 'rgba(0,0,0,0.6)', borderTopLeftRadius: 8, borderBottomLeftRadius: 8 }} />

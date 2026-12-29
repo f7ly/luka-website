@@ -6,7 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { makeMutable, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { makeMutable, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import type { EdgeInsets } from 'react-native-safe-area-context';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
@@ -301,7 +301,8 @@ function CountdownLook({ s, k }: { s: { title: string; at: string }; k: number }
 export function Placed({ x, y, w, h, scale = 1, rotate = 0, children, move, wide }: {
   /** May be wider than the picture (its own width is set). */ wide?: boolean;
   x: number; y: number; w: number; h: number; /** Its size, for pinching (1 = as made). */ scale?: number; rotate?: number; children: ReactNode;
-  move?: { top: number; onMove: (at: { x: number; y: number; scale: number; rotate: number }) => void; onTap?: () => void; onDrag?: (on: boolean) => void; onOver?: (over: boolean) => void; onDrop?: () => void; /** Stops in the middle, with a line there ('both': up and down too). */ guide?: boolean | 'both'; min?: number; max?: number; /** Hold still (a sheet is open over it). */ off?: boolean };
+  move?: { top: number; onMove: (at: { x: number; y: number; scale: number; rotate: number }) => void; onTap?: () => void; onDrag?: (on: boolean) => void; onOver?: (over: boolean) => void; onDrop?: () => void; /** Stops in the middle, with a line there ('both': up and down too). */ guide?: boolean | 'both'; min?: number; max?: number; /** Hold still (a sheet is open over it). */ off?: boolean;
+    /** Whether something on the story is in hand: one at a time, so what's under it stays where it is. */ hand?: SharedValue<number> };
 }) {
   const [height, setHeight] = useState(0);
   if (wide) {
@@ -329,6 +330,7 @@ function Movable({ x, y, w, h, scale, rotate, move, children, height, setHeight 
 }) {
   const tx = useSharedValue(0), ty = useSharedValue(0), sc = useSharedValue(1), rot = useSharedValue(0);
   const lift = useSharedValue(1), fade = useSharedValue(1), over = useSharedValue(0), held = useSharedValue(0), straight = useSharedValue(1), middle = useSharedValue(0), level = useSharedValue(0);
+  const dragging = useSharedValue(0), pinching = useSharedValue(0), turning = useSharedValue(0);
   const latest = useRef(move); latest.current = move;
   // Once the new spot is drawn, the finger offsets go back to nothing (no jump).
   useLayoutEffect(() => { tx.value = 0; ty.value = 0; sc.value = 1; rot.value = 0; }, [x, y, scale, rotate]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -346,12 +348,17 @@ function Movable({ x, y, w, h, scale, rotate, move, children, height, setHeight 
   };
   const min = move.min ?? 0.4, max = move.max ?? 3, binX = w / 2, binY = move.top + h - 60;
 
-  const guide = Boolean(move.guide), both = move.guide === 'both';
-  const start = () => { 'worklet'; if (!held.value) { held.value = 1; lift.value = withSpring(1.06, { damping: 14, stiffness: 260 }); runOnJS(drag)(true); } };
+  const guide = Boolean(move.guide), both = move.guide === 'both', hand = move.hand;
+  // Gone while in hand: the hand is free again.
+  useEffect(() => () => { if (held.value && hand) hand.value = 0; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // `held` counts the fingers' moves under way (drag, pinch, turn): it's put down when the last one ends.
+  const start = () => { 'worklet'; if (!held.value && hand?.value) return false; held.value += 1; if (hand) hand.value = 1; if (held.value === 1) { lift.value = withSpring(1.06, { damping: 14, stiffness: 260 }); runOnJS(drag)(true); } return true; };
   const end = () => {
     'worklet';
     if (!held.value) return;
-    held.value = 0; middle.value = 0; level.value = 0;
+    held.value -= 1; if (held.value) return;
+    if (hand) hand.value = 0;
+    middle.value = 0; level.value = 0;
     lift.value = withSpring(1, { damping: 14, stiffness: 260 });
     if (over.value) {
       over.value = 0;
@@ -361,8 +368,9 @@ function Movable({ x, y, w, h, scale, rotate, move, children, height, setHeight 
     runOnJS(finish)(tx.value, ty.value, sc.value, rot.value);
   };
   const pan = Gesture.Pan().averageTouches(true).minDistance(3)
-    .onStart(start)
+    .onStart(() => { dragging.value = start() ? 1 : 0; })
     .onUpdate((e) => {
+      if (!dragging.value) return;
       const off = x * w + e.translationX - w / 2; const mid = guide && Math.abs(off) < 7 ? 1 : 0;
       tx.value = mid ? w / 2 - x * w : e.translationX; ty.value = e.translationY;
       if (mid !== middle.value) { middle.value = mid; if (mid) runOnJS(tick)(); }
@@ -371,14 +379,15 @@ function Movable({ x, y, w, h, scale, rotate, move, children, height, setHeight 
       const near = Math.abs(e.absoluteX - binX) < 50 && Math.abs(e.absoluteY - binY) < 50 ? 1 : 0;
       if (near !== over.value) { over.value = near; runOnJS(setOver)(Boolean(near)); }
     })
-    .onEnd(end);
+    .onEnd(() => { if (dragging.value) { dragging.value = 0; end(); } });
   const pinch = Gesture.Pinch()
-    .onStart(start)
-    .onUpdate((e) => { sc.value = Math.max(min / scale, Math.min(max / scale, e.scale)); })
-    .onEnd(end);
+    .onStart(() => { pinching.value = start() ? 1 : 0; })
+    .onUpdate((e) => { if (pinching.value) sc.value = Math.max(min / scale, Math.min(max / scale, e.scale)); })
+    .onEnd(() => { if (pinching.value) { pinching.value = 0; end(); } });
   const turn = Gesture.Rotation()
-    .onStart(start)
+    .onStart(() => { turning.value = start() ? 1 : 0; })
     .onUpdate((e) => {
+      if (!turning.value) return;
       let r = (e.rotation * 180) / Math.PI;
       const total = rotate + r; const near = Math.round(total / 90) * 90;
       const snap = Math.abs(total - near) < 4;
@@ -386,7 +395,7 @@ function Movable({ x, y, w, h, scale, rotate, move, children, height, setHeight 
       if ((snap ? 1 : 0) !== straight.value) { straight.value = snap ? 1 : 0; if (snap) runOnJS(tick)(); }
       rot.value = r;
     })
-    .onEnd(end);
+    .onEnd(() => { if (turning.value) { turning.value = 0; end(); } });
   const press = Gesture.Tap().maxDuration(400).onEnd((_e, ok) => { if (ok) runOnJS(tap)(); });
   const on = !move.off;
   const gesture = Gesture.Race(Gesture.Simultaneous(pan.enabled(on), pinch.enabled(on), turn.enabled(on)), press.enabled(on));
