@@ -48,7 +48,8 @@ export type Artist = {
   avatar: string;
   cover: string;
   tagline: string;
-  verified: boolean;
+  /** 'music': a company's page. */
+  verified: boolean | 'music';
   owner: boolean;
   links: { label: string; url: string }[];
   /** YouTube subscribers of the artist's channel (0 for YouTube Music / Topic artists). */
@@ -123,7 +124,7 @@ function toArtist(row: any): Artist {
     avatar: absolute(row.avatar_url),
     cover: absolute(row.cover_url),
     tagline: '',
-    verified: Boolean(Number(row.verified)),
+    verified: Number(row.verified) === 5 ? 'music' : Boolean(Number(row.verified)),
     owner: Boolean(Number(row.owner)),
     links,
     subscribers: Number(row.subscribers) || 0,

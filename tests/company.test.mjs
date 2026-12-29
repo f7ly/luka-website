@@ -74,3 +74,9 @@ run('a kept name opens on its owner’s own domain, once the code sent there com
     assert.equal(done.data.listener.username.toLowerCase(), 'rotana'); assert.equal(done.data.listener.verified, 'music'); assert.equal(opened.length, 1);
   } finally { globalThis.fetch = real; }
 });
+
+test('a company’s page in Music wears its note too, not an artist’s check', () => {
+  const src = readFileSync(new URL('../app/src/lib/catalog.tsx', import.meta.url), 'utf8'); const line = src.match(/^ {4}verified: (.+),$/m)?.[1]; assert.ok(line);
+  const said = (verified) => new Function('row', 'return ' + line)({ verified });
+  assert.equal(said(5), 'music'); assert.equal(said(1), true); assert.equal(said(0), false);
+});
