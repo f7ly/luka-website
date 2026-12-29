@@ -103,6 +103,17 @@ def undo(p, change):
     return out[(out[:, 1] >= 0) & (out[:, 1] < STEPS)]
 
 
+SURE = 11.5
+
+
+def strength(m):
+    """'strong' links by itself, 'weak' is for a person to look at, '' is nothing. A song that repeats itself fits in many
+    places, so its score stays low: there, how much of the sound fits says it."""
+    if m['score'] >= SURE or (m['score'] >= 6 and m['share'] >= 0.28 and m['votes'] >= 100):
+        return 'strong'
+    return 'weak' if m['score'] >= 8.5 and m.get('parts', 2) >= 2 or m['score'] >= 9.5 else ''
+
+
 class Shelf:
     """Every song's points on one long line, looked up by pairs."""
     BIN = 0.1
@@ -195,7 +206,7 @@ class Shelf:
 
     def find(self, p, changes=((0, 1.0),), tries=8, skip=()):
         """The song in these points: {id, score, share, votes, change, at} or None. The score is what decides."""
-        rng = np.random.default_rng(5); seen = []
+        rng = np.random.default_rng(5); seen = []; marks = {}
         for c in changes:
             seen += [(v, c, line) for v, line in self.votes(undo(p, c)) if self.ids[self.song_at(line)] not in skip]
         best = None
@@ -203,10 +214,15 @@ class Shelf:
             got = self.agree(p, c, line, rng)
             if got and (best is None or got[0] > best['score']):
                 best = {'id': got[4], 'score': round(got[0], 2), 'share': round(got[1], 3), 'votes': v, 'change': (round(got[2][0], 1), round(got[2][1], 4)), 'at': round(got[3], 2)}
+            if got and best is not None:
+                marks[got[4]] = max(marks.get(got[4], (0, 0, 0)), (round(got[0], 2), round(got[1], 3), v))
+        if best:
+            best['all'] = marks
         return best
 
-    def listen(self, p, part=12.0, hop=6.0, sure=9.0, deep=True):
-        """The whole sound in overlapping parts (a song may start in the middle): the best of them, and how many parts agree."""
+    def listen(self, p, part=12.0, hop=6.0, sure=SURE, deep=True):
+        """The whole sound in overlapping parts (a song may start in the middle): the best of them, how many parts agree,
+        and every other song it could just as surely be (the same recording is often there more than once)."""
         if len(p) < 20:
             return None
         end = float(p[-1, 0]); starts = np.arange(0, max(hop, end - part + hop), hop); parts = []
@@ -216,7 +232,7 @@ class Shelf:
                 cut[:, 0] -= s; parts.append((float(s), cut))
         found = [(s, self.find(c)) for s, c in parts]
         good = [f for f in found if f[1]]
-        if deep and not any(f[1]['score'] >= sure for f in good):
+        if deep and not any(strength(f[1]) == 'strong' for f in good):
             # Something may have been done to it: the fullest few parts, with every change undone.
             for s, c in sorted(parts, key=lambda x: -len(x[1]))[:4]:
                 got = self.find(c, CHANGES, tries=14)
@@ -232,4 +248,11 @@ class Shelf:
         for s2, c in parts:
             got = self.agree(c, best['change'], self.start[n] + best['at'] + (s2 - s) * best['change'][1], rng)
             with_it += bool(got and got[0] >= 4)
-        return {**best, 'from': s, 'parts': with_it, 'of': len(parts)}
+        marks = {}
+        for _, f in good:
+            for i, m in f['all'].items():
+                marks[i] = max(marks.get(i, m), m)
+        best = {k: v for k, v in best.items() if k != 'all'}
+        same = [i for i, m in marks.items() if i != best['id'] and strength({'score': m[0], 'share': m[1], 'votes': m[2]}) == 'strong']
+        out = {**best, 'from': s, 'parts': with_it, 'of': len(parts), 'same': sorted(same, key=lambda i: marks[i], reverse=True)}
+        return {**out, 'strength': strength(out)}

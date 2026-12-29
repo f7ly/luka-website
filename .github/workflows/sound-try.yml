@@ -6,6 +6,7 @@ on:
     inputs:
       songs: { required: true, type: string }
       each: { required: false, type: string, default: '60' }
+      seed: { required: false, type: string, default: '3' }
 
 permissions:
   contents: read
@@ -31,4 +32,4 @@ jobs:
         with: { path: "try-*", key: song-try-1 }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null && pip install -q numpy scipy
       - run: python3 scripts/song-try.py run ${{ matrix.part }} 8
-        env: { EACH: '${{ inputs.each }}' }
+        env: { EACH: '${{ inputs.each }}', SEED: '${{ inputs.seed }}' }
