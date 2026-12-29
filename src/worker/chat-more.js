@@ -117,16 +117,16 @@ export async function handleChatMore({ path, method, request, env, ctx, db, me, 
 /** Every 5 minutes: what was to be sent by now goes, what has run out goes, and photos looked at once lose their file. */
 export async function chatClock(db, env, ctx) {
   const now = new Date().toISOString(); const q = encodeURIComponent(now); let done = 0;
-  const due = (await db.select('app_messages_later', 'select=id,account_id,kind,to_id,body,track_id&state=eq.waiting&send_at=lte.' + q + '&order=send_at.asc&limit=30').catch(() => [])) || [];
-  for (const d of due) {
+  const due = (await db.select('app_messages_later', 'select=id,account_id,kind,to_id,body,track_id,send_at&state=eq.waiting&send_at=lte.' + q + '&order=send_at.asc&limit=30').catch(() => [])) || [];
+  for (const d of due) { let there = false; let taken = false; try {
     // Taken first, so two clocks never send it twice.
-    if (!(await db.update('app_messages_later', 'id=eq.' + Number(d.id) + '&state=eq.waiting', { state: 'sent' }))?.length) continue;
+    if (!(await db.update('app_messages_later', 'id=eq.' + Number(d.id) + '&state=eq.waiting', { state: 'sent' }))?.length) continue; taken = true;
     const from = Number(d.account_id), to = Number(d.to_id); const name = ((await db.select('app_listeners', 'select=name&id=eq.' + from + '&limit=1')) || [])[0]?.name || 'LuKaWaves';
     const ends = await endsAt(db, d.kind, from, to);
     if (d.kind === 'group') {
       const people = (await db.select('app_group_members', 'select=account_id,muted&group_id=eq.' + to + '&limit=200')) || [];
       if (!people.some((p) => Number(p.account_id) === from)) continue;
-      await db.insert('app_group_messages', { group_id: to, from_id: from, body: d.body, track_id: d.track_id, media: null, reply_to: null, ...ends }, { returning: false });
+      await db.insert('app_group_messages', { group_id: to, from_id: from, body: d.body, track_id: d.track_id, media: null, reply_to: null, ...ends }, { returning: false }); there = true;
       await db.update('app_groups', 'id=eq.' + to, { last_at: now }, { returning: false });
       const rest = people.filter((p) => Number(p.account_id) !== from && !p.muted);
       if (rest.length) await db.insert('app_alerts', rest.map((p) => ({ title: name.slice(0, 80), body: (d.body || '🎵').slice(0, 140), listener_id: Number(p.account_id), link: '/group?id=' + to })), { returning: false }).catch(() => {});
@@ -134,14 +134,18 @@ export async function chatClock(db, env, ctx) {
     } else {
       const off = ((await db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + from + ',blocked_id.eq.' + to + '),and(blocker_id.eq.' + to + ',blocked_id.eq.' + from + '))&limit=1')) || []).length;
       if (off || (await notTaken(db, from, to))) continue;
-      await db.insert('app_messages', { from_id: from, to_id: to, body: d.body, track_id: d.track_id, ...ends }, { returning: false });
+      await db.insert('app_messages', { from_id: from, to_id: to, body: d.body, track_id: d.track_id, ...ends }, { returning: false }); there = true;
       const quiet = await Promise.all([db.select('app_message_marks', 'select=muted&listener_id=eq.' + to + '&other_id=eq.' + from + '&muted=eq.true&limit=1'), db.select('app_restricts', 'select=other_id&account_id=eq.' + to + '&other_id=eq.' + from + '&limit=1')]).then((r) => r.some((l) => l?.length)).catch(() => false);
       const say = quiet ? null : await noticeOf(db, to, from, d.body, d.body || '🎵');
       if (say) await db.insert('app_alerts', { title: name.slice(0, 80), body: say.body.slice(0, 140), listener_id: to, link: say.link }, { returning: false }).catch(() => {});
       tellLive(env, ctx, to, { t: 'message', from }); tellLive(env, ctx, from, { t: 'message', from, to });
     }
     done += 1;
-  }
+  } catch (e) {
+    // It didn't go (the database was busy): it waits for the next time, for a day at most, and the ones after it still go.
+    console.error('later: ' + (e?.message || e));
+    if (taken && !there && Date.parse(d.send_at) > Date.now() - 864e5) await db.update('app_messages_later', 'id=eq.' + Number(d.id) + '&state=eq.sent', { state: 'waiting' }, { returning: false }).catch(() => {});
+  } }
   const files = [];
   for (const table of Object.values(ROWS)) {
     const rows = (await db.select(table, 'select=id,media&gone_at=is.null&expires_at=lte.' + q + '&limit=300').catch(() => [])) || [];
