@@ -17,7 +17,7 @@ import { Shelf } from '../components/Shelf';
 import { faceTop, MyButtons, Pill, SongCard, TracksHead } from '../components/FaceTop';
 import { SIDE } from '../components/MusicParts';
 import { Band } from '../components/Wave';
-import { Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { HandleLine, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useCatalog } from '../lib/catalog';
 import { usePlayer, warmTrack } from '../lib/player';
@@ -90,7 +90,8 @@ export default function Artist() {
   return (
     <Page inTabs={false} wave={faceTop({
       name: artist.name, picture: artist.avatar || artist.cover, badge: badge(24), smallBadge: badge(18), bio: artist.bio,
-      handle: artist.username || artist.verified || artist.owner ? (
+      // A company's page says so, as its profile does.
+      handle: artist.verified === 'music' ? <HandleLine username={artist.username} labels={['company']} size={14.5} strong /> : artist.username || artist.verified || artist.owner ? (
         <View style={[row, { flexWrap: 'wrap', columnGap: 5 }]}>
           {artist.username ? <T muted size={14.5} style={{ writingDirection: 'ltr' }}>@{artist.username}</T> : null}
           {artist.username && (artist.verified || artist.owner) ? <T muted size={14.5}>·</T> : null}
