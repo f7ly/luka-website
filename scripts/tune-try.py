@@ -24,11 +24,10 @@ def ask(job):
 if __name__ == '__main__':
     ids = [int(s[0]) for s in tr.songs() if os.path.exists(f'{tr.KEPT}/{s[0]}.ogg')]
     with ProcessPoolExecutor(4, mp_context=FORK) as pool: got = list(pool.map(one, ids))
-    X = {i: x for i, x, _, _ in got}; T = st.Tunes({i: c for i, _, c, _ in got}); shelf = sp.Shelf({i: p for i, _, _, p in got})
+    X = {i: x for i, x, _, _ in got}; T = st.Tunes({i: c for i, _, c, _ in got}); P = {i: p for i, _, _, p in got}
     PAIRS = [(a, b) for a, b in PAIRS if a in X and b in X]; same = set()
     for a, b in PAIRS:
-        m = len(X[a]) // 2; g = shelf.listen(sp.points(X[a][m - 160000:m + 160000], 30)); hit = g and b in (g['id'], *g['same'])
-        # (Itself is always there: is the other one just as sure?)
+        m = len(X[a]) // 2; g = sp.Shelf({b: P[b]}).listen(sp.points(X[a][m - 160000:m + 160000], 30)); hit = bool(g and g['strength'] == 'strong')
         if hit: same.add((a, b))
         print('PAIR', a, b, 'same recording' if hit else 'another')
     rng = np.random.default_rng(5); mates = {}; jobs = []
