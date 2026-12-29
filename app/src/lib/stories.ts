@@ -197,6 +197,8 @@ async function bytesOf(uri?: string, blob?: Blob | null) {
   try { return Number((await require('expo-file-system/legacy').getInfoAsync(uri, { size: true }))?.size) || 0; } catch { return 0; }
 }
 
+/** The photos put on it as stickers. */
+const photosOn = (n: { stickers: StorySticker[] }) => (n.stickers || []).filter((s): s is Extract<StorySticker, { type: 'photo' }> => s.type === 'photo');
 /** Goes up; fails with why it couldn't. */
 async function postStory(story: NewStory, token: string | null, go: Trip) {
   const owner = story.owner ?? whoNow();
@@ -206,20 +208,23 @@ async function postStory(story: NewStory, token: string | null, go: Trip) {
     const size = await bytesOf(story.main.uri, story.main.blob);
     const parts = size > ONE_FILE ? Math.ceil(size / PIECE) : 0;
     const still = story.slots && Date.now() - story.slots.at < SLOTS_LAST;
-    const slots: { video: Slot; poster: Slot; drawing?: Slot | null; parts?: Slot[]; postedStory?: Story } = still ? story.slots!.got : await steady(() => go.race(api<any>('/api/app/w/upload', { method: 'POST', body: { what: 'story', key: story.key, ext: story.ext, more: 0, drawing: Boolean(story.drawing), parts }, token })), go);
+    const photos = photosOn(story);
+    const slots: { video: Slot; poster: Slot; drawing?: Slot | null; photos?: Slot[]; parts?: Slot[]; postedStory?: Story } = still ? story.slots!.got : await steady(() => go.race(api<any>('/api/app/w/upload', { method: 'POST', body: { what: 'story', key: story.key, ext: story.ext, more: 0, drawing: Boolean(story.drawing), photos: photos.length, parts }, token })), go);
     if (!still && !slots.postedStory) { story.slots = { at: Date.now(), got: slots }; keepWaiting(owner); }
     // (Up already: the last try got there, only its answer was lost.)
     if (slots.postedStory) { landed.set(pending.get(story)?.id || 0, slots.postedStory.id); return true; }
     if (parts && (slots.parts?.length || 0) < parts) throw new Error('too big');
+    if ((slots.photos?.length || 0) < photos.length) { story.slots = null; throw new Error('no place for its photos'); }
     await Promise.all([
       parts ? putInPieces(story.main, slots.parts!, undefined, go) : steady(() => put(slots.video.url, story.main, () => {}, go), go),
       story.poster ? steady(() => put(slots.poster.url, story.poster!, () => {}, go), go) : Promise.resolve(),
       story.drawing && slots.drawing ? steady(() => put(slots.drawing!.url, story.drawing!, () => {}, go), go) : Promise.resolve(),
+      ...photos.map((s, i) => steady(() => put(slots.photos![i].url, { uri: s.photo, type: 'image/jpeg' }, () => {}, go), go)),
     ]);
     const posted = await steady(() => go.race(api<{ story?: Story }>('/api/app/w/stories', { method: 'POST', token, body: {
       key: story.key, media: slots.video.path, parts, poster: story.poster ? slots.poster.path : '', duration: story.duration,
       trackId: story.trackId, soundStart: story.soundStart, caption: story.caption, asArtist: story.asArtist,
-      overlays: story.overlays, stickers: story.stickers, audience: story.audience, to: story.to || [], videoMuted: story.videoMuted, allowReplies: story.allowReplies, filter: story.filter, layout: story.layout || null, drawing: story.drawing && slots.drawing ? slots.drawing.path : '',
+      overlays: story.overlays, stickers: story.stickers.map((s) => (s.type === 'photo' ? { ...s, photo: undefined, path: slots.photos![photos.indexOf(s)].path } : s)), audience: story.audience, to: story.to || [], videoMuted: story.videoMuted, allowReplies: story.allowReplies, filter: story.filter, layout: story.layout || null, drawing: story.drawing && slots.drawing ? slots.drawing.path : '',
     } })), go);
     if (posted?.story?.id) landed.set(pending.get(story)?.id || 0, posted.story.id);
     // Your own video plays from this phone, never downloaded again.
@@ -238,7 +243,7 @@ async function postStory(story: NewStory, token: string | null, go: Trip) {
 }
 const dropCopy = (story: NewStory) => {
   // The copy made for sending (from the photos) isn't needed any more.
-  if (Platform.OS !== 'web') for (const uri of new Set([story.main, story.poster, story.drawing].map((f) => f?.uri || '').concat(story.from || []))) if (/\/(story-send|story-keep|story-drafts)\//.test(uri)) require('expo-file-system/legacy').deleteAsync(uri, { idempotent: true }).catch(() => {});
+  if (Platform.OS !== 'web') for (const uri of new Set([story.main, story.poster, story.drawing].map((f) => f?.uri || '').concat(photosOn(story).map((s) => s.photo), story.from || []))) if (/\/(story-send|story-keep|story-drafts)\//.test(uri)) require('expo-file-system/legacy').deleteAsync(uri, { idempotent: true }).catch(() => {});
 };
 
 // Posting, like Instagram: no messages. It goes up in the background (tried twice); if it still can't,
@@ -319,10 +324,11 @@ async function sendEach(owner: number) {
     // A file still in Photos can't be sent from there: the app's own copy goes.
     try {
       const name = Date.now() + '-' + Math.random().toString(36).slice(2, 7);
-      if (!one.from) one.from = [one.main, one.poster, one.drawing].map((f) => f?.uri || '');
+      if (!one.from) one.from = [one.main, one.poster, one.drawing].map((f) => f?.uri || '').concat(photosOn(one).map((s) => s.photo));
       one.main = await ownCopy(one.main, name, 'story-keep/');
       if (one.poster) one.poster = await ownCopy(one.poster, name + '-cover', 'story-keep/');
       if (one.drawing) one.drawing = await ownCopy(one.drawing, name + '-drawing', 'story-keep/');
+      for (const [i, s] of photosOn(one).entries()) s.photo = (await ownCopy({ uri: s.photo, type: 'image/jpeg' }, name + '-photo' + i, 'story-keep/')).uri || s.photo;
       keepWaiting(owner);
     } catch (problem) { require('./errors').reportError(problem, { place: 'story copy' }); }
     let ok = false; let drop = false;
@@ -377,7 +383,7 @@ export async function wakeStories(token: string | null) {
     if (!kept?.list?.length || running.has(who) || waitingOf(who).length || Date.now() - kept.at > 7 * 864e5) return;
     const FS = require('expo-file-system/legacy'); const there: NewStory[] = [];
     const { here } = require('./waveDraft');
-    for (const n of kept.list as NewStory[]) { if (n.key && off.includes(n.key)) continue; for (const f of [n.main, n.poster, n.drawing]) if (f?.uri) f.uri = here(f.uri); if ((await FS.getInfoAsync(n.main.uri)).exists) there.push(n); }
+    for (const n of kept.list as NewStory[]) { if (n.key && off.includes(n.key)) continue; for (const f of [n.main, n.poster, n.drawing]) if (f?.uri) f.uri = here(f.uri); for (const s of photosOn(n)) s.photo = here(s.photo); if ((await FS.getInfoAsync(n.main.uri)).exists) there.push(n); }
     // (Moved to another account while it was read: they wait for the next time.)
     if (whoNow() !== who) { woke.delete(who); return; }
     if (there.length) await postStories(there, token, kept.owner || undefined); else store.removeItem(key);

@@ -472,7 +472,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
             <Press onPress={watch ? watchStories : openFace} onLongPress={watch ? openFace : undefined} disabled={!watch && data?.author.gone} scaleTo={0.96} accessibilityLabel={t(watch ? 'yourStory' : 'profilePhoto')}><ProfilePicture uri={a?.avatar || undefined} name={a?.name || ''} ring={watch} spinning={goingUp} who={a?.id} turn={ringTurn(ringKey, latest)} onDrawn={() => ringDrawn(ringKey, latest)} /></Press>
             {a?.id && !a.gone && !data?.blocked && !data?.locked && account.token ? <View pointerEvents="box-none" style={{ position: 'absolute', bottom: FACE_BOX - 7, [rtl ? 'right' : 'left']: -2, width: 180, alignItems: rtl ? 'flex-end' : 'flex-start' }}><ProfileNote account={a.id} name={a.name} mine={Boolean(data?.mine)} wide tail={rtl ? 'right' : 'left'} /></View> : null}
             {data?.mine ? (
-              <Press onPress={() => startWave(router.push)} hitSlop={6} accessibilityLabel={t('upload')} style={{ position: 'absolute', right: -1, bottom: 0 }}>
+              <Press onPress={() => router.push('/story-create')} hitSlop={6} accessibilityLabel={t('addStory')} style={{ position: 'absolute', right: -1, bottom: 0 }}>
                 <OnEdge size={29} rim={3} color={colors.solid}><Icon name="w-plus-b" size={15} color={colors.solidText} /></OnEdge>
               </Press>
             ) : null}

@@ -104,7 +104,9 @@ export type StoryDraftFile = { id: number; at: number; cover: string; data: any 
 const draftsKey = 'luka.storyDrafts';
 /** Your saved story drafts, newest first. */
 /** This account's (the ones kept before each account had its own are the first account's, see who.ts). */
-export const storyDrafts = () => allStoryDrafts().filter((x) => isMine(x.data, x.at)).slice(0, 30).map((x) => ({ ...x, cover: here(x.cover || ''), data: { ...x.data, items: (x.data?.items || []).map((i: any) => ({ ...i, uri: here(i.uri || '') })) } }));
+export const storyDrafts = () => allStoryDrafts().filter((x) => isMine(x.data, x.at)).slice(0, 30).map((x) => ({ ...x, cover: here(x.cover || ''), data: { ...x.data, items: (x.data?.items || []).map((i: any) => ({ ...i, uri: here(i.uri || '') })), drafts: eachPhoto(x.data?.drafts, here) } }));
+/** The photos put on them as stickers: their files are kept (and thrown away) with the draft. */
+const eachPhoto = (drafts: any[] | undefined, at: (uri: string) => string) => (drafts || []).map((d) => (d?.stickers ? { ...d, stickers: d.stickers.map((s: any) => (s?.type === 'photo' ? { ...s, photo: at(s.photo || '') } : s)) } : d));
 function allStoryDrafts(): StoryDraftFile[] {
   const d = db();
   if (!d) { try { return JSON.parse(readNow(draftsKey) || '[]'); } catch { return []; } }
@@ -128,7 +130,9 @@ export async function saveStoryDraft(items: { uri: string; kind: string }[], dat
   const kept = [];
   for (const it of items) kept.push({ ...it, uri: FS ? await keepFile(it.uri, folder) : it.uri });
   const cover = kept.find((x) => x.kind === 'photo')?.uri || '';
-  const row = { items: kept, ...data, owner: whoNow() };
+  const moved = new Map<string, string>();
+  if (FS) for (const s of (data?.drafts || []).flatMap((d: any) => d?.stickers || [])) if (s?.type === 'photo') moved.set(s.photo, await keepFile(s.photo, folder));
+  const row = { items: kept, ...data, ...(data?.drafts ? { drafts: eachPhoto(data.drafts, (uri) => moved.get(uri) || uri) } : {}), owner: whoNow() };
   if (replace) deleteStoryDraft(replace, false);
   const d = db();
   if (d) { try { d.runSync('INSERT INTO story_drafts (at, cover, data) VALUES (?, ?, ?)', Date.now(), cover, JSON.stringify(row)); return; } catch { /* old storage below */ } }
@@ -142,6 +146,7 @@ export function deleteStoryDraft(id: number, files = true) {
   else Storage.setItem(draftsKey, JSON.stringify(allStoryDrafts().filter((x) => x.id !== id))).catch(() => {});
   if (files && draft && Platform.OS !== 'web') {
     const FS = require('expo-file-system/legacy');
-    for (const it of draft.data?.items || []) if (String(it.uri || '').includes('/story-drafts/')) FS.deleteAsync(it.uri, { idempotent: true }).catch(() => {});
+    const photos = (draft.data?.drafts || []).flatMap((d: any) => d?.stickers || []).filter((s: any) => s?.type === 'photo').map((s: any) => s.photo);
+    for (const uri of [...(draft.data?.items || []).map((it: any) => it.uri), ...photos]) if (String(uri || '').includes('/story-drafts/')) FS.deleteAsync(uri, { idempotent: true }).catch(() => {});
   }
 }

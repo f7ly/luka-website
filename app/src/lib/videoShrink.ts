@@ -76,11 +76,11 @@ export function heavyBuzz() {
 export const HEAVY_LABEL = '+48MB';
 
 /** A photo sized for posting: up to 4K on its longest side, as a JPEG. */
-export async function photoFor(uri: string, width: number, height: number) {
+export async function photoFor(uri: string, width: number, height: number, longest = 3840) {
   if (Platform.OS === 'web') return { uri, width, height };
   const IM = require('expo-image-manipulator');
   const long = Math.max(width, height);
-  const resize = long > 3840 ? [{ resize: width >= height ? { width: 3840 } : { height: 3840 } }] : [];
+  const resize = long > longest ? [{ resize: width >= height ? { width: longest } : { height: longest } }] : [];
   const out = await IM.manipulateAsync(uri, resize, { compress: 0.93, format: IM.SaveFormat.JPEG });
   return { uri: out.uri as string, width: out.width as number, height: out.height as number };
 }
