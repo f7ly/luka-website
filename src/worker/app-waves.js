@@ -34,6 +34,7 @@ import { whoSees } from './wave-seen-by.js';
 import { findWaves } from './vectors.js';
 import { cityOf, cityPicked, fromCity, handleReposts, withNudge } from './wave-reposts.js';
 import { cleanSteps, highlightSet, noteReshares, storyFor, storySticker, storyViewers } from './story-activity.js';
+import { handleStoryComment, handleStorySaid, storyWords } from './story-comments.js';
 import { chainSticker, joinChain, openChain } from './story-chains.js';
 import { bestTimes } from './best-times.js';
 import { handlePartners, invitePartners, partnersOf, sharedWaves } from './wave-partners.js';
@@ -533,14 +534,14 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     return list.filter((to) => !blocked.has(to) && conf(to).mentions !== 'none' && (conf(to).mentions !== 'followers' || fol.has(to)));
   };
   // Tell people they were mentioned, when their settings allow it.
-  const mentionAlert = async (textValue, what, link, wave = null) => {
+  const mentionAlert = async (textValue, what, link, wave = null, among = null) => {
     const names = mentionsOf(textValue);
     if (!names.length) return;
     const ppl = (await db.select('app_listeners', 'select=id,username&or=(' + names.map((n) => 'username.ilike.' + likeName(n)).join(',') + ')').catch(() => [])) || [];
     // An artist is called by their page's name: whoever runs it is told.
     const pages = (await db.select('app_artists', 'select=account_id&listener_page=eq.0&account_id=not.is.null&or=(' + names.flatMap((n) => ['username.ilike.' + likeName(n), 'wave_username.ilike.' + likeName(n)]).join(',') + ')').catch(() => [])) || [];
     for (const a of pages) if (!ppl.some((p) => Number(p.id) === Number(a.account_id))) ppl.push({ id: Number(a.account_id) });
-    const may = await mayMention(ppl.map((p) => p.id)); const sees = wave ? await whoSees(db, wave, may) : null;
+    const able = await mayMention(ppl.map((p) => p.id)); const may = among && able.length ? await among(able) : able; const sees = wave ? await whoSees(db, wave, may) : null;
     for (const to of may) {
       // (Its own maker always sees it.)
       if (sees && !sees.has(to) && to !== Number(wave.account_id)) continue;
@@ -1501,7 +1502,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const count = new Map();
     const slid = new Map();
     for (const v of tallies) { const k = Number(v.story_id) + ':' + Number(v.sticker); const e = slid.get(k) || { n: 0, sum: 0 }; e.n += 1; e.sum += Number(v.option); slid.set(k, e); if (Number(v.option) > 3) continue; const c = count.get(k) || [0, 0, 0, 0]; c[Number(v.option)] = (c[Number(v.option)] || 0) + 1; count.set(k, c); }
-    const [who, sounds] = await Promise.all([authors(allowedRows), soundsByWave(db, allowedRows.filter((s) => !s.track_id && !s.video_muted && !s.matched_track_id).map((s) => Number(s.matched_wave_id)), { me, authors, publicFile, settingsOf })]);
+    const [who, words, sounds] = await Promise.all([authors(allowedRows), storyWords(db, allowedRows, { me, blocked, settingsOf, faces }), soundsByWave(db, allowedRows.filter((s) => !s.track_id && !s.video_muted && !s.matched_track_id).map((s) => Number(s.matched_wave_id)), { me, authors, publicFile, settingsOf })]);
     const groups = new Map();
     for (const s of [...allowedRows].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))) {
       const key = storyOwner(s);
@@ -1516,7 +1517,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const v = seen.get(Number(s.id));
       if (!groups.has(key)) groups.set(key, { key, owner: who(s), mine: mineNow, muted: mutes.has(key), stories: [] });
       const rule = mineNow ? {} : conf(Number(s.account_id));
-      groups.get(key).stories.push(storyOut({ ...s, stickers }, Boolean(v), { liked: Boolean(v?.liked), ...(rule.story_send_on === false ? { noSend: true } : {}), ...(rule.story_reshare === false ? { noReshare: true } : {}), ...(sounds.has(Number(s.matched_wave_id)) ? { original: sounds.get(Number(s.matched_wave_id)) } : {}) }));
+      groups.get(key).stories.push(storyOut({ ...s, stickers }, Boolean(v), { liked: Boolean(v?.liked), ...(words.get(Number(s.id)) || {}), ...(rule.story_send_on === false ? { noSend: true } : {}), ...(rule.story_reshare === false ? { noReshare: true } : {}), ...(sounds.has(Number(s.matched_wave_id)) ? { original: sounds.get(Number(s.matched_wave_id)) } : {}) }));
     }
     // Yours: how many saw each one and the last few faces (Instagram's "Activity" on your story).
     const mineIds = allowedRows.filter((s) => Number(s.account_id) === me).map((s) => Number(s.id));
@@ -1804,7 +1805,11 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (own.length) await db.rpc('app_story_stepped', { p_account: me, p_rows: own }).catch(() => {});
     return reply({ ok: true });
   }
-  const storyX = path.match(/^\/api\/app\/w\/stories\/(\d+)(?:\/(view|viewers|numbers|like|react|reply|vote|answer|report|send))?$/);
+  const oneSaid = await handleStoryComment({ path, method, request, env, ctx, db, me, reply, fail, text, body, lookAt, reported,
+    storyOf: async (id) => { const r = (await sure(() => db.select('app_stories', 'select=' + storyColumns + '&id=eq.' + id + '&limit=1'))) || []; if (!r.length || !(await withHeld(db, me, 'story', r)).length) return false; if (Number(r[0].account_id) === me) return true;
+      return (Date.parse(r[0].expires_at) > Date.now() || ((await db.select('app_story_highlight_items', 'select=story_id&story_id=eq.' + id + '&limit=1').catch(() => [])) || []).length > 0) && (await storyGroups(r)).length > 0; } });
+  if (oneSaid) return oneSaid;
+  const storyX = path.match(/^\/api\/app\/w\/stories\/(\d+)(?:\/(view|viewers|numbers|like|react|reply|vote|answer|report|send|comments))?$/);
   if (storyX) {
     const id = Number(storyX[1]);
     const s = ((await sure(() => db.select('app_stories', 'select=' + storyColumns + '&id=eq.' + id + '&limit=1'))) || [])[0];
@@ -1814,6 +1819,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const inHighlight = async () => ((await db.select('app_story_highlight_items', 'select=story_id&story_id=eq.' + id + '&limit=1').catch(() => [])) || []).length > 0;
     const canSeeStory = async () => mine || ((await withHeld(db, me, 'story', [s])).length > 0 && (Date.parse(s.expires_at) > Date.now() || (await inHighlight())) && (await storyGroups([s])).length > 0);
     const act = storyX[2];
+    if (act === 'comments') { const said = await handleStorySaid({ method, request, env, ctx, db, me, viewer, s, canSeeStory, reply, fail, text, body, faces, blockedWith, settingsOf, allowed, lookAt, mentionAlert }); if (said) return said; }
     // Yours, from its More menu (like Instagram's): turn replies off or on, archive it now (it leaves
     // your story and stays in your archive), or mention someone on it after posting.
     if (!act && method === 'PATCH') {

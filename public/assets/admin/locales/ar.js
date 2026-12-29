@@ -891,6 +891,7 @@ export default {
   "Insults": "سب",
   "By a person": "مراجعة يدوية",
   "Not looked at": "ما انفحص",
+  "Comments on stories": "تعليقات على الستوري",
   "Put back": "رجع",
   "Checked this week": "انفحص هالأسبوع",
   "Taken down this week": "انحذف هالأسبوع",
