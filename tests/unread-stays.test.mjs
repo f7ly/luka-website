@@ -38,3 +38,14 @@ run('a song that was waited for: who waited is told the next hour when they canâ
   s.db.failing.set('app_presave_users', 9); await extrasRound(s.env, db); assert.equal(s.db.rows('app_presaves')[0].announced, 0);
   s.db.failing.delete('app_presave_users'); await extrasRound(s.env, db); assert.equal(s.db.rows('app_presaves')[0].announced, 1); assert.equal(s.db.rows('app_alerts').length, 1);
 });
+
+run('Waves: a wave, a profile, a sound or the feed that canâ€™t be read says try again, never gone or empty', async (s) => {
+  await s.person(1); const two = await s.person(2); s.db.seed('app_people_follows', [{ follower_id: 2, followee_id: 1 }]); s.wave(4, 1, { track_id: 7 });
+  const get = async (path) => (await s.call('GET', '/api/app/w/' + path, { token: two })).status;
+  for (const path of ['waves/4', 'waves/4/comments', 'profile/person/1', 'sound/7', 'feed?tab=foryou', 'feed?tab=following', 'feed?tab=community']) {
+    s.db.failing.set('app_waves', 99); assert.equal(await get(path), 503, path); s.db.failing.delete('app_waves'); assert.equal(await get(path), 200, path);
+  }
+  for (const path of ['profile/person/1', 'profile/user/p1']) { s.db.failing.set('app_artists', 99); assert.equal(await get(path), 503, path); s.db.failing.delete('app_artists'); assert.equal(await get(path), 200, path); }
+  // One that really isn't there still says so.
+  assert.equal(await get('waves/99'), 404); assert.equal(await get('profile/person/99'), 404); assert.equal(await get('profile/user/nobody'), 404);
+});
