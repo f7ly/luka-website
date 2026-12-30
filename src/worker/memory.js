@@ -22,11 +22,13 @@ export const READS = {
   app_friend_ids: ['app_people_follows', 'app_follows', 'app_artists', 'app_close_friends', 'app_message_blocks', 'app_paused'],
   app_follow_list: ['app_people_follows', 'app_follows', 'app_artists', 'app_listeners', 'app_message_blocks', 'app_paused', 'app_wave_settings', 'app_follow_requests'],
   app_apart_counts: ['app_wave_likes', 'app_wave_comments', 'app_wave_saves', 'app_wave_reposts'], app_apart_likes: ['app_wave_likes', 'app_waves'], app_apart_comment_likes: ['app_wave_comment_likes', 'app_wave_comments'],
-  app_wave_recent_stats: ['app_waves'], app_wave_algo_stats: ['app_waves'], app_streaks: ['app_messages'], app_story_numbers: ['app_story_views', 'app_stories', 'app_message_blocks', 'app_paused'],
+  app_wave_recent_stats: ['app_waves'], app_wave_algo_stats: ['app_waves'], app_streaks: ['app_messages'], app_story_numbers: ['app_story_views', 'app_story_steps', 'app_messages', 'app_people_follows', 'app_follows', 'app_artists', 'app_stories', 'app_message_blocks', 'app_paused'],
 };
 export const JUST_READS = new Set(['app_panel_pulse', 'app_panel_tickets', 'app_panel_songs', 'app_panel_sound', 'app_panel_waves', 'app_panel_account', 'app_chart_songs', 'app_full_hidden', 'app_catalog_songs', 'app_files_used', 'app_auth_person', 'app_reads', 'app_find_waves', 'app_heard_songs', 'app_story_month', 'app_streaks_ending', 'app_studio_report', 'app_studio_song', 'app_studio_sounds', 'app_studio_stats', 'app_studio_track_stats', 'app_tracks_alike', 'app_usage',
   'app_vectors_missing', 'app_wave_best_times', 'app_wave_insights', 'app_waves_overview', 'app_metrics_add', 'app_error_log', 'app_count_city', 'app_count_drop', 'app_count_play']);
-const WRITES = { app_tag_say: ['app_waves'], app_ticket_say: ['tickets'], app_wave_bump: ['app_waves'], app_wave_comment_bump: ['app_wave_comments'], app_wave_comment_dislike_bump: ['app_wave_comments'], app_alert_followers: ['app_alerts'], app_story_stepped: ['app_story_views', 'app_stories'], app_highlight_opened: ['app_highlights'] };
+const WRITES = { app_tag_say: ['app_waves'], app_ticket_say: ['tickets'], app_wave_bump: ['app_waves'], app_wave_comment_bump: ['app_wave_comments'], app_wave_comment_dislike_bump: ['app_wave_comments'], app_alert_followers: ['app_alerts'], app_story_stepped: ['app_story_steps'], app_highlight_opened: ['app_highlight_seen'] };
+/** Every table named above. */
+export const TABLES = new Set([...SHORT, ...DEEP, ...Object.entries(ALSO).flat(2), ...Object.values(READS).flat(), ...Object.values(WRITES).flat()]);
 
 export class Memory {
   constructor(now = () => Date.now()) { this.now = now; this.kept = new Map(); this.turn = new Map(); this.all = 0; }
