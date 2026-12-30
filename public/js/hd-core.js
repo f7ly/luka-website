@@ -386,6 +386,20 @@
     return f;
   }
 
+  // Did the phone make this file while its album was open? Picked as «Most Compatible», iPhone makes the clip again before
+  // handing it over (HEVC comes out as H.264, twice the size). Its tracks are then newer than the moment the album opened,
+  // while the clip's own date stays old. One filmed just now from the same menu is new in both, and is the original.
+  async function remade(blob, since) {
+    if (!since) return false;
+    const { moov } = await inspect(blob);
+    const t = moov.kids.filter((k) => k.type === 'trak').find((x) => handler(x) === 'vide'), h = t && path(t, 'mdia', 'mdhd');
+    if (!h || !h.data) return false;
+    const made = ((h.data[0] === 1 ? u64(h.data, 4) : u32(h.data, 4)) - 2082844800) * 1000, from = since - 2000;
+    if (!(made >= from)) return false;
+    const tags = appleTags(moov), shot = Date.parse(String(tags['com.apple.quicktime.creationdate'] || tags.creation_time || '').replace(/([+-]\d\d)(\d\d)$/, '$1:$2'));
+    return !(shot >= from);
+  }
+
   // Where the picture (or sound) bytes sit in the file, in playing order: lets the page hash the picture alone.
   async function ranges(blob, kind, most) {
     const { moov } = await inspect(blob);
@@ -404,5 +418,5 @@
     return { list, count: sizes.length };
   }
 
-  root.LukaHD = { inspect, build, hush, facts, ranges, Problem };
+  root.LukaHD = { inspect, build, hush, facts, ranges, remade, Problem };
 })(typeof window !== 'undefined' ? window : globalThis);

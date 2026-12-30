@@ -535,8 +535,8 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="/js/hd-words.js?v=20261230-1"></script>
-  <script src="/js/hd-core.js?v=20261230-1"></script>
+  <script src="/js/hd-words.js?v=20261231-1"></script>
+  <script src="/js/hd-core.js?v=20261231-1"></script>
   <script>
     (() => {
       const $ = (id) => document.getElementById(id);
@@ -783,10 +783,29 @@
         return hashing = hash;
       }
 
-      async function take(file) {
+      // iPhone handed over a copy it made itself: ask for the original before going on.
+      let opened = 0;
+      function askAgain(file) {
+        const button = (kind, text, go) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + kind; b.append(say(document.createElement('span'), text)); b.addEventListener('click', go); return b; };
+        $('msgs').replaceChildren(
+          say(msg('', 'warn'), 'الآيفون حوّل المقطع قبل ما يوصلنا، وهذا مو الأصل. ارجع للألبوم واضغط <b>خيارات</b> ثم <b>الحالية</b>، واختره من جديد.', true),
+          button('btn-white', 'اختر الأصل', () => $('file').click()),
+          button('btn-glass', 'كمّل بهذي النسخة', () => take(file, true)));
+      }
+
+      async function take(file, sure) {
         if (!file) return;
         reset();
         $('stagePick').hidden = true; $('stageWork').hidden = false;
+        if (auto === 'apple' && !sure) {
+          const mine = run, since = opened;
+          ['bDur', 'bFrames', 'aDur', 'aFrames'].forEach((id) => { $(id).textContent = '—'; });
+          $('specline').textContent = file.name;
+          $('msgs').replaceChildren(msg('نقرأ المقطع…', 'wait'));
+          const copy = await LukaHD.remade(file, since).catch(() => false);
+          if (mine !== run) return;
+          if (copy) { askAgain(file); return; }
+        }
         if (plat === 'insta') return takeInsta(file, run);
         const me = run, original = file;
         let converted = false;
@@ -933,11 +952,11 @@
       $('file').addEventListener('change', () => take($('file').files && $('file').files[0]));
       // Clear the old pick only when the picker opens again, so the same clip can be chosen twice
       // and the clip being worked on is never pulled away mid-way.
-      $('file').addEventListener('click', () => { $('file').value = ''; });
+      $('file').addEventListener('click', () => { $('file').value = ''; opened = Date.now(); });
       const drop = $('drop');
       ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
       ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove('over')));
-      drop.addEventListener('drop', (e) => { e.preventDefault(); take(e.dataTransfer.files && e.dataTransfer.files[0]); });
+      drop.addEventListener('drop', (e) => { e.preventDefault(); opened = 0; take(e.dataTransfer.files && e.dataTransfer.files[0]); });
 
       // The picture leans a little with the phone's tilt, or toward the mouse.
       const tilt = $('tilt');

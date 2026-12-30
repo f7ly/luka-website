@@ -19,6 +19,10 @@
     'بدون علامة مائية · أعلى نسخة': 'No watermark · best version',
     'بدون علامة مائية HD · <b class="betaTag">Beta</b>': 'No watermark, HD · <b class="betaTag">Beta</b>',
     'منشورات وريلز HD · <b class="doneTag">تم التطوير</b>': 'Posts and Reels, HD · <b class="doneTag">Ready</b>',
+    // iPhone's own copy
+    'الآيفون حوّل المقطع قبل ما يوصلنا، وهذا مو الأصل. ارجع للألبوم واضغط <b>خيارات</b> ثم <b>الحالية</b>، واختره من جديد.': 'Your iPhone converted the clip before handing it over, so this isn’t the original. Go back to the album, tap <b>Options</b>, then <b>Current</b>, and pick it again.',
+    'اختر الأصل': 'Pick the original',
+    'كمّل بهذي النسخة': 'Go on with this copy',
     // Top
     'البداية': 'Start',
     'ارفع مقطعك على تيك توك': 'Post your clip on TikTok',
