@@ -194,7 +194,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [current?.id, status.playing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // How long each song was really on (pauses don't count), for your listening kept on the phone.
-  const onAir = useRef<{ track: Track; since: number; seconds: number; length: number } | null>(null);
+  /** `acc`: the account that was listening (another may be in by the time it's written down). */
+  const onAir = useRef<{ acc: number; track: Track; since: number; seconds: number; length: number } | null>(null);
   useEffect(() => {
     const now = Date.now();
     const was = onAir.current;
@@ -203,12 +204,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       was.since = 0;
       was.length = Math.max(was.length, heardOf(was.track.id)?.duration || 0);
       if (was.track.id !== current?.id) {
-        if (!prefs.current.privateSession) noteListen(owner.current || 0, was.track.id, was.track.artistId || 0, was.length ? Math.min(was.seconds, was.length + 5) : was.seconds, was.length);
+        if (!prefs.current.privateSession) noteListen(was.acc, was.track.id, was.track.artistId || 0, was.length ? Math.min(was.seconds, was.length + 5) : was.seconds, was.length);
         onAir.current = null;
       }
     }
     if (current) {
-      if (!onAir.current) onAir.current = { track: current, since: 0, seconds: 0, length: 0 };
+      if (!onAir.current) onAir.current = { acc: owner.current || 0, track: current, since: 0, seconds: 0, length: 0 };
       if (status.playing) onAir.current.since = now;
     }
   }, [current?.id, status.playing]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -217,7 +218,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const sub = AppState.addEventListener('change', (s) => {
       const was = onAir.current;
       if (s !== 'background' || !was || was.since || was.seconds < 20 || prefs.current.privateSession) return;
-      noteListen(owner.current || 0, was.track.id, was.track.artistId || 0, was.seconds, was.length);
+      noteListen(was.acc, was.track.id, was.track.artistId || 0, was.seconds, was.length);
       was.seconds = 0;
     });
     return () => sub.remove();
