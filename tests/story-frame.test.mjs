@@ -28,3 +28,9 @@ test('words held move alone: the picture under them stays, and both have a middl
   assert.match(c, /if \(!held\.value && hand\.value\) return false/); assert.match(l, /if \(!held\.value && hand\?\.value\) return false/);
   assert.match(c, /const movingWords = \{ top: frame\.top, hand, guide: 'both'/); assert.match(w, /wasHalf \? h \/ 2/);
 });
+
+test('words and stickers keep their size while they’re moved: no growing when picked up, no bounce when let go', () => {
+  const l = read('components/StoryLayers.tsx'); const m = l.slice(l.indexOf('function Movable('), l.indexOf('export function StoryWord('));
+  assert.ok(m.length > 1000); assert.doesNotMatch(m, /withSpring|withSequence/);
+  assert.match(m, /scale: sc\.value \* small\.value \}/); assert.match(m, /small\.value = withTiming\(near \? 0\.6 : 1/);
+});

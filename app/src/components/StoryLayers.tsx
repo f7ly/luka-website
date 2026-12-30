@@ -296,7 +296,7 @@ function CountdownLook({ s, k }: { s: { title: string; at: string }; k: number }
 
 /** One thing on the story, centred on its spot (turned by `rotate` degrees). With `move`, it follows
  *  the fingers on the UI thread, like Instagram: drag, pinch and turn at once (two fingers anywhere on
- *  it), it lifts a little while held, snaps straight with a tick, and drops into the bin with a shrink.
+ *  it), it keeps its size while held (nothing springs), snaps straight with a tick, and drops into the bin with a shrink.
  *  The new spot is handed back once, when the fingers let go (then it's drawn again at its size, sharp). */
 export function Placed({ x, y, w, h, scale = 1, rotate = 0, children, move, wide }: {
   /** May be wider than the picture (its own width is set). */ wide?: boolean;
@@ -329,7 +329,7 @@ function Movable({ x, y, w, h, scale, rotate, move, children, height, setHeight 
   move: NonNullable<Parameters<typeof Placed>[0]['move']>;
 }) {
   const tx = useSharedValue(0), ty = useSharedValue(0), sc = useSharedValue(1), rot = useSharedValue(0);
-  const lift = useSharedValue(1), fade = useSharedValue(1), over = useSharedValue(0), held = useSharedValue(0), straight = useSharedValue(1), middle = useSharedValue(0), level = useSharedValue(0);
+  const small = useSharedValue(1), fade = useSharedValue(1), over = useSharedValue(0), held = useSharedValue(0), straight = useSharedValue(1), middle = useSharedValue(0), level = useSharedValue(0);
   const dragging = useSharedValue(0), pinching = useSharedValue(0), turning = useSharedValue(0);
   const latest = useRef(move); latest.current = move;
   // Once the new spot is drawn, the finger offsets go back to nothing (no jump).
@@ -352,14 +352,13 @@ function Movable({ x, y, w, h, scale, rotate, move, children, height, setHeight 
   // Gone while in hand: the hand is free again.
   useEffect(() => () => { if (held.value && hand) hand.value = 0; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // `held` counts the fingers' moves under way (drag, pinch, turn): it's put down when the last one ends.
-  const start = () => { 'worklet'; if (!held.value && hand?.value) return false; held.value += 1; if (hand) hand.value = 1; if (held.value === 1) { lift.value = withSpring(1.06, { damping: 14, stiffness: 260 }); runOnJS(drag)(true); } return true; };
+  const start = () => { 'worklet'; if (!held.value && hand?.value) return false; held.value += 1; if (hand) hand.value = 1; if (held.value === 1) runOnJS(drag)(true); return true; };
   const end = () => {
     'worklet';
     if (!held.value) return;
     held.value -= 1; if (held.value) return;
     if (hand) hand.value = 0;
     middle.value = 0; level.value = 0;
-    lift.value = withSpring(1, { damping: 14, stiffness: 260 });
     if (over.value) {
       over.value = 0;
       fade.value = withTiming(0, { duration: 160 }, (done) => { if (done) runOnJS(drop)(); });
@@ -377,7 +376,7 @@ function Movable({ x, y, w, h, scale, rotate, move, children, height, setHeight 
       const flat = both && Math.abs(y * h + e.translationY - h / 2) < 7 ? 1 : 0; if (flat) ty.value = h / 2 - y * h;
       if (flat !== level.value) { level.value = flat; if (flat) runOnJS(tick)(); }
       const near = Math.abs(e.absoluteX - binX) < 50 && Math.abs(e.absoluteY - binY) < 50 ? 1 : 0;
-      if (near !== over.value) { over.value = near; runOnJS(setOver)(Boolean(near)); }
+      if (near !== over.value) { over.value = near; small.value = withTiming(near ? 0.6 : 1, { duration: 140 }); runOnJS(setOver)(Boolean(near)); }
     })
     .onEnd(() => { if (dragging.value) { dragging.value = 0; end(); } });
   const pinch = Gesture.Pinch()
@@ -402,7 +401,7 @@ function Movable({ x, y, w, h, scale, rotate, move, children, height, setHeight 
 
   const look = useAnimatedStyle(() => ({
     opacity: fade.value,
-    transform: [{ translateX: tx.value }, { translateY: ty.value }, { rotate: rotate + rot.value + 'deg' }, { scale: sc.value * lift.value * (over.value ? 0.6 : 1) }] as any,
+    transform: [{ translateX: tx.value }, { translateY: ty.value }, { rotate: rotate + rot.value + 'deg' }, { scale: sc.value * small.value }] as any,
   }));
   const line = useAnimatedStyle(() => ({ opacity: middle.value }));
   const across = useAnimatedStyle(() => ({ opacity: level.value }));
