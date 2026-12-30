@@ -32,3 +32,19 @@ run('the "…" of a profile: your story hidden from them, and shown again; both 
   assert.equal((await s.call('GET', '/api/app/w/restrict/1', { token: b })).data.storyHidden, false, 'they aren’t told');
   await s.call('DELETE', '/api/app/w/stories/hidden/2', { token: a }); assert.equal(await tray(), 1); assert.equal((await said()).storyHidden, false);
 });
+
+test('the language: Japanese written mostly in Chinese letters is Japanese, and one little face does not make Arabic or English Japanese', () => {
+  assert.equal(languageOf('東京大学の学生'), 'ja'); assert.equal(languageOf('この曲が大好き'), 'ja'); assert.equal(languageOf('我喜欢这首歌'), 'zh');
+  assert.equal(languageOf('الأغنية حلوة مرة ツ'), 'ar'); assert.equal(languageOf('what a lovely song ツ'), 'en');
+});
+
+run('translate: an answer with a line missing is not kept, so the whole of it can come next time', async (s) => {
+  const before = globalThis.caches; const kept = new Map();
+  globalThis.caches = { default: { match: async (k) => kept.get(String(k))?.clone(), put: async (k, r) => void kept.set(String(k), r), delete: async () => {} } };
+  try {
+    const a = await s.person(1); let down = true; s.env.AI = { run: async (m, x) => { if (down && x.text === 'two songs') throw new Error('busy'); return { translated_text: '<' + x.text + '>' }; } };
+    const go = async () => { const r = await s.call('POST', '/api/app/w/translate', { token: a, body: { text: 'one song\ntwo songs', to: 'ar' } }); await new Promise((d) => setTimeout(d, 5)); return r.data.text; };
+    assert.equal(await go(), '<one song>'); down = false; assert.equal(await go(), '<one song>\n<two songs>');
+    down = true; assert.equal(await go(), '<one song>\n<two songs>', 'a whole one is kept');
+  } finally { globalThis.caches = before; }
+});

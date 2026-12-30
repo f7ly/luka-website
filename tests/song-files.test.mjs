@@ -61,3 +61,11 @@ run('not someone else’s song, not any file, and one left half way is given up'
   await tidySongFiles(s.env, s.help.db, async () => {}, s.help.remover);
   assert.equal(s.song.file_state, null); assert.equal(s.gone.length, 1);
 });
+
+run('a file swapped for another while it was being made ready: what comes of the first one never lands on the song', async (s) => {
+  const send = async () => { await s.at('POST', '70/file', { ext: 'wav', size: 4e6, publish: true }); s.arrive(); await s.at('POST', '70/file/done', {}); return (await s.flow('pending')).jobs[0]; };
+  const old = await send(); const now = await send(); const raw = s.song.raw_path; assert.notEqual(old.out.path, now.out.path); s.gone.length = 0;
+  await s.flow('done', { id: 70, ok: false, note: 'broken', path: old.out.path }); await s.flow('done', { id: 70, ok: true, path: old.out.path });
+  assert.deepEqual([s.song.file_state, s.song.raw_path, s.gone.filter((p) => p === raw).length, s.db.rows('app_system_notes').length], ['processing', raw, 0, 0]); assert.deepEqual(s.gone, [old.out.path], 'the sound nobody plays is not kept');
+  await s.flow('done', { id: 70, ok: true, path: now.out.path }); assert.equal(s.song.media_url, '/media/' + now.out.path);
+});

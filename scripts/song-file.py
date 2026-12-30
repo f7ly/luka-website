@@ -66,7 +66,7 @@ def main():
                 except Exception as problem:  # noqa: BLE001
                     note = str(problem) if isinstance(problem, Refused) else 'broken'
                     print('song', job['id'], 'failed:', problem, file=sys.stderr)
-                    call('/songfiles/done', {'id': job['id'], 'ok': False, 'note': note})
+                    call('/songfiles/done', {'id': job['id'], 'ok': False, 'note': note, 'path': job['out']['path']})
 
 
 if __name__ == '__main__':
