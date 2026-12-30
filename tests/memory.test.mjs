@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Memory, tablesOf } from '../src/worker/memory.js';
+import { Memory, TABLES, tablesOf } from '../src/worker/memory.js';
 import { NearDb, nearDb } from '../src/worker/near-db.js';
 const { setup } = await import('./helpers.mjs');
 
@@ -47,4 +47,19 @@ test('beside the database: a block, a like and a sign-out show at once, and a pa
     const out = await call('POST', 'logout', a, {}); assert.ok(out.status < 300, JSON.stringify(out));
     assert.equal((await call('GET', 'me', a)).status, 401);
   } finally { s.done(); }
+});
+
+test('every table the memory speaks of is a real one', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs'); const at = new URL('../supabase/migrations/', import.meta.url);
+  const sql = readdirSync(at).filter((f) => f.endsWith('.sql')).map((f) => readFileSync(new URL(f, at), 'utf8')).join('\n');
+  const lost = [...TABLES].filter((t) => !new RegExp('create table (if not exists )?(public\\.)?"?' + t + '\\b', 'i').test(sql));
+  assert.deepEqual(lost, []);
+});
+
+test('an opened highlight, and what people do in a story, show at once', async () => {
+  const m = new Memory(); let asked = 0; const seen = () => m.read(['app_highlight_seen'], 'h', async () => [++asked]);
+  await seen(); await m.call('app_highlight_opened', {}, async () => {}); assert.deepEqual(await seen(), [2]);
+  let counted = 0; const numbers = () => m.call('app_story_numbers', { p_story: 1 }, async () => [++counted]);
+  await numbers(); await numbers(); assert.equal(counted, 1); await m.call('app_story_stepped', {}, async () => {}); assert.deepEqual(await numbers(), [2]);
+  await m.write('app_messages', 'POST', async () => {}); assert.deepEqual(await numbers(), [3], 'a reply to it counts');
 });
