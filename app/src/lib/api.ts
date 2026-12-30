@@ -182,9 +182,9 @@ async function sendRaw(base: string, path: string, method: string, body: unknown
 }
 
 // ---- The outbox: things done with no connection wait on the phone and go up when it's back ----
-// Likes, saves, follows, reposts, views, shares, plays and messages. Done in order; something the
+// Likes, saves, follows, reposts, views, shares, plays, downloads and messages. Done in order; something the
 // server turns down (4xx) is dropped; after 20 failed tries it's dropped too.
-const QUEUE_ABLE = /^\/api\/app\/(w\/waves\/\d+\/(like|save|repost|not-interested|view|share|vote)|w\/comments\/\d+\/(like|dislike)|people\/\d+\/follow|likes\/\d+|follows\/\d+|tracks\/\d+\/reaction|w\/less|w\/searched|w\/tags\/[^/]+\/follow|x\/(later|hidden)\/\d+|s\/messages\/\d+|w\/stories\/\d+\/(view|like|vote)|plays)$/;
+const QUEUE_ABLE = /^\/api\/app\/(w\/waves\/\d+\/(like|save|repost|not-interested|view|share|vote)|w\/comments\/\d+\/(like|dislike)|people\/\d+\/follow|likes\/\d+|follows\/\d+|tracks\/\d+\/reaction|w\/less|w\/searched|w\/tags\/[^/]+\/follow|x\/(later|hidden)\/\d+|s\/downloads|s\/messages\/\d+|w\/stories\/\d+\/(view|like|vote)|plays)$/;
 type Waiting = { id?: number; method: string; path: string; body?: string | null; token?: string | null; tries: number };
 const OUTBOX = 'luka.outbox';
 async function readOutbox(): Promise<Waiting[]> {
@@ -246,28 +246,26 @@ function together(path: string, token?: string | null): Promise<Got> {
   });
 }
 
-let flushing = false;
-/** Sends what waited. Runs at launch, when the app comes back, every half minute, and after a request goes through. */
-export async function flushOutbox() {
-  if (flushing) return;
-  flushing = true;
-  try {
-    const list = await readOutbox();
-    const done: number[] = []; const failed: number[] = [];
-    for (const w of list) {
-      try {
-        await send(API_BASE, w.path, w.method, w.body ? JSON.parse(w.body) : undefined, w.token);
-        done.push(w.id as number);
-      } catch (problem) {
-        // (Too many at once isn't a no: it waits its turn.)
-        if (problem instanceof ApiError && problem.status < 500 && problem.status !== 429) { done.push(w.id as number); continue; }
-        if (w.tries >= 20) { done.push(w.id as number); continue; }
-        failed.push(w.id as number);
-        break; // still offline, or too quick: the rest wait, in order
-      }
+let flushing: Promise<void> | null = null;
+/** Sends what waited. Runs at launch, when the app comes back, every half minute, and after a request goes through.
+ *  Asked again while it's at it: the same one, so waiting for it is waiting for what waited to be there. */
+export const flushOutbox = () => (flushing ||= sendWaiting().finally(() => { flushing = null; }));
+async function sendWaiting() {
+  const list = await readOutbox();
+  const done: number[] = []; const failed: number[] = [];
+  for (const w of list) {
+    try {
+      await send(API_BASE, w.path, w.method, w.body ? JSON.parse(w.body) : undefined, w.token);
+      done.push(w.id as number);
+    } catch (problem) {
+      // (Too many at once isn't a no: it waits its turn.)
+      if (problem instanceof ApiError && problem.status < 500 && problem.status !== 429) { done.push(w.id as number); continue; }
+      if (w.tries >= 20) { done.push(w.id as number); continue; }
+      failed.push(w.id as number);
+      break; // still offline, or too quick: the rest wait, in order
     }
-    if (done.length || failed.length) await dropFromOutbox(done, failed);
-  } finally { flushing = false; }
+  }
+  if (done.length || failed.length) await dropFromOutbox(done, failed);
 }
 if (Platform.OS !== 'web') {
   setTimeout(() => { flushOutbox(); }, 4000);

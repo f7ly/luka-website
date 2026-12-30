@@ -5,7 +5,7 @@ import AsyncStorage from './storage';
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { useAccount } from './account';
-import { api } from './api';
+import { api, flushOutbox } from './api';
 import { useCatalog } from './catalog';
 import { isOnline, useOnline } from './online';
 import { downloadedNames, downloadSongs, downloadsReady, hasFile, nameOfSong, onDownloadChange, ownedNames, setOwnedDownloads } from './songCache';
@@ -46,6 +46,7 @@ export function DownloadsSync() {
       const kept = await AsyncStorage.getItem(keyOf(id)).then((raw) => (raw ? JSON.parse(raw) as string[] : null)).catch(() => null);
       if (kept && live) setOwnedDownloads(kept);
       if (!ready) return;
+      await flushOutbox().catch(() => {}); // (one taken off with no connection doesn't come back)
       const r = await api<{ ids: number[] }>('/api/app/s/downloads', { token }).catch(() => null);
       if (!r || !live) return;
       let ids = r.ids;

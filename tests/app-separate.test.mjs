@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 // More than one account on the same phone: nothing of one shows in, or goes out from, another.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -58,4 +59,26 @@ test('an account taken off the phone leaves none of its answers there, whatever 
   for (const t of [key, other]) p.db.runSync('INSERT INTO answers VALUES (?, ?, 1)', t.slice(-12) + ' /api/app/me', '{}');
   A.keepAnswer('/api/app/w/profile/person/1', key, { a: 1 }); A.forgetAnswers(key); await new Promise((ok) => setTimeout(ok, 1000));
   assert.deepEqual(p.db.getAllSync('SELECT key FROM answers').map((r) => r.key), [other.slice(-12) + ' /api/app/me']);
+});
+test('a download taken off (or added) with no connection reaches the account once there is one, and whoever asks waits for it', async () => {
+  const p = phone(); tables(p); const app = await openApp(p); const A = await app.lib('api'); const was = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => { throw new TypeError('Network request failed'); };
+    await A.api('/api/app/s/downloads', { method: 'DELETE', body: { ids: [7] }, token: 'one' }).catch(() => {});
+    await A.api('/api/app/s/downloads', { method: 'POST', body: { ids: [8] }, token: 'one' }).catch(() => {});
+    const got = []; globalThis.fetch = async (u, o) => { await new Promise((ok) => setTimeout(ok, 10)); got.push(o.method + ' ' + String(u).split('/').pop() + ' ' + o.body); return new Response('{}'); };
+    A.flushOutbox(); await A.flushOutbox();
+    assert.deepEqual(got, ['DELETE downloads {"ids":[7]}', 'POST downloads {"ids":[8]}']);
+  } finally { globalThis.fetch = was; }
+});
+test('the list of downloads is read after what waited has gone up', () => {
+  const s = readFileSync(new URL('../app/src/lib/downloadSync.tsx', import.meta.url), 'utf8');
+  assert.match(s, /await flushOutbox\(\)[^\n]*\n[^\n]*api<\{ ids: number\[\] \}>\('\/api\/app\/s\/downloads'/);
+});
+test('songs taken off are already out of the account’s list when the phone writes it down', async () => {
+  const app = await openApp(phone()); const C = await app.lib('songCache'); const wrote = [];
+  C.setOwnedDownloads(['a.mp3', 'b.mp3', 'c.mp3']);
+  C.onDownloadChange({ remove: (gone) => wrote.push([gone.map(C.nameOfSong), C.ownedNames()]) });
+  await C.removeDownloads(['https://x/a.mp3']); await C.removeAllDownloads();
+  assert.deepEqual(wrote, [[['a.mp3'], ['b.mp3', 'c.mp3']], [['b.mp3', 'c.mp3'], []]]);
 });
