@@ -32,6 +32,14 @@ test('not taken: it stays, says why, and goes when it is tried again', async () 
   await C.sayWords(say, 'late'); assert.deepEqual([states(), words], [['failed'], ['no']]);
   p.no = 0; X.sendAgain(place, now()[0].id); await until(() => p.posts.length === 1, 'sent again'); await until(() => !states().length, 'there');
 });
+test('trying one again, tapped twice behind a photo still going up, sends it once', async () => {
+  const { p, X, C, place, say, now, states } = await open(); p.no = 403; await C.sayPhoto(say, photo('b'), 'b'); assert.deepEqual(states(), ['failed']); p.no = 0;
+  let free; p.uploads = (_u, uri) => (uri.includes('a.jpg') ? new Promise((ok) => { free = () => ok(200); }) : 200);
+  const failed = now()[0].id; C.sayPhoto(say, photo('a'), 'a'); await until(() => free, 'the first is going up');
+  X.sendAgain(place, failed); assert.deepEqual(states(), ['up', 'up'], 'it says so at once'); X.sendAgain(place, failed);
+  free(); await until(() => p.posts.length >= 2, 'both are there'); await until(() => !states().length, 'done'); await new Promise((ok) => setTimeout(ok, 40));
+  assert.deepEqual(p.posts.map((x) => x.body), ['a', 'b']);
+});
 test('stopped while it goes up: the upload ends, nothing is posted and the next one goes', async () => {
   const { p, X, C, place, say, now, states } = await open(); p.uploads = (_u, uri) => (uri.includes('a.jpg') ? ((p.busy = uri), new Promise(() => {})) : 200);
   C.sayPhoto(say, photo('a')); const b = C.sayPhoto(say, photo('b')); await until(() => p.busy, 'going'); assert.deepEqual(states(), ['up', 'up']);

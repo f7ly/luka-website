@@ -63,7 +63,7 @@ const begin = (key: string, j: Job) => { if (!j.steps.make) return carry(key, j)
 /** Sends it. `msg` is how it looks until it's there (its number is below zero). */
 export function sendOut(to: Place, msg: Msg, steps: Steps) { const key = keyOf(to); const j: Job = { msg: { ...msg, out: 'up', ...(steps.make ? { part: 0 } : {}) }, steps, go: null, posting: false, off: null, cut: false }; jobs.set(key, [...(jobs.get(key) || []), j]); draw(key); return begin(key, j); }
 /** One that wasn't sent: once more. */
-export function sendAgain(to: Place, id: number) { const key = keyOf(to); const j = (jobs.get(key) || []).find((x) => x.msg.id === id); if (j?.msg.out === 'failed') begin(key, j); }
+export function sendAgain(to: Place, id: number) { const key = keyOf(to); const j = (jobs.get(key) || []).find((x) => x.msg.id === id); if (j?.msg.out !== 'failed') return; mark(key, j, { out: 'up', part: j.steps.make ? 0 : undefined }); begin(key, j); }
 /** Stops it, or takes away one that wasn't sent. */
 export function letGo(to: Place, id: number) { const key = keyOf(to); const j = (jobs.get(key) || []).find((x) => x.msg.id === id); if (!j || j.posting || j.msg.done) return; j.cut = true; j.go?.stop('cancelled'); j.off?.(); drop(key, j); }
 /** What a chat shows: what the server has, then what's on its way and isn't in it yet. */

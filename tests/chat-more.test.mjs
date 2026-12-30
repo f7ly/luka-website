@@ -103,3 +103,9 @@ run('later: one that couldn’t go because the database was busy goes the next t
   s.db.failing.set('app_message_blocks', 1); await clock(s); assert.deepEqual(said(), ['second']);
   await clock(s); await clock(s); assert.deepEqual(said(), ['second', 'first']);
 });
+run('a voice note sent again after its answer was lost is one voice note, and another one is another', async (s) => {
+  const a = await s.person(1); await s.person(2); s.db.seed('app_people_follows', [{ follower_id: 2, followee_id: 1 }]);
+  const say = (n) => s.call('POST', '/api/app/s/messages/2', { token: a, body: { media: { kind: 'voice', path: `dm/1/${String(n).repeat(8)}-2222-3333-4444-555555555555.m4a`, seconds: 4 } } });
+  const first = (await say(1)).data.id; assert.ok(first); assert.equal((await say(1)).data.id, first); assert.equal(s.db.rows('app_messages').length, 1);
+  assert.notEqual((await say(2)).data.id, first); assert.equal(s.db.rows('app_messages').length, 2);
+});
