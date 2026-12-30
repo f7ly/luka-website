@@ -156,13 +156,11 @@ export async function handleWavesMore(h) {
   // Sets a playlist's waves, in this order. A wave is in one playlist at a time (like TikTok).
   async function put(id, waves) {
     const asked = [...new Set((Array.isArray(waves) ? waves : []).map(Number).filter(Boolean))].slice(0, MAX_SERIES);
-    const own = asked.length ? nums(await db.select('app_waves', 'select=id&account_id=eq.' + me + '&status=neq.removed&id=in.(' + asked.join(',') + ')').catch(() => []), 'id') : [];
+    const own = asked.length ? nums(await db.select('app_waves', 'select=id&account_id=eq.' + me + '&status=neq.removed&id=in.(' + asked.join(',') + ')'), 'id') : [];
     const mine = new Set(own); const list = asked.filter((x) => mine.has(x));
-    await db.remove('app_wave_playlist_items', 'playlist_id=eq.' + id, { returning: false });
-    if (list.length) {
-      await db.remove('app_wave_playlist_items', 'wave_id=in.(' + list.join(',') + ')', { returning: false });
-      await db.insert('app_wave_playlist_items', list.map((wave_id, pos) => ({ playlist_id: id, wave_id, pos })), { returning: false });
-    }
+    // Put in first (each comes over from the playlist it was in), then the ones left out go: never empty in between.
+    if (list.length) await db.upsert('app_wave_playlist_items', list.map((wave_id, pos) => ({ playlist_id: id, wave_id, pos })), { onConflict: 'wave_id', returning: false });
+    await db.remove('app_wave_playlist_items', 'playlist_id=eq.' + id + (list.length ? '&wave_id=not.in.(' + list.join(',') + ')' : ''), { returning: false });
     await db.update('app_wave_playlists', 'id=eq.' + id, { updated_at: new Date().toISOString() }, { returning: false }).catch(() => {});
   }
   const listX = path.match(/^\/api\/app\/w\/playlists\/(\d+)$/);
