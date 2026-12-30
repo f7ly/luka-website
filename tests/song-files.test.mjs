@@ -1,6 +1,7 @@
 // An artist's sound file: sent straight to storage, made ready by the workflow, and out when it's ready.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { setup } from './helpers.mjs';
 import { createSupabase } from '../src/worker/supabase-db.js';
 import { songFilesApi, tidySongFiles } from '../src/worker/song-files.js';
@@ -68,4 +69,9 @@ run('a file swapped for another while it was being made ready: what comes of the
   await s.flow('done', { id: 70, ok: false, note: 'broken', path: old.out.path }); await s.flow('done', { id: 70, ok: true, path: old.out.path });
   assert.deepEqual([s.song.file_state, s.song.raw_path, s.gone.filter((p) => p === raw).length, s.db.rows('app_system_notes').length], ['processing', raw, 0, 0]); assert.deepEqual(s.gone, [old.out.path], 'the sound nobody plays is not kept');
   await s.flow('done', { id: 70, ok: true, path: now.out.path }); assert.equal(s.song.media_url, '/media/' + now.out.path);
+});
+
+test('the tools a song waits for are the ones kept ready by the listening', () => {
+  const key = (name) => /key: (content-id-tools-\S+)/.exec(readFileSync(new URL('../.github/workflows/' + name + '.yml', import.meta.url), 'utf8'))?.[1];
+  assert.ok(key('content-id')); assert.equal(key('song-file'), key('content-id'));
 });
