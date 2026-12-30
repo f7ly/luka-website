@@ -50,7 +50,7 @@ function useAnswered({ to, name, from }: Answered) {
   const called = kind === 'photo' ? t('photoOne') : kind === 'video' ? t('videoOne') : kind === 'poll' ? t('pollWord') : kind === 'sticker' ? t('stickerWord') : kind === 'voice' ? t('voiceNoteWord') : '';
   const said = to.gone ? t('messageGone') : wave ? `[${t('waveOne')}]` : to.body || (called ? `[${called}]` : song?.title || '');
   const pic = answeredPic(to, from, w, song?.cover);
-  return { who: to.mine ? t('youWord') : name || to.by || '', said, pic, plays: kind === 'video' || Boolean(w && w.kind !== 'photo'), whole: kind === 'sticker', square: Boolean(!kind && !wave) };
+  return { who: to.mine ? t('youWord') : name || to.by || '', said, pic, plays: kind === 'video' || Boolean(w), whole: kind === 'sticker', square: Boolean(!kind && !wave) };
 }
 function AnsweredPic({ a, size }: { a: ReturnType<typeof useAnswered>; size: number }) {
   const { colors } = useSettings(); if (!a.pic) return null;

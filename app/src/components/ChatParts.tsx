@@ -58,8 +58,9 @@ export function WaveLink({ id, onLong }: { id: number; onLong?: () => void }) {
     <Press onPress={() => router.push({ pathname: '/wave', params: { id: String(id) } })} onLongPress={onLong} delayLongPress={350} scaleTo={0.97} style={{ width: 150, height: 210, borderRadius: 20, overflow: 'hidden', backgroundColor: '#111' }}>
       {cover ? <Image source={{ uri: cover }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}
       <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
-        {w === null ? <T size={12} style={{ color: '#fff' }}>{t('waveGone')}</T> : <Icon name={w?.kind === 'photo' ? 'images' : 'play'} size={30} color="rgba(255,255,255,0.85)" />}
+        {w === null ? <T size={12} style={{ color: '#fff' }}>{t('waveGone')}</T> : <Icon name="play" size={32} color="#fff" />}
       </View>
+      {w?.kind === 'photo' ? <View pointerEvents="none" style={{ position: 'absolute', right: 10, top: 10 }}><Icon name="w-photos-on" size={19} color="#fff" /></View> : null}
       {w ? (
         <View style={{ position: 'absolute', left: 8, right: 8, bottom: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Avatar name={w.author.name} uri={w.author.avatar || undefined} size={20} />

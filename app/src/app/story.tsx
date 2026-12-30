@@ -20,6 +20,7 @@ import { KeyboardSpace } from '../components/KeyboardSpace';
 import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, runOnJS, SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withSequence, withRepeat, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DragSheet } from '../components/DragSheet';
+import { SoundOver } from '../components/SoundOver';
 import { SharpImage } from '../components/SharpImage';
 import { sliding, placedBox, StoryBackdrop, storyFrame, StoryLayers } from '../components/StoryLayers';
 import { Avatar, Glass, Icon, Press, smallCover, T, tight, VerifiedBadge } from '../components/ui';
@@ -114,6 +115,9 @@ function Watching({ at: key, from, start, comments }: { at?: string } & Omit<Ask
   const patch = (id: number, change: (s: Story) => Story) => setList((l) => l.map((g) => ({ ...g, stories: g.stories.map((s) => (s.id === id ? change(s) : s)) })));
 
   const [held, setHeld] = useState(false);
+  /** Its song's page, over it. */
+  const [songPage, setSongPage] = useState(0);
+  const toSound = (id: number) => { if (id) { Keyboard.dismiss(); setSongPage(id); } };
   const [typing, setTyping] = useState(false);
   // The keyboard is on screen until it has gone all the way down, a moment after the field is left.
   const [keys, setKeys] = useState(false); const writing = typing || keys;
@@ -266,7 +270,7 @@ function Watching({ at: key, from, start, comments }: { at?: string } & Omit<Ask
   const buffering = story?.kind === 'video' && ready && status.status === 'loading';
   // Stopped by you, or by something open over it.
   const inFront = useIsFocused();
-  const paused = !inFront || held || writing || viewersOpen || highlightsOpen || sendOpen || saidOpen || ownMenu || mentionOpen || Boolean(asking) || menu || fullMenu.open;
+  const paused = !inFront || held || writing || viewersOpen || highlightsOpen || sendOpen || saidOpen || ownMenu || mentionOpen || Boolean(asking) || menu || fullMenu.open || Boolean(songPage);
   const stopped = paused || buffering || !ready;
   // The video plays from the start, without waiting to be ready: some only say they are once they're asked to play.
   useEffect(() => { if (story?.kind !== 'video') return; try { if (paused) video.pause(); else video.play(); } catch { /* being swapped */ } }, [paused, video]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -604,7 +608,7 @@ function Watching({ at: key, from, start, comments }: { at?: string } & Omit<Ask
       oneStory(id, account.token).then((g) => { setMenu(false); if (!g) { say(t('storyGone')); return; } handStories([g]); leave(() => router.push({ pathname: '/story', params: { key: g.key, from: 'profile', start: String(id) } })); });
     }
     else if (k.type === 'add' && k.chain) { close(); setTimeout(() => router.push({ pathname: '/story-chain' as any, params: { id: String(k.chain) } }), 250); }
-    else if (k.type === 'music') { close(); setTimeout(() => router.push({ pathname: '/track/[id]', params: { id: String(k.trackId) } }), 250); }
+    else if (k.type === 'music') toSound(Number(k.trackId));
     else if (k.type === 'link') {
       setMenu(true);
       Alert.alert(t('openLinkQ'), k.url, [
@@ -758,7 +762,7 @@ function Watching({ at: key, from, start, comments }: { at?: string } & Omit<Ask
             ) : null}
             {story.hidden ? <Icon name="eye-off-outline" size={20} color="#fff" /> : null}
             {!story.mine ? <Press onPress={more} hitSlop={10} accessibilityLabel={t('more')}><Icon name="w-more" size={28} color="#fff" /></Press> : null}
-            {song ? <SongMark cover={song.cover} label={song.id < 0 ? t('originalSoundBy', { name: song.title }) : apart(song.title) + ' · ' + apart(catalog.artistOf(song).name)} onPress={() => { close(); setTimeout(() => router.push(song.id < 0 ? { pathname: '/sound', params: { id: String(song.id) } } : { pathname: '/track/[id]', params: { id: String(song.id) } }), 250); }} /> : null}
+            {song ? <SongMark cover={song.cover} label={song.id < 0 ? t('originalSoundBy', { name: song.title }) : apart(song.title) + ' · ' + apart(catalog.artistOf(song).name)} onPress={() => toSound(song.id)} /> : null}
             <Press onPress={close} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="w-close-b" size={27} color="#fff" /></Press>
           </View>
         </Animated.View>
@@ -938,6 +942,7 @@ function Watching({ at: key, from, start, comments }: { at?: string } & Omit<Ask
           <T weight="bold" size={14} style={{ color: '#fff' }}>{toast}</T>
         </View>
       ) : null}
+      {songPage ? <SoundOver id={songPage} onClose={() => { if (player.playing) player.hush(); setSongPage(0); }} /> : null}
     </View>
   );
 }
@@ -969,7 +974,7 @@ function Neighbour({ group, top, frame, width, height, dir }: { group: StoryGrou
   );
 }
 
-/** The story's song: its cover, with a note over the corner. Opens the song. */
+/** The story's song: its cover, with a note over the corner. Opens its page. */
 function SongMark({ cover, label, onPress }: { cover?: string; label: string; onPress: () => void }) {
   return (
     <Press onPress={onPress} hitSlop={10} accessibilityLabel={label} style={{ width: 28, height: 28 }}>
