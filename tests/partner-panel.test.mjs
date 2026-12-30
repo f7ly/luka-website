@@ -3,6 +3,7 @@
 import { deviceOf } from '../src/worker/app-api.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { setup } from './helpers.mjs';
 import worker from '../src/worker/index.js';
 import { mayOpen } from '../src/worker/closed-files.js';
@@ -161,4 +162,17 @@ test('a sign-in from a browser is told from one in the app', () => {
   const at = (agent) => { const d = deviceOf(new Request('https://x.test/', { headers: { 'user-agent': agent } })); return d && [d.phone, d.web]; };
   assert.deepEqual(at('LuKaWaves/6 CFNetwork/3826.400.120 Darwin/24.3.0'), ['iPhone', false]); assert.deepEqual(at('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605 Safari/604.1'), ['iPhone', true]);
   assert.deepEqual(at('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130'), ['Browser', true]); assert.deepEqual(at('Mozilla/5.0 (Linux; Android 15) Chrome/130'), ['Android', true]); assert.deepEqual(at('okhttp/4.12.0'), ['Android', false]); assert.equal(at(''), null);
+});
+
+run('a reported comment on a story is shown with the others, and is kept or taken down from the app', async (s) => {
+  const t = await everyone(s); s.db.seed('app_stories', [{ id: 1, account_id: 7, kind: 'photo', media_path: 'a.jpg', status: 'live' }]);
+  s.db.seed('app_story_comments', [{ id: 4, story_id: 1, account_id: 9, body: 'bad' }, { id: 5, story_id: 1, account_id: 9, body: 'fine' }]);
+  s.db.seed('app_story_comment_reports', [{ comment_id: 4, reporter_id: 8, reason: 'abuse' }, { comment_id: 5, reporter_id: 8, reason: 'spam' }]);
+  assert.deepEqual((await ask(s, 'GET', '/x/app/safety', t[5])).data.storyComments.map((x) => [x.id, x.why]), [[4, 'abuse'], [5, 'spam']]);
+  assert.equal((await ask(s, 'PATCH', '/x/app/safety/story-comment/4', t[9], { remove: true })).status, 403);
+  assert.equal((await ask(s, 'PATCH', '/x/app/safety/story-comment/4', t[5], { remove: true })).status, 200);
+  assert.equal((await ask(s, 'PATCH', '/x/app/safety/story-comment/5', t[5], { remove: false })).status, 200);
+  assert.deepEqual(s.db.rows('app_story_comments').map((x) => x.id), [5]); assert.equal(s.db.rows('app_story_comment_reports').length, 0);
+  // Every list the server gives for a look has its cards on the app's page.
+  const page = readFileSync(new URL('../app/src/components/panel/More.tsx', import.meta.url), 'utf8'); for (const k of ['appeals', 'stories', 'comments', 'storyComments']) assert.match(page, new RegExp('s\\.data\\.' + k + '\\b'), k);
 });

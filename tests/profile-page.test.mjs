@@ -35,3 +35,14 @@ test('app.lukahere.com/wave?id= shows a wave everyone may watch, and nothing els
     for (const id of [2, 3, 4, 9]) assert.equal((await get(id))[0], 404, String(id));
   } finally { s.done(); }
 });
+
+test('a wave made with someone\'s original sound plays it in a browser too, and the copied word is one', async () => {
+  const s = setup();
+  try {
+    await s.person(1, { name: 'Nora', username: 'nora' }); await s.person(2, { name: 'Sami', username: 'sami' });
+    s.wave(1, 2, { own_sound_path: 'waves/2/voice.m4a' }); s.wave(2, 1, { sound_wave_id: 1, sound_start: 3, sound_volume: 0.5 }); s.wave(3, 1);
+    const get = async (id) => { const url = new URL('https://app.lukahere.com/wave?id=' + id); return (await wavePage(s.env, url, id, new Request(url, { headers: { 'accept-language': 'ar' } }))).text(); };
+    const html = await get(2); assert.match(html, /<audio src="[^"]*waves\/2\/voice\.m4a[^"]*"[^>]*data-at="3" data-vol="0\.5"/); assert.match(html, /صوت أصلي · Sami/);
+    assert.ok(!(await get(3)).includes('<audio')); assert.match(html, /data-copied="انتسخ الرابط"/);
+  } finally { s.done(); }
+});
