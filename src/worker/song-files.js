@@ -20,6 +20,8 @@ const storage = (env) => {
   };
 };
 const pieces = (t) => (Number(t.file_parts) > 1 ? Array.from({ length: Number(t.file_parts) }, (_, i) => t.raw_path + '.part' + i) : [t.raw_path]);
+/** Where a sent file's finished sound goes. */
+const outOf = (raw) => String(raw || '').replace(/\.[a-z0-9]+$/, '') + '-ready.m4a';
 const drop = (env, paths, remover) => (paths.length ? remover(env).removeMany(paths).catch(() => {}) : null);
 
 /** The artist's side: where to send it, "it's all there", and how it's going. */
@@ -75,12 +77,14 @@ export async function songFilesApi(path, method, request, { env, ctx, db, body, 
   if (path === '/api/app/songfiles/pending' && method === 'GET') {
     const rows = (await db.select('app_tracks', 'select=id,artist_id,raw_path,file_parts&file_state=eq.processing&raw_path=not.is.null&order=file_at.asc&limit=4')) || [];
     const store = storage(env);
-    return reply({ jobs: await Promise.all(rows.map(async (t) => { const out = t.raw_path.replace(/\.[a-z0-9]+$/, '') + '-ready.m4a'; return { id: Number(t.id), parts: await Promise.all(pieces(t).map((p) => store.get(p))), out: { path: out, url: await store.put(out) } }; })) });
+    return reply({ jobs: await Promise.all(rows.map(async (t) => { const out = outOf(t.raw_path); return { id: Number(t.id), parts: await Promise.all(pieces(t).map((p) => store.get(p))), out: { path: out, url: await store.put(out) } }; })) });
   }
   if (path === '/api/app/songfiles/done' && method === 'POST') {
     const data = await body(request); const id = Number(data.id);
     const t = ((await db.select('app_tracks', 'select=id,title,artist_id,artwork_url,media_url,raw_path,file_parts,file_state,publish_when_ready&id=eq.' + id + '&limit=1')) || [])[0];
     if (!t || t.file_state !== 'processing') return reply({ ok: true });
+    // About a file that was swapped for another meanwhile: the new one is still waiting for its own turn.
+    if (data.path && data.path !== outOf(t.raw_path)) { if (data.ok && new RegExp('^audio/artist-\\d+-' + id + '-[\\w-]+-ready\\.m4a$').test(data.path) && '/media/' + data.path !== t.media_url) ctx.waitUntil(Promise.resolve(drop(env, [data.path], remover))); return reply({ ok: true }); }
     const good = Boolean(data.ok) && /^audio\/artist-[\w-]+-ready\.m4a$/.test(String(data.path || ''));
     const note = good ? null : ['silent', 'nosound', 'broken', 'long'].includes(data.note) ? data.note : 'broken';
     await db.update('app_tracks', 'id=eq.' + id, good
