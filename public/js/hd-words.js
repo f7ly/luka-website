@@ -134,9 +134,9 @@
     'اختر الملف وانشره زي ما هو، لا تقصه ولا تحط عليه فلتر هناك.': 'Choose the file and post it as it is. Don’t trim it or add a filter there.',
     // Questions
     'مقطعي 60 فريم، ليش يطلع 30؟': 'My clip is 60 fps. Why does it say 30?',
-    'الآيفون أحياناً يعطي المواقع نسخة أخف من ألبوم الكاميرا. بعد ما تختار المقطع شف عدد الفريمات تحته، ولو طلع 30 ارجع للألبوم من هنا واضغط «خيارات» ← «الحالية». وإذا كان من CapCut، تأكد إنك مصدّره على 60.': 'iPhones sometimes give websites a lighter copy from Photos. After choosing the clip, look at its frames; if it says 30, open the album from here again and tap Options → Current. If it’s from CapCut, make sure you exported it at 60.',
+    'إذا كان من CapCut، تأكد إنك مصدّره على 60. وإذا كان بالجوال 60 وطلع هنا 30، احفظه في الملفات واختره من هناك.': 'If it came from CapCut, make sure you exported it at 60. If it is 60 on your phone and shows 30 here, save it to Files and pick it from there.',
     'هل ينحفظ الـ HDR؟': 'Does HDR stay?',
-    'إيه، المقطع يمر بأصله: HEVC و10-bit وDolby Vision ما ينلمسون. بس الآيفون ممكن يعطي المواقع نسخة محوّلة من ألبوم الكاميرا. أول مرة تفتح الألبوم من هنا اضغط «خيارات» واختر الصيغة «الحالية» (في iOS 26 تلقاها تحت ••• وفي iOS 17 و18 زر الإعدادات الصغير). وشكل الـ HDR بعد النشر يرجع للتطبيق نفسه.': 'Yes, the clip goes through as it is: HEVC, 10-bit and Dolby Vision aren’t touched. But an iPhone may give websites a converted copy from Photos. The first time you open the album from here, tap Options and choose the Current format (under ••• on iOS 26, the small settings button on iOS 17 and 18). How HDR looks once posted is up to the app itself.',
+    'إيه، المقطع يمر بأصله: HEVC و10-bit وDolby Vision ما ينلمسون. وشكل الـ HDR بعد النشر يرجع للتطبيق نفسه.': 'Yes, the clip goes through as it is: HEVC, 10-bit and Dolby Vision are left alone. How HDR looks once posted is up to the app itself.',
     'وين يروح المقطع؟': 'Where does my clip go?',
     'ما يروح مكان. يتجهز داخل جوالك وما ينرسل لأحد، وعشان كذا يخلص بسرعة.': 'Nowhere. It’s prepared inside your phone and sent to nobody, which is why it’s so quick.',
     'كم سعرها؟': 'What does it cost?',
