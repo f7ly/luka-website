@@ -15,5 +15,5 @@ export function loadNotes(token: string | null) {
   if (of !== token) { of = token; const kept = peek<All>('/api/app/w/notes', token); set(kept ? { mine: fresh(kept.mine) ? kept.mine : null, notes: (kept.notes || []).filter(fresh) } : NONE); }
   api<All>('/api/app/w/notes', { token }).then((r) => { if (of === token) set({ mine: r.mine || null, notes: r.notes || [] }); }).catch(() => {});
 }
-export async function saveNote(token: string | null, note: { body: string; trackId: number | null; audience: string }) { const r = await api<{ note: Note }>('/api/app/w/notes', { method: 'PUT', body: note, token }); set({ ...all, mine: r.note }); }
-export async function dropNote(token: string | null) { const was = all; set({ ...all, mine: null }); try { await api('/api/app/w/notes', { method: 'DELETE', token }); } catch (e) { set(was); throw e; } }
+export async function saveNote(token: string | null, note: { body: string; trackId: number | null; audience: string }) { const r = await api<{ note: Note }>('/api/app/w/notes', { method: 'PUT', body: note, token }); if (of === (token || '')) set({ ...all, mine: r.note }); }
+export async function dropNote(token: string | null) { const was = all; set({ ...all, mine: null }); try { await api('/api/app/w/notes', { method: 'DELETE', token }); } catch (e) { if (of === (token || '')) set(was); throw e; } }
