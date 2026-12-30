@@ -32,6 +32,10 @@ const GAP = 2;
 
 export default function SoundPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  return <SoundView id={id} onBack={goBack} />;
+}
+/** The page itself: a page of the app's, or over the story whose song it is. */
+export function SoundView({ id, onBack }: { id: string; onBack: () => void }) {
   const { t, colors, rtl } = useSettings();
   const account = useAccount();
   const catalog = useCatalog();
@@ -67,7 +71,7 @@ export default function SoundPage() {
   const stretch = useAnimatedStyle(() => ({ transform: [{ translateY: Math.min(0, y.value) }, { scale: y.value < 0 ? 1 - y.value / TALL : 1 }] as any }));
   const bar = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [TALL * 0.55, TALL * 0.68], [0, 1], Extrapolation.CLAMP) }));
   const round = (icon: any, label: string, onPress: () => void, flip?: boolean) => <Press onPress={onPress} hitSlop={6} scaleTo={0.9} accessibilityLabel={label} style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: colors.veil, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={22} flip={flip} /></Press>;
-  const back = round('w-back', t('back'), () => goBack(), true);
+  const back = round('w-back', t('back'), onBack, true);
   if (!track) return <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: top, paddingHorizontal: 14 }}><View style={{ flexDirection: dir }}>{back}</View>{data && !catalog.loading ? <T muted style={{ textAlign: 'center', marginTop: 120 }}>{t('noTrddsYet')}</T> : <ActivityIndicator color={colors.muted} style={{ marginTop: 120 }} />}</View>;
   const artist = catalog.artistOf(track); const title = own ? t('originalSound') : track.title;
   const state = hear.stateOf(track.id);
