@@ -355,3 +355,14 @@ test('Vectors: missing ones are read in batches, and search adds what means the 
   assert.deepEqual(await findWaves({ AI: { run: async () => { throw new Error('down'); } } }, db, 'b'), [3]);
   assert.equal(await fillVectors({}, db), 0);
 });
+
+run('a playlist saved while the database is having a moment keeps what it had', async (s) => {
+  const me = await s.person(10); for (const id of [1, 2, 3]) s.wave(id, 10);
+  const id = (await s.call('POST', '/api/app/w/playlists', { token: me, body: { name: 'Jeddah', waves: [1, 2] } })).data.playlist.id;
+  const inside = () => s.db.rows('app_wave_playlist_items').filter((x) => Number(x.playlist_id) === id).sort((a, b) => a.pos - b.pos).map((x) => Number(x.wave_id));
+  s.db.failing.set('app_waves', 1);
+  const r = await s.call('PATCH', '/api/app/w/playlists/' + id, { token: me, body: { waves: [2, 1, 3] } }); s.db.failing.clear();
+  assert.notEqual(r.status, 200, 'said as it is: not saved'); assert.deepEqual(inside(), [1, 2]);
+  assert.equal((await s.call('PATCH', '/api/app/w/playlists/' + id, { token: me, body: { waves: [3, 1] } })).status, 200); assert.deepEqual(inside(), [3, 1]);
+  await s.call('PATCH', '/api/app/w/playlists/' + id, { token: me, body: { waves: [] } }); assert.deepEqual(inside(), []);
+});
