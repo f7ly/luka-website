@@ -41,3 +41,21 @@ test('drafts: the 31st is refused with a word and none is thrown away; the cover
   const kept = (await D.listDrafts()).find((x) => x.id === 'd1'); assert.match(kept.cover, /wave-drafts/); assert.ok(p.files.has(kept.cover));
   await D.saveDraft(one(100)); assert.equal((await D.listDrafts()).length, D.MOST_DRAFTS + 1);
 });
+const tables = (p) => p.db.execSync('CREATE TABLE outbox (id INTEGER PRIMARY KEY, method TEXT, path TEXT, body TEXT, token TEXT, at INTEGER, tries INTEGER); CREATE TABLE answers (key TEXT PRIMARY KEY, data TEXT, at INTEGER)');
+test('messages written with no connection and sent too quickly at once wait their turn; one that can’t be sent goes', async () => {
+  const p = phone(); tables(p); const app = await openApp(p); const A = await app.lib('api'); const was = globalThis.fetch;
+  const say = (id) => p.db.runSync("INSERT INTO outbox (method, path, body, token, at, tries) VALUES ('POST', '/api/app/s/messages/5', ?, 'one', 1, 0)", JSON.stringify({ body: String(id) }));
+  const left = () => p.db.getAllSync('SELECT body FROM outbox ORDER BY id').map((r) => JSON.parse(r.body).body);
+  try {
+    [1, 2, 3, 4].forEach(say); let room = 2; const got = [];
+    globalThis.fetch = async (_u, o) => { const b = JSON.parse(o.body).body; if (b === '1') return new Response('{"error":"no"}', { status: 403 }); if (room-- <= 0) return new Response('{"error":"Slow down a little."}', { status: 429 }); got.push(b); return new Response('{}'); };
+    await A.flushOutbox(); assert.deepEqual(got, ['2', '3']); assert.deepEqual(left(), ['4']);
+    room = 5; await A.flushOutbox(); assert.deepEqual(got, ['2', '3', '4']); assert.deepEqual(left(), []);
+  } finally { globalThis.fetch = was; }
+});
+test('an account taken off the phone leaves none of its answers there, whatever its key looks like', async () => {
+  const p = phone(); tables(p); const app = await openApp(p); const A = await app.lib('api'); const key = 'secret-ab_cd_efghij'; const other = 'secret-abXcdXefghij';
+  for (const t of [key, other]) p.db.runSync('INSERT INTO answers VALUES (?, ?, 1)', t.slice(-12) + ' /api/app/me', '{}');
+  A.keepAnswer('/api/app/w/profile/person/1', key, { a: 1 }); A.forgetAnswers(key); await new Promise((ok) => setTimeout(ok, 1000));
+  assert.deepEqual(p.db.getAllSync('SELECT key FROM answers').map((r) => r.key), [other.slice(-12) + ' /api/app/me']);
+});

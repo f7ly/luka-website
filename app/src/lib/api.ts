@@ -259,10 +259,11 @@ export async function flushOutbox() {
         await send(API_BASE, w.path, w.method, w.body ? JSON.parse(w.body) : undefined, w.token);
         done.push(w.id as number);
       } catch (problem) {
-        if (problem instanceof ApiError && problem.status < 500) { done.push(w.id as number); continue; }
+        // (Too many at once isn't a no: it waits its turn.)
+        if (problem instanceof ApiError && problem.status < 500 && problem.status !== 429) { done.push(w.id as number); continue; }
         if (w.tries >= 20) { done.push(w.id as number); continue; }
         failed.push(w.id as number);
-        break; // still offline: the rest wait, in order
+        break; // still offline, or too quick: the rest wait, in order
       }
     }
     if (done.length || failed.length) await dropFromOutbox(done, failed);
@@ -342,7 +343,8 @@ export function forgetAnswers(token?: string | null) {
   if (!token) return;
   const prefix = keyOf('', token);
   for (const k of [...answers.keys()]) if (k.startsWith(prefix)) { answers.delete(k); marks.delete(k); }
-  quietly((d) => d.runSync('DELETE FROM answers WHERE key LIKE ?', prefix.replace(/[%_]/g, '') + '%'));
+  for (const k of [...pendingRows.keys()]) if (k.startsWith(prefix)) pendingRows.delete(k);
+  quietly((d) => d.runSync('DELETE FROM answers WHERE substr(key, 1, ?) = ?', prefix.length, prefix));
   quietly((d) => d.runSync('DELETE FROM outbox WHERE token = ?', token));
   forgetWaves(token);
   forgetLines(token);
