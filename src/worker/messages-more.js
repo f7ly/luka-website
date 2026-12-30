@@ -51,7 +51,7 @@ export const isShot = (m) => { const x = m.media; return Boolean(['photo', 'vide
 export const mediaWord = (m) => (m?.kind === 'photo' ? '📷 Photo' : m?.kind === 'video' ? '🎥 Video' : m?.kind === 'poll' ? '📊 Poll' : m?.kind === 'voice' ? '🎤 Voice note' : m?.kind === 'sticker' ? '🌟 Sticker' : '');
 
 /** This file is in a message already: the phone asked again because the answer never reached it. */
-export const sentBefore = async (db, table, me, media) => (['photo', 'video'].includes(media?.kind) ? Number(((await db.select(table, 'select=id&from_id=eq.' + me + '&media-%3E%3Epath=eq.' + encodeURIComponent(media.path) + '&limit=1').catch(() => [])) || [])[0]?.id) || 0 : 0);
+export const sentBefore = async (db, table, me, media) => (['photo', 'video', 'voice'].includes(media?.kind) ? Number(((await db.select(table, 'select=id&from_id=eq.' + me + '&media-%3E%3Epath=eq.' + encodeURIComponent(media.path) + '&limit=1').catch(() => [])) || [])[0]?.id) || 0 : 0);
 
 export async function reactionsOf(db, ids, me) {
   const rows = ids.length ? ((await db.select('app_message_reactions', 'select=message_id,account_id,emoji&message_id=in.(' + ids.join(',') + ')').catch(() => [])) || []) : [];

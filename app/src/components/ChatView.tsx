@@ -113,13 +113,15 @@ export function ChatView(r: ChatRoom) {
     hold: (m, at) => { if (r.quiet || (m.id < 0 && m.out !== 'failed')) return; if (Platform.OS !== 'web') require('../lib/haptics').impactAsync().catch(() => {}); setHeld({ m, box: at }); },
     photo: (m) => (isMade(m.media) ? setMade(watch(m, m.media!)) : setLooking(m.media!.url)),
     film: (m) => { if (m.out) return; hush(); if (isMade(m.media)) setMade(watch(m, m.media!)); else setFilm(m.media!.url); },
-    once: (m, x) => { hush(); setMade(watch(m, x, true)); }, goTo, uncover: (id) => setShown((x) => [...x, id]),
+    once: (m, x) => { hush(); setMade(watch(m, x, true)); }, goTo, uncover: (id) => setShown((x) => [...x, id]), pass: r.quiet || r.foot ? undefined : setPassing,
   };
   const dayOf = (at: string) => {
     const d = new Date(at); const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5); const spot = lang === 'ar' ? 'ar-SA-u-nu-latn-ca-gregory' : 'en-US';
     return (days === 0 ? t('todayWord') : days === 1 ? t('yesterdayWord') : days < 7 ? d.toLocaleDateString(spot, { weekday: 'long' }) : d.toLocaleDateString(spot, { day: 'numeric', month: 'short', ...(days > 300 ? { year: 'numeric' } : {}) })) + ' · ' + timeOf(at, lang);
   };
-  const body = (m: Said, x: { up?: boolean; down?: boolean; acts?: Acts }) => <MessageBody m={m} place={place} up={x.up} down={x.down} covered={Boolean(r.covered?.(m)) && !shown.includes(m.id)} found={foundAt === String(m.id)} acts={x.acts} />;
+  /** The message one answers, when it's among those read, and whose it was. */
+  const answeredBy = (m: Said) => { const from = m.replyTo ? messages.find((x) => x.id === m.replyTo!.id) : undefined; return { from, name: from?.by?.name || m.replyTo?.by || (place.group ? '' : r.person?.name || '') }; };
+  const body = (m: Said, x: { up?: boolean; down?: boolean; acts?: Acts }) => <MessageBody m={m} place={place} up={x.up} down={x.down} covered={Boolean(r.covered?.(m)) && !shown.includes(m.id)} found={foundAt === String(m.id)} acts={x.acts} {...answeredBy(m)} />;
   // Drawn again only when the messages change, not with every letter typed.
   const rows = useMemo(() => {
     const all = withGoing(messages, going); const out: ReactNode[] = [];
@@ -179,7 +181,7 @@ export function ChatView(r: ChatRoom) {
             {answering ? (
               <Animated.View entering={FadeIn.duration(110)} style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 6 }}>
                 <Icon name="w-reply" flip size={18} color={colors.muted} />
-                <View style={{ flex: 1 }}><Quote to={{ id: answering.id, mine: answering.mine, gone: false, body: answering.body, trackId: answering.trackId, media: answering.media?.kind || '' }} /></View>
+                <View style={{ flex: 1 }}><Quote to={{ id: answering.id, mine: answering.mine, gone: false, body: answering.body, trackId: answering.trackId, media: answering.media?.kind || '' }} from={answering} name={answering.by?.name || (place.group ? '' : r.person?.name || '')} /></View>
                 <Press onPress={() => setAnswering(null)} hitSlop={10} accessibilityLabel={t('cancel')}><Icon name="close" size={20} color={colors.muted} /></Press>
               </Animated.View>
             ) : null}

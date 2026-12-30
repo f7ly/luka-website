@@ -12,7 +12,8 @@ import { useSettings } from '../lib/settings';
 import { Panel } from './Panel';
 import { MainButton } from './kit';
 import { loadInbox, type Msg } from '../lib/social';
-import { oneWave, type Wave } from '../lib/waves';
+import { waveCover } from '../lib/answered';
+import { useWave } from '../lib/chatWave';
 import { SendToPeople } from './SendToPeople';
 import { toast } from './WaveSheets';
 import { Avatar, Cover, Icon, Press, T } from './ui';
@@ -51,16 +52,8 @@ export function SongPicker({ open, onClose, onPick }: { open: boolean; onClose: 
   );
 }
 
-const waveCache = new Map<number, Wave | null>();
 export function WaveLink({ id, onLong }: { id: number; onLong?: () => void }) {
-  const account = useAccount();
-  const { t } = useSettings();
-  const [w, setW] = useState<Wave | null | undefined>(() => waveCache.get(id));
-  useEffect(() => {
-    if (waveCache.has(id)) return;
-    oneWave(id, account.token).then((r) => { waveCache.set(id, r.wave); setW(r.wave); }).catch(() => { waveCache.set(id, null); setW(null); });
-  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const cover = w ? w.poster || (w.kind === 'photo' ? w.photos?.[0] || w.video : '') : '';
+  const { t } = useSettings(); const w = useWave(id); const cover = waveCover(w);
   return (
     <Press onPress={() => router.push({ pathname: '/wave', params: { id: String(id) } })} onLongPress={onLong} delayLongPress={350} scaleTo={0.97} style={{ width: 150, height: 210, borderRadius: 20, overflow: 'hidden', backgroundColor: '#111' }}>
       {cover ? <Image source={{ uri: cover }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}

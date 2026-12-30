@@ -17,6 +17,8 @@ import { useHush } from '../lib/voiceQuiet';
 import { usePlayer } from '../lib/player';
 import type { Msg } from '../lib/social';
 import { clock } from '../lib/waves';
+import { answeredPic, waveOf } from '../lib/answered';
+import { useWave } from '../lib/chatWave';
 import type { MenuItem } from './WaveSheets';
 import { Icon, Press, T } from './ui';
 
@@ -41,21 +43,54 @@ export function SwipeToReply({ mine, onReply, onHeart, children, off }: { mine: 
   );
 }
 
-/** What a message answers: a thin line and its words. */
-export function Quote({ to, dark, onPress }: { to: NonNullable<Msg['replyTo']>; /** On your own bubble. */ dark?: boolean; onPress?: () => void }) {
-  const { t, colors, rtl } = useSettings();
-  const catalog = useCatalog();
-  const ink = dark ? colors.mineText : colors.text;
-  const line = to.gone ? t('messageGone') : to.body || (to.media === 'photo' ? '📷 ' + t('photoOne') : to.media === 'video' ? '🎥 ' + t('videoOne') : to.media === 'poll' ? '📊 ' + t('pollWord') : to.media === 'sticker' ? '🌟 ' + t('stickerWord') : to.media === 'voice' ? '🎤 ' + t('voiceNoteWord') : to.trackId ? '🎵 ' + (catalog.byId(to.trackId)?.title || '') : '');
+/** The message one answers, as it's told over the answer: whose it is, what it is, and its picture. */
+export type Answered = { to: NonNullable<Msg['replyTo']>; /** Whose it was. */ name?: string; /** Itself, when it's in what the chat has read. */ from?: Msg };
+function useAnswered({ to, name, from }: Answered) {
+  const { t } = useSettings(); const catalog = useCatalog(); const wave = to.gone ? 0 : waveOf(to.body); const w = useWave(wave); const song = to.trackId ? catalog.byId(to.trackId) : undefined; const kind = to.media;
+  const called = kind === 'photo' ? t('photoOne') : kind === 'video' ? t('videoOne') : kind === 'poll' ? t('pollWord') : kind === 'sticker' ? t('stickerWord') : kind === 'voice' ? t('voiceNoteWord') : '';
+  const said = to.gone ? t('messageGone') : wave ? `[${t('waveOne')}]` : to.body || (called ? `[${called}]` : song?.title || '');
+  const pic = answeredPic(to, from, w, song?.cover);
+  return { who: to.mine ? t('youWord') : name || to.by || '', said, pic, plays: kind === 'video' || Boolean(w && w.kind !== 'photo'), whole: kind === 'sticker', square: Boolean(!kind && !wave) };
+}
+function AnsweredPic({ a, size }: { a: ReturnType<typeof useAnswered>; size: number }) {
+  const { colors } = useSettings(); if (!a.pic) return null;
   return (
-    <Press onPress={onPress} disabled={!onPress || to.gone} style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: 8, opacity: 0.75, maxWidth: 240 }}>
-      <View style={{ width: 3, borderRadius: 2, backgroundColor: ink, opacity: 0.6 }} />
-      <View style={{ flexShrink: 1 }}>
-        <T weight="bold" size={11} style={{ color: ink }}>{to.mine ? t('youWord') : t('replyWord')}</T>
-        <T size={13} numberOfLines={2} style={{ color: ink, fontStyle: to.gone ? 'italic' : 'normal', writingDirection: 'auto' as any }}>{/\/wave\?id=\d+\s*$/.test(line) ? '🎬 ' + t('sentAWave') : line}</T>
+    <View style={{ width: a.square || a.whole ? size : size * 0.76, height: size, borderRadius: 7, overflow: 'hidden', backgroundColor: a.whole ? 'transparent' : colors.inSheet, alignItems: 'center', justifyContent: 'center' }}>
+      <Image source={{ uri: a.pic }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={a.whole ? 'contain' : 'cover'} cachePolicy="memory-disk" />
+      {a.plays ? <Icon name="play" size={14} color="#fff" /> : null}
+    </View>
+  );
+}
+
+/** Over an answer: what it answers in a box of its own, with a line on the side it's from. */
+export function AnsweredBox({ mine, onPress, ...x }: Answered & { mine: boolean; onPress?: () => void }) {
+  const { colors, rtl } = useSettings(); const a = useAnswered(x);
+  return (
+    <Press onPress={onPress} disabled={!onPress || x.to.gone} scaleTo={0.98} style={{ flexDirection: mine ? 'row' : 'row-reverse', alignItems: 'center', gap: 5, maxWidth: 260 }}>
+      <View style={{ flexShrink: 1, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 9, minHeight: 40, paddingVertical: 9, paddingHorizontal: 13, borderRadius: 16, backgroundColor: colors.raised }}>
+        <T muted size={14} numberOfLines={2} style={{ flexShrink: 1, lineHeight: 19, writingDirection: rtl ? 'rtl' : 'ltr', textAlign: rtl ? 'right' : 'left', fontStyle: x.to.gone ? 'italic' : 'normal' }}>{a.who ? `\u2068${a.who}\u2069: ` : ''}{`\u2068${a.said}\u2069`}</T>
+        <AnsweredPic a={a} size={42} />
       </View>
+      <View style={{ width: 4, alignSelf: 'stretch', marginVertical: 7, borderRadius: 2, backgroundColor: colors.raised }} />
     </Press>
   );
+}
+
+/** Over the box while you answer one. */
+export function Quote(x: Answered) {
+  const { colors, rtl } = useSettings(); const a = useAnswered(x); const side = { textAlign: rtl ? 'right' as const : 'left' as const };
+  return (
+    <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 10 }}>
+      <View style={{ flex: 1 }}>{a.who ? <T weight="bold" size={13} numberOfLines={1} style={side}>{a.who}</T> : null}<T muted size={13.5} numberOfLines={1} style={side}>{a.said}</T></View>
+      <AnsweredPic a={a} size={38} />
+    </View>
+  );
+}
+
+/** Beside a picture or a wave: sent on to someone else. */
+export function PassOn({ onPress }: { onPress: () => void }) {
+  const { t, colors } = useSettings();
+  return <Press onPress={onPress} hitSlop={8} accessibilityLabel={t('forwardWord')} style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name="w-forward" size={18} /></Press>;
 }
 
 /** Emoji left on a message, over its corner. */
