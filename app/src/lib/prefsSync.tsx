@@ -10,7 +10,9 @@ import { useSettings, type Flags } from './settings';
 import Storage, { readNow } from './storage';
 
 type Prefs = { flags?: Partial<Flags>; lang?: 'ar' | 'en'; size?: number; fade?: number; quiet?: Quiet | null };
+/** What an account picked that the server hasn't got yet: kept whole, as another account's may be on by the time it's sent. */
 const UNSENT = 'luka.prefs.unsent.';
+const keptOf = (raw: string | null): Prefs | null => { try { const p = JSON.parse(raw || 'null'); return p?.flags ? p : null; } catch { return null; } };
 /** The same thing however its parts are ordered. */
 export const asOne = (p: Prefs) => JSON.stringify([Object.entries(p.flags || {}).sort(([a], [b]) => (a < b ? -1 : 1)), p.lang || '', p.size || 1, p.fade || 0, p.quiet ? [p.quiet.from, p.quiet.to] : null]);
 
@@ -22,16 +24,22 @@ export function PrefsSync() {
   const here: Prefs = { flags, lang, size: bigger, fade: crossfade, quiet: quiet || null }; const now = useRef(here); now.current = here; const said = asOne(here);
   // What the server has, as far as this phone knows, and for whom.
   const theirs = useRef<{ id: number; said: string }>({ id: 0, said: '' }); const who = useRef(id); who.current = id;
-  const send = useCallback(async (account: number, key: string) => {
-    const mine = now.current; const what = asOne(mine);
+  const send = useCallback(async (account: number, key: string, mine: Prefs = now.current) => {
+    const what = asOne(mine);
     try {
       await api('/api/app/w/settings', { method: 'PATCH', body: { app_prefs: mine }, token: key });
       if (who.current !== account) return;
       theirs.current = { id: account, said: what }; if (asOne(now.current) === what) await Storage.removeItem(UNSENT + account);
     } catch { /* sent again when the app is next in front */ }
   }, []);
+  const put = useCallback(async (p: Prefs) => { putFlags(p.flags || {}); setBigger(p.size || 1); setCrossfade(p.fade || 0); await setQuietHours(p.quiet || null); }, [putFlags, setBigger, setCrossfade]);
   const read = useCallback(async (account: number, key: string) => {
-    if (readNow(UNSENT + account)) { theirs.current = { id: account, said: '' }; await send(account, key); return; }
+    if (readNow(UNSENT + account)) {
+      // Just come in, with the one before's still on: its own go back on, and those are sent.
+      const kept = theirs.current.id === account ? null : keptOf(readNow(UNSENT + account)); theirs.current = { id: account, said: '' };
+      if (kept) { kept.lang = now.current.lang; await put(kept); if (who.current !== account) return; }
+      await send(account, key, kept || undefined); return;
+    }
     try {
       const got = (await api<{ settings: { app_prefs?: Prefs } }>('/api/app/w/settings', { token: key })).settings.app_prefs || {};
       // Changed here meanwhile, or another account came in: that stands.
@@ -42,9 +50,9 @@ export function PrefsSync() {
       const next: Prefs = { flags: { ...now.current.flags, ...got.flags }, lang: speak, size: got.size || 1, fade: got.fade || 0, quiet: got.quiet || null };
       theirs.current = { id: account, said: asOne(next) };
       if (asOne(next) === asOne(now.current)) return;
-      putFlags(got.flags); if (speak && speak !== now.current.lang) setLang(speak); setBigger(next.size!); setCrossfade(next.fade!); await setQuietHours(next.quiet || null);
+      if (speak && speak !== now.current.lang) setLang(speak); await put({ ...next, flags: got.flags });
     } catch { /* read again when the app is next in front */ }
-  }, [putFlags, send, setBigger, setCrossfade, setLang]);
+  }, [put, send, setLang]);
   const up = ready && loaded && quiet !== undefined;
   useEffect(() => {
     if (!up || !id || !token) return;
@@ -55,7 +63,7 @@ export function PrefsSync() {
   // Something was changed here.
   useEffect(() => {
     if (!up || !id || !token || theirs.current.id !== id || theirs.current.said === said) return;
-    const wait = setTimeout(() => { if (theirs.current.id !== id || theirs.current.said === asOne(now.current)) return; Storage.setItem(UNSENT + id, '1').then(() => send(id, token)); }, 500);
+    const wait = setTimeout(() => { if (theirs.current.id !== id || theirs.current.said === asOne(now.current)) return; Storage.setItem(UNSENT + id, JSON.stringify(now.current)).then(() => send(id, token)); }, 500);
     return () => clearTimeout(wait);
   }, [up, id, token, said, send]);
   return null;

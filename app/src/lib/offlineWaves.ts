@@ -76,18 +76,20 @@ export const stopOffline = () => { if (job) job.stop = true; };
 export async function fetchOffline(count: number, token: string | null, soundOf: (id: number) => string | undefined) {
   if (!DIR || job) return 0;
   const mine = { done: 0, total: count, stop: false }; job = mine; tell();
+  // (Another account in use since: the rest isn't its.)
+  const by = owner; const over = () => mine.stop || owner !== by;
   let kept = 0;
   try {
     const at = await FS.getInfoAsync(DIR); if (!at.exists) await FS.makeDirectoryAsync(DIR, { intermediates: true });
     const have = new Set(list.map((k) => k.id));
-    for (let page = 0; page < 12 && kept < count && !mine.stop; page++) {
+    for (let page = 0; page < 12 && kept < count && !over(); page++) {
       const r = await feed('foryou', token, { skip: [...have] });
       const fresh = (r.waves || []).filter((w) => !have.has(w.id));
       if (!fresh.length) break;
       for (const w of fresh) {
         have.add(w.id);
         // Makers who turned downloads off: theirs stay online.
-        if (w.allowDownload === false || /\.m3u8(\?|$)/.test(w.video) || kept >= count || mine.stop) continue;
+        if (w.allowDownload === false || /\.m3u8(\?|$)/.test(w.video) || kept >= count || over()) continue;
         const files: string[] = []; let size = 0;
         try {
           const local: Wave = { ...w };
@@ -95,10 +97,11 @@ export async function fetchOffline(count: number, token: string | null, soundOf:
           local.video = await take(w.video, 'v', w.kind === 'photo' ? 'jpg' : 'mp4');
           if (w.poster) local.poster = await take(w.poster, 'p', 'jpg').catch(() => '');
           if (w.photos?.length) { const out: string[] = []; for (let i = 0; i < w.photos.length; i++) out.push(await take(w.photos[i], 'f' + i, 'jpg')); local.photos = out; }
+          if (owner !== by) throw new Error('another account');
           const sound = w.trackId ? soundOf(w.trackId) : ''; if (sound) keepSong(sound);
           const k = { id: w.id, at: Date.now(), size, files, wave: local };
           list = [...list, k]; persist(k); kept++; mine.done = kept; tell();
-        } catch { for (const f of files) await FS.deleteAsync(DIR + f, { idempotent: true }).catch(() => {}); }
+        } catch { if (!list.some((k) => k.id === w.id)) for (const f of files) await FS.deleteAsync(DIR + f, { idempotent: true }).catch(() => {}); }
       }
     }
   } finally { job = null; tell(); }
