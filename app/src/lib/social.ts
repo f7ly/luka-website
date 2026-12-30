@@ -1,7 +1,7 @@
 // Like SoundCloud: a song's numbers, comments, reposts, messages and the unread count.
 import { setHere } from './here';
 import { bringAhead } from './momentAhead';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { orGone } from './gone';
 import { shownLang } from './i18n';
@@ -14,7 +14,9 @@ export type TrackStats = { plays: number; likes: number; comments: number; repos
 
 export function useTrackStats(id: number | undefined, token: string | null) {
   const [stats, setStats] = useState<TrackStats | null>(id ? peek<TrackStats>(`/api/app/s/track/${id}`, token) || null : null);
-  const load = () => { if (id) api<TrackStats>(`/api/app/s/track/${id}`, { token }).then(setStats).catch(() => {}); };
+  // (An answer about the song before this one isn't this one's.)
+  const now = useRef(id); now.current = id;
+  const load = () => { if (id) api<TrackStats>(`/api/app/s/track/${id}`, { token }).then((r) => { if (now.current === id) setStats(r); }).catch(() => {}); };
   useEffect(() => { setStats(id ? peek<TrackStats>(`/api/app/s/track/${id}`, token) || null : null); load(); }, [id, token]); // eslint-disable-line react-hooks/exhaustive-deps
   return { stats, setStats, reload: load };
 }
@@ -121,7 +123,9 @@ export const useInboxLost = () => useSyncExternalStore((l) => { inboxWatchers.ad
 const shotsAhead = (list: Thread[]) => { (async () => { for (const x of (list || []).filter((y) => y.moments?.length && y.person).slice(0, 8)) await bringAhead(x.person.id, x.moments!.slice(0, 3), token); })().catch(() => {}); };
 export function loadInbox() {
   if (!token) return Promise.resolve();
-  return api<{ threads: Thread[]; requests?: number }>('/api/app/s/inbox', { token }).then((r) => { inboxLost = false; asking = r.requests || 0; setInbox(r.threads); shotsAhead(r.threads); }).catch(() => { if (!inboxNow()) { inboxLost = true; inboxWatchers.forEach((l) => l()); } });
+  // (Answered after the account was changed: not the one in use now.)
+  const mine = token;
+  return api<{ threads: Thread[]; requests?: number }>('/api/app/s/inbox', { token }).then((r) => { if (mine !== token) return; inboxLost = false; asking = r.requests || 0; setInbox(r.threads); shotsAhead(r.threads); }).catch(() => { if (mine === token && !inboxNow()) { inboxLost = true; inboxWatchers.forEach((l) => l()); } });
 }
 export const useInbox = () => useSyncExternalStore((l) => { inboxWatchers.add(l); return () => { inboxWatchers.delete(l); }; }, inboxNow, inboxNow);
 /** How many message requests wait. */
@@ -145,6 +149,6 @@ export const setChat = (id: number, c: Conversation) => { chats.set(id, c.person
 export const searchChats = (term: string) => searchLines(token, term);
 /** Start loading a conversation before it opens (a finger on the row is enough). */
 export function warmChat(id: number) {
-  if (!token || chats.has(id)) return;
-  api<Conversation>(`/api/app/s/messages/${id}`, { token }).then((c) => setChat(id, c)).catch(() => {});
+  if (!token || chats.has(id)) return; const mine = token;
+  api<Conversation>(`/api/app/s/messages/${id}`, { token }).then((c) => { if (mine === token) setChat(id, c); }).catch(() => {});
 }

@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 const LIB = new URL('../app/src/lib/', import.meta.url).href;
 const FAKE = {
   'react-native': 'const S = globalThis.__phone; export const Platform = { get OS() { return S().os; } }; export const Linking = { openURL: async () => {} }; export const AppState = { addEventListener: (_n, f) => { S().woke = f; return { remove() {} }; } }; export const Share = { share: async () => {} };',
-  react: 'export const useSyncExternalStore = (sub, get) => get(); export const createContext = () => null; export const useContext = () => null; export const useEffect = () => {};',
+  react: 'export const useSyncExternalStore = (sub, get) => get(); export const createContext = () => null; export const useContext = () => null; export const useEffect = () => {}; export const useState = (v) => [typeof v === "function" ? v() : v, () => {}]; export const useRef = (v) => ({ current: v });',
   expo: 'export const requireOptionalNativeModule = () => null;',
   'expo-constants': 'export default { expoConfig: { version: "1" } };',
   'expo-localization': 'export const getLocales = () => [{ languageCode: "en" }];',
@@ -18,7 +18,7 @@ const FAKE = {
 const LIBS = {
   account: 'export const inWaves = (a) => (a.waves ? { ...a, ...a.waves } : a);',
   storage: 'const S = globalThis.__phone; const kv = () => S().kv; const Storage = { getItem: async (k) => kv().get(k) ?? null, setItem: async (k, v) => { kv().set(k, String(v)); }, removeItem: async (k) => { kv().delete(k); }, getAllKeys: async () => [...kv().keys()] }; export default Storage; export const readNow = (k) => kv().get(k) ?? null;',
-  api: 'const S = globalThis.__phone; export class ApiError extends Error { constructor(m, s) { super(m); this.status = s; } } export const API_BASE = "https://x"; export const peek = () => null; export const keepAnswer = () => {}; export const api = (path, o = {}) => S().api(path, o);',
+  api: 'const S = globalThis.__phone; export class ApiError extends Error { constructor(m, s) { super(m); this.status = s; } } export const API_BASE = "https://x"; export const peek = () => null; export const waitingFor = () => []; export const warm = () => {}; export const keepAnswer = () => {}; export const api = (path, o = {}) => S().api(path, o);',
   errors: 'export const reportError = () => {};',
   waves: 'const S = globalThis.__phone; export const feed = (...a) => S().feed(...a); export const patchWave = (id, p) => { S().waves.set(id, { ...(S().waves.get(id) || {}), ...p }); };',
   wavesDb: 'const S = globalThis.__phone; export const accOf = (t) => (t ? t.slice(-12) : "-"); export const forgetWaves = () => {}; export const keepWaves = () => {}; export const keepList = () => {}; export const keptList = () => []; export const noteWaveSeen = () => {}; let told = () => {}; export const whenDropped = (f) => { told = f; }; export const dropWave = (id) => { S().dropped.push(id); told((w) => w.id === id); }; export const dropWavesBy = (kind, id) => told((w) => (kind === \'artist\' ? w.author.artistId === id : !w.author.artistId && w.author.id === id));',
@@ -26,7 +26,7 @@ const LIBS = {
   db: 'const S = globalThis.__phone; export const sqliteReady = true; export const database = () => S().db; export const quietly = (f) => { if (!S().db) return false; try { f(S().db); return true; } catch { return false; } };',
   secure: 'export const getItemAsync = async () => null; export const setItemAsync = async () => {};',
   chatVideo: 'export const sendChatVideo = async () => ({});',
-  messagesDb: 'export const forgetLines = () => {};', metrics: 'export const timeRequest = () => () => {};',
+  messagesDb: 'export const forgetLines = () => {}; export const keepLines = () => {}; export const dropMissing = () => {}; export const searchLines = () => [];', metrics: 'export const timeRequest = () => () => {};',
 };
 registerHooks({
   resolve(spec, context, next) {
