@@ -259,10 +259,11 @@ export async function downloadSongs(urls: string[], onProgress?: (done: number, 
 }
 
 export async function removeDownloads(urls: string[]) {
+  // (Out of the account's list first: it's written down as it is now.)
+  for (const url of urls) owned?.delete(nameOf(url));
   if (urls.length) hooks.remove?.(urls);
   for (const url of urls) {
     const name = nameOf(url);
-    owned?.delete(name);
     // Still in line or on its way: stopped.
     const at = queue.findIndex((job) => job.name === name);
     if (at >= 0) { queue.splice(at, 1); finish(name, false); }
@@ -279,8 +280,8 @@ export async function removeAllDownloads() {
   const urls = [...downloaded.keys()].map((name) => SAVED_DIR + name);
   queue.splice(0).forEach((job) => finish(job.name, false));
   pending.forEach((_, name) => { dropped.add(name); tasks.get(name)?.cancelAsync?.().catch?.(() => {}); });
-  if (owned?.size) hooks.remove?.([...owned]);
-  owned?.clear();
+  const mine = ownedNames(); owned?.clear();
+  if (mine.length) hooks.remove?.(mine);
   downloaded.clear();
   await Promise.all(urls.map(drop));
   changed();
