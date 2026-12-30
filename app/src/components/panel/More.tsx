@@ -32,7 +32,7 @@ export function PanelMore({ foot, counts }: { foot: number; counts?: { verify: n
 
 // ---- Reports: waves, stories and comments someone reported, and who asks to have theirs back. ----
 type WaveRow = { id: number; poster: string; caption: string; author: string; status: string; reports: number; reasons: string };
-type Safety = { appeals: { id: number; author: string; words: string; poster?: string; media?: string; at: string }[]; stories: { id: number; author: string; poster: string; caption: string; why: string; at: string }[]; comments: { id: number; waveId: number; author: string; body: string; why: string; at: string }[] };
+type Safety = { appeals: { id: number; author: string; words: string; poster?: string; media?: string; at: string }[]; stories: { id: number; author: string; poster: string; caption: string; why: string; at: string }[]; comments: { id: number; waveId: number; author: string; body: string; why: string; at: string }[]; storyComments?: { id: number; author: string; body: string; why: string }[] };
 export function PanelReports({ foot }: { foot: number }) {
   const { t, rtl } = useSettings(); const w = usePanel<{ waves: WaveRow[] }>(by('app/waves'), 30); const s = usePanel<Safety>(by('app/safety'), 30); const { run } = useDo(); const [gone, setGone] = useState<string[]>([]);
   if (!w.data || !s.data) return <None load again={(w.failed || s.failed) && (() => { w.load(); s.load(); })} />;
@@ -44,6 +44,7 @@ export function PanelReports({ foot }: { foot: number }) {
     ...w.data.waves.filter((x) => x.reports || x.status === 'review').map((x) => card('w' + x.id, x.poster, x.author, why(x.reasons) || t('pnReported'), x.caption, () => router.push({ pathname: '/wave', params: { id: String(x.id) } }), [t('pnRemove'), () => act('w' + x.id, 'app/waves/' + x.id, { status: 'removed' }, t('pnDeleted'))], [t('pnKeep'), () => act('w' + x.id, 'app/waves/' + x.id, { status: 'live' }, t('pnDone'))])),
     ...s.data.stories.map((x) => card('s' + x.id, x.poster, x.author, t('pnStory') + (x.why ? ' · ' + why(x.why) : ''), x.caption, undefined, [t('pnRemove'), () => act('s' + x.id, 'app/safety/story/' + x.id, { remove: true }, t('pnDeleted'))], [t('pnKeep'), () => act('s' + x.id, 'app/safety/story/' + x.id, { remove: false }, t('pnDone'))])),
     ...s.data.comments.map((x) => card('c' + x.id, '', x.author, t('pnComment') + (x.why ? ' · ' + why(x.why) : ''), x.body, () => router.push({ pathname: '/wave', params: { id: String(x.waveId) } }), [t('pnRemove'), () => act('c' + x.id, 'app/safety/comment/' + x.id, { remove: true }, t('pnDeleted'))], [t('pnKeep'), () => act('c' + x.id, 'app/safety/comment/' + x.id, { remove: false }, t('pnDone'))])),
+    ...(s.data.storyComments || []).map((x) => card('sc' + x.id, '', x.author, t('pnStory') + ' · ' + t('pnComment') + (x.why ? ' · ' + why(x.why) : ''), x.body, undefined, [t('pnRemove'), () => act('sc' + x.id, 'app/safety/story-comment/' + x.id, { remove: true }, t('pnDeleted'))], [t('pnKeep'), () => act('sc' + x.id, 'app/safety/story-comment/' + x.id, { remove: false }, t('pnDone'))])),
   ].filter(Boolean);
   return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: EDGE, paddingTop: 10, gap: 12, paddingBottom: foot }}>{cards.length ? cards : <None word={t('pnClear')} />}</ScrollView>;
 }

@@ -36,7 +36,7 @@ const OPEN = [
   [['POST'], /^app\/tracks$/, 'song'], [['PUT', 'DELETE'], /^app\/tracks\/(\d+)$/, 'song'], [['PATCH'], /^app\/tracks\/(\d+)\/words$/, 'lyrics'],
   [['POST'], /^app\/artists$/, 'artist'], [['PUT', 'DELETE'], /^app\/artists\/(\d+)$/, 'artist'],
   [['POST'], /^app\/artists\/(\d+)\/(sync|publish|link|invite|unlink|back|spotify|username)$/, 'artist'],
-  [['PATCH'], /^app\/waves\/(\d+)$/, 'wave'], [['PATCH'], /^app\/safety\/(story|comment)\/(\d+)$/, 'report'],
+  [['PATCH'], /^app\/waves\/(\d+)$/, 'wave'], [['PATCH'], /^app\/safety\/(story|comment|story-comment)\/(\d+)$/, 'report'],
   [['POST'], /^app\/notify$/, 'alert'], [['DELETE'], /^app\/errors\/(\d+)$/, ''],
   [['GET'], /^app\/config$/], [['PATCH'], /^app\/config$/, 'switch'],
   [['GET'], /^tickets(\/quick-replies|\/ai)?$/], [['PUT'], /^tickets\/(quick-replies|ai)$/, 'tickets'],
