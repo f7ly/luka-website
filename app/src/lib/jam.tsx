@@ -5,6 +5,7 @@ import { Alert } from 'react-native';
 import { useAccount } from './account';
 import { api, API_BASE } from './api';
 import { useCatalog, type Track } from './catalog';
+import { afterTold } from './jamNow';
 import { livePosition, pendingSeek, usePlayer } from './player';
 import { useSettings } from './settings';
 
@@ -53,7 +54,7 @@ export function JamProvider({ children }: { children: ReactNode }) {
   const push = useCallback(() => {
     const j = jamRef.current;
     if (!j?.mine) return;
-    call<{ jam: Jam }>(`/api/app/jam/${j.code}`, { method: 'PUT', body: state() }).then((r) => setJam(r.jam)).catch(() => {});
+    call<{ jam: Jam }>(`/api/app/jam/${j.code}`, { method: 'PUT', body: state() }).then((r) => setJam((on) => afterTold(on, r.jam))).catch(() => {});
   }, [call]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (jam?.mine) push(); }, [player.current?.id, player.playing, jam?.mine, jam?.code, push]);
   useEffect(() => {
