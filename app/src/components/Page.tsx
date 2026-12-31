@@ -9,6 +9,7 @@ import { usePlayer } from '../lib/player';
 import { useSettings, Wearing } from '../lib/settings';
 import { useClockOver } from '../lib/clock';
 import { ofMusic, opposite } from '../lib/themes';
+import { barFollows, useBehindBar } from '../lib/barSize';
 import { barTop } from './BottomBar';
 import { Wave, WAVE } from './Wave';
 import { MiniPlayer } from './MiniPlayer';
@@ -54,7 +55,7 @@ function Sheet({ wave, children, inTabs = true, top = true, header, bar, pullCol
   const [scrolled, setScrolled] = useState(false);
   const bottom = (inTabs ? barTop(insets.bottom) + 16 : insets.bottom + 16) + (current ? 70 : 0);
   const y = useSharedValue(0);
-  const hasBar = Boolean(bar);
+  const hasBar = Boolean(bar); const behind = useBehindBar();
   const endRef = useRef(onNearEnd);
   endRef.current = onNearEnd;
   const reachEnd = useCallback(() => endRef.current?.(), []);
@@ -80,8 +81,9 @@ function Sheet({ wave, children, inTabs = true, top = true, header, bar, pullCol
       asked.value = e.contentSize.height;
       runOnJS(reachEnd)();
     }
+    if (behind) barFollows(e.contentOffset.y, e.contentSize.height - e.layoutMeasurement.height);
     pull.onScroll(e.contentOffset.y);
-  }, onEndDrag: (e) => { pull.onEnd(e.contentOffset.y); } }, [hasBar, wantsEnd, waved, pictured]);
+  }, onEndDrag: (e) => { pull.onEnd(e.contentOffset.y); } }, [hasBar, wantsEnd, waved, pictured, behind]);
   // How far the page is pulled down (while it loads it's held down too): pictures stretch to fill it.
   const pulled = useDerivedValue(() => y.value - pull.hold.value);
   const fill = useAnimatedStyle(() => ({ height: Math.max(0, -pulled.value) + 2 }));

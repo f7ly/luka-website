@@ -1,9 +1,10 @@
 import { Tabs } from 'expo-router/js-tabs';
 import { Ground } from '../../components/Backdrop';
 import { TabBar } from '../../components/TabBar';
+import { BehindBar } from '../../lib/barSize';
 import { useSettings } from '../../lib/settings';
 
-const ground = ({ children, route }: any) => <Ground own={route.name === 'waves'}>{children}</Ground>;
+const ground = ({ children, route }: any) => <BehindBar.Provider value><Ground own={route.name === 'waves'}>{children}</Ground></BehindBar.Provider>;
 
 export default function TabsLayout() {
   const { t, colors } = useSettings();

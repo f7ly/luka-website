@@ -50,7 +50,7 @@ export function WavesBar({ inset, on }: { inset: number; /** Drawn over a page t
   const talks = bubble && place !== 'inbox' && news.length > 0;
   const say = dark ? colors.over : colors.solid; const sayInk = dark ? colors.overText : colors.solidText;
   return (
-    <BottomBar inset={inset} dark={place === 'feed'} film={place === 'feed'} fade={place !== 'feed'} plus={{ label: t('postWave'), onPress: () => (me ? startWave(router.push) : signIn()) }} items={[
+    <BottomBar live inset={inset} dark={place === 'feed'} film={place === 'feed'} fade={place !== 'feed'} plus={{ label: t('postWave'), onPress: () => (me ? startWave(router.push) : signIn()) }} items={[
       { key: 'home', icon: 'w-home', iconOn: 'w-home-on', label: t('home'), on: home, onPress: () => feed('foryou') },
       { key: 'friends', icon: 'w-people', iconOn: 'w-people-on', label: t('friends'), on: friends, onPress: () => feed('friends') },
       { key: 'inbox', icon: 'w-inbox', iconOn: 'w-inbox-on', label: waiting ? `${t('inboxWord')}, ${waiting}` : t('inboxWord'), on: place === 'inbox', onPress: () => (me ? goWaves('inbox') : signIn()), dot: waiting > 0 },

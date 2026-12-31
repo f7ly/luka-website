@@ -16,7 +16,7 @@ import type { IconName } from './icons';
 import { barTop, BottomBar, type BarItem } from './BottomBar';
 import { MiniPlayer } from './MiniPlayer';
 import { WavesBar } from './WavesBar';
-import { sideAt, UNDER } from '../lib/wavesNav';
+import { overAt, sideAt, UNDER } from '../lib/wavesNav';
 import { Icon, Press, T } from './ui';
 import { clear } from '../lib/themes';
 
@@ -36,7 +36,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
   // It stands over every page, so a maker's profile coming in "over" it is its right side cut away as far as the profile has come.
   const { width: across } = useWindowDimensions();
   const cut = useAnimatedStyle(() => ({ transform: [{ translateX: -sideAt.value * across }], overflow: sideAt.value > 0 ? 'hidden' : 'visible' }));
-  const aside = useAnimatedStyle(() => ({ transform: [{ translateX: sideAt.value * across * (1 - UNDER) }] }));
+  const aside = useAnimatedStyle(() => ({ transform: [{ translateX: sideAt.value * across * (1 - UNDER) }, { translateY: overAt.value * 150 }] as any }));
   const { colors, rtl, t } = useSettings();
   const account = useAccount();
   const partner = usePartner(); const artistMode = account.asArtist && Boolean(account.listener?.artist);
@@ -85,7 +85,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
       </Modal>
       <LinearGradient pointerEvents="none" colors={[clear(colors.bg, 0), clear(colors.bg, 0.6)]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: -30 }} />
       <MiniPlayer />
-      <BottomBar dark={!colors.theme} inset={insets.bottom} items={[
+      <BottomBar live dark={!colors.theme} inset={insets.bottom} items={[
         // Settings › Content and display can hide the Create button, like Spotify.
         ...state.routes.filter((r) => !(r.name === 'create' && wavesOn) && !(r.name === 'waves' && !wavesOn)).map((route) => {
           const focused = state.routes[state.index]?.key === route.key; const [icon, iconOn] = ICONS[route.name] ?? ['w-circle', 'w-dot-on'];

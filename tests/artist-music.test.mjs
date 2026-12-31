@@ -108,5 +108,5 @@ test('an artist nobody runs from an account has the same tab: lengths and uses, 
 test('covers on an artist’s tab and a sound’s page are whole, and a long name stays readable', async () => {
   const { readFileSync } = await import('node:fs'); const read = (p) => readFileSync(new URL('../app/src/' + p, import.meta.url), 'utf8');
   const tab = read('components/ArtistMusic.tsx'); assert.doesNotMatch(tab, /<Cover |adjustsFontSizeToFit/); assert.match(tab, /<WholeCover track=\{track\} room=\{ROOM\}/); assert.match(tab, /<RowPlace/);
-  assert.match(read('app/sound.tsx'), /const TALL = Math\.min\(width, Math\.round\(width \/ shape\)\);/);
+  assert.match(read('app/sound.tsx'), /numberOfLines=\{2\} accessibilityRole="header"/);
 });

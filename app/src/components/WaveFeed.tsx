@@ -11,7 +11,8 @@ import { Translated } from './Translated';
 import { useAwake } from '../lib/awake';
 import { useHushed } from '../lib/voiceQuiet';
 import { framesOf } from '../lib/videoStill';
-import { SongPanel } from './SongPanel';
+import { SoundSheet, SOUND_PART, SOUND_SMALL } from './SoundSheet';
+import { overAt } from '../lib/wavesNav';
 import { useHere } from '../lib/here';
 import { HereDot, Ring, ringOf } from './FaceFrame';
 import { handStories, highlightsOf, storiesOf } from '../lib/stories';
@@ -26,13 +27,14 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, useWindowDimensions, View } from 'react-native';
-import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withDelay, withSequence, withSpring, withTiming, Extrapolation, type SharedValue } from 'react-native-reanimated';
+import Animated, { Easing, interpolate, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withRepeat, withDelay, withSequence, withSpring, withTiming, Extrapolation, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { api, lastMade } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { onChange } from '../lib/fresh';
 import { useFit } from '../lib/screenFit';
+import { barFollowsList, useBehindBar } from '../lib/barSize';
 import { BAR_LIFT, OverPicture, SHADE } from '../lib/onPicture';
 import { calmly, FeedAcross, FeedScroll, setLastPhoto, setBare, setSeeking, useBare, useSeeking, useSideways } from '../lib/seeking';
 import { useSettings } from '../lib/settings';
@@ -137,7 +139,7 @@ function useAhead(list: Wave[], active: number, focused: boolean) {
 }
 
 export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd, loading, empty, bottomInset = 0, onRemoved, onRefresh, onIndex, calm: outside, openComment, opened, across }: Props) {
-  const ownCalm = useSharedValue(0);
+  const ownCalm = useSharedValue(0); const behind = useBehindBar();
   const calm = outside || ownCalm;
   const [refreshing, setRefreshing] = useState(false);
   const pull = useSharedValue(0);
@@ -189,6 +191,10 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
   // (The panel's own play button counts as asking for the sound.)
   const openSong = useCallback((w: Wave) => { turnSoundOn(); setSong(w); }, []);
   const singing = useRef(false); singing.current = Boolean(song);
+  // Nothing under the sound's sheet moves, up or sideways, while it's on screen.
+  const held = Boolean(song) && focused; useEffect(() => { if (!held) return; setSeeking(true); return () => setSeeking(false); }, [held]);
+  // Waves' own bar goes down as it comes up.
+  useAnimatedReaction(() => calm.value, (v) => { if (behind && held) overAt.value = v; }, [behind, held]); useEffect(() => { if (behind && !held) overAt.value = 0; }, [held]); // eslint-disable-line react-hooks/exhaustive-deps
   const ended = useCallback((id: number) => {
     const { list: l, active: a, height: h } = now.current;
     if (singing.current) return;
@@ -210,13 +216,13 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
     window.addEventListener('keydown', go); return () => window.removeEventListener('keydown', go);
   }, [focused, comments, more]);
   // Comments up: the wave shrinks to the room left above them and keeps playing, like TikTok.
-  const room = (opened ? height : screen) * (1 - COMMENTS_PART) - insetsTop - 6;
-  const small = Math.min(1, Math.max(0.2, Math.min(0.49, room / (height * 0.42)))); const left = Math.min(height, room / small);
+  const over = opened ? height : screen; const room = song ? over - Math.round(over * SOUND_PART) - insetsTop : over * (1 - COMMENTS_PART) - insetsTop - 6;
+  const small = song ? SOUND_SMALL : Math.min(1, Math.max(0.2, Math.min(0.49, room / (height * 0.42)))); const left = Math.min(height, room / small);
   const shrink = useAnimatedStyle(() => ({
     height: interpolate(calm.value, [0, 1], [height, left], Extrapolation.CLAMP),
     transform: [{ translateY: interpolate(calm.value, [0, 1], [0, insetsTop], Extrapolation.CLAMP) }, { scale: interpolate(calm.value, [0, 1], [1, small], Extrapolation.CLAMP) }],
     transformOrigin: 'top',
-    borderRadius: interpolate(calm.value, [0, 1], [0, 16 / small], Extrapolation.CLAMP),
+    borderRadius: interpolate(calm.value, [0, 1], [0, song ? 0 : 16 / small], Extrapolation.CLAMP),
   }) as any);
   // What's kept of it is a little over the middle.
   const middle = useAnimatedStyle(() => ({ transform: [{ translateY: interpolate(calm.value, [0, 1], [0, -(height - left) * 0.44], Extrapolation.CLAMP) }] }));
@@ -254,8 +260,8 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
         maxToRenderPerBatch={2}
         // (Never taken off and put back while near: a video put back shows black for a moment.)
         removeClippedSubviews={false}
-        onScroll={onRefresh ? (e) => { pull.value = e.nativeEvent.contentOffset.y; } : undefined}
-        scrollEventThrottle={onRefresh ? 32 : undefined}
+        onScroll={onRefresh ? (e) => { pull.value = e.nativeEvent.contentOffset.y; if (behind) barFollowsList(e); } : undefined}
+        scrollEventThrottle={onRefresh ? 16 : undefined}
       />
       </GestureDetector>
       </FeedScroll.Provider></FeedAcross.Provider>
@@ -265,7 +271,7 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
       {onRefresh ? <PullSpinner y={pull} refreshing={refreshing} top={insetsTop + 52} light /> : null}
       <WaveComments wave={comments} onClose={() => setComments(null)} part={COMMENTS_PART} calm={calm} focus={openComment} />
       <WaveMore wave={more} onClose={() => setMore(null)} onRemoved={onRemoved} />
-      {song ? <SongPanel key={song.id} wave={song} onClose={() => setSong(null)} /> : null}
+      {song ? <SoundSheet key={song.id} wave={song} tall={Math.round(over * SOUND_PART)} calm={calm} here={focused} onClose={() => setSong(null)} /> : null}
     </View>
   );
 }
