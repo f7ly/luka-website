@@ -6,7 +6,8 @@
 import { Image } from 'expo-image';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { FeedAcross, FeedScroll } from '../lib/seeking';
+import { FeedAcross, FeedBack, FeedScroll } from '../lib/seeking';
+import { useBackSwipe } from '../lib/backSwipe';
 import { posted } from '../lib/justPosted';
 import { SharpImage } from './SharpImage';
 import { MovingPhoto, WholePhoto, type Edits } from './WaveLook';
@@ -110,6 +111,7 @@ export function PhotoPager({ photos, width, height, fit, playing, active = true,
 
   // In a feed: at the last photo the same swipe goes on to the page's own.
   const feed = useContext(FeedScroll); const across = useContext(FeedAcross);
+  const leave = useContext(FeedBack); const out = useBackSwipe(Boolean(leave) && index === 0 && count > 1, () => leave?.());
   const own = useMemo(() => (across && feed ? Gesture.Native().simultaneousWithExternalGesture(across, feed) : null), [across, feed]);
   // (A browser takes every sideways swipe for itself; from the last photo it leaves the one onwards alone.)
   const onward = Platform.OS === 'web' && own && index === count - 1 ? ({ touchAction: 'pan-y pan-left' } as any) : null;
@@ -129,7 +131,7 @@ export function PhotoPager({ photos, width, height, fit, playing, active = true,
   );
   return (
     <>
-      {own ? <GestureDetector gesture={own}>{pages}</GestureDetector> : pages}
+      {own ? <GestureDetector gesture={leave ? Gesture.Race(out, own) : own}>{pages}</GestureDetector> : pages}
       {count > 1 ? <Dots count={count} index={index} bottom={dotsBottom} /> : null}
     </>
   );

@@ -142,7 +142,7 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
           </View>
         ) : null}
       </View>}
-      <Animated.ScrollView key={waves && !searching ? 'inbox' : 'list'} onScroll={onRoll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" onScrollBeginDrag={() => setMenu(false)} contentContainerStyle={{ padding: 16, paddingTop: waves && !searching ? 0 : 8, paddingBottom: insets.bottom + 120 }}>
+      <Animated.ScrollView key={waves && !searching ? 'inbox' : 'list'} onScroll={onRoll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" onScrollBeginDrag={() => setMenu(false)} contentContainerStyle={{ padding: 16, paddingTop: waves && !searching ? 0 : 8, paddingBottom: insets.bottom + (overBar ? 120 : 30) }}>
         {waves && !searching ? (
           <View style={{ height: spot.end + 4, marginHorizontal: -16 }}>
             <InboxSea look={look} inset={insets.top} playing={here && !away} />

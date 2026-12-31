@@ -124,11 +124,13 @@ export function ArtistMusic({ id, rows }: { id: number; /** How many trdds are d
   const goTo = (i: number) => { at.value = withTiming(i, { duration: 320, easing: Easing.out(Easing.cubic) }); arrive(i); };
   const swipe = useMemo(() => {
     const land = (i: number) => arriveRef.current(i); const way = rtl ? 1 : -1;
-    return Gesture.Pan().activeOffsetX([-10, 10]).failOffsetY([-14, 14])
+    // Past the first or the last cover the swipe is the page's own.
+    const right = rtl ? front < last : front > 0, left = rtl ? front > 0 : front < last;
+    return Gesture.Pan().enabled(right || left).activeOffsetX([left ? -10 : -9999, right ? 10 : 9999]).failOffsetX([left ? -9999 : -10, right ? 9999 : 10]).failOffsetY([-14, 14])
       .onStart(() => { from.value = at.value; })
       .onUpdate((e) => { const v = from.value + (way * e.translationX) / STEP; at.value = v < 0 ? v * 0.3 : v > last ? last + (v - last) * 0.3 : v; })
       .onEnd((e) => { const to = Math.max(0, Math.min(last, Math.round(at.value + (way * e.velocityX) / 1400))); at.value = withTiming(to, { duration: 300, easing: Easing.out(Easing.cubic) }); runOnJS(land)(to); });
-  }, [rtl, last]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rtl, last, front]); // eslint-disable-line react-hooks/exhaustive-deps
   const signed = (go: () => void) => () => (account.token ? go() : router.push('/account'));
   // No featured wave on its sound page yet: the artist adds one from here.
   const missing = (x: Track) => d.mine && !(d.featured || []).includes(x.id);
