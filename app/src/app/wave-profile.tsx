@@ -388,7 +388,9 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const topName = useAnimatedStyle(() => ({ opacity: interpolate(pulled.value, [64, 96], [0, 1], Extrapolation.CLAMP), transform: [{ translateY: interpolate(pulled.value, [64, 96], [8, 0], Extrapolation.CLAMP) }] }));
   // A swipe sideways over the waves goes to the next tab.
   const step = (left: boolean) => { const i = tabs.findIndex((x) => x.key === tab); const to = tabs[i + ((left !== rtl) ? 1 : -1)]; if (to) setTab(to.key as Tab); };
-  const sideways = Gesture.Pan().activeOffsetX(side ? [-30, 9999] : [-30, 30]).failOffsetY([-14, 14]).hitSlop({ left: -34 }).onEnd((e) => { if (Math.abs(e.translationX) > 50 || Math.abs(e.velocityX) > 600) runOnJS(step)(e.translationX < 0); });
+  // Only where there is a tab that way: with none, the swipe is the page's own way back, from anywhere on it.
+  const spot = tabs.findIndex((x) => x.key === tab); const toNext = spot >= 0 && spot < tabs.length - 1, toLast = spot > 0; const onRight = !side && (rtl ? toNext : toLast), onLeft = rtl ? toLast : toNext;
+  const sideways = Gesture.Pan().enabled(rowed && (onLeft || onRight)).activeOffsetX([onLeft ? -30 : -9999, onRight ? 30 : 9999]).failOffsetX([onLeft ? -9999 : -12, onRight ? 9999 : 12]).failOffsetY([-14, 14]).hitSlop({ left: -34 }).onEnd((e) => { if (Math.abs(e.translationX) > 50 || Math.abs(e.velocityX) > 600) runOnJS(step)(e.translationX < 0); });
   const back = useAnimatedStyle(() => { const v = pulled.value - pull.hold.value; return (v < 0 ? { height: BG - v, transform: [{ translateY: 0 }] } : { height: BG, transform: [{ translateY: -v }] }) as any; });
   const tabRow = <TabPills tabs={tabs} at={Math.max(0, tabs.findIndex((x) => x.key === tab))} onPick={(k) => setTab(k as Tab)} width={width} rtl={rtl} />;
   const inTab = (k: Tab, shown: Wave[]) => (
