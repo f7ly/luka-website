@@ -247,7 +247,7 @@ export default function Find() {
       </Wearing>
 
       {!q ? (
-        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingTop: 25, paddingBottom: insets.bottom + 140 }}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingTop: 25, paddingBottom: insets.bottom + 40 }}>
           {recentItems.length ? (
             <Animated.View entering={appear}>
               <View style={[row, { justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: SIDE, marginBottom: 6 }]}>
@@ -270,7 +270,7 @@ export default function Find() {
         <>
           <Tabs style={{ marginTop: 23, marginBottom: 9 }} on={tab} onPick={(k) => { setTab(k); list.current?.scrollToOffset({ offset: 0, animated: false }); }} items={[['top', t('topTab')], ['songs', t('songs')], ['artists', t('artistsChip')], ['playlists', t('playlists')]]} />
           <FlatList showsVerticalScrollIndicator={false} ref={list} style={{ flex: 1 }} data={rows} keyExtractor={(r) => r.key} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" initialNumToRender={12} maxToRenderPerBatch={10} windowSize={7}
-            contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}
+            contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
             renderItem={({ item: r }) => (r.track ? trackRow(r.track, tracks) : r.person ? personRow(r.person) : r.list ? listRow(r.list) : r.artist ? artistRow(r.artist, undefined, r.best) : r.word ? wordRow(r.word) : null)}
             ListEmptyComponent={(
               <View style={{ alignItems: 'center', paddingTop: 40, paddingHorizontal: 30, gap: 8 }}>

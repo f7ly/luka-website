@@ -3,10 +3,12 @@
 // Who you see least has a page of its own (`only`), where several are unfollowed at once.
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useBackSwipe } from '../lib/backSwipe';
 import { goBack } from '../lib/goBack';
 import { says } from '../lib/searchIndex';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, View, useWindowDimensions } from 'react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Count, MainButton, PageHead, Pills, SearchBox } from '../components/kit';
@@ -95,6 +97,7 @@ function Lists() {
   const at = useSharedValue(order.indexOf(kind) * width);
   const onScroll = useAnimatedScrollHandler((e) => { at.value = e.contentOffset.x; });
   const go = (k: Listed) => { setKind(k); pages.current?.scrollTo({ x: order.indexOf(k) * width, animated: true }); };
+  const out = useBackSwipe(kind === order[0], () => goBack());
   const each = (width - 28) / order.length;
   const line = useAnimatedStyle(() => ({ transform: [{ translateX: (at.value / width) * each }] }));
   const said = { followers: 'nFollowers', following: 'nFollowing', friends: 'nFriends' } as const;
@@ -108,6 +111,7 @@ function Lists() {
         </View>
         <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, bottom: 7, width: each, alignItems: 'center' }, line]}><View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.solid }} /></Animated.View>
       </View>
+      <GestureDetector gesture={out} touchAction="auto">
       <Animated.ScrollView ref={pages} horizontal pagingEnabled showsHorizontalScrollIndicator={false} bounces={false} scrollEventThrottle={16} onScroll={onScroll} keyboardShouldPersistTaps="handled"
         contentOffset={{ x: order.indexOf(kind) * width, y: 0 }} onLayout={() => { if (order.indexOf(kind)) pages.current?.scrollTo({ x: order.indexOf(kind) * width, animated: false }); }}
         onMomentumScrollEnd={(e) => { const k = order[Math.round(e.nativeEvent.contentOffset.x / width)]; if (k && k !== kind) setKind(k); }}>
@@ -117,6 +121,7 @@ function Lists() {
           </View>
         ))}
       </Animated.ScrollView>
+      </GestureDetector>
     </View>
   );
 }
@@ -299,7 +304,7 @@ function LeastPage() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <PageHead title={t('leastInteracted')} close onBack={() => goBack()} end={list.length ? <Press onPress={() => setPicked(all ? new Set() : new Set(list.map(keyOf)))} hitSlop={10} disabled={busy} style={{ maxWidth: 110 }}><T weight="semi" size={15.5} numberOfLines={1} maxFontSizeMultiplier={1.1}>{t(all ? 'deselectAll' : 'selectAll')}</T></Press> : undefined} />
-      <FlatList data={list} extraData={picked} keyExtractor={keyOf} contentContainerStyle={{ paddingTop: 12, paddingBottom: insets.bottom + 100 }}
+      <FlatList data={list} extraData={picked} keyExtractor={keyOf} contentContainerStyle={{ paddingTop: 12, paddingBottom: insets.bottom + (n ? 100 : 30) }}
         ListEmptyComponent={people ? <T muted style={{ textAlign: 'center', marginTop: 60, paddingHorizontal: 40 }}>{t('nothingYet')}</T> : failed ? <Press onPress={load} style={{ alignItems: 'center', gap: 10, paddingTop: 70 }}><Icon name="cloud-offline-outline" size={38} color={colors.muted} /><T weight="bold" size={15}>{t('tryAgain')}</T></Press> : <PeopleShapes button={false} />}
         renderItem={({ item: p }) => { const on = picked.has(keyOf(p)); return (
           <PersonLine person={p} size={58} tall={76} under={lastWave(p, t)} onPress={() => { if (!busy) flip(p); }} onLongPress={() => open(p)}

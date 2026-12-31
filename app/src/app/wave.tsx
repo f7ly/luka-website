@@ -19,7 +19,7 @@ import { dropWave, waveById } from '../lib/wavesDb';
 import { usePlayer } from '../lib/player';
 import { askReposts } from '../components/WaveRepost';
 import { OverPicture } from '../lib/onPicture';
-import { useBare, useSeeking } from '../lib/seeking';
+import { FeedBack, useBare, useSeeking } from '../lib/seeking';
 import { useSettings } from '../lib/settings';
 import { handedWaves, listOf, oneWave, savedWaves, useViewing, type Wave } from '../lib/waves';
 
@@ -74,10 +74,10 @@ export default function WaveScreen() {
       <GestureDetector gesture={side.gesture} touchAction="pan-y">
       <Animated.View style={[{ flex: 1 }, side.moved]}>
       {waves ? (
-        <WaveFeed across={side.across} waves={waves} height={height} startIndex={start} onIndex={setAt} focused={focused && !resting && !beside} bottomInset={insets.bottom + 49} opened calm={calm}
+        <FeedBack.Provider value={goBack}><WaveFeed across={side.across} waves={waves} height={height} startIndex={start} onIndex={setAt} focused={focused && !resting && !beside} bottomInset={insets.bottom + 49} opened calm={calm}
           openComment={Number(comment) || undefined}
           onRemoved={(x) => { const rest = (waves || []).filter((w) => w.id !== x); if (!rest.length) { goBack(); } else setWaves(rest); }}
-          empty={<T weight="bold" style={{ color: '#fff' }}>{t('waveGone')}</T>} />
+          empty={<T weight="bold" style={{ color: '#fff' }}>{t('waveGone')}</T>} /></FeedBack.Provider>
       ) : (
         <WaveFeed waves={[]} height={height} focused={false} loading={!gone && !failed} empty={failed ? <View /> : <T weight="bold" style={{ color: '#fff' }}>{t('waveGone')}</T>} />
       )}

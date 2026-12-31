@@ -112,7 +112,7 @@ export default function EditProfile() {
         <GlassText label={t('save')} onPress={save} busy={busy} />
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={{ paddingBottom: insets.bottom + 260 }}>
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
       <View style={{ alignItems: 'center', marginTop: 28, gap: 14 }}>
         <Press onPress={changePhoto} scaleTo={0.95}>
           <Avatar name={name || me.name} uri={shown || undefined} size={150} />

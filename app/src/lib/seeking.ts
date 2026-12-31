@@ -20,6 +20,8 @@ export const SIDE_FROM = 14; export const SIDE_LOST = 10;
 export const FeedScroll = createContext<any>(null);
 /** The page's swipe sideways, for what moves sideways by itself in a wave (its photos). */
 export const FeedAcross = createContext<any>(null);
+/** Leaving a page of waves that was opened by itself. */
+export const FeedBack = createContext<(() => void) | null>(null);
 // Of a wave with many photos, the last one is showing: only then does a swipe go on to the next tab, or the maker.
 let last = false; const lastWatchers = new Set<() => void>();
 export const setLastPhoto = (on: boolean) => { if (last === on) return; last = on; lastWatchers.forEach((w) => w()); };

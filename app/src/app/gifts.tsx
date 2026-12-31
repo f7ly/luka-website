@@ -30,7 +30,7 @@ export default function Gifts() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <PageHead title={t('gifts')} onBack={() => goBack()} />
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 14, paddingBottom: insets.bottom + 120, paddingHorizontal: 16, gap: 14 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 14, paddingBottom: insets.bottom + 40, paddingHorizontal: 16, gap: 14 }}>
         {gifts === null ? <ActivityIndicator color={colors.muted} /> : !list.length ? <T muted size={14}>{t('giftsEmpty')}</T> : null}
         {list.map((g) => {
           const track = catalog.byId(g.item_id)!;

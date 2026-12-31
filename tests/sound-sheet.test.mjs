@@ -22,3 +22,9 @@ test('someone’s profile goes back with a swipe from anywhere on it', () => {
   assert.doesNotMatch(read('app/_layout.tsx'), /gestureResponseDistance|fullScreenGestureEnabled: false/);
   const p = read('app/wave-profile.tsx'); assert.match(p, /\.enabled\(rowed && \(onLeft \|\| onRight\)\)/); assert.match(p, /onRight \? 30 : 9999/);
 });
+test('no page keeps empty room to scroll into, and none holds the way back', () => {
+  for (const p of ['edit-profile', 'insights', 'gifts', 'find']) assert.doesNotMatch(read(`app/${p}.tsx`), /insets\.bottom \+ (1[2-9]\d|[2-9]\d\d)/, p);
+  assert.match(read('app/messages.tsx'), /overBar \? 120 : 30/); assert.match(read('app/wave-drafts.tsx'), /choosing \? 100 : 30/); assert.match(read('app/people-list.tsx'), /n \? 100 : 30/);
+  assert.match(read('app/people-list.tsx'), /useBackSwipe\(kind === order\[0\]/); assert.match(read('components/PhotoPager.tsx'), /index === 0 && count > 1/); assert.match(read('app/wave.tsx'), /FeedBack\.Provider value=\{goBack\}/);
+  const m = read('components/ArtistMusic.tsx'); assert.match(m, /right = rtl \? front < last : front > 0/); assert.match(m, /right \? 10 : 9999/);
+});
