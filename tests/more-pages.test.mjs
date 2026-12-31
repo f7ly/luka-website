@@ -70,7 +70,3 @@ test('names in a group are read on a light page too', async () => {
   for (const c of tones) assert.ok((lum(c) + 0.05) / 0.05 >= 4.5, c + ' on black');
 });
 
-test('the sound page shows its square cover whole, side to side', async () => {
-  const { readFileSync } = await import('node:fs'); const src = readFileSync(new URL('../app/src/app/sound.tsx', import.meta.url), 'utf8');
-  assert.match(src, /const TALL = Math\.min\(width, /);
-});

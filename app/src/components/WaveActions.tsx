@@ -121,4 +121,4 @@ function Face({ who, wait, onDone }: { who: Liker; wait: number; onDone: () => v
   );
 }
 /** To the ones you saved, on your own page. */
-export const openSaved = (me: { id: number; artist?: { id: number } | null } | null) => { if (me) router.push({ pathname: '/wave-profile', params: { ...(me.artist ? { kind: 'artist', id: String(me.artist.id) } : { kind: 'person', id: String(me.id) }), tab: 'saved' } }); };
+export const openSaved = (me: { id: number; artist?: { id: number } | null } | null, kept?: 'sounds') => { if (me) router.push({ pathname: '/wave-profile', params: { ...(me.artist ? { kind: 'artist', id: String(me.artist.id) } : { kind: 'person', id: String(me.id) }), tab: 'saved', ...(kept ? { kept } : {}) } }); };

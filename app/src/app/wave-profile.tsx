@@ -13,6 +13,7 @@ import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useEffect, useRef, useMemo, useState, useCallback } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, RefreshControl, Share, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { barFollows, useBehindBar } from '../lib/barSize';
 import Animated, { FadeIn, FadeOut, interpolate, runOnJS, useAnimatedRef, useAnimatedReaction, useDerivedValue, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming, Extrapolation } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HandleLine, Icon, Press, T, VerifiedBadge } from '../components/ui';
@@ -112,7 +113,7 @@ export default function WaveProfile(way: Way) {
 const pathOf = (kind: string | undefined, id: string) => `/api/app/w/profile/${kind === 'artist' ? 'artist' : 'person'}/${Number(id)}`;
 
 function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string) => void; /** This one, whatever the address says (opened by @name). */ who?: { kind: string; id: string }; /** Your own, standing behind Waves' bar: no way back, room for the bar. */ me?: { kind: string; id: string } }) {
-  const params = useLocalSearchParams<{ kind?: string; id: string; tab?: string; /** The wave they came from. */ from?: string }>();
+  const params = useLocalSearchParams<{ kind?: string; id: string; tab?: string; /** Which part of Saved. */ kept?: string; /** The wave they came from. */ from?: string }>();
   const { kind, id } = me || who || params;
   const which = kind === 'artist' ? 'artist' : 'person';
   const { t, colors, rtl, lang } = useSettings();
@@ -147,12 +148,13 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const setTab = (to: Tab) => {
     picked.current = true;
     if (to === tab) return; const way = (order.current.indexOf(to) > order.current.indexOf(tab) ? 1 : -1) * (rtl ? -1 : 1);
+    setRoom(pulled.value > 1 ? Math.ceil(pulled.value + height - foot - lowY.value - boxY.value) : 0);
     setLeaving({ tab, way }); showTab(to); slide.value = 0; slide.value = withTiming(1, GLIDE, (done) => { if (done) runOnJS(setLeaving)(null); });
   };
   const comes = useAnimatedStyle(() => ({ transform: [{ translateX: leaving ? (1 - slide.value) * leaving.way * width : 0 }] }), [leaving, width]);
   const goes = useAnimatedStyle(() => ({ transform: [{ translateX: leaving ? -slide.value * leaving.way * width : 0 }] }), [leaving, width]);
   const [busy, setBusy] = useState(false);
-  const [kept, setKept] = useState<'waves' | 'folders' | 'sounds'>('waves'); // (what Saved shows)
+  const [kept, setKept] = useState<'waves' | 'folders' | 'sounds'>(!me && !who && params.kept === 'sounds' ? 'sounds' : 'waves'); // (what Saved shows)
   const [menu, setMenu] = useState<{ title?: string; items: MenuItem[] } | null>(null); const mark = useMark();
   const [suggest, setSuggest] = useState(false);
   usePeopleFollows();
@@ -352,13 +354,17 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
   const top = insets.top + 4; const has = Boolean(data?.background && !data.locked);
   const pulled = useSharedValue(0);
   const pull = usePullToRefresh(() => load());
-  const onScroll = useAnimatedScrollHandler({ onScroll: (e) => { pulled.value = e.contentOffset.y; pull.onScroll(e.contentOffset.y); const at = Date.now(); if (at - askedAt.value > 300 && e.contentOffset.y + e.layoutMeasurement.height * 2 > e.contentSize.height) { askedAt.value = at; runOnJS(nearEnd)(); } }, onEndDrag: (e) => { pull.onEnd(e.contentOffset.y); } });
+  const overBar = useBehindBar() && Boolean(me);
+  const onScroll = useAnimatedScrollHandler({ onScroll: (e) => { pulled.value = e.contentOffset.y; if (overBar) barFollows(e.contentOffset.y, e.contentSize.height - e.layoutMeasurement.height); pull.onScroll(e.contentOffset.y); const at = Date.now(); if (at - askedAt.value > 300 && e.contentOffset.y + e.layoutMeasurement.height * 2 > e.contentSize.height) { askedAt.value = at; runOnJS(nearEnd)(); } }, onEndDrag: (e) => { pull.onEnd(e.contentOffset.y); } }, [overBar]);
   // The background sits behind the page: it scrolls with it and stretches when pulled down, so there is
   // no empty gap and the system's refresh spinner shows on top of it, like every other app.
   const BG = data?.mine ? top + 154 : bannerTall(top);
   // Scrolled past the tabs: they stay at the top with the name, like TikTok. The kept row shows only from the moment the
   // page's own reaches its place, so there's never one over the other.
   const lowY = useSharedValue(0); const tabsIn = useSharedValue(9999); const boxY = useSharedValue(0); const gridY = useSharedValue(-1);
+  // The page is as long as what's in it. Only a shorter tab, chosen from further down, keeps the place until you're back at the top.
+  const foot = insets.bottom + (overBar ? 120 : 20); const [room, setRoom] = useState(0);
+  useAnimatedReaction(() => pulled.value <= 0.5, (up, was) => { if (up && was === false) runOnJS(setRoom)(0); });
   const tabsAt = useDerivedValue(() => lowY.value + tabsIn.value);
   const [stuck, setStuck] = useState(false);
   const draftTile = data?.mine && waiting.drafts && account.listener?.id === waiting.of && waiting.last ? <DraftTile last={waiting.last} n={waiting.drafts} bytes={waiting.bytes} width={(width - 6) / 3} /> : undefined;
@@ -459,7 +465,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
           </> : <BannerFade />}
         </Animated.View>
       ) : null}
-      <Animated.ScrollView ref={scroller} scrollEnabled={!(side && goingAside)} showsVerticalScrollIndicator={false} onScroll={onScroll} scrollEventThrottle={16} refreshControl={Platform.OS === 'android' ? <RefreshControl refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} /> : undefined} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
+      <Animated.ScrollView ref={scroller} scrollEnabled={!(side && goingAside)} showsVerticalScrollIndicator={false} onScroll={onScroll} scrollEventThrottle={16} refreshControl={Platform.OS === 'android' ? <RefreshControl refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} /> : undefined} contentContainerStyle={{ paddingBottom: foot }}>
         <Animated.View style={pull.spacer} />
         {/* (Measured by their heights: a browser says nothing when something only moves.) */}
         <View onLayout={(e) => { lowY.value = e.nativeEvent.layout.height; }}>
@@ -537,7 +543,7 @@ function Page({ me, who, side, onTheme }: { side?: Side; onTheme: (worn: string)
         </View>
         <View>{rowed ? tabRow : null}</View>
         <GestureDetector gesture={sideways} touchAction="pan-y">
-        <View collapsable={false} style={{ overflow: 'hidden', minHeight: Math.max(420, height - barH - 8 - tabsTall - (insets.bottom + 120)) }}>
+        <View collapsable={false} style={{ overflow: 'hidden', minHeight: room }}>
           {leaving && leaving.tab !== tab ? <Animated.View key={leaving.tab} pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, width }, goes]}>{inTab(leaving.tab, going)}</Animated.View> : null}
           <Animated.View key={tab} style={comes}>{inTab(tab, list)}</Animated.View>
         </View>

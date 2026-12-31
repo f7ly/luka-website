@@ -34,6 +34,7 @@ import { activeLine, ago, loadInbox, refreshUnread, searchChats, setInbox, useAs
 import { MenuSheet, toast } from '../components/WaveSheets';
 import { apart } from '../lib/words';
 import { arrive, reflow } from '../lib/motion';
+import { barFollows, useBehindBar } from '../lib/barSize';
 import Animated, { runOnJS, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { ink } from '../lib/themes';
 
@@ -63,7 +64,7 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
   const [onlyUnread, setOnlyUnread] = useState(false);
   const place = useWavesPlace(); const focused = useIsFocused(); const awake = useAwake(); const here = focused && awake && place === 'inbox'; const look = useLook(); const { width } = useWindowDimensions(); const spot = seaPlace(look, width, insets.top);
   const rolled = useSharedValue(0); const [away, setAway] = useState(false); const bar = insets.top + 6;
-  const onRoll = useAnimatedScrollHandler((e) => { rolled.value = e.contentOffset.y; });
+  const overBar = useBehindBar(); const onRoll = useAnimatedScrollHandler((e) => { rolled.value = e.contentOffset.y; if (overBar) barFollows(e.contentOffset.y, e.contentSize.height - e.layoutMeasurement.height); }, [overBar]);
   useAnimatedReaction(() => rolled.value > spot.end - bar, (now, was) => { if (now !== was) runOnJS(setAway)(now); }, [spot.end, bar]);
   const behind = useAnimatedStyle(() => ({ opacity: rolled.value > 8 ? 1 : 0 }));
   // (What the bell opens is fetched ahead, so it's full from the first moment.)

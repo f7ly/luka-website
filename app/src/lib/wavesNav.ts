@@ -29,3 +29,5 @@ export const onFreshWaves = (f: () => void) => { homes.add(f); return () => { ho
 export const sideAt = makeMutable(0);
 /** How much of the way the page underneath goes. */
 export const UNDER = 0.3;
+/** How far a sheet over the feed has come up (0 to 1): the bar under it is out of its way. */
+export const overAt = makeMutable(0);
