@@ -18,3 +18,7 @@ test('the whole song, the playlist, the save, the story and the wave are all sti
 test('a profile is as long as what is in it', () => {
   const p = read('app/wave-profile.tsx'); assert.match(p, /minHeight: room \}/); assert.match(p, /const foot = insets\.bottom \+ \(overBar \? 120 : 20\)/); assert.doesNotMatch(p, /Math\.max\(420/);
 });
+test('someone’s profile goes back with a swipe from anywhere on it', () => {
+  assert.doesNotMatch(read('app/_layout.tsx'), /gestureResponseDistance|fullScreenGestureEnabled: false/);
+  const p = read('app/wave-profile.tsx'); assert.match(p, /\.enabled\(rowed && \(onLeft \|\| onRight\)\)/); assert.match(p, /onRight \? 30 : 9999/);
+});

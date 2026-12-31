@@ -278,8 +278,7 @@ if (back?.waves) {
         <Stack.Screen name="wave-edit" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="featured-wave" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="sound" options={{ animation: 'slide_from_right' }} />
-        {/* (Drawn back from near its edge: from the middle a finger going the other way pulled it off its place.) */}
-        <Stack.Screen name="wave-profile" options={{ animation: 'slide_from_right', gestureResponseDistance: { end: 50 } }} />
+        <Stack.Screen name="wave-profile" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="wave-tag" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="wave-search" options={{ animation: 'fade' }} />
         <Stack.Screen name="system" options={{ animation: 'slide_from_right' }} />
