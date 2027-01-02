@@ -333,7 +333,7 @@ async function askToFollow(db, ctx, me, owner, artistId) {
 
 // The whole catalog: artists and every published song with its own audio.
 async function readCatalog(db, lean) {
-  const trackQuery = 'select=id,artist_id,kind,title,' + 'description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at,color,canvas_url,mood,early_until,private,publish_at,explicit,genre&published=eq.1&media_url=neq.&order=sort_order.asc,released_at.desc.nullslast,created_at.desc,id.desc';
+  const trackQuery = 'select=id,artist_id,kind,title,' + 'description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at,color,canvas_url,mood,early_until,private,publish_at,explicit,genre,with_ids&published=eq.1&media_url=neq.&order=sort_order.asc,released_at.desc.nullslast,created_at.desc,id.desc';
   // In one trip, in order, with only the videos' descriptions; page by page when that isn't there.
   const byPages = async () => (await Promise.all([0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000].map((offset) => db.select('app_tracks', trackQuery + '&limit=1000&offset=' + offset)))).flatMap((page) => page || []);
   const [banned, everyArtist, settings, listenerRows, songs] = await Promise.all([
@@ -361,6 +361,7 @@ async function readCatalog(db, lean) {
     return { ...a, ...(who ? { name: who.name, username: who.username || '', avatar_url: who.avatar_url || a.avatar_url } : {}), listeners: heard.get(Number(a.id)) || 0 };
   });
   const config = (settings || []).find((row) => row.key === 'app_config')?.value || '{}';
+  for (const t of tracks) if (!t.with_ids?.length) delete t.with_ids;
   // Only videos show their description in the app; the songs' are long and half of the whole answer.
   if (lean) for (const t of tracks) { if (t.kind !== 'video') delete t.description; for (const k of ['early_until', 'publish_at', 'private']) if (!t[k]) delete t[k]; }
   return { artists: artists || [], tracks, app_config: config };

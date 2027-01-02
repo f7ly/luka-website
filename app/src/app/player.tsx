@@ -32,6 +32,7 @@ import { useSettings, Wearing } from '../lib/settings';
 import { LIKED, spring } from '../lib/theme';
 import { ofMusic, still } from '../lib/themes';
 import { fameOf } from '../lib/taste';
+import { ownersOf } from '../lib/singers';
 
 // The bar and the clocks: the only part of the player that redraws as the song plays.
 function Progress({ seek }: { seek: (s: number) => void }) {
@@ -67,7 +68,7 @@ function PlayerScreenScreen() {
   const track = player.current;
   const who = catalog.artistOf(track);
   // Under the player, like Spotify: more from this artist, then a mix from everyone else.
-  const fromArtist = useMemo(() => catalog.tracks.filter((x) => x.artistId === who.id && x.id !== track?.id).slice(0, 12), [catalog.tracks, who.id, track?.id]);
+  const fromArtist = useMemo(() => catalog.tracks.filter((x) => x.id !== track?.id && ownersOf(x).some((id) => (who.each || [who]).some((a) => a.id === id))).slice(0, 12), [catalog.tracks, who.id, track?.id]);
   const fromOthers = useMemo(() => {
     const pool = catalog.tracks.filter((x) => x.artistId !== who.id);
     // The better known ones a little ahead.
@@ -238,7 +239,7 @@ function PlayerScreenScreen() {
           <View key={title} style={{ marginHorizontal: -side }}><Shelf title={title}>{list.map((x) => <Card key={x.id} track={x} onPress={() => player.playList([...list], x.id)} />)}</Shelf></View>
         ) : null))}
 
-        <Press onPress={() => { goBack(); router.push({ pathname: '/artist', params: { id: String(who.id) } }); }} scaleTo={0.98} style={{ marginTop: 10, borderRadius: 22, overflow: 'hidden', backgroundColor: colors.raised }}>
+        {(who.each || [who]).map((who) => <Press key={who.id} onPress={() => { goBack(); router.push({ pathname: '/artist', params: { id: String(who.id) } }); }} scaleTo={0.98} style={{ marginTop: 10, borderRadius: 22, overflow: 'hidden', backgroundColor: colors.raised }}>
           {who.avatar || who.cover ? (
             <Image source={{ uri: who.avatar || who.cover }} style={{ width: '100%', height: 240 }} contentFit="cover" contentPosition="top" />
           ) : null}
@@ -247,7 +248,7 @@ function PlayerScreenScreen() {
             <T weight="bold" size={18}>{who.name}</T>
             {who.bio ? <T muted size={14} numberOfLines={3}>{who.bio}</T> : null}
           </View>
-        </Press>
+        </Press>)}
       </ScrollView>
       {artistSheet ? <ArtistSheet artist={who} track={track} onClose={() => setArtistSheet(false)} /> : null}
     </Animated.View>
@@ -298,7 +299,6 @@ function ArtistSheet({ artist, track, onClose }: { artist: Artist; track: Track;
   }));
   // Dragged up, the card itself grows taller (its bottom stays put).
   const growStyle = useAnimatedStyle(() => ({ height: contentH.value + Math.max(0, -drag.value) }));
-  const following = account.isFollowing(artist.id);
   const liked = account.isLiked(track.id);
   const needAccount = () => close(() => { goBack(); setTimeout(() => router.push('/account'), 250); });
   return (
@@ -312,7 +312,7 @@ function ArtistSheet({ artist, track, onClose }: { artist: Artist; track: Track;
             <Glass radius={34} intensity={70} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
             <View onLayout={(e) => { contentH.value = e.nativeEvent.layout.height; top.value = -Math.max(0, screen.height - insets.top - insets.bottom - 70 - e.nativeEvent.layout.height); }} style={{ paddingTop: 10, paddingBottom: 14 }}>
               <View style={{ alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.35)', marginBottom: 6 }} />
-            <Press onPress={() => close(() => { goBack(); setTimeout(() => router.push({ pathname: '/artist', params: { id: String(artist.id) } }), 250); })} scaleTo={0.98} style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 10 }]}>
+            {(artist.each || [artist]).map((artist) => { const following = account.isFollowing(artist.id); return <Press key={artist.id} onPress={() => close(() => { goBack(); setTimeout(() => router.push({ pathname: '/artist', params: { id: String(artist.id) } }), 250); })} scaleTo={0.98} style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 10 }]}>
               <Avatar name={artist.name} uri={artist.avatar || artist.cover} size={64} />
               <View style={{ flex: 1, gap: 3 }}>
                 <View style={[row, { gap: 6 }]}>
@@ -325,7 +325,7 @@ function ArtistSheet({ artist, track, onClose }: { artist: Artist; track: Track;
                 style={{ paddingHorizontal: 18, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: following ? 'transparent' : colors.muted, backgroundColor: following ? colors.solid : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
                 <T weight="bold" size={14} style={{ color: following ? colors.solidText : colors.text }}>{following ? t('following') : t('followArtist')}</T>
               </Press>
-            </Press>
+            </Press>; })}
             <View style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 8 }]}>
               <WholeCover track={track} room={placeOf(58)} radius={14} />
               <View style={{ flex: 1, gap: 3 }}>

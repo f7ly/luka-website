@@ -8,7 +8,7 @@ import { useLists } from './extras';
 import { useHiddenMusic } from './hiddenMusic';
 import { missed, setOnline } from './online';
 import { liveOn, onLive, subscribeLive } from './live';
-import { withCompanies } from './singers';
+import { ownersOf, withCompanies } from './singers';
 
 export type Kind = 'audio' | 'frequency' | 'video';
 export type Source = 'file' | 'youtube' | 'spotify' | 'apple' | 'soundcloud' | 'link' | 'none';
@@ -25,6 +25,8 @@ export type Track = {
   order: number;
   createdAt: string;
   artistId: number | null;
+  /** The artists who made it with them: it's on their pages too. */
+  withIds?: number[];
   youtubeId: string;
   /** The picture's real width / height (from the video), when known. */
   coverRatio: number | null;
@@ -63,6 +65,8 @@ export type Artist = {
   listenerPage: boolean;
   /** The listener who uploads to this page (listener pages only). */
   personId: number;
+  /** A song of more than one artist's: each of them (the name here is all their names). */
+  each?: Artist[];
 };
 
 const YOUTUBE = /(^|\.)youtube\.com$|^youtu\.be$/;
@@ -105,6 +109,7 @@ export function toTrack(row: any): Track {
     order: Number(row.sort_order || 0),
     createdAt: String(row.released_at || row.created_at || ''),
     artistId: row.artist_id != null ? Number(row.artist_id) : null,
+    ...(Array.isArray(row.with_ids) && row.with_ids.length ? { withIds: row.with_ids.map(Number) } : {}),
     youtubeId: yt,
     coverRatio: Number(row.artwork_ratio) > 0 ? Number(row.artwork_ratio) : null,
     fromRelease: Boolean(Number(row.from_release)),
@@ -303,15 +308,22 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     const main = artists[0] ?? everyone[0] ?? FALLBACK_ARTIST;
     const byArtist = new Map<number, Track[]>(); const moods = new Map<string, number>();
     for (const x of tracks) {
-      if (x.artistId) { const l = byArtist.get(x.artistId); if (l) l.push(x); else byArtist.set(x.artistId, [x]); }
+      for (const id of ownersOf(x)) { const l = byArtist.get(id); if (l) l.push(x); else byArtist.set(id, [x]); }
       if (x.mood) moods.set(x.mood, (moods.get(x.mood) || 0) + 1);
     }
     for (const [id, l] of withCompanies(tracks, artists)) byArtist.set(id, l);
+    const one = (id: number) => index.get(id) ?? met.get(id); const together = new Map<string, Artist>();
+    const named = (track: Track) => {
+      const first = one(Number(track.artistId)) ?? NOBODY; if (!track.withIds?.length) return first;
+      const key = ownersOf(track).join(); const known = together.get(key); if (known) return known;
+      const each = ownersOf(track).map(one).filter((a): a is Artist => Boolean(a)); const all = each.length > 1 ? { ...each[0], name: each.map((a) => a.name).join(' & '), each } : first;
+      together.set(key, all); return all;
+    };
     return {
       moods, songsOf: (id: number) => byArtist.get(Number(id)) || NONE,
       tracks, videos, all, artists, artist: main,
       // A song whose artist isn't there any more (it can still be the one playing) keeps its own artist's name, or has none: never another's.
-      artistOf: (track?: Track | null) => (track ? index.get(Number(track.artistId)) ?? met.get(Number(track.artistId)) ?? NOBODY : main),
+      artistOf: (track?: Track | null) => (track ? named(track) : main),
       byId: (id: number) => (Number(id) < 0 ? knownOriginal(Number(id)) : songs.index.get(Number(id))),
     };
   }, [songs, people, hidden]);

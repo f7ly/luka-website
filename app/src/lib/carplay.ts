@@ -1,5 +1,6 @@
 // What the car shows on CarPlay (Home with recents, listen later, downloads and moods; Artists; Your library), sent whenever the catalog, the likes
 // or the playlists change, and playing what is picked on the car screen with the app's own player.
+import { ownersOf } from './singers';
 import { useEffect } from 'react';
 import { carPlayAvailable, onCarPlayPlay, setCarPlayData } from '../../modules/luka-carplay';
 import { useAccount } from './account';
@@ -26,7 +27,7 @@ export function useCarPlay() {
       const songs = catalog.tracks.filter(playable);
       const newest = [...songs].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 40);
       const artists = catalog.artists
-        .map((artist) => ({ artist, list: songs.filter((s) => s.artistId === artist.id) }))
+        .map((artist) => ({ artist, list: songs.filter((s) => ownersOf(s).includes(artist.id)) }))
         .filter((x) => x.list.length)
         .map(({ artist, list }) => ({ title: artist.name, subtitle: t('frequenciesCount', { n: list.length }), image: artist.avatar || '', items: list.slice(0, 200).map(item) }));
       const liked = account.likes.map((id) => catalog.byId(id)).filter(playable) as Track[];
