@@ -111,7 +111,8 @@ export function ArtistTop({ artistId, extras }: { artistId: number; extras: Retu
   );
 }
 
-export function ArtistBottom({ artistId, extras }: { artistId: number; extras: ReturnType<typeof useArtistExtras> }) {
+/** `questions`: an artist takes them, a company's page doesn't. */
+export function ArtistBottom({ artistId, extras, questions }: { artistId: number; extras: ReturnType<typeof useArtistExtras>; questions: boolean }) {
   const { t, colors, font, lang } = useSettings();
   const account = useAccount();
   const row = useRow();
@@ -119,7 +120,7 @@ export function ArtistBottom({ artistId, extras }: { artistId: number; extras: R
   const [question, setQuestion] = useState('');
   const [sending, setSending] = useState(false);
   const data = extras.data;
-  if (!data) return null;
+  if (!data || (!questions && !data.events.length)) return null;
   const when = (at: string) => new Date(at).toLocaleString(lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-US', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   const send = async () => {
     setSending(true);
@@ -151,7 +152,7 @@ export function ArtistBottom({ artistId, extras }: { artistId: number; extras: R
         </View>
       ) : null}
 
-      <View style={{ paddingHorizontal: SIDE, gap: 10, marginTop: 10 }}>
+      {questions ? <View style={{ paddingHorizontal: SIDE, gap: 10, marginTop: 10 }}>
         <View style={[row, { alignItems: 'center', justifyContent: 'space-between' }]}>
           <T weight="bold" size={22}>{t('questionsAnswered')}</T>
           <Press onPress={() => (account.listener ? setAsking(!asking) : router.push('/account'))} hitSlop={8}><T weight="bold" size={14}>{t('askArtist')}</T></Press>
@@ -171,7 +172,7 @@ export function ArtistBottom({ artistId, extras }: { artistId: number; extras: R
             <T size={15} style={{ writingDirection: 'auto' as any }}>{q.answer}</T>
           </View>
         ))}
-      </View>
+      </View> : null}
     </View>
   );
 }

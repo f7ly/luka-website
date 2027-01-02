@@ -35,6 +35,13 @@ run('a name kept for someone is free to nobody else, however it’s written', as
   assert.equal(await free('rotan'), true); assert.equal(await free('rotana', theirs), true);
 });
 
+test('a company’s page says who it is and whose the rights are, where an artist’s takes questions', () => {
+  const read = (f) => readFileSync(new URL('../app/src/' + f, import.meta.url), 'utf8'); const page = read('app/artist.tsx'); const extras = read('components/ArtistExtras.tsx'); const words = read('lib/i18n.ts');
+  assert.match(page, /questions=\{artist\.verified !== 'music'\}/); assert.match(page, /artist\.verified === 'music' \? <CompanyAbout artist=\{artist\} \/> : null/);
+  assert.match(extras, /\{questions \? <View[\s\S]*questionsAnswered[\s\S]*<\/View> : null\}/);
+  const both = words.match(/companyRightsText: \['([^']+)', '([^']+)'\]/); for (const w of both.slice(1)) assert.ok(w.includes('{name}'));
+});
+
 const home = '/usr/lib/postgresql'; const version = existsSync(home) ? readdirSync(home).filter((v) => existsSync(join(home, v, 'bin/initdb'))).sort((a, b) => b - a)[0] : null;
 test('the database: given and taken back as it was, never the owner, LuKaWaves or Special Access', { skip: !version && 'no Postgres here' }, () => {
   const dir = mkdtempSync('/tmp/company-'); chmodSync(dir, 0o777); const bin = (n) => join(home, version, 'bin', n); const root = process.getuid() === 0;
