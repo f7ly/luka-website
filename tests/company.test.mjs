@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { setup } from './helpers.mjs';
-import { namesOf, singerOf, singersOf, songOf } from '../app/src/lib/singers.ts';
+import { namesOf, singerOf, singersOf, songOf, withCompanies } from '../app/src/lib/singers.ts';
 import { handleAppAdmin, namePage } from '../src/worker/app-api.js';
 
 globalThis.caches = globalThis.caches || { default: { match: async () => null, put: async () => {}, delete: async () => {} } };
@@ -41,9 +41,9 @@ test('a company’s page says who it is and whose the rights are, where an artis
   assert.match(page, /questions=\{!hasAbout\(artist\)\}/); assert.match(page, /hasRights\(artist\) \? <CompanyAbout artist=\{artist\} \/> : null/);
   assert.match(extras, /\{questions \? <View[\s\S]*questionsAnswered[\s\S]*<\/View> : null\}/);
   const about = read('components/CompanyAbout.tsx'); assert.match(page, /pageLinks\(artist, t\('website'\)\)/); assert.match(about, /rotana\.net/);
-  const singers = about.slice(about.indexOf('const SINGERS'), about.indexOf('const companyOf')); const keys = [...singers.matchAll(/\n  (\w+): \{/g)].map((m) => m[1]); assert.deepEqual(keys, ['aseelhameem', 'falahshthein', 'abdullahalmokhles', 'ghreebalmokles', 'alfarwan', 'mohammedabdo', 'rabehsaqer', 'khalidabdulrahman', 'ayed', 'aseelabubakr', 'artist', 'sultanalmurshed', 'abbasibrahim', 'jawadalali', 'ibrahimalhakmi', 'daliamubarak', 'zenaemad', 'ahlam', 'eidaalmenhali', 'shammahamdan', 'mehadhamad', 'hamadalameri', 'aryam', 'dianahaddad', 'fahadalkubaisi', 'eisaalkubaisi', 'rashedalmajid', 'mohammedalzailai', 'monaamarsh', 'ibraheemalsul6an', 'jaberalkaser', 'mashael', 'abdulmajeedabdullah', 'majidalmohandis', 'essamkamal', 'sherine', 'angham', 'bahaasultan']);
+  const singers = about.slice(about.indexOf('const SINGERS'), about.indexOf('const companyOf')); const keys = [...singers.matchAll(/\n  (\w+): \{/g)].map((m) => m[1]); assert.deepEqual(keys, ['aseelhameem', 'falahshthein', 'abdullahalmokhles', 'ghreebalmokles', 'alfarwan', 'mohammedabdo', 'rabehsaqer', 'khalidabdulrahman', 'ayed', 'aseelabubakr', 'artist', 'sultanalmurshed', 'abbasibrahim', 'jawadalali', 'ibrahimalhakmi', 'daliamubarak', 'zenaemad', 'ahlam', 'eidaalmenhali', 'shammahamdan', 'mehadhamad', 'hamadalameri', 'aryam', 'dianahaddad', 'fahadalkubaisi', 'eisaalkubaisi', 'rashedalmajid', 'mohammedalzailai', 'monaamarsh', 'ibraheemalsul6an', 'jaberalkaser', 'mashael', 'abdulmajeedabdullah', 'majidalmohandis', 'essamkamal', 'sherine', 'angham', 'bahaasultan', 'hussainaljassmi', 'balqees', 'nawal', 'rashedalfares', 'naifalbadr', 'saadalfahad', 'ismailmubarak', 'naifalnaif']);
   const urls = [...singers.matchAll(/'(https:\/\/[^']+)'/g)].map((m) => m[1]); assert.equal(new Set(urls).size, urls.length); for (const url of urls) assert.match(url, /^https:\/\/(www\.youtube\.com\/@|www\.instagram\.com\/|www\.tiktok\.com\/@|www\.snapchat\.com\/add\/|x\.com\/)[\w.-]+$/);
-  for (const k of [...singers.matchAll(/about: '(\w+)'/g)].map((m) => m[1])) assert.match(words, new RegExp(`  ${k}: \\['[^']+', '[^']+'\\]`)); assert.equal(singers.match(/about: '/g).length, 38); assert.doesNotMatch(words.slice(words.indexOf('  aseelAbout'), words.indexOf('\n', words.indexOf('  rakanAbout'))), /[«“]/); // who they are, not a list of songs
+  for (const k of [...singers.matchAll(/about: '(\w+)'/g)].map((m) => m[1])) assert.match(words, new RegExp(`  ${k}: \\['[^']+', '[^']+'\\]`)); assert.equal(singers.match(/about: '/g).length, 46); assert.doesNotMatch(words.slice(words.indexOf('  aseelAbout'), words.indexOf('\n', words.indexOf('  rakanAbout'))), /[«“]/); // who they are, not a list of songs
   // each speaks of its own singer, never of another
   const abouts = words.split('\n').filter((l) => /^  \w+About: \['/.test(l)); for (const [k, other] of [['mokhlesAbout', /غريب|فروان|Ghareeb|Farwan/], ['farwanAbout', /غريب|Ghareeb/], ['ghareebAbout', /فروان|عبدالله/], ['sultanAbout', /عايض|Ayed/], ['aseelAbout', /كريم|Karim/], ['ahlamAbout', /الشامسي|Shamsi/], ['anghamAbout', /سليمان|Soliman/], ['sherineAbout', /محروس|Mahrous/], ['abbasAbout', /سامي|Sami/]]) { const line = abouts.find((l) => l.startsWith('  ' + k + ':')); assert.ok(line, k); assert.doesNotMatch(line, other); }
   assert.match(singers, /ayed: [^\n]*tiktok\.com\/@ayedofficial/); assert.match(singers, /mohammedalzailai: [^\n]*@alzelaai/); // their own accounts, as they give them
@@ -122,4 +122,11 @@ test('a company’s page in Music wears its note too, not an artist’s check', 
 test("an artist's page doesn't show how many follow its YouTube channel", () => {
   const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
   const page = read('app/src/app/artist.tsx'); assert.doesNotMatch(page, /subscribersCount|short\(subscribers\)/); assert.doesNotMatch(read('app/src/lib/i18n.ts'), /subscribers on YouTube/);
+});
+
+test("a singer's page has their songs from the company that brings them out, each once", () => {
+  const at = (id, artistId, title, order) => ({ id, artistId, title, order }); const pages = [{ id: 1, name: 'نوال', verified: 'artist' }, { id: 2, name: 'بلقيس', verified: '' }, { id: 63, name: 'Rotana', username: 'Rotana', verified: 'music' }, { id: 65, name: 'H', username: 'MusicAlHaneen', verified: 'music' }];
+  const songs = [at(1, 1, 'طيب', 300), at(2, 63, 'نوال - تهددني', 200), at(3, 63, 'نوال - طيب', 400), at(4, 63, 'بلقيس - قدر', 100), at(5, 63, 'نوال & آخر - معا', 500), at(6, 65, 'نوال - غيره', 1)];
+  const got = withCompanies(songs, pages); assert.deepEqual(got.get(1).map((x) => x.id), [2, 1, 5]); assert.equal(got.has(2), false); assert.equal(got.has(63), false); // only a marked page, and the company keeps its own list
+  assert.match(readFileSync(new URL('../app/src/lib/catalog.tsx', import.meta.url), 'utf8'), /withCompanies\(tracks, artists\)/); assert.match(readFileSync(new URL('../app/src/app/artist.tsx', import.meta.url), 'utf8'), /track\.artistId !== artist\.id/);
 });
