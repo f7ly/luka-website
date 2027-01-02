@@ -535,25 +535,27 @@ async function appApi(request, env, url, ctx) {
       // The YouTube sign-in has run out: nothing can be pulled, so nothing is tried until there's a new one.
       if ((await signInState(db)).expiredAt) return reply({ tracks: [], total: 0, signIn: 'expired' });
       // Only artists who agreed (their own channel or a written OK) get their sound copied.
-      const okRows = (await db.select('app_artists', 'select=id,sort_order,audio_priority&audio_ok=eq.1&order=sort_order.asc,id.asc')) || [];
+      const okRows = (await db.select('app_artists', 'select=id,sort_order,audio_priority,auto_publish&audio_ok=eq.1&order=sort_order.asc,id.asc')) || [];
       const okArtists = okRows.map((a) => a.id);
+      // Where songs go live by themselves, one that isn't live was taken down: nobody can play it, so it doesn't hold up the rest.
+      const drafts = new Set(okRows.filter((a) => !Number(a.auto_publish ?? 1)).map((a) => a.id));
       const priority = new Map(okRows.filter((a) => a.audio_priority).map((a) => [a.id, new Date(a.audio_priority).getTime()]));
       if (!okArtists.length) return reply({ tracks: [] });
       // In order, one artist per puller: artists already complete have nothing left and are never
       // touched (only songs with no file are listed).
-      const lists = await Promise.all(okArtists.map((id) => db.select('app_tracks', 'select=id,artist_id,youtube_id,title&artist_id=eq.' + id + '&youtube_id=neq.&audio_tries=lt.3&or=(media_url.is.null,media_url.eq.)&order=released_at.desc.nullslast,id.desc&limit=2000').then((rows) => rows || []).catch(() => [])));
+      const lists = await Promise.all(okArtists.map((id) => db.select('app_tracks', 'select=id,artist_id,youtube_id,title&artist_id=eq.' + id + (drafts.has(id) ? '' : '&published=eq.1') + '&youtube_id=neq.&audio_tries=lt.3&or=(media_url.is.null,media_url.eq.)&order=released_at.desc.nullslast,id.desc&limit=2000').then((rows) => rows || []).catch(() => [])));
       // Artists marked "pull first" in the dashboard go before everyone (the most recent mark first).
       // Same order as the dashboard's Audio files list (top to bottom); "pull first" artists go before it.
       const place = new Map(okArtists.map((id, i) => [id, i]));
       const ordered = lists.filter((list) => list.length)
         .sort((a, b) => (priority.get(b[0].artist_id) || 0) - (priority.get(a[0].artist_id) || 0) || place.get(a[0].artist_id) - place.get(b[0].artist_id));
-      // Several pullers at once (?slot=0..slots-1): they share the one ordered list song by song
-      // (puller k takes songs k, k+N, k+2N…), so all of them work on the first artists in order,
-      // none sits idle while one artist has hundreds left, and no song is taken twice.
+      // Several pullers at once (?slot=0..slots-1): they share the one ordered list by the
+      // song's own number, not its place: the list gets shorter while the others start, and a
+      // place would then point at a song somebody else already has.
       const slots = Math.min(20, Math.max(0, Number(url.searchParams.get('slots')) || 0));
       if (slots) {
         const slot = Math.max(0, Number(url.searchParams.get('slot')) || 0);
-        const mine = ordered.flat().filter((_, k) => k % slots === slot);
+        const mine = ordered.flat().filter((t) => Number(t.id) % slots === slot);
         return reply({ tracks: mine, artistId: mine[0]?.artist_id || null, artists: ordered.length });
       }
       // total: every song still waiting (the list itself stops at 300), so a run can tell it got somewhere.
