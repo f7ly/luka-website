@@ -24,7 +24,7 @@ import { useAccount } from '../lib/account';
 import { useCatalog } from '../lib/catalog';
 import { usePlayer, warmTrack } from '../lib/player';
 import { useSettings } from '../lib/settings';
-import { singerOf, singersOf, songOf } from '../lib/singers';
+import { namesOf, singerOf, singersOf, songOf } from '../lib/singers';
 
 export default function Artist() {
   const { t, colors, rtl } = useSettings();
@@ -49,7 +49,7 @@ export default function Artist() {
   // A company's page has many singers: their names are in a row, and one picked shows only their songs.
   const singers = useMemo(() => (artist.verified === 'music' ? singersOf(songs) : []), [songs, artist.verified]);
   const [picked, setPicked] = useState(''); const singer = singers.includes(picked) ? picked : '';
-  const popular = singer ? whole.filter((item) => singerOf(item.title) === singer) : whole;
+  const popular = singer ? whole.filter((item) => namesOf(item.title).includes(singer)) : whole;
   // The first songs on the page get ready at once, so a tap starts in a moment.
   useEffect(() => { const id = setTimeout(() => popular.slice(0, 5).forEach(warmTrack), 600); return () => clearTimeout(id); }, [artist.id, popular.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // Shown a page at a time: artists with hundreds of songs would freeze the screen if drawn all at once.
@@ -122,7 +122,7 @@ export default function Artist() {
       <ArtistTop artistId={artist.id} extras={extras} />
       {songs.length ? <TracksHead title={t('popular')} onRadio={startRadio} onShuffle={shuffleAll} playing={Boolean(playingHere && player.playing)} onPlay={() => (playingHere ? player.toggle() : player.playList(singer ? popular : songs))} /> : null}
       {singers.length ? <Pills items={[{ key: '', label: t('all') }, ...singers.map((name) => ({ key: name, label: name }))]} value={singer} onPick={(name) => { setPicked(name); setShown(5); }} pad={SIDE} style={{ marginBottom: 10 }} /> : null}
-      {popular.slice(0, shown).map((track) => <TrackRow key={track.id} track={track} list={popular} title={singer ? songOf(track.title) : undefined} onMenu={menu.open} />)}
+      {popular.slice(0, shown).map((track) => <TrackRow key={track.id} track={track} list={popular} title={singer && singerOf(track.title) === singer ? songOf(track.title) : undefined} onMenu={menu.open} />)}
       {popular.length > 5 ? (
         <Press onPress={() => setShown(shown >= popular.length ? 5 : shown + 20)} scaleTo={0.95} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', marginHorizontal: SIDE, marginTop: 8, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, borderWidth: 1, borderColor: colors.faint }}>
           <T weight="bold" size={13}>{shown >= popular.length ? t('showLess') : t('seeMore')}</T>
