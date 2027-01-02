@@ -18,7 +18,13 @@ test("it stays on the second one's page when a company's songs join that page to
 
 test('the server sends who it is with, and the app names and opens each of them', () => {
   const api = read('src/worker/app-api.js'), sql = read('supabase/migrations/20270226_together.sql'), catalog = read('app/src/lib/catalog.tsx');
-  assert.match(api, /genre,with_ids&published=eq\.1/); assert.match(api, /if \(!t\.with_ids\?\.length\) delete t\.with_ids/); assert.match(sql, /genre, with_ids from app_tracks/); assert.match(sql, /grant execute on function app_catalog_songs\(\) to service_role/);
+  assert.match(api, /genre,with_ids,instagram_audio&published=eq\.1/); assert.match(api, /if \(!t\.with_ids\?\.length\) delete t\.with_ids/); assert.match(sql, /genre, with_ids from app_tracks/); assert.match(sql, /grant execute on function app_catalog_songs\(\) to service_role/);
   assert.match(catalog, /withIds: row\.with_ids\.map\(Number\)/); assert.match(catalog, /for \(const id of ownersOf\(x\)\)/); assert.match(catalog, /each\.map\(\(a\) => a\.name\)\.join\(' & '\)/);
   assert.match(read('app/src/components/TrackMenu.tsx'), /\.each \|\| \[catalog\.artistOf\(track\)\]/); assert.equal(read('app/src/app/player.tsx').match(/\.each \|\| \[/g).length, 3);
+});
+
+test("a song in Instagram's own music opens there from the share sheet; any other still sends its card", () => {
+  const sheet = read('app/src/components/ShareSheet.tsx'), at = sheet.indexOf('const toInstagram = async');
+  assert.match(sheet.slice(at, at + 500), /if \(track\.instagram\) \{ closeThen\(\(\) => \{ open\(`https:\/\/www\.instagram\.com\/reels\/audio\/\$\{track\.instagram\}\/`\); \}\); return; \}/); assert.match(sheet.slice(at), /shareToInstagramStories\(file/);
+  assert.match(read('app/src/lib/catalog.tsx'), /\/\^\\d\+\$\/\.test\(row\.instagram_audio \|\| ''\)/); assert.match(read('src/worker/app-api.js'), /if \(!t\.instagram_audio\) delete t\.instagram_audio/); assert.match(read('supabase/migrations/20270227_song_on_instagram.sql'), /with_ids, instagram_audio from app_tracks/);
 });
