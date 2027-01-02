@@ -19,7 +19,7 @@ import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useCatalog, type Artist, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
-import { bare, entryOf, fit, normal, sound } from '../lib/searchIndex';
+import { findArtists, findSongs, normal } from '../lib/searchIndex';
 import { useClockOver } from '../lib/clock';
 import { useSettings, Wearing } from '../lib/settings';
 import { ofMusic, opposite } from '../lib/themes';
@@ -55,29 +55,9 @@ export default function Find() {
 
   // Typing stays smooth: the search itself runs a beat behind the keyboard.
   const q = normal(useDeferredValue(query));
-  // One-letter words say nothing on their own ("a", "و") unless that's all that was typed.
-  const words = q ? (q.split(' ').filter((w) => w.length > 1).length ? q.split(' ').filter((w) => w.length > 1) : q.split(' ')) : [];
-  // Everything is made searchable once, not on every key press (this is what made typing stick).
-  const index = useMemo(() => ({
-    artists: catalog.artists.map((a) => { const name = normal(a.name); const tokens = name.split(' '); return { a, name, tokens, sounds: tokens.map(sound) }; }),
-    tracks: catalog.tracks.map((x) => entryOf(x, catalog.artistOf(x).name)),
-  }), [catalog.tracks, catalog.artists]); // eslint-disable-line react-hooks/exhaustive-deps
-  const wordSounds = useMemo(() => words.map(sound), [q]); // eslint-disable-line react-hooks/exhaustive-deps
-  const artistHits = useMemo(() => {
-    if (!q) return [];
-    // @username too: "@rashed" or "rashedalmajid" finds the artist.
-    const handle = query.trim().toLowerCase().replace(/^@/, '');
-    return index.artists.map((e) => {
-      const u = e.a.username.toLowerCase();
-      const byHandle = handle.length >= 2 && u.startsWith(handle) ? 6 + (u === handle ? 4 : 0) : 0;
-      const base = Math.max(fit(e.name, e.tokens, words, e.sounds, wordSounds) + (e.name.startsWith(q) ? 3 : 0), byHandle);
-      // The blue badge only orders matches; it never makes an artist match on its own.
-      return { e, s: base > 0 ? base + (e.a.verified ? 0.5 : 0) : 0 };
-    })
-      .filter((x) => x.s > 0)
-      .sort((a, b) => b.s - a.s || a.e.name.length - b.e.name.length)
-      .map((x) => x.e.a);
-  }, [q, index]); // eslint-disable-line react-hooks/exhaustive-deps
+  // @username too: "@rashed" or "rashedalmajid" finds the artist.
+  const pagesFound = useMemo(() => (q ? findArtists(query, catalog.artists) : []), [q, catalog.artists]); // eslint-disable-line react-hooks/exhaustive-deps
+  const artistHits = useMemo(() => pagesFound.map((x) => x.a), [pagesFound]);
   const artists = artistHits.slice(0, 4);
   // Listeners by name, from the server (a short pause after typing, the newest answer wins).
   const [people, setPeople] = useState<Person[]>([]);
@@ -104,30 +84,11 @@ export default function Find() {
   const personFirst = people.some((p) => normal(p.name) === q || (p.username || '').toLowerCase() === typedHandle) && !artists.some((a) => normal(a.name) === q || a.username.toLowerCase() === typedHandle);
   const tracks = useMemo(() => {
     if (!q) return [];
-    // Ranking, like Spotify: the matching artist's own songs first (when you typed an artist's name),
-    // then titles that start with what you typed, then any title or artist that contains it.
-    // Only an artist whose name was really typed (not a near spelling) brings their songs up.
-    const strong = index.artists.find((e) => e.a.id === artistHits[0]?.id);
-    const top = new Set(strong && fit(strong.name, strong.tokens, words) >= words.length * 3 ? [strong.a.id] : []);
-    // Everything typed, one-letter words and numbers too ("part 1"): the title with all of it comes first.
-    const whole = q.split(' ');
-    const scored: { x: Track; s: number }[] = [];
-    const played = new Set(player.history.slice(0, 60));
-    for (const e of index.tracks) {
-      const s = fit(e.all, e.tokens, words, e.sounds, wordSounds);
-      if (!s) continue;
-      // The typed artist's own songs first, then titles that start with it, then titles, then the rest.
-      // The song's own name being exactly what was typed beats everything ("شوق" → the song "شوق"),
-      // then a name that starts with it; the very word beats a near one ("شوق" before "الشوق").
-      const named = e.names.some((n) => n === q) ? 30 : e.names.some((n) => bare(n) === bare(q)) ? 26 : e.names.some((n) => n.startsWith(q + ' ') || bare(n).startsWith(bare(q) + ' ')) ? 10 : 0;
-      const exactWord = words.every((w) => e.titleTokens.includes(w)) ? 2 : 0;
-      // Your own songs (liked, or played lately) come a little ahead of equal matches, like Spotify.
-      const yours = (account.isLiked(e.x.id) ? 1.5 : 0) + (played.has(e.x.id) ? 1 : 0);
-      const bonus = (top.has(e.x.artistId ?? -1) ? 20 : 0) + named + exactWord + (e.title.startsWith(q) ? 8 : 0) + (whole.length > words.length || words.length > 1 ? (e.title.includes(q) ? 6 : 0) + (whole.every((w) => e.titleTokens.includes(w)) ? 5 : 0) : 0) + (fit(e.title, e.titleTokens, words) ? 4 : 0) + yours;
-      scored.push({ x: e.x, s: s + bonus });
-    }
-    return scored.sort((a, b) => b.s - a.s).slice(0, 80).map((e) => e.x);
-  }, [q, index, artistHits]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Only an artist whose name was really typed (not a near spelling) brings their songs up, and your own songs
+    // (liked, or played lately) come a little ahead of equal matches.
+    const first = pagesFound[0]; const played = new Set(player.history.slice(0, 60));
+    return findSongs(q, catalog.tracks, catalog.artistOf, { top: first?.sure ? { id: first.a.id, very: first.very, full: first.full } : null, yours: (x) => (account.isLiked(x.id) ? 1.5 : 0) + (played.has(x.id) ? 1 : 0) });
+  }, [q, catalog.tracks, pagesFound]); // eslint-disable-line react-hooks/exhaustive-deps
   // Word suggestions under the box: names and titles that begin with (or contain) what you typed.
   const suggestions = useMemo(() => {
     if (!q || chosen === query) return [];
@@ -138,12 +99,12 @@ export default function Find() {
       const was = found.get(n);
       found.set(n, { text: was?.text ?? text.replace(/\s+/g, ' ').trim(), score: (was?.score ?? 0) + (n.startsWith(q) ? 2 : 1) });
     };
-    index.artists.forEach((e) => add(e.name, e.a.name));
+    catalog.artists.forEach((a) => add(normal(a.name), a.name));
     // An artist's name was typed: their songs are right below already, no need to say them twice.
-    const typedArtist = index.artists.some((e) => e.a.id === artistHits[0]?.id && fit(e.name, e.tokens, words) >= words.length * 3);
-    if (!typedArtist) for (let i = 0; i < index.tracks.length && found.size < 60; i++) add(index.tracks[i].title, index.tracks[i].x.title);
+    const typedArtist = pagesFound[0]?.sure;
+    if (!typedArtist) for (const x of tracks) add(normal(x.title), x.title);
     return [...found.values()].sort((a, b) => b.score - a.score || a.text.length - b.text.length).slice(0, 3).map((w) => w.text);
-  }, [q, index, artistHits, chosen, query]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q, tracks, pagesFound, catalog.artists, chosen, query]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openArtist = (a: Artist) => { remember({ type: 'artist', id: a.id }); Keyboard.dismiss(); router.push({ pathname: '/artist', params: { id: String(a.id) } }); };
   // A song chosen: its card slides up over the results and plays. Once it covers the screen the search

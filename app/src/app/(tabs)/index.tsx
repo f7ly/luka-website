@@ -27,10 +27,12 @@ import { cardWidth, useCoverSize } from '../../lib/coverSize';
 import { usePlayer, warmTrack } from '../../lib/player';
 import { useSettings } from '../../lib/settings';
 import { songName } from '../../lib/songName';
+import { fameOf } from '../../lib/taste';
 
 function todaysMix(list: Track[]) {
   const day = Math.floor(Date.now() / 86400000);
-  return [...list].sort((a, b) => ((a.id * 9301 + day * 49297) % 233280) - ((b.id * 9301 + day * 49297) % 233280)).slice(0, 10);
+  const at = (x: Track) => ((x.id * 9301 + day * 49297) % 233280) / 233280 - fameOf(x) * 0.5;
+  return [...list].sort((a, b) => at(a) - at(b)).slice(0, 10);
 }
 
 /** Above the waves: today's song. Before it's known its place is kept, so the page doesn't move when it comes. */

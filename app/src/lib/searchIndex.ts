@@ -2,6 +2,7 @@
 // a word sounds in the other alphabet. Every song is made searchable once and kept, a few at a time after
 // the app opens, so the search page opens at once and typing never waits.
 import type { Track } from './catalog';
+import { fameOf } from './taste';
 
 // Arabic and English written loosely: no marks, one form of alef / yaa / waw / taa marbuta,
 // Arabic digits as 0-9, lower case, no symbols.
@@ -38,30 +39,95 @@ export function sound(word: string) {
   return out.replace(/^al(?=.{3})/, '').replace(/[qg]/g, 'k').replace(/ph/g, 'f').replace(/[aeiouwy]/g, '').replace(/(.)\1+/g, '$1');
 }
 
-/** How well the typed words fit a text: 0 = no match, higher is better. */
-export function fit(text: string, tokens: string[], words: string[], sounds?: string[], wordSounds?: string[]) {
-  let total = 0;
-  for (const w of words) {
-    const wb = bare(w);
-    let best = 0;
-    for (const tk of tokens) {
-      const tb = bare(tk);
-      if (tk === w || tb === wb) { best = 4; break; }
-      if (tk.startsWith(w) || tb.startsWith(wb)) best = Math.max(best, 3);
-      else if (tk.includes(w)) best = Math.max(best, 2);
-      else if (w.length >= 3 && (near(wb, tb) || near(wb, tb.slice(0, wb.length)))) best = Math.max(best, 1);
-    }
-    if (!best && text.includes(w)) best = 2;
-    // Written in the other alphabet, or spelled differently: compare how it sounds.
-    if (!best && sounds && wordSounds) {
-      const ws = wordSounds[words.indexOf(w)];
-      // Only when the sound is long enough and covers most of the word (no "l" finding everything).
-      if (ws && ws.length >= 3 && sounds.some((sd) => sd.startsWith(ws) && ws.length >= sd.length * 0.75)) best = 1;
-    }
-    if (!best) return 0;
-    total += best;
+// The same name written in one word or two ("عبد المجيد" / "عبدالمجيد", "ابو بكر" / "ابوبكر", "يا طيب" / "ياطيب", "ال مخلص" /
+// "المخلص") is one, and a letter held down ("حبيييبي") counts once.
+export const spoken = (text: string) => normal(text).replace(/(\p{L})\1{2,}/gu, '$1').replace(/(^| )(عبد|ابو|يا|ال) (?=\p{L})/gu, '$1$2');
+const LATIN = /[a-z]/;
+/** Letters people swap when they write by ear ("ظاع" / "ضاع", "عبدو" / "عبده", "جرا" / "جرى"). */
+const ear = (word: string) => (LATIN.test(word) ? word.replace(/(.)\1+/g, '$1').replace(/(?<=.{2})[aeiouy]+$/, '') : word.replace(/ظ/g, 'ض').replace(/ذ/g, 'د').replace(/ث/g, 'ت').replace(/ص/g, 'س').replace(/ط/g, 'ت').replace(/غ/g, 'ق').replace(/(?<=\p{L}{2})[اهيو]$/u, 'ا'));
+export type Word = { w: string; bare: string; ear: string; sound: string; latin: boolean };
+const wordKept = new Map<string, Word>();
+/** A word with the ways it can be written (the same words come up in thousands of titles: worked out once). */
+function wordOf(w: string): Word {
+  let it = wordKept.get(w);
+  if (!it) { const b = bare(w); it = { w, bare: b, ear: ear(b), sound: sound(w), latin: LATIN.test(w) }; wordKept.set(w, it); }
+  return it;
+}
+/** A text's words, and the second half of the ones written in two ("عبد المجيد": عبدالمجيد and المجيد). */
+function wordsOf(text: string) {
+  const out = spoken(text).split(' ').filter(Boolean); const has = new Set(out);
+  for (const m of normal(text).matchAll(/(?:^| )(?:عبد|ابو|يا) (\p{L}+)/gu)) if (!has.has(m[1])) { has.add(m[1]); out.push(m[1]); }
+  for (const w of [...out]) { const rest = w.match(/^عبد(ال\p{L}{3,})$/u)?.[1]; if (rest && !has.has(rest)) { has.add(rest); out.push(rest); } }
+  return out.map(wordOf);
+}
+/** How well one typed word fits some words: 4 the word itself, 3 it begins with it or is the same by ear or in the other alphabet,
+ *  2 it's inside one, 1 one slip away, 0 not there. */
+function oneFit(t: Word, x: Word) {
+  if (x.w === t.w || x.bare === t.bare) return 4;
+  if (x.w.startsWith(t.w) || x.bare.startsWith(t.bare)) return 3;
+  if (t.w.length > 2 && x.ear === t.ear) return 3;
+  if (t.latin !== x.latin && t.sound.length > 2 && x.sound === t.sound) return 3;
+  if (t.w.length > 2 && (x.w.includes(t.w) || (t.ear.length > 3 && x.ear.startsWith(t.ear)))) return 2;
+  // One slip: in a three-letter word only a letter left out ("رشد" / "راشد"), never one in place of another.
+  if (t.bare.length > 3 ? near(t.bare, x.bare) || near(t.bare, x.bare.slice(0, t.bare.length)) : t.bare.length === 3 && x.bare.length === 4 && near(t.bare, x.bare)) return 1;
+  // How it sounds, when that's long enough and covers most of the word (no "l" finding everything).
+  return t.sound.length > 2 && x.sound.startsWith(t.sound) && t.sound.length >= x.sound.length * 0.75 ? 1 : 0;
+}
+// The same words are in thousands of titles: each is weighed once for what's typed.
+type Typed = Word & { seen: Map<Word, number> };
+function wordFit(t: Typed, list: Word[]) {
+  let best = 0;
+  for (const x of list) {
+    let n = t.seen.get(x);
+    if (n === undefined) { n = oneFit(t, x); t.seen.set(x, n); }
+    if (n > best) { best = n; if (n === 4) break; }
   }
-  return total;
+  return best;
+}
+type Fit = { total: number; least: number; missed: number };
+/** The typed words in some others: all of them together, the weakest one, and how many aren't there. */
+function fits(typed: Typed[], list: Word[]): Fit {
+  let total = 0; let least = 4; let missed = 0;
+  for (const t of typed) { const n = wordFit(t, list); if (!n) missed++; else { total += n; least = Math.min(least, n); } }
+  return { total, least: missed === typed.length ? 0 : least, missed };
+}
+// What's typed around a name and isn't part of it ("اغاني راشد الماجد", "angham songs").
+const AROUND = new Set(['اغاني', 'اغنيه', 'اغنيات', 'تردد', 'ترددات', 'كلمات', 'song', 'songs']);
+/** What was typed, ready to look for. One-letter words say nothing on their own, unless that's all there is. */
+function typedOf(text: string) {
+  const q = spoken(text); const whole = q.split(' ').filter(Boolean); const long = whole.filter((w) => w.length > 1); const all = long.length ? long : whole;
+  const own = all.filter((w) => !AROUND.has(w)); const words = own.length ? own : all;
+  return { q, core: own.length && own.length < all.length ? whole.filter((w) => !AROUND.has(w)).join(' ') : q, whole, words: words.map((w): Typed => ({ ...wordOf(w), seen: new Map() })) };
+}
+// The rest of a name people know and the page doesn't say, and short names in the other alphabet.
+const KNOWN_AS: Record<string, string> = {
+  'شيرين': 'عبدالوهاب sherine abdelwahab', 'عايض': 'يوسف ayed ayedh', 'احلام': 'الشامسي ahlam alshamsi', 'نوال': 'الكويتيه nawal kuwaitia', 'اصاله': 'نصري assala nasri', 'بلقيس': 'فتحي balqees fathi', 'هند': 'البحرينيه hind', 'جنات': 'jannat',
+};
+type Page = { name: string; username?: string };
+const pageKept = new Map<string, Word[]>();
+/** The words a page is found by: its name, its @username taken apart (RashedAlmajid: rashed, almajid), the two in one word, and what else it's known as. */
+function pageWords(a: Page) {
+  const key = a.name + '\n' + (a.username || ''); let it = pageKept.get(key);
+  if (!it) {
+    const user = (a.username || '').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2'); const name = spoken(a.name);
+    it = [...new Map([...wordsOf(a.name), ...wordsOf(user), ...wordsOf(name.replace(/ /g, '')), ...wordsOf(normal(user).replace(/ /g, '')), ...wordsOf(KNOWN_AS[name] || '')].map((w) => [w.w, w])).values()];
+    pageKept.set(key, it);
+  }
+  return it;
+}
+/** The pages that fit what was typed, best first. A name with a song typed after it still finds the name. */
+export function findArtists<A extends Page & { verified?: unknown }>(typed: string, pages: A[]): { a: A; sure: boolean; very: boolean; full: boolean }[] {
+  const { q, core, words } = typedOf(typed.replace(/^\s*@/, '')); if (!words.length) return [];
+  const handle = typed.trim().toLowerCase().replace(/^@/, '');
+  return pages.map((a) => {
+    const list = pageWords(a); const f = fits(words, list); const name = spoken(a.name); const own = name.split(' ').map(wordOf); const user = (a.username || '').toLowerCase();
+    const byHandle = handle.length >= 2 && user.startsWith(handle) ? 6 + (user === handle ? 4 : 0) : 0;
+    // The whole name is in what was typed, with more around it.
+    const inside = f.missed && name.length > 3 && own.every((x) => words.some((w) => w.bare === x.bare || (w.w.length > 2 && w.ear === x.ear))) ? own.length * 3 : 0;
+    const base = Math.max(f.missed ? 0 : f.total + (name.startsWith(core) || name.startsWith(q) ? 3 : 0), byHandle, inside);
+    // The blue badge only orders matches; it never makes a page match on its own.
+    return { a, s: base ? base + (a.verified ? 0.5 : 0) : 0, sure: Boolean(inside) || (!f.missed && (f.least >= 3 || (words.length > 1 && f.total >= words.length * 2))), very: !f.missed && f.least === 4, full: !f.missed && f.least >= 3 && own.every((x) => wordFit({ ...x, seen: new Map() }, words) >= 3) };
+  }).filter((x) => x.s > 0).sort((x, y) => y.s - x.s || x.a.name.length - y.a.name.length);
 }
 
 /** Whether some words have what was typed in them, both written loosely (أحمد / احمد). */
@@ -102,38 +168,59 @@ export function songNames(rawTitle: string, artistName: string) {
   return out;
 }
 
-export type Entry = { x: Track; title: string; who: string; all: string; tokens: string[]; titleTokens: string[]; sounds: string[]; names: string[] };
+export type Entry = { x: Track; title: string; words: Word[]; titleWords: Word[]; names: string[] };
 const kept = new WeakMap<Track, Entry>();
 /** A song ready to be searched (worked out the first time it's asked for). */
-export function entryOf(x: Track, artist: string): Entry {
+export function entryOf(x: Track, artist: string, username = ''): Entry {
   const had = kept.get(x);
   if (had) return had;
-  const title = normal(x.title); const who = normal(artist);
-  const tokens = (title + ' ' + who).split(' ');
-  const e = { x, title, who, all: title + ' ' + who, tokens, titleTokens: title.split(' '), sounds: tokens.map(sound), names: songNames(x.title, artist) };
+  const title = spoken(x.title); const titleWords = wordsOf(x.title);
+  // A company's page: the song's singer is in its title ("نوال - أبيك"), known by their other names too.
+  const singer = / [-–—] /.test(x.title) ? KNOWN_AS[spoken(x.title.split(/ [-–—] /)[0])] : '';
+  const words = [...new Map([...titleWords, ...pageWords({ name: artist, username }), ...(singer ? wordsOf(singer) : [])].map((w) => [w.w, w])).values()];
+  const e = { x, title, words, titleWords, names: songNames(x.title, artist).map(spoken) };
   kept.set(x, e);
   return e;
 }
-/** The songs that fit what was typed, best first: the song's own name, then a title that begins with it, then the rest. */
-export function findSounds(typed: string, tracks: Track[], artist: (x: Track) => string, limit = 30): Track[] {
-  const q = normal(typed); if (!q) return []; const words = q.split(' '); const heard = words.map(sound);
-  const out: { x: Track; s: number }[] = [];
+/** The songs that fit what was typed, best first: the song named just that, the typed singer's own songs, a title that begins
+ *  with it, then the rest; between equals, yours and the better known. */
+export function findSongs<X extends Track>(typed: string, tracks: X[], artist: (x: X) => Page, more: { top?: { id: number; very?: boolean; /** The whole name was typed. */ full?: boolean } | null; yours?: (x: X) => number; limit?: number } = {}): X[] {
+  const { q, core, whole, words } = typedOf(typed); if (!words.length) return [];
+  const bareCore = core.split(' ').map(bare).join(' '); const short = core.replace(/ /g, '').length < 3;
+  const scored: { x: X; s: number; least: number }[] = []; const partly: { x: X; s: number }[] = [];
   for (const x of tracks) {
-    const e = entryOf(x, artist(x)); const s = fit(e.all, e.tokens, words, e.sounds, heard);
+    const a = artist(x); const e = entryOf(x, a.name, a.username); const f = fits(words, e.words);
+    const own = (more.yours?.(x) || 0) + fameOf(x) * 1.5;
+    if (f.missed) {
+      // Not all of it is here: kept aside for when nothing has all of it ("ياطيب القلب وينك").
+      if (!scored.length && words.length > 1 && f.missed <= Math.floor(words.length / 2) && f.least >= 3) partly.push({ x, s: f.total + words.reduce((n, w) => n + (wordFit(w, e.titleWords) >= 3 ? w.w.length * 0.5 : 0), 0) + own });
+      continue;
+    }
     // One or two letters only count where a word begins with them.
-    if (!s || (q.length < 3 && s < words.length * 3)) continue;
-    out.push({ x, s: s + (e.names.some((n) => bare(n) === bare(q)) ? 30 : e.names.some((n) => n.startsWith(q)) ? 10 : 0) + (e.title.startsWith(q) ? 8 : 0) + (fit(e.title, e.titleTokens, words) ? 4 : 0) });
+    if (short && f.least < 3) continue;
+    const bareNames = e.names.map((n) => n.split(' ').map(bare).join(' '));
+    // The very name beats everything ("شوق": the song "شوق"), then a name that begins with it; the very word beats a near one.
+    const named = e.names.includes(core) ? 30 : bareNames.includes(bareCore) ? 26 : bareNames.some((n) => n.startsWith(bareCore + ' ')) ? 10 : 0;
+    const theirs = Boolean(more.top) && more.top?.id === x.artistId; const said = fits(words, e.titleWords); const very = !said.missed && said.least === 4;
+    const bonus = (theirs ? (more.top?.full ? 60 : more.top?.very ? 26 : 20) : 0) + named + (very ? 2 : 0) + (e.title.startsWith(core) || e.title.startsWith(q) ? 8 : 0)
+      // Everything typed, one-letter words and numbers too ("part 1"): the title with all of it comes first.
+      + (whole.length > 1 ? (e.title.includes(q) || e.title.includes(core) ? 6 : 0) + (very && whole.every((w) => w.length > 1 || e.titleWords.some((y) => y.w === w)) ? 5 : 0) : 0) + (said.missed ? 0 : 4);
+    scored.push({ x, s: f.total + bonus + own, least: theirs ? 4 : f.least });
   }
-  return out.sort((a, b) => b.s - a.s).slice(0, limit).map((e) => e.x);
+  // With real matches there, the ones a slip away only get in the way.
+  const real = scored.some((e) => e.least > 1) ? scored.filter((e) => e.least > 1) : scored;
+  return (real.length ? real : partly).sort((m, n) => n.s - m.s).slice(0, more.limit || 80).map((e) => e.x);
 }
+/** The same by the song alone (picking a sound). */
+export const findSounds = (typed: string, tracks: Track[], artist: (x: Track) => string, limit = 30): Track[] => findSongs(typed, tracks, (x) => ({ name: artist(x) }), { limit });
 let turn = 0;
 /** Gets every song ready in the background, a few at a time between frames. */
-export function warmSearch(tracks: Track[], artistOf: (x: Track) => { name: string }) {
+export function warmSearch(tracks: Track[], artistOf: (x: Track) => { name: string; username?: string }) {
   const mine = ++turn; let i = 0;
   const some = () => {
     if (mine !== turn) return;
     const until = Date.now() + 6;
-    while (i < tracks.length && Date.now() < until) { entryOf(tracks[i], artistOf(tracks[i]).name); i++; }
+    while (i < tracks.length && Date.now() < until) { const a = artistOf(tracks[i]); entryOf(tracks[i], a.name, a.username); i++; }
     if (i < tracks.length) setTimeout(some, 24);
   };
   setTimeout(some, 4000);

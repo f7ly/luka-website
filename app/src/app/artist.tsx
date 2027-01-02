@@ -62,10 +62,9 @@ export default function Artist() {
   useEffect(() => { if (artist.id) player.visitArtist(artist.id); }, [artist.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const playingHere = player.current && popular.some((item) => item.id === player.current?.id);
   const following = account.isFollowing(artist.id);
-  // Like Spotify's "monthly listeners": YouTube subscribers for channel artists (refreshed on every
-  // sync), listeners in the app for YouTube Music / Topic artists.
+  // Like Spotify's "monthly listeners": listeners in the app, for artists without a YouTube channel of their own.
   const short = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e8 ? 0 : 1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e5 ? 0 : 1).replace(/\.0$/, '') + 'K' : String(n));
-  // Read again every minute while the page is open, so a new subscriber shows up without reopening the app.
+  // Read again every minute while the page is open.
   const [live, setLive] = useState<{ subscribers: number; listeners: number } | null>(null);
   useEffect(() => {
     setLive(null);
@@ -80,10 +79,10 @@ export default function Artist() {
   const [dots, setDots] = useState(false); const [full, setFull] = useState<Full | null>(null);
   useEffect(() => { let on = true; setFull(null); if (official && artist.id) api<{ full: Full }>(`/api/app/w/full/artist/${artist.id}`, { token: account.token }).then((r) => on && setFull(r.full)).catch(() => {}); return () => { on = false; }; }, [official, artist.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const fullMenu = useFullMenu({ kind: 'artist', id: artist.id, name: artist.name, done: (gone, now) => { setFull(now); if (gone) { goBack(); } } });
-  const subscribers = Math.max(live?.subscribers || 0, artist.subscribers || 0);
+  const channel = Math.max(live?.subscribers || 0, artist.subscribers || 0) > 0;
   const listeners = live?.listeners ?? artist.listeners;
   const audience = [
-    subscribers > 0 ? t('subscribersCount', { n: short(subscribers) }) : listeners > 0 ? t('monthlyListeners', { n: short(listeners) }) : '',
+    !channel && listeners > 0 ? t('monthlyListeners', { n: short(listeners) }) : '',
     songs.length ? t('frequenciesCount', { n: songs.length }) : '',
   ].filter(Boolean);
   const shuffleAll = () => { const mixed = [...(singer ? popular : songs)].sort(() => Math.random() - 0.5); player.playList(mixed); };

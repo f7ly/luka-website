@@ -48,3 +48,11 @@ test('badges: runs of days, steps reached, and nothing from skips', () => {
   assert.equal(b.minutes.value, 64); assert.equal(badges.levelOf(b.minutes), 1); assert.equal(b.explorer.value, 2); assert.equal(b.night.value, 1); assert.equal(badges.levelOf(b.streak), 0);
   assert.equal(badges.badgesOf([]).every((x) => x.value === 0), true);
 });
+test('between songs that fit, the better known come first; unheard ones are picked from the known', () => {
+  const many = Array.from({ length: 200 }, (_, i) => ({ id: i + 1, artistId: 1, createdAt: '2010-01-01', order: i < 40 ? 200 + i : 690 }));
+  const r = taste.rowsFor([heard(1, 5, 1)].map((h) => ({ ...h, artist: 1 })), many, new Set(), new Set([1]), NOW);
+  assert.ok(r.discover.length && r.discover.every((id) => id <= 41), String(r.discover));
+  const next = taste.upNext(many[0], many, [], { likes: new Set(), follows: new Set(), skip: new Set(), count: 6, now: NOW, random: () => 0.5 });
+  assert.ok(next.every((id) => id <= 40), String(next));
+  assert.equal(taste.fameOf({ order: 0 }), 0); assert.ok(taste.fameOf({ order: 200 }) > taste.fameOf({ order: 400 }));
+});
