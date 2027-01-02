@@ -20,7 +20,8 @@ export default function All() {
   const people = useMemo(() => {
     const has = new Set(catalog.tracks.map((x) => x.artistId)); const follows = (id: number) => account.follows.includes(id);
     const list = kind === 'stations' ? catalog.artists.filter((a) => has.has(a.id) && (a.avatar || a.cover)).sort((a, b) => (b.subscribers || 0) - (a.subscribers || 0)) : catalog.artists;
-    return mine ? list.filter((a) => follows(a.id)) : [...list.filter((a) => follows(a.id)), ...list.filter((a) => !follows(a.id))];
+    const ahead = (a: (typeof list)[number]) => kind === 'artists' && a.first; const rest = list.filter((a) => !ahead(a));
+    return mine ? list.filter((a) => follows(a.id)) : [...list.filter(ahead), ...rest.filter((a) => follows(a.id)), ...rest.filter((a) => !follows(a.id))];
   }, [kind, mine, catalog.artists, catalog.tracks, account.follows]);
   const grow = useGrowing(kind === 'mixes' ? mixes.length : people.length);
   const title = t(kind === 'mixes' ? 'yourMixes' : kind === 'stations' ? 'radio' : 'artistsChip');

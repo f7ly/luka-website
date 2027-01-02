@@ -50,6 +50,14 @@ test('a company’s page says who it is and whose the rights are, where an artis
   const both = words.match(/companyRightsText: \['([^']+)', '([^']+)'\]/); for (const w of both.slice(1)) assert.ok(w.includes('{name}'));
 });
 
+test('singers and companies come before every other page, and before the followed ones', () => {
+  const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8'); const all = read('app/src/app/all.tsx');
+  assert.match(read('app/src/lib/catalog.tsx'), /first: Number\(row\.verified\) === 5 \|\| Number\(row\.sort_order\) < 0,/); assert.match(read('src/worker/app-api.js'), /owner,sort_order,subscribers[^']*&order=sort_order\.asc/);
+  const body = all.match(/const ahead = [\s\S]*?\];/)[0].replace(/\(a: \(typeof list\)\[number\]\)/, '(a)'); const order = new Function('kind', 'mine', 'list', 'follows', body);
+  const list = [{ id: 1, first: true }, { id: 2 }, { id: 3, first: true }, { id: 4 }]; const ids = (kind, mine) => order(kind, mine, list, (id) => id === 4).map((a) => a.id);
+  assert.deepEqual([ids('artists', false), ids('artists', true), ids('stations', false)], [[1, 3, 4, 2], [4], [4, 1, 2, 3]]);
+});
+
 test('a company’s singers: the one with most songs first, and a picked one’s songs by their own names', () => {
   const songs = ['حسين الجسمي - لاري', 'نوال - فداك', 'نوال - يكفي', 'بدون اسم'].map((title) => ({ title }));
   assert.deepEqual(singersOf(songs), ['نوال', 'حسين الجسمي']); assert.deepEqual(singersOf(songs.slice(1)), []);

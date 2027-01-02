@@ -51,6 +51,8 @@ export type Artist = {
   /** 'music': a company's page. */
   verified: boolean | 'music';
   owner: boolean;
+  /** Singers and companies: ahead of the other pages, followed or not. */
+  first: boolean;
   links: { label: string; url: string }[];
   /** YouTube subscribers of the artist's channel (0 for YouTube Music / Topic artists). */
   subscribers: number;
@@ -126,6 +128,7 @@ function toArtist(row: any): Artist {
     tagline: '',
     verified: Number(row.verified) === 5 ? 'music' : Boolean(Number(row.verified)),
     owner: Boolean(Number(row.owner)),
+    first: Number(row.verified) === 5 || Number(row.sort_order) < 0,
     links,
     subscribers: Number(row.subscribers) || 0,
     listeners: Number(row.listeners) || 0,
@@ -134,7 +137,7 @@ function toArtist(row: any): Artist {
   };
 }
 
-const FALLBACK_ARTIST: Artist = { id: 0, name: 'LuKa', username: '', bio: '', avatar: '', cover: '', tagline: '', verified: false, owner: false, links: [], subscribers: 0, listeners: 0, listenerPage: false, personId: 0 };
+const FALLBACK_ARTIST: Artist = { id: 0, name: 'LuKa', username: '', bio: '', avatar: '', cover: '', tagline: '', verified: false, owner: false, first: false, links: [], subscribers: 0, listeners: 0, listenerPage: false, personId: 0 };
 
 const NOBODY: Artist = { ...FALLBACK_ARTIST, name: '' };
 /** Every artist seen since the app opened. */
