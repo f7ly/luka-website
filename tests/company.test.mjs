@@ -38,16 +38,18 @@ run('a name kept for someone is free to nobody else, however it’s written', as
 
 test('a company’s page says who it is and whose the rights are, where an artist’s takes questions', () => {
   const read = (f) => readFileSync(new URL('../app/src/' + f, import.meta.url), 'utf8'); const page = read('app/artist.tsx'); const extras = read('components/ArtistExtras.tsx'); const words = read('lib/i18n.ts');
-  assert.match(page, /questions=\{!hasAbout\(artist\)\}/); assert.match(page, /hasAbout\(artist\) \? <CompanyAbout artist=\{artist\} \/> : null/);
+  assert.match(page, /questions=\{!hasAbout\(artist\)\}/); assert.match(page, /hasRights\(artist\) \? <CompanyAbout artist=\{artist\} \/> : null/);
   assert.match(extras, /\{questions \? <View[\s\S]*questionsAnswered[\s\S]*<\/View> : null\}/);
   const about = read('components/CompanyAbout.tsx'); assert.match(page, /pageLinks\(artist, t\('website'\)\)/); assert.match(about, /rotana\.net/);
   const singers = about.slice(about.indexOf('const SINGERS'), about.indexOf('const companyOf')); const keys = [...singers.matchAll(/\n  (\w+): \{/g)].map((m) => m[1]); assert.deepEqual(keys, ['aseelhameem', 'falahshthein', 'abdullahalmokhles', 'ghreebalmokles', 'alfarwan']);
   const urls = [...singers.matchAll(/'(https:\/\/[^']+)'/g)].map((m) => m[1]); assert.equal(new Set(urls).size, urls.length); for (const url of urls) assert.match(url, /^https:\/\/(www\.youtube\.com\/@|www\.instagram\.com\/|www\.tiktok\.com\/@|www\.snapchat\.com\/add\/|x\.com\/)[\w.-]+$/);
-  for (const k of [...singers.matchAll(/about: '(\w+)'/g)].map((m) => m[1])) assert.match(words, new RegExp(`  ${k}: \\['[^']+', '[^']+'\\]`)); assert.equal(singers.match(/about: '/g).length, 5);
+  for (const k of [...singers.matchAll(/about: '(\w+)'/g)].map((m) => m[1])) assert.match(words, new RegExp(`  ${k}: \\['[^']+', '[^']+'\\]`)); assert.equal(singers.match(/about: '/g).length, 5); assert.doesNotMatch(words.slice(words.indexOf('  aseelAbout'), words.indexOf('\n', words.indexOf('  farwanAbout'))), /[«“]/); // who they are, not a list of songs
   assert.match(about, /artist\.verified && artist\.verified !== 'music' \? SINGERS\[/); // only the marked page, never one that took the name
   for (const [, url] of about.replace(singers, '').matchAll(/'(https:\/\/[^']+)'/g)) assert.match(url, /rotana|musicalhaneen|lukahere\.com$/i);
   for (const k of ['rotanaName', 'rotanaAbout', 'haneenName', 'haneenAbout']) { assert.ok(about.includes(`'${k}'`)); assert.match(words, new RegExp(`  ${k}: \\['[^']+', '[^']+'\\]`)); } assert.match(about, /\n  musicalhaneen: \{/);
-  const both = words.match(/companyRightsText: \['([^']+)', '([^']+)'\]/); for (const w of both.slice(1)) assert.ok(w.includes('{name}'));
+  for (const k of ['companyRightsText', 'singerRightsText']) for (const w of words.match(new RegExp(k + ": \\['([^']+)', '([^']+)'\\]")).slice(1)) assert.ok(w.includes('{name}'));
+  // No singer's or company's page goes without the rights, listed there or not.
+  assert.match(about, /hasRights = [^\n]* => hasAbout\(artist\) \|\| \(artist\.first && !artist\.owner\);/); assert.doesNotMatch(about, /if \(singer\) return/); assert.match(about, /company \? 'companyRightsText' : 'singerRightsText'/);
 });
 
 test('singers and companies come before every other page, and before the followed ones', () => {
