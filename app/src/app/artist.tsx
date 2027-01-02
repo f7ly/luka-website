@@ -17,12 +17,14 @@ import { Shelf } from '../components/Shelf';
 import { faceTop, MyButtons, Pill, SongCard, TracksHead } from '../components/FaceTop';
 import { SIDE } from '../components/MusicParts';
 import { Band } from '../components/Wave';
+import { Pills } from '../components/kit';
 import { CompanyAbout, pageLinks } from '../components/CompanyAbout';
 import { HandleLine, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useCatalog } from '../lib/catalog';
 import { usePlayer, warmTrack } from '../lib/player';
 import { useSettings } from '../lib/settings';
+import { singerOf, singersOf, songOf } from '../lib/singers';
 
 export default function Artist() {
   const { t, colors, rtl } = useSettings();
@@ -43,7 +45,11 @@ export default function Artist() {
   const channelSongs = songs.filter((item) => !item.fromRelease);
   // The list under Popular: the channel's songs first, then every release, so adding a few
   // frequencies to an artist who only had releases never hides the rest.
-  const popular = channelSongs.length ? [...channelSongs, ...releases] : songs;
+  const whole = channelSongs.length ? [...channelSongs, ...releases] : songs;
+  // A company's page has many singers: their names are in a row, and one picked shows only their songs.
+  const singers = useMemo(() => (artist.verified === 'music' ? singersOf(songs) : []), [songs, artist.verified]);
+  const [picked, setPicked] = useState(''); const singer = singers.includes(picked) ? picked : '';
+  const popular = singer ? whole.filter((item) => singerOf(item.title) === singer) : whole;
   // The first songs on the page get ready at once, so a tap starts in a moment.
   useEffect(() => { const id = setTimeout(() => popular.slice(0, 5).forEach(warmTrack), 600); return () => clearTimeout(id); }, [artist.id, popular.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // Shown a page at a time: artists with hundreds of songs would freeze the screen if drawn all at once.
@@ -54,7 +60,7 @@ export default function Artist() {
   useEffect(() => { api<{ posts: Post[] }>(`/api/app/posts?artist=${artist.id}`, { token: account.token }).then((r) => setPosts(r.posts || [])).catch(() => {}); }, [artist.id, account.token]);
   const screen = useWindowDimensions();
   useEffect(() => { if (artist.id) player.visitArtist(artist.id); }, [artist.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const playingHere = player.current && songs.some((item) => item.id === player.current?.id);
+  const playingHere = player.current && popular.some((item) => item.id === player.current?.id);
   const following = account.isFollowing(artist.id);
   // Like Spotify's "monthly listeners": YouTube subscribers for channel artists (refreshed on every
   // sync), listeners in the app for YouTube Music / Topic artists.
@@ -80,7 +86,7 @@ export default function Artist() {
     subscribers > 0 ? t('subscribersCount', { n: short(subscribers) }) : listeners > 0 ? t('monthlyListeners', { n: short(listeners) }) : '',
     songs.length ? t('frequenciesCount', { n: songs.length }) : '',
   ].filter(Boolean);
-  const shuffleAll = () => { const mixed = [...songs].sort(() => Math.random() - 0.5); player.playList(mixed); };
+  const shuffleAll = () => { const mixed = [...(singer ? popular : songs)].sort(() => Math.random() - 0.5); player.playList(mixed); };
   const startRadio = () => router.push({ pathname: '/radio', params: { artist: String(artist.id) } });
 
   const mark = useMark(); const mine = Boolean(account.listener && (Number(account.listener.artist?.id) === artist.id || (artist.personId && artist.personId === Number(account.listener.id))));
@@ -114,8 +120,9 @@ export default function Artist() {
     })}>
       <View style={{ height: 15 }} />
       <ArtistTop artistId={artist.id} extras={extras} />
-      {songs.length ? <TracksHead title={t('popular')} onRadio={startRadio} onShuffle={shuffleAll} playing={Boolean(playingHere && player.playing)} onPlay={() => (playingHere ? player.toggle() : player.playList(songs))} /> : null}
-      {popular.slice(0, shown).map((track) => <TrackRow key={track.id} track={track} list={popular} onMenu={menu.open} />)}
+      {songs.length ? <TracksHead title={t('popular')} onRadio={startRadio} onShuffle={shuffleAll} playing={Boolean(playingHere && player.playing)} onPlay={() => (playingHere ? player.toggle() : player.playList(singer ? popular : songs))} /> : null}
+      {singers.length ? <Pills items={[{ key: '', label: t('all') }, ...singers.map((name) => ({ key: name, label: name }))]} value={singer} onPick={(name) => { setPicked(name); setShown(5); }} pad={SIDE} style={{ marginBottom: 10 }} /> : null}
+      {popular.slice(0, shown).map((track) => <TrackRow key={track.id} track={track} list={popular} title={singer ? songOf(track.title) : undefined} onMenu={menu.open} />)}
       {popular.length > 5 ? (
         <Press onPress={() => setShown(shown >= popular.length ? 5 : shown + 20)} scaleTo={0.95} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', marginHorizontal: SIDE, marginTop: 8, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, borderWidth: 1, borderColor: colors.faint }}>
           <T weight="bold" size={13}>{shown >= popular.length ? t('showLess') : t('seeMore')}</T>

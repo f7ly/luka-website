@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { setup } from './helpers.mjs';
+import { singerOf, singersOf, songOf } from '../app/src/lib/singers.ts';
 import { handleAppAdmin, namePage } from '../src/worker/app-api.js';
 
 globalThis.caches = globalThis.caches || { default: { match: async () => null, put: async () => {}, delete: async () => {} } };
@@ -42,6 +43,13 @@ test('a company’s page says who it is and whose the rights are, where an artis
   const about = read('components/CompanyAbout.tsx'); assert.match(page, /pageLinks\(artist, t\('website'\)\)/); assert.match(about, /rotana\.net/);
   for (const [, url] of about.matchAll(/'(https:\/\/[^']+)'/g)) assert.match(url, /rotana|lukahere\.com$/i);
   const both = words.match(/companyRightsText: \['([^']+)', '([^']+)'\]/); for (const w of both.slice(1)) assert.ok(w.includes('{name}'));
+});
+
+test('a company’s singers: the one with most songs first, and a picked one’s songs by their own names', () => {
+  const songs = ['حسين الجسمي - لاري', 'نوال - فداك', 'نوال - يكفي', 'بدون اسم'].map((title) => ({ title }));
+  assert.deepEqual(singersOf(songs), ['نوال', 'حسين الجسمي']); assert.deepEqual(singersOf(songs.slice(1)), []);
+  assert.deepEqual([songOf(songs[0].title), songOf('بدون اسم'), singerOf('بدون اسم'), songOf('A - B - C'), singerOf('Al-Jassmi - X')], ['لاري', 'بدون اسم', '', 'B - C', 'Al-Jassmi']);
+  assert.match(readFileSync(new URL('../app/src/app/artist.tsx', import.meta.url), 'utf8'), /artist\.verified === 'music' \? singersOf\(songs\) : \[\]/);
 });
 
 const home = '/usr/lib/postgresql'; const version = existsSync(home) ? readdirSync(home).filter((v) => existsSync(join(home, v, 'bin/initdb'))).sort((a, b) => b - a)[0] : null;
