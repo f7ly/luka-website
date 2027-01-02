@@ -58,6 +58,7 @@ const SINGERS: Record<string, { about: string; links: [string, string][] }> = {
   essamkamal: { about: 'essamAbout', links: [['YouTube', 'https://www.youtube.com/@essamkamal'], ['Instagram', 'https://www.instagram.com/EssamKamall'], ['X', 'https://x.com/EssamKamall']] },
   sherine: { about: 'sherineAbout', links: [['YouTube', 'https://www.youtube.com/@sherine'], ['Instagram', 'https://www.instagram.com/sherine'], ['X', 'https://x.com/sherine']] },
   angham: { about: 'anghamAbout', links: [['YouTube', 'https://www.youtube.com/@Angham'], ['Instagram', 'https://www.instagram.com/Anghamofficial'], ['X', 'https://x.com/Angham']] },
+  bahaasultan: { about: 'bahaaAbout', links: [['YouTube', 'https://www.youtube.com/@BahaaSultan'], ['Instagram', 'https://www.instagram.com/bahaasultanofficial']] },
 };
 const companyOf = (artist: { username: string }) => COMPANIES[(artist.username || '').toLowerCase()];
 /** Only on the marked page with that name. */
