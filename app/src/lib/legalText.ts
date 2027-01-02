@@ -33,22 +33,24 @@ export const DOCS: Record<'privacy' | 'terms', Record<'en' | 'ar', Doc>> = {
   },
   terms: {
     en: {
-      title: 'Terms of Service', updated: 'Last updated: December 9, 2026',
+      title: 'Terms of Service', updated: 'Last updated: January 2, 2027',
       parts: [
         ['Using LuKaWaves', 'By using LuKaWaves you agree to these terms. You need to be at least 13, give true details when you sign up, and keep your password safe. You are responsible for what happens on your account.'],
         ['Your content', 'You keep the rights to what you post. You give LuKaWaves permission to store, show and share it inside the app as your settings allow, so the app can work. Only post what you have the right to post.'],
-        ['Music and sounds', 'Trdds and sounds in LuKaWaves are shared by their artists. Using a sound in a wave does not give you rights to the song outside the app.'],
+        ['Music and sounds', 'Using a sound in a wave does not give you rights to the song outside the app.'],
+        ['Rights of artists and companies', 'All rights to recordings, lyrics, compositions, artwork, names and logos belong to their artists, record companies and other owners. They are not ours, and nobody may copy or reuse them without permission from their owner. If something here uses your work without permission, send a copyright request from Settings and privacy, or at lukahere.com/copyright.html, and we take it down once it is reviewed.'],
         ['Not allowed', 'Spam, harassment, hate, violence, sexual content involving minors, impersonation, scams, or anything illegal. We may remove content or limit accounts that break these rules, and you can report anything from the … menu.'],
         ['Changes and ending', 'We may change the app or these terms; we will show the date of the latest version here. You can stop using LuKaWaves and delete your account at any time.'],
         ['Contact', 'Questions: open a ticket in Settings and privacy → Help Center.'],
       ],
     },
     ar: {
-      title: 'شروط الاستخدام', updated: 'آخر تحديث: 9 ديسمبر 2026',
+      title: 'شروط الاستخدام', updated: 'آخر تحديث: 2 يناير 2027',
       parts: [
         ['استخدام LuKaWaves', 'باستخدامك لـ LuKaWaves توافق على هذي الشروط. لازم يكون عمرك 13 سنة أو أكثر، وتعطي بيانات صحيحة وقت التسجيل، وتحافظ على كلمة مرورك. وأنت مسؤول عن اللي يصير في حسابك.'],
         ['محتواك', 'حقوق اللي تنشره تبقى لك. وتعطي LuKaWaves إذن يحفظه ويعرضه ويشاركه داخل التطبيق حسب إعداداتك، عشان يشتغل التطبيق. لا تنشر إلا اللي لك حق تنشره.'],
-        ['الأغاني والأصوات', 'الترددات والأصوات في LuKaWaves ينشرها فنانينها. استخدامك لصوت في موجة ما يعطيك حقوق الأغنية برا التطبيق.'],
+        ['الأغاني والأصوات', 'استخدامك لصوت في موجة ما يعطيك حقوق الأغنية برا التطبيق.'],
+        ['حقوق الفنانين والشركات', 'جميع حقوق التسجيلات والكلمات والألحان والأغلفة والأسماء والشعارات محفوظة لفنانينها وشركات الإنتاج وأصحابها. ما نملكها، وما يجوز لأحد ينسخها أو يعيد استخدامها بدون إذن صاحبها. وإذا فيه شي هنا يستخدم عملك بدون إذنك، أرسل بلاغ حقوق النشر من الإعدادات والخصوصية أو من lukahere.com/copyright.html، ونشيله بعد المراجعة.'],
         ['الممنوع', 'السبام، التحرش، الكراهية، العنف، أي محتوى جنسي فيه قاصرين، انتحال الشخصية، النصب، أو أي شي مخالف للنظام. ممكن نحذف المحتوى أو نقيّد الحسابات اللي تخالف، وتقدر تبلّغ عن أي شي من قائمة "…".'],
         ['التغييرات والإنهاء', 'ممكن نغيّر التطبيق أو هذي الشروط، وبيطلع تاريخ آخر نسخة هنا. وتقدر توقف استخدام LuKaWaves وتحذف حسابك متى ما بغيت.'],
         ['تواصل معنا', 'لأي سؤال: افتح تذكرة من الإعدادات والخصوصية ← مركز المساعدة.'],
