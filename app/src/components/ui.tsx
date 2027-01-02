@@ -1,6 +1,6 @@
 // Shared building blocks with the website's look: glass panels, springy buttons, covers, text.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { isSquare, placeOf, sawPicture, useCoverSize, noSmall, smallCover } from '../lib/coverSize';
+import { isSquare, placeOf, sawPicture, useCoverSize, noSmall, smallCover, smallFace } from '../lib/coverSize';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
@@ -223,7 +223,7 @@ export function Cover({ uri: original, size, radius = 6, style, natural = false,
 export function Avatar({ name, uri, size }: { name: string; uri?: string; size: number }) {
   const { colors, font, flags } = useSettings(); const logo = useLogo(uri);
   if (uri === 'gone') return <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: '#c9cacd', alignItems: 'center' }}><View style={{ marginTop: size * 0.24, width: size * 0.34, height: size * 0.34, borderRadius: size, backgroundColor: '#f1f1f2' }} /><View style={{ marginTop: size * 0.06, width: size * 0.74, height: size * 0.6, borderRadius: size, backgroundColor: '#f1f1f2' }} /></View>;
-  const src = uri ? lighter(absoluteUrl(uri), flags.dataSaver) ?? '' : '';
+  const src = uri ? lighter(smallFace(absoluteUrl(uri) ?? '', size), flags.dataSaver) ?? '' : '';
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: logo ? '#000' : src ? colors.raised : colors.accent, alignItems: 'center', justifyContent: 'center' }}>
       {src

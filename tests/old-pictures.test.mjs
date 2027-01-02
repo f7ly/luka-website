@@ -7,7 +7,7 @@ const watched = (s) => {
   const gone = []; const files = {}; const real = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
     const u = String(url?.url || url); const method = init.method || url?.method;
-    if (/\/storage\/v1\/object\/luka-(media|private)$/.test(u) && method === 'DELETE') { const names = JSON.parse(init.body).prefixes; gone.push(...names); return Response.json(names.map((name) => ({ name }))); }
+    if (/\/storage\/v1\/object\/luka-(media|private)$/.test(u) && method === 'DELETE') { const names = JSON.parse(init.body).prefixes; gone.push(...names.filter((n) => !n.endsWith('.small.jpg'))); /* (a picture's small copy goes with it: small-pictures.test.mjs) */ return Response.json(names.map((name) => ({ name }))); }
     if (/\/storage\/v1\/object\/luka-(media|private)\//.test(u) && method === 'POST') return new Response('{}', { status: 200 });
     const at = u.split(/\/object\/luka-(?:media|private)\//)[1]; if (at && files[at]) return new Response(files[at].head, { status: 206, headers: { 'content-range': 'bytes 0-5/' + files[at].size } });
     return real(url, init);

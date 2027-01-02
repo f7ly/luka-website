@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { smallPicture } from '../lib/coverSize';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useFresh } from '../lib/fresh';
@@ -52,7 +53,7 @@ export function HappenedRow({ x, fresh }: { x: Row; fresh?: boolean }) {
       title={many === 1 ? t('twoPeople', { a: apart(x.person.name), b: apart(x.others[0].name) }) : many ? t('andOthers', { a: apart(x.person.name), n: many }) : x.person.name}
       marks={x.person.verified && !many ? <VerifiedBadge of={x.person} tone={x.person.verified} size={14} owner={x.person.owner} /> : null}
       line={did + (x.text ? ': ' + apart(x.text.replace(/\s+/g, ' ')) : '') + '\u00a0·\u00a0' + ago(x.at)}
-      end={x.kind === 'follow' ? <FollowButton person={{ username: '', ...x.person, following: x.following }} back pill /> : x.cover ? <Image source={{ uri: x.cover }} style={{ width: 50 * k, height: 64 * k, borderRadius: 14, backgroundColor: colors.raised }} contentFit="cover" /> : null} />
+      end={x.kind === 'follow' ? <FollowButton person={{ username: '', ...x.person, following: x.following }} back pill /> : x.cover ? <Image source={smallPicture(x.cover)} style={{ width: 50 * k, height: 64 * k, borderRadius: 14, backgroundColor: colors.raised }} contentFit="cover" /> : null} />
   );
 }
 

@@ -1,5 +1,6 @@
 // Parts both kinds of chat use: picking a song to share, and a wave shown as itself.
 import { Image } from 'expo-image';
+import { smallPicture } from '../lib/coverSize';
 import { says } from '../lib/searchIndex';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -56,7 +57,7 @@ export function WaveLink({ id, onLong }: { id: number; onLong?: () => void }) {
   const { t } = useSettings(); const w = useWave(id); const cover = waveCover(w);
   return (
     <Press onPress={() => router.push({ pathname: '/wave', params: { id: String(id) } })} onLongPress={onLong} delayLongPress={350} scaleTo={0.97} style={{ width: 150, height: 210, borderRadius: 20, overflow: 'hidden', backgroundColor: '#111' }}>
-      {cover ? <Image source={{ uri: cover }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}
+      {cover ? <Image source={smallPicture(cover)} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}
       <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
         {w === null ? <T size={12} style={{ color: '#fff' }}>{t('waveGone')}</T> : <Icon name="play" size={32} color="#fff" />}
       </View>

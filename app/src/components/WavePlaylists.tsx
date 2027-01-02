@@ -1,5 +1,6 @@
 // Playlists on a Waves profile (a series of your waves in order): the row on the profile, and the sheet that
 // makes or changes one: its name, then your waves in the order you tap them.
+import { smallPicture } from '../lib/coverSize';
 import { ClockOver } from '../lib/clock';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
@@ -35,7 +36,7 @@ export function PlaylistRow({ kind, id }: { kind: 'artist' | 'person'; id: numbe
         {list.map((l, i) => (
           <Animated.View key={l.id} entering={arrive(i)}>
             <Press onPress={() => router.push({ pathname: '/wave-playlist' as any, params: { id: String(l.id), name: l.name } })} style={{ flexDirection: dir, alignItems: 'center', gap: 10, height: 52, maxWidth: 230, borderRadius: 8, backgroundColor: colors.raised, overflow: 'hidden', [rtl ? 'paddingLeft' : 'paddingRight']: 14 } as any}>
-              <View style={{ width: 42, height: 52, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>{l.cover ? <Image source={{ uri: l.cover }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <Icon name="albums-outline" size={18} color={colors.muted} />}</View>
+              <View style={{ width: 42, height: 52, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>{l.cover ? <Image source={smallPicture(l.cover)} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <Icon name="albums-outline" size={18} color={colors.muted} />}</View>
               <View style={{ flexShrink: 1 }}><T weight="bold" size={14} numberOfLines={1}>{l.name}</T><T muted size={12}>{t('nWavesWord', { n: l.count })}</T></View>
             </Press>
           </Animated.View>

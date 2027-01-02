@@ -1,3 +1,4 @@
+import { smallOf } from './small-pictures.js';
 import { wrongWithWhole } from './file-kinds.js';
 import { CLOSED, isClosed, roomOf } from './closed-files.js';
 // Supabase REST data layer for the LuKa Cloudflare Worker.
@@ -300,7 +301,7 @@ export function createSupabaseStorage(env) {
       const from = async (room, prefixes) => (prefixes.length ? (await request('/object/' + room, {
         method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prefixes })
       })).json().catch(() => []) : []);
-      const inside = all.filter(isClosed); const gone = await from(CLOSED, inside);
+      const inside = all.filter(isClosed); const gone = await from(CLOSED, [...inside, ...inside.map(smallOf).filter(Boolean)]);
       // One that wasn't in the closed room may still be where it was before (see closeOld).
       const left = new Set((Array.isArray(gone) ? gone : []).map((f) => f?.name));
       return [...(Array.isArray(gone) ? gone : []), ...[].concat(await from(STORAGE_BUCKET, all.filter((k) => !left.has(k))))];

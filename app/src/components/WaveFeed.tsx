@@ -2,6 +2,7 @@
 // likes (a heart pops where you tapped). On the right: who posted it (with a + to follow), like,
 // comments, save, share, and the trdd's disc (opens the sound). Bottom left: the name, the
 // caption and the sound. The trdd plays from its own file in step with the video, never burnt in.
+import { smallPicture } from '../lib/coverSize';
 import { goBack } from '../lib/goBack';
 import { apart } from '../lib/words';
 import { ClipFrame, useCuts } from './ClipPlayer';
@@ -435,7 +436,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
   return (
     <View style={{ width, height, backgroundColor: '#000', overflow: 'hidden' }}>
       {/* Its cover stays under the video the whole time, so nothing blinks as the video comes and goes. */}
-      {wave.kind !== 'photo' && wave.poster ? <Image source={{ uri: posted(wave.poster) }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fit} /> : null}
+      {wave.kind !== 'photo' && wave.poster ? <Image source={{ uri: posted(wave.poster) }} placeholder={posted(wave.poster) === wave.poster ? smallPicture(wave.poster) : undefined} placeholderContentFit={fit} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fit} /> : null}
       {near && wave.kind === 'photo' ? (
         <WavePhoto wave={wave} track={track} active={here} paused={paused || !awake || !active} onEnded={onEnded} fit={fit} barBottom={bottomInset} width={width} height={stage} dotsBottom={bottom + 9 + words + 14} onTap={tap} onLong={() => { openMoreAt('hold'); more(); }} />
       ) : near ? (
