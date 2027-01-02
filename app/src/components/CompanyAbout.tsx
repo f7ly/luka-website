@@ -29,6 +29,8 @@ const companyOf = (artist: { username: string }) => COMPANIES[(artist.username |
 const singerOn = (artist: Pick<Artist, 'username' | 'verified'>) => (artist.verified && artist.verified !== 'music' ? SINGERS[(artist.username || '').toLowerCase()] : undefined);
 /** Pages that say who they are, in the place of questions. */
 export const hasAbout = (artist: Pick<Artist, 'username' | 'verified'>) => artist.verified === 'music' || Boolean(singerOn(artist));
+/** Every singer's and company's page says whose the rights are, without being listed above. */
+export const hasRights = (artist: Pick<Artist, 'username' | 'verified' | 'first' | 'owner'>) => hasAbout(artist) || (artist.first && !artist.owner);
 
 /** The accounts under a page: a company's end with its own site, an artist's with ours. */
 export function pageLinks(artist: Artist, website: string) {
@@ -42,14 +44,12 @@ export function pageLinks(artist: Artist, website: string) {
 
 export function CompanyAbout({ artist }: { artist: Pick<Artist, 'name' | 'username' | 'verified'> }) {
   const { t } = useSettings();
-  const singer = singerOn(artist);
-  const own = companyOf(artist); const name = own ? t(own.name as any) : artist.name;
-  if (singer) return <View style={{ paddingHorizontal: SIDE, marginTop: 34, gap: 10 }}><T weight="bold" size={22}>{t('companyAbout')}</T><T size={15} style={{ lineHeight: 23 }}>{t(singer.about as any)}</T></View>;
+  const company = artist.verified === 'music'; const own = company ? companyOf(artist) : undefined; const name = own ? t(own.name as any) : artist.name; const about = own?.about ?? singerOn(artist)?.about;
   return (
     <View style={{ paddingHorizontal: SIDE, marginTop: 34, gap: 10 }}>
-      {own ? <><T weight="bold" size={22}>{t('companyAbout')}</T><T size={15} style={{ lineHeight: 23, marginBottom: 10 }}>{t(own.about as any)}</T></> : null}
-      <T weight="bold" size={own ? 17 : 22}>{t('companyRights')}</T>
-      <T size={15} style={{ lineHeight: 23 }}>{t('companyRightsText').replace('{name}', () => name)}</T>
+      {about ? <><T weight="bold" size={22}>{t('companyAbout')}</T><T size={15} style={{ lineHeight: 23, marginBottom: 10 }}>{t(about as any)}</T></> : null}
+      <T weight="bold" size={about ? 17 : 22}>{t('companyRights')}</T>
+      <T size={15} style={{ lineHeight: 23 }}>{t(company ? 'companyRightsText' : 'singerRightsText').replace('{name}', () => name)}</T>
       <T muted size={13}>{'\u00a9 ' + name}</T>
     </View>
   );

@@ -18,7 +18,7 @@ import { faceTop, MyButtons, Pill, SongCard, TracksHead } from '../components/Fa
 import { SIDE } from '../components/MusicParts';
 import { Band } from '../components/Wave';
 import { Pills } from '../components/kit';
-import { CompanyAbout, hasAbout, pageLinks } from '../components/CompanyAbout';
+import { CompanyAbout, hasAbout, hasRights, pageLinks } from '../components/CompanyAbout';
 import { HandleLine, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useCatalog } from '../lib/catalog';
@@ -141,7 +141,7 @@ export default function Artist() {
         <Band><Shelf title={t('posts')}>{posts.map((p) => <PostCard key={p.id} post={p} width={Math.min(320, screen.width - 48)} />)}</Shelf></Band>
       ) : null}
       <ArtistBottom artistId={artist.id} extras={extras} questions={!hasAbout(artist)} />
-      {hasAbout(artist) ? <CompanyAbout artist={artist} /> : null}
+      {hasRights(artist) ? <CompanyAbout artist={artist} /> : null}
 
       {links.length ? (
         <View style={{ paddingHorizontal: SIDE, marginTop: 24, gap: 4 }}>
