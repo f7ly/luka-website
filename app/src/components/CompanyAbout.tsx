@@ -16,15 +16,19 @@ const COMPANIES: Record<string, { name: string; about: string; site?: string; li
     ['Snapchat', 'https://www.snapchat.com/add/musicalhaneentv'], ['X', 'https://x.com/musicalhaneen1'], ['Facebook', 'https://www.facebook.com/MusicAlhaneen'], ['Telegram', 'https://t.me/tvmusicalhaneen'],
   ] },
 };
-/** Singers with a page here: their own accounts, as their channel gives them. */
-const SINGERS: Record<string, [string, string][]> = {
-  aseelhameem: [['YouTube', 'https://www.youtube.com/@AseelHameem'], ['Instagram', 'https://www.instagram.com/aseelhameem'], ['TikTok', 'https://www.tiktok.com/@aseelhameem']],
-  falahshthein: [['YouTube', 'https://www.youtube.com/@falahshthein'], ['Instagram', 'https://www.instagram.com/FalahShthein'], ['Snapchat', 'https://www.snapchat.com/add/FalahShthein'], ['X', 'https://x.com/FalahShthein']],
-  abdullahalmokhles: [['YouTube', 'https://www.youtube.com/@abdullahalmokhles'], ['Instagram', 'https://www.instagram.com/4b_yam'], ['TikTok', 'https://www.tiktok.com/@bnmkles'], ['Snapchat', 'https://www.snapchat.com/add/a-sh26']],
-  ghreebalmokles: [['YouTube', 'https://www.youtube.com/@GhreebAlmokles'], ['Instagram', 'https://www.instagram.com/soot_alakdod_'], ['TikTok', 'https://www.tiktok.com/@soot.30'], ['Snapchat', 'https://www.snapchat.com/add/soot.alakdod'], ['X', 'https://x.com/soot_alakdod']],
-  alfarwan: [['YouTube', 'https://www.youtube.com/@Alfarwan'], ['Instagram', 'https://www.instagram.com/o.ui'], ['TikTok', 'https://www.tiktok.com/@q555h'], ['Snapchat', 'https://www.snapchat.com/add/q555h']],
+/** Singers with a page here: a few words about them, and their own accounts as their channel gives them. */
+const SINGERS: Record<string, { about: string; links: [string, string][] }> = {
+  aseelhameem: { about: 'aseelAbout', links: [['YouTube', 'https://www.youtube.com/@AseelHameem'], ['Instagram', 'https://www.instagram.com/aseelhameem'], ['TikTok', 'https://www.tiktok.com/@aseelhameem']] },
+  falahshthein: { about: 'falahAbout', links: [['YouTube', 'https://www.youtube.com/@falahshthein'], ['Instagram', 'https://www.instagram.com/FalahShthein'], ['Snapchat', 'https://www.snapchat.com/add/FalahShthein'], ['X', 'https://x.com/FalahShthein']] },
+  abdullahalmokhles: { about: 'mokhlesAbout', links: [['YouTube', 'https://www.youtube.com/@abdullahalmokhles'], ['Instagram', 'https://www.instagram.com/4b_yam'], ['TikTok', 'https://www.tiktok.com/@bnmkles'], ['Snapchat', 'https://www.snapchat.com/add/a-sh26']] },
+  ghreebalmokles: { about: 'ghareebAbout', links: [['YouTube', 'https://www.youtube.com/@GhreebAlmokles'], ['Instagram', 'https://www.instagram.com/soot_alakdod_'], ['TikTok', 'https://www.tiktok.com/@soot.30'], ['Snapchat', 'https://www.snapchat.com/add/soot.alakdod'], ['X', 'https://x.com/soot_alakdod']] },
+  alfarwan: { about: 'farwanAbout', links: [['YouTube', 'https://www.youtube.com/@Alfarwan'], ['Instagram', 'https://www.instagram.com/o.ui'], ['TikTok', 'https://www.tiktok.com/@q555h'], ['Snapchat', 'https://www.snapchat.com/add/q555h']] },
 };
 const companyOf = (artist: { username: string }) => COMPANIES[(artist.username || '').toLowerCase()];
+/** Only on the marked page with that name. */
+const singerOn = (artist: Pick<Artist, 'username' | 'verified'>) => (artist.verified && artist.verified !== 'music' ? SINGERS[(artist.username || '').toLowerCase()] : undefined);
+/** Pages that say who they are, in the place of questions. */
+export const hasAbout = (artist: Pick<Artist, 'username' | 'verified'>) => artist.verified === 'music' || Boolean(singerOn(artist));
 
 /** The accounts under a page: a company's end with its own site, an artist's with ours. */
 export function pageLinks(artist: Artist, website: string) {
@@ -32,13 +36,15 @@ export function pageLinks(artist: Artist, website: string) {
     const own = companyOf(artist); if (!own) return artist.links;
     return [...own.links.map(([label, url]) => ({ label, url })), ...(own.site ? [{ label: website, url: own.site }] : [])];
   }
-  const theirs = artist.verified ? SINGERS[(artist.username || '').toLowerCase()] : undefined; if (theirs) return theirs.map(([label, url]) => ({ label, url }));
+  const theirs = singerOn(artist); if (theirs) return theirs.links.map(([label, url]) => ({ label, url }));
   return artist.links.length ? [...artist.links, { label: website, url: 'https://lukahere.com' }] : [];
 }
 
-export function CompanyAbout({ artist }: { artist: Pick<Artist, 'name' | 'username'> }) {
+export function CompanyAbout({ artist }: { artist: Pick<Artist, 'name' | 'username' | 'verified'> }) {
   const { t } = useSettings();
+  const singer = singerOn(artist);
   const own = companyOf(artist); const name = own ? t(own.name as any) : artist.name;
+  if (singer) return <View style={{ paddingHorizontal: SIDE, marginTop: 34, gap: 10 }}><T weight="bold" size={22}>{t('companyAbout')}</T><T size={15} style={{ lineHeight: 23 }}>{t(singer.about as any)}</T></View>;
   return (
     <View style={{ paddingHorizontal: SIDE, marginTop: 34, gap: 10 }}>
       {own ? <><T weight="bold" size={22}>{t('companyAbout')}</T><T size={15} style={{ lineHeight: 23, marginBottom: 10 }}>{t(own.about as any)}</T></> : null}
