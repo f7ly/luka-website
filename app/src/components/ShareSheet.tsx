@@ -120,6 +120,8 @@ export function ShareSheetHost() {
   };
   // Instagram Stories straight away, like Spotify: the card as a sticker on the cover's colours.
   const toInstagram = async () => {
+    // In Instagram's own music: its page there, added to the story with its sound.
+    if (track.instagram) { closeThen(() => { open(`https://www.instagram.com/reels/audio/${track.instagram}/`); }); return; }
     let file = '';
     try { file = await captureRef(stickerRef, { format: 'png', quality: 1, result: 'tmpfile' }); } catch { /* no picture */ }
     closeThen(async () => {

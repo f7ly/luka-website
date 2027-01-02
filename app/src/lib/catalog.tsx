@@ -27,6 +27,8 @@ export type Track = {
   artistId: number | null;
   /** The artists who made it with them: it's on their pages too. */
   withIds?: number[];
+  /** Its page in Instagram's own music, when it's there. */
+  instagram?: string;
   youtubeId: string;
   /** The picture's real width / height (from the video), when known. */
   coverRatio: number | null;
@@ -110,6 +112,7 @@ export function toTrack(row: any): Track {
     createdAt: String(row.released_at || row.created_at || ''),
     artistId: row.artist_id != null ? Number(row.artist_id) : null,
     ...(Array.isArray(row.with_ids) && row.with_ids.length ? { withIds: row.with_ids.map(Number) } : {}),
+    ...(/^\d+$/.test(row.instagram_audio || '') ? { instagram: String(row.instagram_audio) } : {}),
     youtubeId: yt,
     coverRatio: Number(row.artwork_ratio) > 0 ? Number(row.artwork_ratio) : null,
     fromRelease: Boolean(Number(row.from_release)),
