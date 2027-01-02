@@ -129,12 +129,12 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
                     toggleHidden(id).then((on) => { if (on) Alert.alert(t('songHidden')); });
                   })}
                   {!inPlayer && track.kind !== 'video' && action('chatbubble-outline', t('viewComments'), () => { close(); player.playList([track], track.id); setTimeout(() => router.push('/player'), 200); })}
-                  {action('person-outline', t('goToArtist'), () => {
-                    const id = String(catalog.artistOf(track).id);
+                  {(catalog.artistOf(track).each || [catalog.artistOf(track)]).map((a, _, all) => action('person-outline', all.length > 1 ? t('goToArtist') + ' · ' + a.name : t('goToArtist'), () => {
+                    const id = String(a.id);
                     close();
                     if (inPlayer) goBack();
                     setTimeout(() => router.push({ pathname: '/artist', params: { id } }), inPlayer ? 250 : 0);
-                  })}
+                  }))}
                   {official && track.id > 0 ? fullMenu.items({ edit: true, hide: track.hidden === 'song' ? 'show' : track.hidden ? undefined : 'hide', delete: 'delete' }).map((x) => action(x.icon, x.label, () => { const away = inPlayer && x.icon === 'create-outline'; close(); if (away) goBack(); setTimeout(x.onPress, 350); }, x.danger)) : null}
                 </>
               ) : (

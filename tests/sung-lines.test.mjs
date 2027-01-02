@@ -20,5 +20,5 @@ test("a song's signs are never on together, and are drawn", () => {
   for (const p of ['app/player.tsx', 'components/FaceTop.tsx', 'app/sound.tsx', 'components/MiniPlayer.tsx', 'components/ListHeader.tsx', 'components/ArtistMusic.tsx', 'app/(tabs)/index.tsx']) { assert.match(read(p), /<PlayButton /); assert.doesNotMatch(read(p), /w-t-next|w-(t-)?pause/); }
 });
 test("a song whose artist isn't there never shows another artist's name", () => {
-  const c = read('lib/catalog.tsx'); assert.match(c, /track \? index\.get\(Number\(track\.artistId\)\) \?\? met\.get\(Number\(track\.artistId\)\) \?\? NOBODY : main/); assert.match(c, /NOBODY: Artist = \{ \.\.\.FALLBACK_ARTIST, name: '' \}/);
+  const c = read('lib/catalog.tsx'); assert.match(c, /const one = \(id: number\) => index\.get\(id\) \?\? met\.get\(id\);/); assert.match(c, /const first = one\(Number\(track\.artistId\)\) \?\? NOBODY;/); assert.match(c, /track \? named\(track\) : main/); assert.match(c, /NOBODY: Artist = \{ \.\.\.FALLBACK_ARTIST, name: '' \}/);
 });
