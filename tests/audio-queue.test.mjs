@@ -22,6 +22,17 @@ test('no song is pulled twice when a puller starts late, and hidden songs are le
     assert.deepEqual(ours, [...Array.from({ length: 30 }, (_, i) => 9000 + i), 9200]);
   } finally { globalThis.fetch = real; s.done(); }
 });
+test('with very many artists the last one’s songs are listed too, without a question for each', async () => {
+  const s = setup(); const real = globalThis.fetch;
+  globalThis.fetch = async (u, o) => (String(u.url || u).endsWith('/.well-known/jwks') ? Response.json({ keys: [jwk] }) : real(u, o));
+  try {
+    const ids = Array.from({ length: 90 }, (_, i) => 600 + i);
+    s.db.seed('app_artists', ids.map((id) => ({ id, name: 'A' + id, audio_ok: 1, auto_publish: 1, sort_order: id, published: 1 })));
+    s.db.seed('app_tracks', ids.map((id) => ({ id: 9000 + id, artist_id: id, published: 1, youtube_id: 'v' + id, title: 't', media_url: '', audio_tries: 0 })));
+    const before = s.db.calls.length; const r = await s.call('GET', '/api/app/audio/pending', { token });
+    assert.deepEqual(r.data.tracks.map((t) => t.id).filter((id) => id >= 9600), ids.map((id) => 9000 + id)); assert.ok(s.db.calls.length - before < 15, String(s.db.calls.length - before));
+  } finally { globalThis.fetch = real; s.done(); }
+});
 test('a hanging install gives up instead of holding the queue', () => {
   const y = readFileSync(new URL('../.github/workflows/pull-audio.yml', import.meta.url), 'utf8');
   assert.match(y.slice(y.indexOf('- name: Tools'), y.indexOf('- uses: actions/checkout')), /timeout-minutes: [1-9]\n/);

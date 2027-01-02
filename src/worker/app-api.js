@@ -543,7 +543,15 @@ async function appApi(request, env, url, ctx) {
       if (!okArtists.length) return reply({ tracks: [] });
       // In order, one artist per puller: artists already complete have nothing left and are never
       // touched (only songs with no file are listed).
-      const lists = await Promise.all(okArtists.map((id) => db.select('app_tracks', 'select=id,artist_id,youtube_id,title&artist_id=eq.' + id + (drafts.has(id) ? '' : '&published=eq.1') + '&youtube_id=neq.&audio_tries=lt.3&or=(media_url.is.null,media_url.eq.)&order=released_at.desc.nullslast,id.desc&limit=2000').then((rows) => rows || []).catch(() => [])));
+      // One question for everyone (not one each): past some fifty artists a question each went over what one
+      // request may ask, and the songs of the last artists were never listed.
+      const waiting = new Map(okArtists.map((id) => [Number(id), []]));
+      for (let from = 0; from < 20000; from += 1000) {
+        const rows = (await db.select('app_tracks', 'select=id,artist_id,youtube_id,title,published&artist_id=in.(' + okArtists.join(',') + ')&youtube_id=neq.&audio_tries=lt.3&or=(media_url.is.null,media_url.eq.)&order=released_at.desc.nullslast,id.desc&limit=1000&offset=' + from)) || [];
+        for (const { published, ...t } of rows) if (Number(published) || drafts.has(t.artist_id)) waiting.get(Number(t.artist_id))?.push(t);
+        if (rows.length < 1000) break;
+      }
+      const lists = [...waiting.values()];
       // Artists marked "pull first" in the dashboard go before everyone (the most recent mark first).
       // Same order as the dashboard's Audio files list (top to bottom); "pull first" artists go before it.
       const place = new Map(okArtists.map((id, i) => [id, i]));
