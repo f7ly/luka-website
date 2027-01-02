@@ -978,6 +978,8 @@ const words = {
   companyRightsText: ['All rights to the recordings, artwork and logos on this page belong to {name} and their respective owners.', 'جميع حقوق التسجيلات والأغلفة والشعارات في هذه الصفحة محفوظة لشركة {name} وأصحابها.'],
   rotanaName: ['Rotana Music', 'روتانا ميوزك'],
   rotanaAbout: ['Rotana Music is a music production and distribution company, home to works by leading stars of Arabic music.', 'روتانا ميوزك شركة إنتاج وتوزيع موسيقي، تضم أعمال نخبة من نجوم الغناء العربي.'],
+  haneenName: ['Music Al Haneen', 'ميوزك الحنين'],
+  haneenAbout: ['Music Al Haneen is an Iraqi music production company with its own satellite channel, home to works by leading stars of Iraqi music.', 'ميوزك الحنين شركة إنتاج فني عراقية ولها قناة فضائية، تضم أعمال نخبة من نجوم الغناء العراقي.'],
   askPlaceholder: ['Your question…', 'سؤالك…'],
   questionSent: ["Sent. It shows here when it's answered.", 'انرسل. يظهر هنا إذا جاوب عليه.'],
   earlyAccess: ['Early for followers', 'حصري للمتابعين قبل الكل'],
