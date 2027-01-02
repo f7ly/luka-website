@@ -15,6 +15,9 @@ const COMPANIES: Record<string, { name: string; about: string; site?: string; li
     ['YouTube', 'https://www.youtube.com/@MusicAlHaneen'], ['Instagram', 'https://www.instagram.com/musicalhaneentv'], ['TikTok', 'https://www.tiktok.com/@musicalhaneentv'],
     ['Snapchat', 'https://www.snapchat.com/add/musicalhaneentv'], ['X', 'https://x.com/musicalhaneen1'], ['Facebook', 'https://www.facebook.com/MusicAlhaneen'], ['Telegram', 'https://t.me/tvmusicalhaneen'],
   ] },
+  luxuryksa: { name: 'luxuryName', about: 'luxuryAbout', site: 'https://www.luxuryksa.com', links: [
+    ['YouTube', 'https://www.youtube.com/@LuxuryKSA'], ['Instagram', 'https://www.instagram.com/luxuryksa'], ['X', 'https://x.com/LuxuryKSA_'], ['Facebook', 'https://www.facebook.com/LuxuryEventsKSA'],
+  ] },
 };
 /** Singers with a page here: a few words about them, and their own accounts as their channel gives them. */
 const SINGERS: Record<string, { about: string; links: [string, string][] }> = {
@@ -28,7 +31,8 @@ const SINGERS: Record<string, { about: string; links: [string, string][] }> = {
   abadialjohar: { about: 'abadiAbout', links: [['YouTube', 'https://www.youtube.com/@abadialjoharl6122'], ['Instagram', 'https://www.instagram.com/abadialjohar'], ['Snapchat', 'https://www.snapchat.com/add/abadi.aljohar'], ['X', 'https://x.com/abadialjohar1']] },
   khalidabdulrahman: { about: 'khaledAbout', links: [['YouTube', 'https://www.youtube.com/@KhalidAbdulrahman'], ['Instagram', 'https://www.instagram.com/khalidkamn'], ['X', 'https://x.com/kuhp2222']] },
   ayed: { about: 'ayedAbout', links: [] },
-  aseelabubakr: { about: 'aseelAbAbout', links: [['YouTube', 'https://www.youtube.com/@aseelaliabubaker'], ['Instagram', 'https://www.instagram.com/aseelaliabubakr'], ['X', 'https://x.com/aseelAliabubakr']] },
+  aseelabubakr: { about: 'aseelAbAbout', links: [['YouTube', 'https://www.youtube.com/@Aseel_Abubakr'], ['Instagram', 'https://www.instagram.com/aseel.abubakr'], ['TikTok', 'https://www.tiktok.com/@aseel_abubakr'], ['X', 'https://x.com/Aseel_abubakr']] },
+  artist: { about: 'rakanAbout', links: [['YouTube', 'https://www.youtube.com/@RakanKhalidOfficial']] },
   sultanalmurshed: { about: 'sultanAbout', links: [['YouTube', 'https://www.youtube.com/@sultanalmurshedl4899']] },
   alibinmohammed: { about: 'aliBmAbout', links: [['YouTube', 'https://www.youtube.com/@AliBinMohammed']] },
   abbasibrahim: { about: 'abbasAbout', links: [] },
@@ -36,7 +40,6 @@ const SINGERS: Record<string, { about: string; links: [string, string][] }> = {
   ibrahimalhakmi: { about: 'hakmiAbout', links: [['YouTube', 'https://www.youtube.com/@IbrahimAlHakmi'], ['Instagram', 'https://www.instagram.com/ibrahimal7akmi'], ['TikTok', 'https://www.tiktok.com/@ibrahimal7akmi'], ['X', 'https://x.com/ibrahimal7akmi']] },
   daliamubarak: { about: 'daliaAbout', links: [['YouTube', 'https://www.youtube.com/@Dalia'], ['Instagram', 'https://www.instagram.com/daliamubarakofficial'], ['TikTok', 'https://www.tiktok.com/@daliamubarakofficial'], ['Snapchat', 'https://www.snapchat.com/add/DaliaMubarak'], ['X', 'https://x.com/DaliaMubarak']] },
   zenaemad: { about: 'zenaAbout', links: [['YouTube', 'https://www.youtube.com/@ZenaEmadOfficial'], ['Instagram', 'https://www.instagram.com/zenaemaad'], ['TikTok', 'https://www.tiktok.com/@zenaemaaad'], ['X', 'https://x.com/zenaemaad']] },
-  talalmaddah: { about: 'talalAbout', links: [['YouTube', 'https://www.youtube.com/@TalalMaddahOfficial']] },
   abubakrsalem: { about: 'abubakrAbout', links: [['YouTube', 'https://www.youtube.com/@abubakrsalemofficial']] },
   ahlam: { about: 'ahlamAbout', links: [['YouTube', 'https://www.youtube.com/@Ahlam'], ['Instagram', 'https://www.instagram.com/ahlamalshamsi'], ['Snapchat', 'https://www.snapchat.com/add/snapahlam'], ['X', 'https://x.com/AhlamAlShamsi']] },
   eidaalmenhali: { about: 'eidaAbout', links: [['YouTube', 'https://www.youtube.com/@EidaAlMenhali'], ['Instagram', 'https://www.instagram.com/Eida1AlMenhali'], ['X', 'https://x.com/Eida1Almenhali']] },
