@@ -2238,10 +2238,11 @@ async function appApi(request, env, url, ctx) {
       const here = await openArtists(db, plan.flatMap((p) => [p.aid, ...p.close]));
       for (const p of plan) p.close = p.close.filter((a) => here.has(Number(a)));
       const everyone = [...here];
-      const pools = new Map(await Promise.all(everyone.map(async (a) => [a, ((await db.select('app_tracks', 'select=id&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&artist_id=eq.' + a + '&order=id.desc&limit=200').catch(() => [])) || []).map((x) => Number(x.id)).filter((x) => !off.has(x))])));
+      const fame = new Map(); // how known each one is (a singer's songs are kept in that order)
+      const pools = new Map(await Promise.all(everyone.map(async (a) => [a, ((await db.select('app_tracks', 'select=id,sort_order&published=eq.1&private=eq.0&publish_at=is.null&media_url=neq.&artist_id=eq.' + a + '&order=sort_order.asc,id.desc&limit=200').catch(() => [])) || []).map((x) => { if (Number(x.sort_order) > 0) fame.set(Number(x.id), Math.max(0, Math.min(1, (700 - Number(x.sort_order)) / 500))); return Number(x.id); }).filter((x) => !off.has(x))])));
       const pull = new Map(); for (const r of nearRows) pull.set(Number(r.near_id), (pull.get(Number(r.near_id)) || 0) + Number(r.score));
       // Shuffled, with the ones that go with what you play brought forward.
-      const mix = (arr) => arr.map((x) => [Math.random() + Math.min(1.5, pull.get(x) || 0), x]).sort((a, b) => b[0] - a[0]).map(([, x]) => x);
+      const mix = (arr) => arr.map((x) => [Math.random() + Math.min(1.5, pull.get(x) || 0) + (fame.get(x) || 0) * 0.6, x]).sort((a, b) => b[0] - a[0]).map(([, x]) => x);
       const mixes = plan.map(({ aid, close }) => {
         const loved = playedOf(aid).slice(0, 12);
         const ownM = mix((pools.get(aid) || []).filter((x) => !loved.includes(x)));

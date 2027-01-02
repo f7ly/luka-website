@@ -118,3 +118,8 @@ test('a company’s page in Music wears its note too, not an artist’s check', 
   assert.match(readFileSync(new URL('../app/src/app/artist.tsx', import.meta.url), 'utf8'), /banner: artist\.verified === 'music' \? artist\.cover : ''/);
   assert.match(readFileSync(new URL('../app/src/app/artist.tsx', import.meta.url), 'utf8'), /artist\.verified === 'music' \? <HandleLine [^>]*labels=\{\['company'\]\}/);
 });
+
+test("an artist's page doesn't show how many follow its YouTube channel", () => {
+  const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+  const page = read('app/src/app/artist.tsx'); assert.doesNotMatch(page, /subscribersCount|short\(subscribers\)/); assert.doesNotMatch(read('app/src/lib/i18n.ts'), /subscribers on YouTube/);
+});

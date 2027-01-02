@@ -6,7 +6,9 @@ export type Heard = {
   /** Last time (ms), and how strong it is now: each play counts one, half as much every three weeks. */ last: number; score: number;
   /** Plays in each part of the day (night, morning, afternoon, evening). */ parts: number[];
 };
-export type Song = { id: number; artistId: number | null; createdAt: string; mood?: string; fromRelease?: boolean };
+export type Song = { id: number; artistId: number | null; createdAt: string; mood?: string; fromRelease?: boolean; order?: number };
+/** How known a song is, 0 to 1 (a singer's songs are kept in that order: the lower the number, the more it's been heard). */
+export const fameOf = (x: { order?: number }) => (Number(x.order) > 0 ? Math.max(0, Math.min(1, (700 - Number(x.order)) / 500)) : 0);
 const DAY = 864e5;
 const HALF = 21; // days
 /** A score as it stands now. */
@@ -68,7 +70,9 @@ export function rowsFor(heard: Heard[], songs: Song[], likes: Set<number>, follo
   const by = new Map<number, Song[]>();
   for (const s of songs) if (!known.has(s.id) && s.artistId) { const l = by.get(s.artistId); if (l) l.push(s); else by.set(s.artistId, [s]); }
   const discover: Song[] = [];
-  artists.forEach(([a], i) => { discover.push(...steady(by.get(a) || [], day * 31 + a).slice(0, i < 3 ? 5 : 2)); });
+  artists.forEach(([a], i) => { // From the ones people know best, not just any of hundreds.
+    const best = [...(by.get(a) || [])].sort((x, y) => fameOf(y) - fameOf(x)).slice(0, 40);
+    discover.push(...steady(best, day * 31 + a).slice(0, i < 3 ? 5 : 2)); });
   return { repeat, back, now: nowRow, fresh: spread(fresh, 4).map((s) => s.id).slice(0, 20), discover: spread(steady(discover, day)).map((s) => s.id).slice(0, 24) };
 }
 
@@ -95,6 +99,7 @@ export function upNext(seed: Song, songs: Song[], heard: Heard[], opts: { likes:
     if (opts.likes.has(s.id)) v += 0.9;
     if (h) { v += Math.min(1, fade(h.score, h.last, now) * 0.25) - Math.min(2, h.skips * 0.6); if (now - h.last < 3 * 36e5) v -= 2.5; }
     if (v <= 0.2) continue;
+    v += fameOf(s) * 0.9; // between songs that fit, the better known one
     scored.push({ s, v: v + random() * 1.4 }); // a little chance, so it isn't the same every time
   }
   scored.sort((a, b) => b.v - a.v);

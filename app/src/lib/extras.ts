@@ -3,6 +3,7 @@ import AsyncStorage from './storage';
 import { useSyncExternalStore } from 'react';
 import { api } from './api';
 import type { Track } from './catalog';
+import { fameOf } from './taste';
 
 export const MOODS = ['calm', 'happy', 'sad', 'energy', 'night', 'focus', 'love'] as const;
 export type Mood = (typeof MOODS)[number];
@@ -54,7 +55,7 @@ export const useLists = () => useSyncExternalStore(subscribe, () => lists, () =>
 export function smartMix(list: Track[], all: Track[]) {
   const inList = new Set(list.map((x) => x.id));
   const artists = new Set(list.map((x) => x.artistId));
-  const pick = (from: Track[]) => from.filter((x) => !inList.has(x.id) && !lists.hidden.includes(x.id) && x.kind !== 'video').sort(() => Math.random() - 0.5);
+  const pick = (from: Track[]) => from.filter((x) => !inList.has(x.id) && !lists.hidden.includes(x.id) && x.kind !== 'video').map((x) => [Math.random() + fameOf(x) * 0.5, x] as const).sort((a, b) => b[0] - a[0]).map(([, x]) => x);
   const extra = [...pick(all.filter((x) => artists.has(x.artistId))), ...pick(all.filter((x) => !artists.has(x.artistId)))];
   const mixed = [...list].sort(() => Math.random() - 0.5);
   const out: (Track & { suggested?: boolean })[] = [];

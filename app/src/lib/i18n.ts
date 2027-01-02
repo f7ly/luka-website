@@ -240,7 +240,6 @@ const words = {
   verifiedByLuka: ['Verified by LuKaWaves', 'Verified by LuKaWaves'],
   ownerLabel: ['Owner · LuKaWaves', 'Owner · LuKaWaves'],
   noFollowsYet: ['Artists you follow show here. Open an artist and tap Follow.', 'الفنانين اللي تتابعهم يطلعون هنا. افتح صفحة فنان واضغط متابعة.'],
-  subscribersCount: ['{n} subscribers on YouTube', '{n} مشترك على يوتيوب'],
   monthlyListeners: ['{n} monthly listeners', '{n} مستمع شهرياً'],
   following: ['Following', 'تتابعه'],
   followersCount: ['{n} followers', '{n} متابِع'],

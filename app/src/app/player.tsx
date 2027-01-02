@@ -31,6 +31,7 @@ import { useJam } from '../lib/jam';
 import { useSettings, Wearing } from '../lib/settings';
 import { LIKED, spring } from '../lib/theme';
 import { ofMusic, still } from '../lib/themes';
+import { fameOf } from '../lib/taste';
 
 // The bar and the clocks: the only part of the player that redraws as the song plays.
 function Progress({ seek }: { seek: (s: number) => void }) {
@@ -69,8 +70,8 @@ function PlayerScreenScreen() {
   const fromArtist = useMemo(() => catalog.tracks.filter((x) => x.artistId === who.id && x.id !== track?.id).slice(0, 12), [catalog.tracks, who.id, track?.id]);
   const fromOthers = useMemo(() => {
     const pool = catalog.tracks.filter((x) => x.artistId !== who.id);
-    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-    return pool.slice(0, 12);
+    // The better known ones a little ahead.
+    return pool.map((x) => [Math.random() + fameOf(x) * 0.5, x] as const).sort((a, b) => b[0] - a[0]).slice(0, 12).map(([, x]) => x);
   // A new mix each time the artist changes, not on every render.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalog.tracks, who.id]);
