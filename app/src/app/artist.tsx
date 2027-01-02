@@ -17,7 +17,7 @@ import { Shelf } from '../components/Shelf';
 import { faceTop, MyButtons, Pill, SongCard, TracksHead } from '../components/FaceTop';
 import { SIDE } from '../components/MusicParts';
 import { Band } from '../components/Wave';
-import { CompanyAbout } from '../components/CompanyAbout';
+import { CompanyAbout, pageLinks } from '../components/CompanyAbout';
 import { HandleLine, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useCatalog } from '../lib/catalog';
@@ -86,6 +86,7 @@ export default function Artist() {
   const mark = useMark(); const mine = Boolean(account.listener && (Number(account.listener.artist?.id) === artist.id || (artist.personId && artist.personId === Number(account.listener.id))));
   const signed = (go: () => void) => (account.listener ? go() : router.push('/account'));
   const badge = (size: number) => (artist.verified || artist.owner ? <Press onPress={() => mark.open(artist.personId)} disabled={!artist.personId} hitSlop={10} scaleTo={0.9}><VerifiedBadge page={artist} tone={artist.verified} size={size} owner={artist.owner} /></Press> : null);
+  const links = pageLinks(artist, t('website'));
   const more = full ? <Pill icon="w-t-dots" words={t('more')} onPress={() => setDots(true)} /> : null;
 
   return (
@@ -135,10 +136,10 @@ export default function Artist() {
       <ArtistBottom artistId={artist.id} extras={extras} questions={artist.verified !== 'music'} />
       {artist.verified === 'music' ? <CompanyAbout artist={artist} /> : null}
 
-      {artist.links.length ? (
+      {links.length ? (
         <View style={{ paddingHorizontal: SIDE, marginTop: 24, gap: 4 }}>
           <T weight="bold" size={22} style={{ marginBottom: 4 }}>{t('follow')}</T>
-          {[...artist.links, { label: t('website'), url: 'https://lukahere.com' }].map((link) => (
+          {links.map((link) => (
             <Press key={link.url} onPress={() => Linking.openURL(link.url)} scaleTo={0.98} style={[row, { justifyContent: 'space-between', paddingVertical: 12 }]}>
               <T weight="medium" size={16}>{link.label}</T>
               <Icon name="arrow-up-outline" size={18} color={colors.muted} />

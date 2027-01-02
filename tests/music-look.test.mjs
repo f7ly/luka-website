@@ -57,7 +57,7 @@ test('the pages of people: edit and the empty places are for their owner, everyo
   }
   for (const x of ["'/settings'", "'/insights'", "t('share')", "t('edit')"]) assert.ok(face.includes(x), x);
   assert.match(read('app/edit-profile.tsx'), /<CompleteProfile /); assert.doesNotMatch(read('app/profile.tsx'), /completeProfile/i);
-  for (const x of ['startRadio', 'shuffleAll', 'ArtistTop', 'ArtistBottom', 'releases', 'PostCard', 'artist.links', 'fullMenu', 'audience', 'toggleFollow']) assert.ok(read('app/artist.tsx').includes(x), x);
+  for (const x of ['startRadio', 'shuffleAll', 'ArtistTop', 'ArtistBottom', 'releases', 'PostCard', 'pageLinks(artist', 'fullMenu', 'audience', 'toggleFollow']) assert.ok(read('app/artist.tsx').includes(x), x);
 });
 
 test('the side menu keeps every account and every place to go', () => {

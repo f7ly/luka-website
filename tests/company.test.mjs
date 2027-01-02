@@ -39,6 +39,8 @@ test('a company’s page says who it is and whose the rights are, where an artis
   const read = (f) => readFileSync(new URL('../app/src/' + f, import.meta.url), 'utf8'); const page = read('app/artist.tsx'); const extras = read('components/ArtistExtras.tsx'); const words = read('lib/i18n.ts');
   assert.match(page, /questions=\{artist\.verified !== 'music'\}/); assert.match(page, /artist\.verified === 'music' \? <CompanyAbout artist=\{artist\} \/> : null/);
   assert.match(extras, /\{questions \? <View[\s\S]*questionsAnswered[\s\S]*<\/View> : null\}/);
+  const about = read('components/CompanyAbout.tsx'); assert.match(page, /pageLinks\(artist, t\('website'\)\)/); assert.match(about, /rotana\.net/);
+  for (const [, url] of about.matchAll(/'(https:\/\/[^']+)'/g)) assert.match(url, /rotana|lukahere\.com$/i);
   const both = words.match(/companyRightsText: \['([^']+)', '([^']+)'\]/); for (const w of both.slice(1)) assert.ok(w.includes('{name}'));
 });
 
