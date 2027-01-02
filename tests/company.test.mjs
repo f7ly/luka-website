@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { setup } from './helpers.mjs';
-import { singerOf, singersOf, songOf } from '../app/src/lib/singers.ts';
+import { namesOf, singerOf, singersOf, songOf } from '../app/src/lib/singers.ts';
 import { handleAppAdmin, namePage } from '../src/worker/app-api.js';
 
 globalThis.caches = globalThis.caches || { default: { match: async () => null, put: async () => {}, delete: async () => {} } };
@@ -49,6 +49,7 @@ test('a company’s singers: the one with most songs first, and a picked one’s
   const songs = ['حسين الجسمي - لاري', 'نوال - فداك', 'نوال - يكفي', 'بدون اسم'].map((title) => ({ title }));
   assert.deepEqual(singersOf(songs), ['نوال', 'حسين الجسمي']); assert.deepEqual(singersOf(songs.slice(1)), []);
   assert.deepEqual([songOf(songs[0].title), songOf('بدون اسم'), singerOf('بدون اسم'), songOf('A - B - C'), singerOf('Al-Jassmi - X')], ['لاري', 'بدون اسم', '', 'B - C', 'Al-Jassmi']);
+  assert.deepEqual(singersOf(['فضل شاكر & يارا - خدني معك', 'فضل شاكر - نار الشوق'].map((title) => ({ title }))), ['فضل شاكر', 'يارا']); assert.deepEqual([namesOf('محمد شاكر - س'), namesOf('بدون اسم')], [['فضل شاكر'], []]);
   assert.match(readFileSync(new URL('../app/src/app/artist.tsx', import.meta.url), 'utf8'), /artist\.verified === 'music' \? singersOf\(songs\) : \[\]/);
 });
 
