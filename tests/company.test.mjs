@@ -130,3 +130,7 @@ test("a singer's page has their songs from the company that brings them out, eac
   const got = withCompanies(songs, pages); assert.deepEqual(got.get(1).map((x) => x.id), [2, 1, 5]); assert.equal(got.has(2), false); assert.equal(got.has(63), false); // only a marked page, and the company keeps its own list
   assert.match(readFileSync(new URL('../app/src/lib/catalog.tsx', import.meta.url), 'utf8'), /withCompanies\(tracks, artists\)/); assert.match(readFileSync(new URL('../app/src/app/artist.tsx', import.meta.url), 'utf8'), /track\.artistId !== artist\.id/);
 });
+
+test('the terms say whose the music is, and how its owner can have it taken down', () => {
+  const words = readFileSync(new URL('../app/src/lib/legalText.ts', import.meta.url), 'utf8'); assert.match(words, /Rights of artists and companies[^\n]*record companies[^\n]*copyright\.html/); assert.match(words, /حقوق الفنانين والشركات[^\n]*شركات الإنتاج[^\n]*copyright\.html/); assert.doesNotMatch(words, /shared by their artists|ينشرها فنانينها/);
+});
