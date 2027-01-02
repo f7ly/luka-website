@@ -8,6 +8,7 @@
 // follow, and leaves out what you watched in the last days or marked "not interested".
 
 import { fileLink } from './closed-files.js';
+import { makeSmall } from './small-pictures.js';
 import { createSupabaseStorage } from './supabase-db.js';
 import { followedAmong, followersAmong, followersOf } from './ties.js';
 import { badge } from './badge.js';
@@ -1666,6 +1667,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (await dropped(data.key).catch(() => false)) { await db.update('app_stories', 'account_id=eq.' + me + '&post_key=eq.' + data.key, { status: 'removed' }, { returning: false }); return fail('This story is gone.', 410); }
     // Shrunk (sent in pieces), or a video with no cover yet: the workflow sees to it.
     if (!photo) ctx.waitUntil(kickWorkflowFile(env, 'video-shrink.yml'));
+    if (poster || photo) ctx.waitUntil(makeSmall(env, createSupabaseStorage(env), poster || media));
     // Its own sound: Content ID finds the song in it (one sent in pieces is listened to once joined).
     if (!photo && pieces < 2) ctx.waitUntil(kickContentId(env));
     const s = Array.isArray(rows) ? rows[0] : rows;
@@ -2409,6 +2411,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (await dropped(data.key).catch(() => false)) { await db.update('app_waves', 'account_id=eq.' + me + '&post_key=eq.' + data.key, { status: 'removed', removed_at: new Date().toISOString() }, { returning: false }); return fail('This wave is gone.', 410); }
     if (w?.id && invited.length) await invitePartners(db, Number(w.id), invited).catch(() => {});
     // A video with its own sound: Content ID listens to it soon (the check runs on GitHub).
+    if (row.poster_path) ctx.waitUntil(makeSmall(env, createSupabaseStorage(env), row.poster_path));
     if (row.big_parts) ctx.waitUntil(kickWorkflowFile(env, 'video-shrink.yml'));
     else if (!photo) ctx.waitUntil(kickContentId(env));
     // At the gate: its cover (or photos) and words now; a video's own pictures and sound by the workflow.

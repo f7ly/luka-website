@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { smallPicture } from '../lib/coverSize';
 import { PageHead } from '../components/kit';
 import { None, Pill, Plate, Row } from '../components/panel/parts';
 import { Icon, T } from '../components/ui';
@@ -28,7 +29,7 @@ export default function SoundDispute() {
       <PageHead title={t('sdTitle')} onBack={() => goBack()} />
       {gone ? <None word={t('waveGone')} /> : !a ? <None load /> : (
         <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: insets.bottom + 24 }}>
-          {a.cover ? <Image source={{ uri: a.cover }} style={{ alignSelf: 'center', width: 116, height: 156, borderRadius: 12, backgroundColor: colors.raised }} contentFit="cover" /> : null}
+          {a.cover ? <Image source={smallPicture(a.cover)} style={{ alignSelf: 'center', width: 116, height: 156, borderRadius: 12, backgroundColor: colors.raised }} contentFit="cover" /> : null}
           <T size={15.5} style={{ textAlign: 'center' }}>{t(DID[a.did])}</T>
           {a.song ? <Plate><Row art={a.song.art} title={a.song.title} under={a.song.artist} onPress={() => router.push(`/track/${a.song!.id}`)} /></Plate> : null}
           {look ? (

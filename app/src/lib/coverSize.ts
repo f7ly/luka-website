@@ -38,3 +38,12 @@ export const noSmall = (uri: string | undefined) => { if (uri) alone.add(uri); }
 export const smallCover = (uri: string | undefined) => (uri && alone.has(uri) ? uri : uri
   ?.replace(/(i\.ytimg\.com\/vi\/[\w-]+\/)(?:maxres|sd|hq)default\.jpg/, '$1mqdefault.jpg')
   .replace(/\/covers\/(track-\d+-[0-9a-f]{8}\.jpg)$/, '/covers/small/$1'));
+
+/** A wave's or a story's picture where it stands small: its small copy, kept on the phone under its own name (its link changes twice a
+ *  day, the picture doesn't). Anything else as it is. */
+export function smallPicture(uri: string | null | undefined): { uri?: string; cacheKey?: string } {
+  const m = String(uri || '').match(/^https?:\/\/[^?#]+(\/media\/waves\/[^?#]+\.(?:jpe?g|png|webp|heic))\?k=[\w.-]+$/i);
+  return m ? { uri: uri + '&s=1', cacheKey: 'small' + m[1] } : { uri: uri || undefined };
+}
+/** A face off YouTube comes 800 across: for a small circle, the one it needs. */
+export const smallFace = (uri: string, size: number) => (size <= 80 && /^https:\/\/yt3\.(?:ggpht|googleusercontent)\.com\//.test(uri) ? uri.replace(/=s\d{3,4}-/, '=s240-') : uri);

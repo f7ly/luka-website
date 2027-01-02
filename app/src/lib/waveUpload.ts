@@ -212,6 +212,8 @@ async function run(input: Input) {
     input.extra = await Promise.all(input.extra.map((f, i) => ownCopy(f, id + '-' + (i + 1))));
     if (input.joins) input.joins = await Promise.all(input.joins.map(async (f, i) => ({ ...f, ...(await ownCopy(f, id + '-j' + i)) })));
     if (input.poster && !input.poster.blob) input.poster = await ownCopy(input.poster, id + '-cover');
+    const said = input.body.edits?.voice;
+    if (said?.uri) { const mine = await ownCopy({ uri: said.uri, type: 'audio/mp4' }, id + '-voice'); input.body = { ...input.body, edits: { ...input.body.edits, voice: { ...said, uri: mine.uri } } }; }
     keepLast(owner);
     type Slot = { url: string; path: string };
     const heavy = await sizeOf(input.main);
@@ -346,6 +348,7 @@ export async function wakeUpload(token: string | null, artistId?: number | null)
     if (jobs.get(owner) || lasts.get(owner) || Date.now() - kept.at > 7 * 864e5) return;
     const FS = require('expo-file-system/legacy'); const at = (f: File) => ({ ...f, uri: here(f.uri || '') });
     const input: Input = { ...kept, token, owner, key: kept.key || newKey(), main: at(kept.main), extra: (kept.extra || []).map(at), ...(kept.joins ? { joins: kept.joins.map((f: any) => ({ ...f, ...at(f) })) } : {}), poster: kept.poster?.uri ? at(kept.poster) : null };
+    const said = input.body?.edits?.voice; if (said?.uri) input.body = { ...input.body, edits: { ...input.body.edits, voice: { ...said, uri: here(said.uri) } } };
     for (const f of [input.main, ...input.extra, ...(input.joins || [])]) if (!(await FS.getInfoAsync(f.uri)).exists) { setLast(owner, null); return; }
     lasts.set(owner, input); set(owner, { id: input.draft.id, cover: input.poster?.uri || input.cover, progress: 0, state: 'failed' });
   } catch { /* nothing left behind */ }

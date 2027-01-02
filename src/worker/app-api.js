@@ -1,5 +1,6 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
+import { smallCopy, smallOf } from './small-pictures.js';
 import { watchRing } from './watch-ring.js';
 import { sameArtist, videoOf } from './artist-add.js';
 import { fileLink, isClosed, savedLink, shownLink, useFileKey, leaveFiles } from './closed-files.js';
@@ -834,6 +835,15 @@ async function appApi(request, env, url, ctx) {
       const rows = await allRows(db, 'app_tracks', 'select=id,artwork_url&published=eq.1&artwork_url=like.' + encodeURIComponent('/media/covers/track-*') + '&order=id.desc');
       return reply({ tracks: rows.filter((r) => OUR_COVER.test(r.artwork_url)).map((r) => ({ id: Number(r.id), cover: mediaUrl(env, url, r.artwork_url), small: mediaUrl(env, url, '/media/' + smallKey(r.artwork_url)) })) });
     }
+    // The same for the pictures of waves and stories, a few at a time.
+    if (path === '/api/app/covers/waves' && method === 'POST') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const from = Math.max(0, Math.floor(Number((await body(request)).from) || 0)); const store = createSupabaseStorage(env);
+      const [waves, stories] = await Promise.all([allRows(db, 'app_waves', 'select=id,kind,poster_path,video_path&status=neq.removed&order=id.asc'), allRows(db, 'app_stories', 'select=id,kind,poster_path,media_path&status=eq.live&order=id.asc')]);
+      const all = [...new Set([...waves, ...stories].map((r) => r.poster_path || (r.kind === 'photo' ? r.video_path || r.media_path : '')).filter((p) => smallOf(p)))];
+      const done = await Promise.all(all.slice(from, from + 5).map((p) => smallCopy(env, store, p).catch(() => ({ bytes: null }))));
+      return reply({ all: all.length, next: from + 5 < all.length ? from + 5 : null, made: done.filter((d) => d.bytes && !d.had).length, had: done.filter((d) => d.had).length, failed: done.filter((d) => !d.bytes).length, size: done.reduce((n, d) => n + (d.bytes?.byteLength || 0), 0) });
+    }
     const smallMatch = path.match(/^\/api\/app\/covers\/small\/(\d+)$/);
     if (smallMatch && method === 'POST') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
@@ -893,6 +903,11 @@ async function appApi(request, env, url, ctx) {
         const out = String(r.media_path).replace(/\.[a-z0-9]+$/, '') + '-cover.jpg';
         jobs.push({ kind: 'cover', id: Number(r.id), at: Number(r.layout?.trim?.from) || 0, video: await signGet(r.media_path), out: { path: out, url: await signPut(out) } });
       }
+      const plain = (await db.select('app_waves', 'select=id,video_path,edits&kind=neq.photo&status=eq.live&poster_path=is.null&big_parts=is.null&order=id.desc&limit=4').catch(() => [])) || [];
+      for (const r of plain) {
+        const out = String(r.video_path).replace(/\.[a-z0-9]+$/, '') + '-cover.jpg';
+        jobs.push({ kind: 'cover', of: 'wave', id: Number(r.id), at: Number(r.edits?.trimStart) || 0, video: await signGet(r.video_path), out: { path: out, url: await signPut(out) } });
+      }
       // Videos whose index sits at the end: moved to the front (nothing re-encoded), so they start at once.
       const late = await Promise.all([['story', 'app_stories', 'media_path', '&kind=eq.video'], ['wave', 'app_waves', 'video_path', '&kind=neq.photo']].map(async ([of, table, col, more]) =>
         ((await db.select(table, 'select=id,' + col + '&fronted=eq.false&status=eq.live&big_parts=is.null' + more + '&order=id.desc&limit=6').catch(() => [])) || []).map((x) => ({ of, id: Number(x.id), path: x[col] }))));
@@ -905,8 +920,9 @@ async function appApi(request, env, url, ctx) {
       const id = Number(data.id) || 0;
       if (data.kind === 'front') { await db.update(data.of === 'wave' ? 'app_waves' : 'app_stories', 'id=eq.' + id, { fronted: true }, { returning: false }); return reply({ ok: true }); }
       if (data.kind === 'cover') {
-        if (data.ok && /^waves\/\d+\/[a-z0-9-]+-cover\.jpg$/.test(String(data.path || ''))) await db.update('app_stories', 'id=eq.' + id + '&poster_path=is.null', { poster_path: data.path }, { returning: false });
-        else await db.update('app_stories', 'id=eq.' + id + '&poster_path=is.null', { poster_path: '' }, { returning: false }).catch(() => {});
+        const table = data.of === 'wave' ? 'app_waves' : 'app_stories';
+        if (data.ok && /^waves\/\d+\/[a-z0-9-]+-cover\.jpg$/.test(String(data.path || ''))) await db.update(table, 'id=eq.' + id + '&poster_path=is.null', { poster_path: data.path }, { returning: false });
+        else await db.update(table, 'id=eq.' + id + '&poster_path=is.null', { poster_path: '' }, { returning: false }).catch(() => {});
         return reply({ ok: true });
       }
       if (data.kind === 'wave') {

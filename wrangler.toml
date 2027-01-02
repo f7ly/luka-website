@@ -13,6 +13,10 @@ DB_HOME = "second"
 [ai]
 binding = "AI"
 
+# Makes the small copies of pictures (see src/worker/small-pictures.js); the free plan never charges.
+[images]
+binding = "IMAGES"
+
 [assets]
 directory = "./public"
 binding = "ASSETS"

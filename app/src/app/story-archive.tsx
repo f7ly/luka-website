@@ -6,6 +6,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { smallPicture } from '../lib/coverSize';
 import { goBack } from '../lib/goBack';
 import { PageHead } from '../components/kit';
 import { Avatar, Icon, Press, T } from '../components/ui';
@@ -83,7 +84,7 @@ export default function StoryArchive() {
             const at = chosen.indexOf(item.id);
             return (
               <Press onPress={() => open(item)} scaleTo={0.97} style={{ width: cell, height: cell * 1.6, backgroundColor: colors.raised }}>
-                <Image source={{ uri: item.poster || item.media }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" />
+                <Image source={smallPicture(item.poster || item.media)} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" />
                 <View style={{ position: 'absolute', top: 6, left: 6, paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center' }}>
                   <T weight="bold" size={14} style={{ color: '#000', lineHeight: 16 }}>{d.n}</T>
                   <T size={9} style={{ color: '#000' }}>{d.m}</T>

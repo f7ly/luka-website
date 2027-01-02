@@ -25,6 +25,7 @@ import { fillVectors } from './vectors.js';
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { closeFiles } from './close-files.js';
 import { closeOld, closeSongs, dropLeft, fileLink, isClosed, mayOpen, openFaces, savedLink, useFileKey } from './closed-files.js';
+import { smallCopy, smallOf } from './small-pictures.js';
 import { readLengths } from './artist-music.js';
 import { outsideGulf } from './gulf-only.js';
 import { handlePartnerPanel } from './partner-panel.js';
@@ -1086,6 +1087,17 @@ const worker = {
         // Not for everyone (a message's picture, a private wave…): only with the mark the server gave, or signed in to LuKa Studio.
         const shut = isClosed(key);
         if (shut && !mayOpen(key, url.searchParams.get('k')) && !(await studioMayOpen(request, env, key))) return textResponse('Not found', 404);
+        // In a grid or a row: its small copy (the picture itself when there's none).
+        if (url.searchParams.get('s') === '1' && smallOf(key)) {
+          const at = new Request(url.origin + path + '?small', { method: 'GET' });
+          const show = (body) => new Response(body, { status: 200, headers: applySecurityHeaders(fileHeaders({ 'content-type': 'image/jpeg', 'cache-control': CLOSED_KEEP, 'x-content-type-options': 'nosniff' })) });
+          const hit = await caches.default.match(at).catch(() => null); if (hit) return show(hit.body);
+          const { bytes } = await smallCopy(env, createSupabaseStorage(env), key).catch(() => ({}));
+          if (bytes) {
+            ctx?.waitUntil?.(caches.default.put(at, new Response(bytes, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400' } })).catch(() => {}));
+            return show(bytes);
+          }
+        }
         // Pass byte ranges through: the iPhone's player asks for parts of a file to stream it.
         const range = request.headers.get('range') || '';
         // Songs never change once uploaded: keep them at Cloudflare's edge near the listener, so a

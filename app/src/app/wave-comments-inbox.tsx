@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { smallPicture } from '../lib/coverSize';
 import { goBack } from '../lib/goBack';
 import { Pop } from '../components/Moving';
 import { RowScroll, toast } from '../components/WaveSheets';
@@ -73,7 +74,7 @@ export default function CommentsInbox() {
                     {c.answered ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 3 }}><Icon name="checkmark-done" size={15} color="#20b46a" /><T size={12} style={{ color: '#20b46a' }}>{t('answeredWord')}</T></View> : null}
                   </View>
                 </View>
-                {c.cover ? <Image source={{ uri: c.cover }} style={{ width: 44, height: 58, borderRadius: 4 }} contentFit="cover" /> : null}
+                {c.cover ? <Image source={smallPicture(c.cover)} style={{ width: 44, height: 58, borderRadius: 4 }} contentFit="cover" /> : null}
               </Press>
             </Animated.View>
           )} />

@@ -24,4 +24,5 @@ jobs:
           python3 -m pip install -q pillow
           python3 scripts/cover-fit.py
           python3 scripts/cover-small.py
+          python3 scripts/cover-waves.py || true
           python3 scripts/cover-colors.py || true

@@ -84,9 +84,9 @@ test('sent as several files: its maker sees the first meanwhile, nobody else any
     assert.deepEqual([now.status, now.big_parts, now.join_files, now.video_path, now.width, now.height], ['checking', null, null, 'waves/1/abc-1080.mp4', 1080, 1920]);
     assert.deepEqual(now.edits.clips, [{ a: 0, b: 2, crop: { x: 0, y: 0.3, w: 1, h: 0.3 } }, { a: 2.5, b: 2.5, hold: 3 }, { a: 3, b: 5.01 }, { a: 1, b: 2, volume: 0 }]);
     assert.equal(now.edits.filter, 'warm'); assert.equal(now.edits.trimEnd, undefined, 'all of the joined file plays: no part of it was left out');
-    assert.deepEqual(gone.sort(), ['waves/1/abc.mp4', 'waves/1/abcj0.jpg', 'waves/1/abcj1.mov.part0', 'waves/1/abcj1.mov.part1']);
+    assert.deepEqual(gone.sort(), ['waves/1/abc.mp4', 'waves/1/abcj0.jpg', 'waves/1/abcj0.jpg.small.jpg', 'waves/1/abcj1.mov.part0', 'waves/1/abcj1.mov.part1']);
     // Told twice: nothing changes.
-    await done(); assert.deepEqual(s.db.rows('app_waves')[0], now); assert.equal(gone.length, 4);
+    await done(); assert.deepEqual(s.db.rows('app_waves')[0], now); assert.equal(gone.length, 5);
   } finally { s.done(); }
 });
 test('files that are somebody else’s, or no clips: turned down; one waiting for its time waits to be one first', async () => {

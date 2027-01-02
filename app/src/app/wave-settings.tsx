@@ -1,5 +1,6 @@
 // Settings: one open list with a wide line between its groups, each row opening its own page. Every page is this screen with
 // ?page=…, so the back gesture walks back through them.
+import { smallPicture } from '../lib/coverSize';
 import { goBack, goHome } from '../lib/goBack';
 import { askHere } from '../lib/social';
 import Constants from 'expo-constants';
@@ -341,7 +342,7 @@ export default function WaveSettings({ music = false, over = false }: { music?: 
           return group('', data.comments.map((c: any) => (
             <Press key={c.id} onPress={() => router.push({ pathname: '/wave', params: { id: String(c.waveId) } })} style={{ flexDirection: dir, alignItems: 'center', gap: 13, paddingHorizontal: 20, paddingVertical: 9 }}>
               <View style={{ flex: 1, gap: 3 }}><T size={16} numberOfLines={3} style={side}>{c.body}</T><T muted size={13.5} style={side}>{when(c.at)}</T></View>
-              <Image source={{ uri: c.poster }} style={{ width: 50, height: 62, borderRadius: 14, backgroundColor: colors.raised }} contentFit="cover" />
+              <Image source={smallPicture(c.poster)} style={{ width: 50, height: 62, borderRadius: 14, backgroundColor: colors.raised }} contentFit="cover" />
             </Press>
           )));
       }

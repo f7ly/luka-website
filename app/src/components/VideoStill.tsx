@@ -2,6 +2,7 @@
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { smallPicture } from '../lib/coverSize';
 import { fileAt } from '../lib/clipFiles';
 import { useSettings } from '../lib/settings';
 import { coverOf, madeCover } from '../lib/videoCovers';
@@ -20,7 +21,7 @@ export function VideoStill({ uri, at = 0.5, opacity = 1 }: { uri: string; at?: n
 /** A wave's picture wherever it stands small: its cover, a photo's own, or a moment out of its video. It fills what it's in. */
 export function WavePicture({ wave, opacity = 1, fade = 0 }: { wave: { poster?: string | null; kind?: string; video?: string; photos?: string[] | null }; opacity?: number; fade?: number }) {
   const uri = wave.poster || (wave.kind === 'photo' ? wave.photos?.[0] || wave.video : '');
-  return uri ? <Image source={{ uri }} style={{ ...FULL, opacity }} contentFit="cover" transition={fade} /> : wave.video ? <VideoStill uri={wave.video} opacity={opacity} /> : null;
+  return uri ? <Image source={smallPicture(uri)} style={{ ...FULL, opacity }} contentFit="cover" transition={fade} /> : wave.video ? <VideoStill uri={wave.video} opacity={opacity} /> : null;
 }
 /** A draft's: the one picked for it, its first photo, or a moment out of its video. */
 export function DraftCover({ draft, opacity = 1 }: { draft: Draft; opacity?: number }) {

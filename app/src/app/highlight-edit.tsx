@@ -6,6 +6,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Keyboard, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { smallPicture } from '../lib/coverSize';
 import { goBack } from '../lib/goBack';
 import { Icon, Press, T } from '../components/ui';
 import { useAccount } from '../lib/account';
@@ -67,7 +68,7 @@ export default function HighlightEdit() {
       <Press onPress={() => setCovering((x) => !x)} disabled={!chosen.length} scaleTo={0.96} accessibilityLabel={t('changeCover')} style={{ alignItems: 'center', gap: 8 }}>
         <View style={{ width: 104, height: 104, borderRadius: 52, borderWidth: covering ? 2 : 1, borderColor: covering ? colors.text : colors.line, alignItems: 'center', justifyContent: 'center' }}>
           <View style={{ width: 94, height: 94, borderRadius: 47, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
-            {still(front) ? <Image source={{ uri: still(front) }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" /> : <Icon name="images-outline" size={30} color={colors.muted} />}
+            {still(front) ? <Image source={smallPicture(still(front))} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" /> : <Icon name="images-outline" size={30} color={colors.muted} />}
           </View>
         </View>
         {chosen.length ? <T weight="bold" size={14}>{t('changeCover')}</T> : null}

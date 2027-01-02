@@ -4,6 +4,7 @@
 // stories: a heart, quick reactions and replies (to Messages, if they take replies), polls to vote
 // on, questions to answer, mentions, links and songs to open, mute and report. On yours: who saw it
 // (hearts and reactions first) and a way to delete it.
+import { smallPicture } from '../lib/coverSize';
 import { goBack } from '../lib/goBack';
 import { originalTrack } from '../lib/originals';
 import { useQuietAway } from '../lib/awake';
@@ -922,7 +923,7 @@ function Watching({ at: key, from, start, comments }: { at?: string } & Omit<Ask
           </Press>
           {(myHighlights || []).map((h) => (
             <Press key={h.id} onPress={() => addTo(h)} style={{ alignItems: 'center', gap: 6, width: 70 }}>
-              <View style={{ width: 64, height: 64, borderRadius: 32, overflow: 'hidden', backgroundColor: '#333' }}>{h.cover ? <Image source={{ uri: h.cover }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}</View>
+              <View style={{ width: 64, height: 64, borderRadius: 32, overflow: 'hidden', backgroundColor: '#333' }}>{h.cover ? <Image source={smallPicture(h.cover)} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}</View>
               <T size={12} numberOfLines={1}>{h.title || ' '}</T>
             </Press>
           ))}

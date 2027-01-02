@@ -1,5 +1,6 @@
 // One conversation: what was said, who it's with, and how it can be answered (see ChatView). It shows at once from memory and
 // reads itself again when something happens.
+import { smallPicture } from '../lib/coverSize';
 import { FaceRinged } from '../components/StoryTray';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -127,7 +128,7 @@ function StoryAbout({ s, mine, emoji }: { s: StoryRef; mine: boolean; emoji: str
       {s.kind !== 'answer' ? (s.id ? (
         <View style={{ flexDirection: mine ? 'row' : 'row-reverse', gap: 8, alignItems: 'stretch' }}>
           <Press onPress={watch} scaleTo={0.96} accessibilityLabel={t('watchStory')} style={{ width: 112, height: 199, borderRadius: 20, overflow: 'hidden', backgroundColor: colors.raised }}>
-            {s.poster ? <Image source={{ uri: s.poster }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" /> : (
+            {s.poster ? <Image source={smallPicture(s.poster)} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" /> : (
               // A video story without a cover: a tile to tap and watch it.
               <LinearGradient colors={['#2a2a2e', '#121214']} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name={s.video ? 'play' : 'image-outline'} size={30} color="#fff" />

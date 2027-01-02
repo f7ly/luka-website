@@ -147,11 +147,11 @@ def cover(job, work):
             body = f.read()
         req = urllib.request.Request(job['out']['url'], data=body, method='PUT', headers={'content-type': 'image/jpeg', 'user-agent': 'curl/8.5.0', 'x-upsert': 'true'})
         urllib.request.urlopen(req, timeout=120).read()
-        call('/bigvideo/done', {'kind': 'cover', 'id': job['id'], 'ok': True, 'path': job['out']['path']})
+        call('/bigvideo/done', {'kind': 'cover', 'of': job.get('of', ''), 'id': job['id'], 'ok': True, 'path': job['out']['path']})
         print('cover', job['id'], 'ready')
     except Exception as problem:  # noqa: BLE001
         print('cover', job['id'], 'failed:', problem, file=sys.stderr)
-        call('/bigvideo/done', {'kind': 'cover', 'id': job['id'], 'ok': False})
+        call('/bigvideo/done', {'kind': 'cover', 'of': job.get('of', ''), 'id': job['id'], 'ok': False})
 
 
 def index_first(path):
