@@ -5,26 +5,35 @@ import { useSettings } from '../lib/settings';
 import { SIDE } from './MusicParts';
 import { T } from './ui';
 
-const isRotana = (artist: { username: string }) => (artist.username || '').toLowerCase() === 'rotana';
-/** Their own accounts. */
-const ROTANA = [
-  ['YouTube', 'https://www.youtube.com/@rotanamusic'], ['Instagram', 'https://www.instagram.com/rotanamusic'], ['TikTok', 'https://www.tiktok.com/@rotanamusic'],
-  ['Snapchat', 'https://www.snapchat.com/add/rotanamusic'], ['X', 'https://x.com/RotanaMusic'], ['Facebook', 'https://www.facebook.com/rotanamusic'],
-].map(([label, url]) => ({ label, url }));
+/** Who they are, and their own accounts and site. */
+const COMPANIES: Record<string, { name: string; about: string; site?: string; links: [string, string][] }> = {
+  rotana: { name: 'rotanaName', about: 'rotanaAbout', site: 'https://www.rotana.net', links: [
+    ['YouTube', 'https://www.youtube.com/@rotanamusic'], ['Instagram', 'https://www.instagram.com/rotanamusic'], ['TikTok', 'https://www.tiktok.com/@rotanamusic'],
+    ['Snapchat', 'https://www.snapchat.com/add/rotanamusic'], ['X', 'https://x.com/RotanaMusic'], ['Facebook', 'https://www.facebook.com/rotanamusic'],
+  ] },
+  musicalhaneen: { name: 'haneenName', about: 'haneenAbout', links: [
+    ['YouTube', 'https://www.youtube.com/@MusicAlHaneen'], ['Instagram', 'https://www.instagram.com/musicalhaneentv'], ['TikTok', 'https://www.tiktok.com/@musicalhaneentv'],
+    ['Snapchat', 'https://www.snapchat.com/add/musicalhaneentv'], ['X', 'https://x.com/musicalhaneen1'], ['Facebook', 'https://www.facebook.com/MusicAlhaneen'], ['Telegram', 'https://t.me/tvmusicalhaneen'],
+  ] },
+};
+const companyOf = (artist: { username: string }) => COMPANIES[(artist.username || '').toLowerCase()];
 
 /** The accounts under a page: a company's end with its own site, an artist's with ours. */
 export function pageLinks(artist: Artist, website: string) {
-  if (artist.verified === 'music') return isRotana(artist) ? [...ROTANA, { label: website, url: 'https://www.rotana.net' }] : artist.links;
+  if (artist.verified === 'music') {
+    const own = companyOf(artist); if (!own) return artist.links;
+    return [...own.links.map(([label, url]) => ({ label, url })), ...(own.site ? [{ label: website, url: own.site }] : [])];
+  }
   return artist.links.length ? [...artist.links, { label: website, url: 'https://lukahere.com' }] : [];
 }
 
 export function CompanyAbout({ artist }: { artist: Pick<Artist, 'name' | 'username'> }) {
   const { t } = useSettings();
-  const rotana = isRotana(artist); const name = rotana ? t('rotanaName') : artist.name;
+  const own = companyOf(artist); const name = own ? t(own.name as any) : artist.name;
   return (
     <View style={{ paddingHorizontal: SIDE, marginTop: 34, gap: 10 }}>
-      {rotana ? <><T weight="bold" size={22}>{t('companyAbout')}</T><T size={15} style={{ lineHeight: 23, marginBottom: 10 }}>{t('rotanaAbout')}</T></> : null}
-      <T weight="bold" size={rotana ? 17 : 22}>{t('companyRights')}</T>
+      {own ? <><T weight="bold" size={22}>{t('companyAbout')}</T><T size={15} style={{ lineHeight: 23, marginBottom: 10 }}>{t(own.about as any)}</T></> : null}
+      <T weight="bold" size={own ? 17 : 22}>{t('companyRights')}</T>
       <T size={15} style={{ lineHeight: 23 }}>{t('companyRightsText').replace('{name}', () => name)}</T>
       <T muted size={13}>{'\u00a9 ' + name}</T>
     </View>
