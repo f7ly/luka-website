@@ -8,6 +8,7 @@ import { useLists } from './extras';
 import { useHiddenMusic } from './hiddenMusic';
 import { missed, setOnline } from './online';
 import { liveOn, onLive, subscribeLive } from './live';
+import { withCompanies } from './singers';
 
 export type Kind = 'audio' | 'frequency' | 'video';
 export type Source = 'file' | 'youtube' | 'spotify' | 'apple' | 'soundcloud' | 'link' | 'none';
@@ -305,6 +306,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       if (x.artistId) { const l = byArtist.get(x.artistId); if (l) l.push(x); else byArtist.set(x.artistId, [x]); }
       if (x.mood) moods.set(x.mood, (moods.get(x.mood) || 0) + 1);
     }
+    for (const [id, l] of withCompanies(tracks, artists)) byArtist.set(id, l);
     return {
       moods, songsOf: (id: number) => byArtist.get(Number(id)) || NONE,
       tracks, videos, all, artists, artist: main,

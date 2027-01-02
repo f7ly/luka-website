@@ -121,7 +121,7 @@ export default function Artist() {
       <ArtistTop artistId={artist.id} extras={extras} />
       {songs.length ? <TracksHead title={t('popular')} onRadio={startRadio} onShuffle={shuffleAll} playing={Boolean(playingHere && player.playing)} onPlay={() => (playingHere ? player.toggle() : player.playList(singer ? popular : songs))} /> : null}
       {singers.length ? <Pills items={[{ key: '', label: t('all') }, ...singers.map((name) => ({ key: name, label: name }))]} value={singer} onPick={(name) => { setPicked(name); setShown(5); }} pad={SIDE} style={{ marginBottom: 10 }} /> : null}
-      {popular.slice(0, shown).map((track) => <TrackRow key={track.id} track={track} list={popular} title={singer && singerOf(track.title) === singer ? songOf(track.title) : undefined} onMenu={menu.open} />)}
+      {popular.slice(0, shown).map((track) => <TrackRow key={track.id} track={track} list={popular} title={(singer && singerOf(track.title) === singer) || (artist.verified !== 'music' && track.artistId !== artist.id && track.artistId) ? songOf(track.title) : undefined} onMenu={menu.open} />)}
       {popular.length > 5 ? (
         <Press onPress={() => setShown(shown >= popular.length ? 5 : shown + 20)} scaleTo={0.95} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', marginHorizontal: SIDE, marginTop: 8, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, borderWidth: 1, borderColor: colors.faint }}>
           <T weight="bold" size={13}>{shown >= popular.length ? t('showLess') : t('seeMore')}</T>

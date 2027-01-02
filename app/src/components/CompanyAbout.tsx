@@ -59,6 +59,14 @@ const SINGERS: Record<string, { about: string; links: [string, string][] }> = {
   sherine: { about: 'sherineAbout', links: [['YouTube', 'https://www.youtube.com/@sherine'], ['Instagram', 'https://www.instagram.com/sherine'], ['X', 'https://x.com/sherine']] },
   angham: { about: 'anghamAbout', links: [['YouTube', 'https://www.youtube.com/@Angham'], ['Instagram', 'https://www.instagram.com/Anghamofficial'], ['TikTok', 'https://www.tiktok.com/@angham'], ['X', 'https://x.com/Angham']] },
   bahaasultan: { about: 'bahaaAbout', links: [['YouTube', 'https://www.youtube.com/@BahaaSultan'], ['Instagram', 'https://www.instagram.com/bahaasultanofficial']] },
+  hussainaljassmi: { about: 'jassmiAbout', links: [['YouTube', 'https://www.youtube.com/@HussainAlJassmi'], ['Instagram', 'https://www.instagram.com/7sainaljassmi'], ['TikTok', 'https://www.tiktok.com/@7sainaljassmi'], ['X', 'https://x.com/7sainaljassmi']] },
+  balqees: { about: 'balqeesAbout', links: [['YouTube', 'https://www.youtube.com/@Balqees'], ['Instagram', 'https://www.instagram.com/balqeesfathi'], ['TikTok', 'https://www.tiktok.com/@balqeesfathi'], ['Snapchat', 'https://www.snapchat.com/add/balqeeesss'], ['X', 'https://x.com/balqeesfathi']] },
+  nawal: { about: 'nawalAbout', links: [['YouTube', 'https://www.youtube.com/@Nawalofficialchannel'], ['Instagram', 'https://www.instagram.com/nawal'], ['X', 'https://x.com/nawalalq8iya']] },
+  rashedalfares: { about: 'faresAbout', links: [['YouTube', 'https://www.youtube.com/@RashedAlFares'], ['Instagram', 'https://www.instagram.com/RashedAlFares'], ['X', 'https://x.com/rashedalfares']] },
+  naifalbadr: { about: 'badrAbout', links: [['YouTube', 'https://www.youtube.com/@naifalbadr1']] },
+  saadalfahad: { about: 'saadAbout', links: [] },
+  ismailmubarak: { about: 'ismailAbout', links: [['YouTube', 'https://www.youtube.com/@IsmailMubarak'], ['Instagram', 'https://www.instagram.com/ismail_mubarak_official'], ['X', 'https://x.com/ismaeel_mubarak']] },
+  naifalnaif: { about: 'naifAbout', links: [['YouTube', 'https://www.youtube.com/@naifalnaifSINGER'], ['Instagram', 'https://www.instagram.com/naif_alnaif'], ['X', 'https://x.com/naif_alnaif']] },
 };
 const companyOf = (artist: { username: string }) => COMPANIES[(artist.username || '').toLowerCase()];
 /** Only on the marked page with that name. */
