@@ -43,7 +43,7 @@ function DownloadMark({ url }: { url: string }) {
   );
 }
 
-export const TrackRow = memo(function TrackRow({ track, list, number, plays, onMenu }: { track: Track; list: Track[]; number?: number; /** How many times it was played, after the name. */ plays?: number; onMenu?: (track: Track) => void }) {
+export const TrackRow = memo(function TrackRow({ track, list, title = track.title, number, plays, onMenu }: { track: Track; list: Track[]; /** Shown in place of its whole name. */ title?: string; number?: number; /** How many times it was played, after the name. */ plays?: number; onMenu?: (track: Track) => void }) {
   const { t, colors } = useSettings();
   const state = useSongState(track.id);
   const row = useRow();
@@ -63,7 +63,7 @@ export const TrackRow = memo(function TrackRow({ track, list, number, plays, onM
       )}
       <RowCover track={track} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <T weight={isCurrent ? 'bold' : 'semi'} size={16.5} numberOfLines={1} style={{ letterSpacing: tight(track.title, -0.41) }}>{track.title}</T>
+        <T weight={isCurrent ? 'bold' : 'semi'} size={16.5} numberOfLines={1} style={{ letterSpacing: tight(title, -0.41) }}>{title}</T>
         <View style={[row, { gap: 6, alignItems: 'center' }]}>
           {isCurrent && number === undefined ? <PlayingBars active={state === 'playing'} /> : null}
           {track.hidden ? <Icon name="eye-off-outline" size={14} color={colors.muted} /> : null}
