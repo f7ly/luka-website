@@ -819,9 +819,31 @@ async function appApi(request, env, url, ctx) {
       const bytes = await request.arrayBuffer();
       if (!bytes.byteLength || bytes.byteLength > 3 * 1024 * 1024) return fail('Too big.', 413);
       const key = `covers/track-${id}-${crypto.randomUUID().slice(0, 8)}.jpg`;
-      await createSupabaseStorage(env).upload(key, bytes, { contentType: 'image/jpeg' });
+      // The first `small` bytes are its small copy for lists. That one is kept first: whoever sees the cover finds it.
+      const small = Number(url.searchParams.get('small')) || 0;
+      if (!Number.isInteger(small) || small < 0 || small >= bytes.byteLength) return fail('Bad shape.', 400);
+      const store = createSupabaseStorage(env);
+      if (small) await store.upload(smallKey(key), bytes.slice(0, small), { contentType: 'image/jpeg' });
+      await store.upload(key, bytes.slice(small), { contentType: 'image/jpeg' });
       await db.update('app_tracks', 'id=eq.' + id, { artwork_url: '/media/' + key, artwork_ratio: ratio, color: '', cover_checked: true }, { returning: false });
       return reply({ ok: true, url: '/media/' + key });
+    }
+    // Covers kept before there were small copies: where each one is, and where its small copy goes.
+    if (path === '/api/app/covers/small' && method === 'GET') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const rows = await allRows(db, 'app_tracks', 'select=id,artwork_url&published=eq.1&artwork_url=like.' + encodeURIComponent('/media/covers/track-*') + '&order=id.desc');
+      return reply({ tracks: rows.filter((r) => OUR_COVER.test(r.artwork_url)).map((r) => ({ id: Number(r.id), cover: mediaUrl(env, url, r.artwork_url), small: mediaUrl(env, url, '/media/' + smallKey(r.artwork_url)) })) });
+    }
+    const smallMatch = path.match(/^\/api\/app\/covers\/small\/(\d+)$/);
+    if (smallMatch && method === 'POST') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      if (!/^image\/jpeg/.test(request.headers.get('content-type') || '')) return fail('JPEG only.', 415);
+      const bytes = await request.arrayBuffer();
+      if (!bytes.byteLength || bytes.byteLength > 200 * 1024) return fail('Too big.', 413);
+      const row = (await db.select('app_tracks', 'select=artwork_url&id=eq.' + Number(smallMatch[1]) + '&limit=1'))?.[0];
+      if (!OUR_COVER.test(row?.artwork_url || '')) return fail('Not found.', 404);
+      await createSupabaseStorage(env).upload(smallKey(row.artwork_url), bytes, { contentType: 'image/jpeg' });
+      return reply({ ok: true });
     }
     // Cover colours for the player background, worked out by the same workflow.
     if (path === '/api/app/colors/pending' && method === 'GET') {
@@ -3648,6 +3670,9 @@ async function pagesOf(db, table, query) {
   for (let from = 0; from < 50000; from += 1000) { const rows = (await db.select(table, query + '&limit=1000' + (from ? '&offset=' + from : ''))) || []; out.push(...rows); if (rows.length < 1000) break; }
   return out;
 }
+const OUR_COVER = /^\/media\/covers\/track-\d+-[0-9a-f]{8}\.jpg$/;
+/** Where a cover's small copy is kept (the app works out the same name: app/src/lib/coverSize.ts). */
+const smallKey = (cover) => 'covers/small/' + String(cover).split('/').pop();
 async function allRows(db, table, query) {
   const out = [];
   for (let start = 0; start < 30000; start += 5000) {

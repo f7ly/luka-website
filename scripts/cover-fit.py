@@ -117,6 +117,15 @@ def blurred_sides(img):
     return None
 
 
+def small_copy(img):
+    """The same picture for lists, about a tenth of the size."""
+    small = img.convert('RGB')
+    small.thumbnail((400, 400), Image.LANCZOS)
+    out = io.BytesIO()
+    small.save(out, 'JPEG', quality=78, optimize=True, progressive=True)
+    return out.getvalue()
+
+
 def check(item):
     """One cover: 'cut', 'kept' or 'failed'."""
     try:
@@ -141,7 +150,8 @@ def check(item):
             clean.thumbnail((1280, 1280))
             out = io.BytesIO()
             clean.save(out, 'JPEG', quality=88, optimize=True, progressive=True)
-            call('/api/app/covers/fit/%d?ratio=%.4f' % (item['id'], clean.width / clean.height), raw=out.getvalue(), kind='image/jpeg')
+            small = small_copy(clean)
+            call('/api/app/covers/fit/%d?ratio=%.4f&small=%d' % (item['id'], clean.width / clean.height, len(small)), raw=small + out.getvalue(), kind='image/jpeg')
             return 'cut'
         call('/api/app/covers/fit/%d/ok?ratio=%.4f' % (item['id'], cw / ch), data={})
         return 'kept'

@@ -30,3 +30,11 @@ export function useCoverSize(x: Pictured, room: { width: number; height: number 
 }
 /** How wide a card this high is in a row of them: the picture's own width, with room for a name under an upright one. */
 export const cardWidth = (x: Pictured, high = 150) => Math.max(Math.round(high * 0.74), sizeIn(shapeOf(x), { width: high * 2, height: high }).width);
+
+const alone = new Set<string>();
+/** This cover turned out to have no small copy: it's shown as it is from now on. */
+export const noSmall = (uri: string | undefined) => { if (uri) alone.add(uri); };
+/** The small copy of a cover (a tenth of the size), for rows and tiles: lists fill in at once. YouTube's own, or the one kept beside ours. */
+export const smallCover = (uri: string | undefined) => (uri && alone.has(uri) ? uri : uri
+  ?.replace(/(i\.ytimg\.com\/vi\/[\w-]+\/)(?:maxres|sd|hq)default\.jpg/, '$1mqdefault.jpg')
+  .replace(/\/covers\/(track-\d+-[0-9a-f]{8}\.jpg)$/, '/covers/small/$1'));

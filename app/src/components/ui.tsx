@@ -1,6 +1,6 @@
 // Shared building blocks with the website's look: glass panels, springy buttons, covers, text.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { isSquare, placeOf, sawPicture, useCoverSize } from '../lib/coverSize';
+import { isSquare, placeOf, sawPicture, useCoverSize, noSmall, smallCover } from '../lib/coverSize';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
@@ -156,8 +156,7 @@ export function lighter(uri: string | undefined, on: boolean) {
   return uri.replace(/maxresdefault|sddefault/, 'hqdefault').replace(/=s\d{3,4}-/, '=s240-');
 }
 
-/** The small copy of a YouTube cover (a tenth of the size), for rows and tiles: lists fill in at once. */
-export const smallCover = (uri: string | undefined) => uri?.replace(/(i\.ytimg\.com\/vi\/[\w-]+\/)(?:maxres|sd|hq)default\.jpg/, '$1mqdefault.jpg');
+export { smallCover };
 
 /** A song's picture, whole, as big as it can be in the room it's given (see lib/coverSize.ts). `round`: a square one is a circle. */
 export function WholeCover({ track, room, radius, round }: { track: { cover?: string; coverRatio?: number | null }; room: { width: number; height: number }; radius: number; round?: boolean }) {
@@ -174,7 +173,7 @@ export function RowPlace({ high = 58, children }: { high?: number; children: Rea
 }
 export function Cover({ uri: original, size, radius = 6, style, natural = false, maxHeight, ratio, square, width: across }: { /** With `square`: how wide the frame is, when it isn't one. */ width?: number; /** Fills the square whatever its shape. */ square?: boolean; uri?: string; size: number; radius?: number; style?: StyleProp<ViewStyle>; natural?: boolean; maxHeight?: number; ratio?: number | null }) {
   const { colors, font, flags } = useSettings();
-  const small = smallCover(original);
+  const [, again] = useState(0); const small = smallCover(original);
   const uri = Math.max(size, across || 0) <= 134 ? small : lighter(original, flags.dataSaver);
   const [loaded, setLoaded] = useState<number | null>(null);
   useEffect(() => { setLoaded(null); }, [uri]);
@@ -183,6 +182,7 @@ export function Cover({ uri: original, size, radius = 6, style, natural = false,
   const image = (
     <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={natural ? 0 : 160} cachePolicy="memory-disk" recyclingKey={uri} priority={natural ? 'high' : 'normal'}
       // The big one shows the small one (already on the phone from the list) until it arrives.
+      onError={() => { if (uri === small && uri?.includes('/covers/small/')) { noSmall(original); again((n) => n + 1); } }}
       placeholder={small && small !== uri ? { uri: small } : undefined} placeholderContentFit="cover"
       onLoad={(e: any) => { const w = e?.source?.width; const h = e?.source?.height; if (w && h && !fromYouTube(uri)) { setLoaded(w / h); sawPicture(original, w, h); } }} />
   );
